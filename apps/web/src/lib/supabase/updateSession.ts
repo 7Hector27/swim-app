@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isSafeReturnTo } from "@swim-app/shared";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -36,10 +37,19 @@ export async function updateSession(request: NextRequest) {
   if (userData.user) {
     const path = request.nextUrl.pathname;
     if (path === "/login" || path === "/signup") {
-      const target = request.nextUrl.clone();
-      target.pathname = "/dashboard";
-      target.search = "";
-      return NextResponse.redirect(target);
+      const returnToRaw = request.nextUrl.searchParams.get("returnTo");
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL!;
+      const destination =
+        returnToRaw && isSafeReturnTo(returnToRaw, siteUrl) ? returnToRaw : "/dashboard";
+      const target = new URL(destination, request.url);
+      // getUser() may have refreshed the Supabase cookies into supabaseResponse
+      // via the setAll closure above. Carry those forward on the redirect so a
+      // rotated session isn't silently dropped when the browser follows the 307.
+      const redirectResponse = NextResponse.redirect(target);
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirectResponse.cookies.set(cookie);
+      });
+      return redirectResponse;
     }
   }
 
