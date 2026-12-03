@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/client";
 
@@ -29,7 +28,7 @@ export default function SessionSync({ isSignedIn, supabaseUrl, supabaseKey }: Se
   }, [isSignedIn]);
 
   useEffect(() => {
-    const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey);
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
     const refreshIfChanged = (hasSession: boolean) => {
       if (refreshingRef.current) return;
