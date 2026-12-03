@@ -26,7 +26,22 @@ export async function updateSession(request: NextRequest) {
   // getClaims() validates the JWT locally but cannot refresh an expired token.
   // getUser() makes the network call that triggers Supabase's token rotation,
   // which is the only reason this middleware exists.
-  await supabase.auth.getUser();
+  const { data: userData } = await supabase.auth.getUser();
+
+  // Redirect logged-in users away from /login and /signup here rather than
+  // inside the page's server render. If the page handled it, the shared
+  // root-layout segment in the Router Cache would be reused on the redirect
+  // and the nav would stay stale. Redirecting from middleware forces Next.js
+  // to fetch a fresh request for /dashboard, including a fresh root layout.
+  if (userData.user) {
+    const path = request.nextUrl.pathname;
+    if (path === "/login" || path === "/signup") {
+      const target = request.nextUrl.clone();
+      target.pathname = "/dashboard";
+      target.search = "";
+      return NextResponse.redirect(target);
+    }
+  }
 
   return supabaseResponse;
 }

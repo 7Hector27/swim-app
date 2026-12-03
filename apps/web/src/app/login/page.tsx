@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import LoginContent from "@/content/LoginContent";
-import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Sign in · Axiom Aquatics",
@@ -18,10 +16,9 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ notice?: string; returnTo?: string }>;
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (data) redirect("/dashboard");
-
+  // Logged-in users are redirected to /dashboard by middleware (updateSession)
+  // before this page renders, so the layout is re-fetched with the live
+  // session instead of serving from the router cache.
   const params = await searchParams;
   const noticeCode = params.notice ?? "";
   const notice = NOTICE_MESSAGES[noticeCode];

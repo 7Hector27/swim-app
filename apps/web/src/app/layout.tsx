@@ -4,6 +4,7 @@ import { Fraunces, Figtree } from "next/font/google";
 
 import Providers from "@/components/Providers";
 import NavController from "@/components/NavController";
+import SessionSync from "@/components/SessionSync";
 import SiteFooter from "@/components/SiteFooter";
 import { BookGateProvider } from "@/components/BookGate";
 import { publicEnv } from "@/lib/env";
@@ -109,6 +110,11 @@ export default async function RootLayout({
     <html lang="en" className={`${fraunces.variable} ${figtree.variable}`} suppressHydrationWarning data-scroll-behavior="smooth">
       <body className="min-h-screen flex flex-col bg-background text-text antialiased">
         <Providers isSignedIn={isSignedIn} userName={userName} role={role} isViewer={isViewer}>
+          <SessionSync
+            isSignedIn={isSignedIn}
+            supabaseUrl={publicEnv.supabaseUrl}
+            supabaseKey={publicEnv.supabasePublishableKey}
+          />
           {needsBookGate ? (
             <BookGateProvider
               swimmerCount={gateSwimmerCount}
