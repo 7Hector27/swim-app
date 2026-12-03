@@ -15,7 +15,7 @@ export default function CoachRouteError({
         We couldn&apos;t load this page
       </h1>
       <p className="text-text-secondary max-w-md">
-        The server didn&apos;t respond as expected. Try again — the rest of your workspace is still available from the nav.
+        The server didn&apos;t respond as expected. Try again. The rest of your workspace is still available from the nav.
       </p>
       <Button onClick={reset}>Try again</Button>
     </main>

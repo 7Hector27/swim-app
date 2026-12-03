@@ -71,11 +71,11 @@ export default function OverridesList({
             override.kind === "day_off"
               ? override.startDate === override.endDate
                 ? `Day off · ${formatMonthDay(override.startDate)}`
-                : `Days off · ${formatMonthDay(override.startDate)} – ${formatMonthDay(override.endDate)}`
+                : `Days off · ${formatMonthDay(override.startDate)} to ${formatMonthDay(override.endDate)}`
               : `Custom hours · ${formatMonthDay(override.startDate)}`;
           const detail =
             override.kind === "custom_hours" && override.startTime && override.endTime
-              ? `${formatTime12(override.startTime)} – ${formatTime12(override.endTime)}`
+              ? `${formatTime12(override.startTime)} to ${formatTime12(override.endTime)}`
               : override.note ?? "Blocks all bookings this day";
           return (
             <li
@@ -131,7 +131,7 @@ export default function OverridesList({
           >
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-text">
-                Blocked · {date} · {timeOnlyLA(blocked.startsAt)} – {timeOnlyLA(blocked.endsAt)}
+                Blocked · {date} · {timeOnlyLA(blocked.startsAt)} to {timeOnlyLA(blocked.endsAt)}
               </p>
               <p className="text-xs text-text-secondary truncate">
                 {blocked.note ?? "Calendar event"}

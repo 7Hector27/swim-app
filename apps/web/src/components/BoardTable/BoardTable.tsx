@@ -48,7 +48,7 @@ export default function BoardTable({ rows, showStandard = false }: BoardTablePro
     return (
       <div className="py-16 text-center">
         <p className="text-text-secondary text-sm">
-          No times match those filters — try adjusting your selection.
+          No times match those filters. Try adjusting your selection.
         </p>
       </div>
     );

@@ -161,8 +161,8 @@ describe("Delete season from the Edit modal", () => {
     );
     // Dates expressed with "to" per the no-dashes rule.
     expect(
-      screen.getByText(/Sep 1 to Dec 31/),
-    ).toBeInTheDocument();
+      screen.getAllByText(/Sep 1 to Dec 31/).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByText(/Your default hours will apply/),
     ).toBeInTheDocument();

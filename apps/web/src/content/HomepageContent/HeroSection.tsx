@@ -40,9 +40,10 @@ export default function HeroSection({ isAuthenticatedParent }: Props) {
             <p
               className={`text-text-secondary text-base tablet:text-lg max-w-lg ${SHOW_HERO_PHOTO ? "" : "mx-auto"} ${styles.body}`}
             >
-              Coach Jason comes to your pool and works one on one with your
-              child. He rates every skill from 1 to 5, so you always know what
-              has been mastered and what comes next.
+              Coach Jason comes to your pool for private lessons, just your
+              swimmer or siblings together, never mixed with other families.
+              He rates every skill from 1 to 5, so you always know what has
+              been mastered and what comes next.
             </p>
             <div
               className={[

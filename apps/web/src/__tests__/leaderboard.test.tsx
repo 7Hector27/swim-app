@@ -69,7 +69,7 @@ describe("BoardTable", () => {
   it("renders empty state when rows is empty", () => {
     render(<BoardTable rows={[]} />);
     expect(
-      screen.getByText("No times match those filters — try adjusting your selection."),
+      screen.getByText("No times match those filters. Try adjusting your selection."),
     ).toBeTruthy();
   });
 
@@ -191,7 +191,7 @@ describe("ClubBoardContent — rows shown", () => {
     render(<ClubBoardContent rows={[]} loadFailed={true} />);
     expect(screen.getByText("Couldn't load the leaderboard. Try again.")).toBeTruthy();
     expect(
-      screen.queryByText("No times match those filters — try adjusting your selection."),
+      screen.queryByText("No times match those filters. Try adjusting your selection."),
     ).toBeNull();
   });
 });

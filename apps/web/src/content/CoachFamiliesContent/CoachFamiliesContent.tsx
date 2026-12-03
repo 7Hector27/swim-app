@@ -32,7 +32,7 @@ interface Props {
 }
 
 function formatLastActivity(iso: string | null): string {
-  if (iso === null) return "—";
+  if (iso === null) return "-";
   const date = new Date(iso);
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -207,7 +207,7 @@ export default function CoachFamiliesContent({
         >
           <span>
             <span className="font-semibold text-danger">{page.lowBalanceCount}</span>{" "}
-            {page.lowBalanceCount === 1 ? "family is" : "families are"} running low — less than
+            {page.lowBalanceCount === 1 ? "family is" : "families are"} running low, less than
             one lesson in balance.
           </span>
         </div>

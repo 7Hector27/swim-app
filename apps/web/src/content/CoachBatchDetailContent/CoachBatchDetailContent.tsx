@@ -87,7 +87,7 @@ function BatchLessonRow({ lesson }: { lesson: CoachBatchLesson }) {
   const swimmerNames =
     lesson.swimmers.length > 0
       ? lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ")
-      : "—";
+      : "-";
 
   return (
     <Link

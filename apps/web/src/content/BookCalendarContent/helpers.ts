@@ -317,10 +317,10 @@ export function tooSoonMessage(hours: number | null): string {
   if (hours === null) {
     // Server didn't echo a window on this response. Don't invent one —
     // give the parent the actionable half of the message with no number.
-    return "That slot is too close to the lesson — to book, please text Jason.";
+    return "That slot is too close to the lesson. To book, please text Jason.";
   }
   const unit = hours === 1 ? "hour" : "hours";
-  return `That slot is less than ${hours} ${unit} away — to book, please text Jason.`;
+  return `That slot is less than ${hours} ${unit} away. To book, please text Jason.`;
 }
 
 // Last LA calendar date inside the rolling booking window. Delegates to the

@@ -308,7 +308,7 @@ export default function SwimmerForm({
           <legend className="text-sm font-semibold text-text">Public leaderboards</legend>
           <p className="text-xs text-text-secondary mt-0.5">
             Choosing Yes shows your swimmer's first name and last initial, times, and level
-            on the public leaderboard. Swim progress is tracked either way — this setting
+            on the public leaderboard. Swim progress is tracked either way; this setting
             only affects what others can see.
           </p>
           <div className="flex gap-6 mt-1">

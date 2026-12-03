@@ -123,7 +123,7 @@ function nextLevelDescriptor(
   const nextLevel = currentLevel + 1;
   const descriptor = skill.levelDescriptors[String(nextLevel)];
   if (!descriptor || descriptor.trim().length === 0) return null;
-  return `${LEVEL_NAMES[nextLevel as 1 | 2 | 3 | 4 | 5]} — ${descriptor}`;
+  return `${LEVEL_NAMES[nextLevel as 1 | 2 | 3 | 4 | 5]}: ${descriptor}`;
 }
 
 function LevelPips({ count }: { count: 1 | 2 | 3 | 4 | 5 | null }) {

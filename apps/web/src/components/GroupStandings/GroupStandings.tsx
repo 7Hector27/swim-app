@@ -151,7 +151,7 @@ function LaneRow({ lane, isLast }: { lane: Lane; isLast: boolean }) {
     );
   }
 
-  const avgText = lane.currentAverage !== null ? lane.currentAverage.toFixed(1) : "—";
+  const avgText = lane.currentAverage !== null ? lane.currentAverage.toFixed(1) : "-";
   const ratedText = `${lane.currentAssessedCount} of ${lane.totalCount}`;
 
   return (

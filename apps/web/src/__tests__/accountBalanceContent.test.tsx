@@ -237,7 +237,7 @@ describe("AccountBalanceContent — topup result banner", () => {
         resumeBookingReturnTo={null}
       />,
     );
-    expect(screen.getByText(/thanks — your balance is refreshing/i)).toBeInTheDocument();
+    expect(screen.getByText(/thanks\. your balance is refreshing/i)).toBeInTheDocument();
   });
 
   it("shows the cancelled banner when topupState is 'cancelled'", () => {

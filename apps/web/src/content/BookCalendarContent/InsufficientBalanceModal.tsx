@@ -297,7 +297,7 @@ export default function InsufficientBalanceModal({
           Your balance is <span className="font-bold">{formatDollars(balanceCents)}</span>.
         </p>
         <p className="font-body text-sm text-text-secondary mt-2">
-          Credit never expires — anything extra stays on your balance.
+          Credit never expires, so anything extra stays on your balance.
         </p>
 
         <div className="mt-6">

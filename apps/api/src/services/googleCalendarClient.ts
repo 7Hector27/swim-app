@@ -25,7 +25,7 @@ export const EMAIL_SCOPE = "email";
 // TODO: per-coach timezone if we ever expand beyond LA.
 const CALENDAR_TIME_ZONE = "America/Los_Angeles";
 const CALENDAR_SUMMARY = "Axiom Aquatics Lessons";
-const CALENDAR_DESCRIPTION = "Lessons scheduled through the Axiom Aquatics app. Do not edit here — changes won't flow back to the app.";
+const CALENDAR_DESCRIPTION = "Lessons scheduled through the Axiom Aquatics app. Do not edit here. Changes won't flow back to the app.";
 
 export interface ExchangedTokens {
   refreshToken: string;

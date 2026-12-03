@@ -79,10 +79,10 @@ describe("Swimmer detail — family balance card", () => {
     expect(within(card).queryByText(/^low$/i)).toBeNull();
   });
 
-  it("falls back to an em-dash when the balance fetch failed (null) — no misleading 'Low' badge", () => {
+  it("falls back to a dash when the balance fetch failed (null), no misleading 'Low' badge", () => {
     renderDetail(null);
     const card = screen.getByTestId("coach-swimmer-family-balance");
-    expect(card.textContent).toMatch(/—/);
+    expect(card.textContent).toMatch(/-/);
     expect(within(card).queryByText(/^low$/i)).toBeNull();
   });
 

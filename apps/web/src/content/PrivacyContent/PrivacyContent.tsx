@@ -10,7 +10,7 @@ export default function PrivacyContent() {
           <div className="max-w-2xl">
             <div className="mb-8 px-4 py-3 rounded-lg border border-border bg-surface-soft">
               <p className="text-sm text-text-secondary">
-                <strong className="text-text font-semibold">Draft — not in effect.</strong>{" "}
+                <strong className="text-text font-semibold">Draft, not in effect.</strong>{" "}
                 This policy is a work in progress and has not been reviewed by a lawyer. It does not create any legal obligations until a final version is published.
               </p>
             </div>
@@ -46,7 +46,7 @@ export default function PrivacyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Payments and Stripe</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  Card payments are processed by <strong className="text-text">Stripe</strong>. Your card number, CVV, and expiry are entered on Stripe&apos;s own pages and <strong className="text-text">never touch our servers</strong> — we don&apos;t see them, store them, or log them. Stripe is the payment processor and the party responsible for card data. Our integration is PCI SAQ A, meaning we don&apos;t handle card details at all.
+                  Card payments are processed by <strong className="text-text">Stripe</strong>. Your card number, CVV, and expiry are entered on Stripe&apos;s own pages and <strong className="text-text">never touch our servers</strong>. We don&apos;t see them, store them, or log them. Stripe is the payment processor and the party responsible for card data. Our integration is PCI SAQ A, meaning we don&apos;t handle card details at all.
                 </p>
                 <p className="text-text-secondary leading-relaxed mb-3">
                   On our side we store, for each payment you make:
@@ -58,7 +58,7 @@ export default function PrivacyContent() {
                   <li>What the payment was for: a card top-up, a specific package, or a refund.</li>
                 </ul>
                 <p className="text-text-secondary leading-relaxed">
-                  Stripe retains the full payment record — card brand, last four digits, issuer, billing address if you provided one — subject to Stripe&apos;s own privacy practices. Those details are out of our reach.
+                  Stripe retains the full payment record (card brand, last four digits, issuer, billing address if you provided one), subject to Stripe&apos;s own privacy practices. Those details are out of our reach.
                 </p>
               </section>
 
@@ -85,14 +85,14 @@ export default function PrivacyContent() {
                   When you delete your account, we remove your profile, your household, your swimmers, and every evaluation and note tied to them. Lesson records and payment records stay in our database for tax and audit reasons, but with every identifying field stripped.
                 </p>
                 <p className="text-text-secondary leading-relaxed">
-                  Specifically, after deletion a <strong className="text-text">payment record</strong> keeps only the amount, the Stripe payment identifiers, and the date — no name, no email, no household pointer. There is no way, from our side, to tie an anonymized payment record back to your identity.
+                  Specifically, after deletion a <strong className="text-text">payment record</strong> keeps only the amount, the Stripe payment identifiers, and the date. No name, no email, no household pointer. There is no way, from our side, to tie an anonymized payment record back to your identity.
                 </p>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Your rights</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Rights section — deletion, correction, portability — to be completed.]
+                  [Rights section (deletion, correction, portability) to be completed.]
                 </p>
               </section>
 

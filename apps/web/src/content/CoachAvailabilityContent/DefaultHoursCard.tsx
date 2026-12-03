@@ -63,7 +63,7 @@ export default function DefaultHoursCard({ config, firstSeasonDate, onEdit }: Pr
   const hoursLabel = `${time12(config.defaultStartTime)} to ${time12(config.defaultEndTime)}`;
   const hint =
     firstSeasonDate === null
-      ? "These hours are in effect — add a season to override them for a specific stretch."
+      ? "These hours are in effect. Add a season to override them for a specific stretch."
       : formatFirstSeasonHint(firstSeasonDate);
 
   return (

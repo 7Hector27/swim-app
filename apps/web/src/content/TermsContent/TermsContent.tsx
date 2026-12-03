@@ -10,7 +10,7 @@ export default function TermsContent() {
           <div className="max-w-2xl">
             <div className="mb-8 px-4 py-3 rounded-lg border border-border bg-surface-soft">
               <p className="text-sm text-text-secondary">
-                <strong className="text-text font-semibold">Draft — not in effect.</strong>{" "}
+                <strong className="text-text font-semibold">Draft, not in effect.</strong>{" "}
                 These terms are a work in progress and have not been reviewed by a lawyer. They do not create any legal obligations until a final version is published.
               </p>
             </div>
@@ -22,7 +22,7 @@ export default function TermsContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Who can use this site</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  You must be at least 18 years old to create an account or use this site. Children under 18 do not create accounts. A parent or guardian may create an account to manage lesson bookings on behalf of a child, and by doing so they accept these terms on that child&apos;s behalf. If you are under 18, do not attempt to create an account — ask a parent or guardian to do it for you.
+                  You must be at least 18 years old to create an account or use this site. Children under 18 do not create accounts. A parent or guardian may create an account to manage lesson bookings on behalf of a child, and by doing so they accept these terms on that child&apos;s behalf. If you are under 18, do not attempt to create an account. Ask a parent or guardian to do it for you.
                 </p>
               </section>
 

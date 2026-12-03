@@ -272,7 +272,7 @@ export default function AddSwimForm({
           <option value="">Pick a meet…</option>
           {meets.map((meet) => (
             <option key={meet.id} value={meet.id}>
-              {meet.name} — {meet.meetDate}
+              {meet.name} ({meet.meetDate})
             </option>
           ))}
           <option value="__new__">+ Create a new meet</option>

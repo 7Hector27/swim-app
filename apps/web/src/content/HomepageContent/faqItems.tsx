@@ -113,9 +113,9 @@ export const FAQ_ITEMS: FaqItem[] = [
         Book 30, 45 or 60 minutes. Lessons are {usd(PRIVATE_HOURLY_RATE)}/hour, billed by the
         minute: {usd(LESSON_30_MIN)} for 30 minutes, {usd(LESSON_45_MIN)} for 45. Two prepaid
         packages save you money and never expire: <strong>Cannonball</strong> (pay{" "}
-        {usd(PACKAGE_10H)}, get {usd(PRIVATE_HOURLY_RATE * 10)} of lesson credit — 10% off) and{" "}
+        {usd(PACKAGE_10H)}, get {usd(PRIVATE_HOURLY_RATE * 10)} of lesson credit, 10% off) and{" "}
         <strong>Deep End</strong> (pay {usd(PACKAGE_20H)}, get{" "}
-        {usd(PRIVATE_HOURLY_RATE * 20)} of lesson credit — 20% off). Credit never expires.
+        {usd(PRIVATE_HOURLY_RATE * 20)} of lesson credit, 20% off). Credit never expires.
       </p>
     ),
   },
@@ -124,7 +124,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: (
       <p className={txt}>
         Everyone adds funds first. Each lesson draws from your balance at the price for the swimmers
-        in it — one swimmer for a 30-minute lesson is {usd(LESSON_30_MIN)}, two siblings on the same
+        in it: one swimmer for a 30-minute lesson is {usd(LESSON_30_MIN)}, two siblings on the same
         booking is less per swimmer than booking them separately. Credit never expires, so anything
         extra stays on your balance for the next lesson.
       </p>
@@ -150,7 +150,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: (
       <p className={txt}>
         First-timers through competitive club and league swimmers. Little ones (3 and under) book
-        30&nbsp;minutes like everyone else. Every swimmer is rated skill by skill, 1–5, so you see
+        30&nbsp;minutes like everyone else. Every swimmer is rated skill by skill, 1 to 5, so you see
         exactly what they&rsquo;ve mastered and what&rsquo;s next.
       </p>
     ),

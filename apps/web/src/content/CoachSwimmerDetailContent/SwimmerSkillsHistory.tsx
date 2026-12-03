@@ -19,7 +19,7 @@ type HistoryState =
 function gradeLabel(grade: number | null, noConcept: boolean, notLegal: boolean): string {
   if (notLegal) return "DQ";
   if (noConcept) return "NC";
-  if (grade === null) return "—";
+  if (grade === null) return "-";
   return String(grade);
 }
 

@@ -35,7 +35,7 @@ function buildEntries(seasons: SeasonWithIsCurrent[]): TableEntry[] {
     }
   }
   if (sorted.length === 0) {
-    entries.push({ kind: "gap", from: "—", to: null });
+    entries.push({ kind: "gap", from: "-", to: null });
   }
   return entries;
 }
@@ -59,7 +59,7 @@ export default function SeasonsTable({ seasons, onEdit, onDelete }: SeasonsTable
           {entries.map((entry) => {
             if (entry.kind === "gap") {
               const label = entry.to
-                ? `Default hours · ${formatMonthDay(entry.from)} – ${formatMonthDay(entry.to)}`
+                ? `Default hours · ${formatMonthDay(entry.from)} to ${formatMonthDay(entry.to)}`
                 : `Default hours · from ${formatMonthDay(entry.from)}`;
               return (
                 <tr
@@ -96,7 +96,7 @@ export default function SeasonsTable({ seasons, onEdit, onDelete }: SeasonsTable
                       )}
                     </span>
                     <span className="text-xs text-text-secondary">
-                      {formatMonthDay(season.startDate)} – {formatMonthDay(season.endDate)}
+                      {formatMonthDay(season.startDate)} to {formatMonthDay(season.endDate)}
                     </span>
                   </button>
                 </td>
