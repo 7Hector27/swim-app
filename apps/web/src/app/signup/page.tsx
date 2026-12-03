@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import SignupContent from "@/content/SignupContent";
-import { createClient } from "@/lib/supabase/server";
 import {
   PAYMENTS_REFUND_VERSION,
   PRIVACY_VERSION,
@@ -18,10 +16,8 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (data) redirect("/dashboard");
-
+  // Logged-in users are redirected to /dashboard by middleware (updateSession)
+  // before this page renders.
   const params = await searchParams;
   return (
     <SignupContent
