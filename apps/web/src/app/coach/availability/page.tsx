@@ -8,10 +8,11 @@ import {
   fetchOverrides,
   fetchSeasons,
 } from "@/lib/api/coachAvailability";
+import { fetchCoachLocations } from "@/lib/api/coachBooking";
 import CoachAvailabilityContent from "@/content/CoachAvailabilityContent";
 
 export const metadata = {
-  title: "Availability — Axiom Aquatics",
+  title: "Availability · Axiom Aquatics",
 };
 
 export default async function CoachAvailabilityPage() {
@@ -21,14 +22,21 @@ export default async function CoachAvailabilityPage() {
   const today = todayLA();
   const weekStart = startOfWeekLA(today);
 
-  const [seasonsResult, overridesResult, blockedTimesResult, previewResult, configResult] =
-    await Promise.all([
-      fetchSeasons(auth.accessToken),
-      fetchOverrides(auth.accessToken),
-      fetchBlockedTimes(auth.accessToken),
-      fetchAvailabilityPreview(auth.accessToken, weekStart, 7),
-      fetchAvailabilityConfig(auth.accessToken),
-    ]);
+  const [
+    seasonsResult,
+    overridesResult,
+    blockedTimesResult,
+    previewResult,
+    configResult,
+    locationsResult,
+  ] = await Promise.all([
+    fetchSeasons(auth.accessToken),
+    fetchOverrides(auth.accessToken),
+    fetchBlockedTimes(auth.accessToken),
+    fetchAvailabilityPreview(auth.accessToken, weekStart, 7),
+    fetchAvailabilityConfig(auth.accessToken),
+    fetchCoachLocations(auth.accessToken),
+  ]);
 
   // Availability is a write page: the coach is here to edit. Every read
   // is primary — if any fails, bounce to the error boundary (coach/error.tsx)
@@ -48,6 +56,9 @@ export default async function CoachAvailabilityPage() {
   if (!configResult.ok) {
     throw new Error(`Failed to load availability (${configResult.reason})`);
   }
+  if (!locationsResult.ok) {
+    throw new Error(`Failed to load availability (${locationsResult.reason})`);
+  }
 
   return (
     <CoachAvailabilityContent
@@ -57,6 +68,7 @@ export default async function CoachAvailabilityPage() {
       initialPreview={previewResult.data}
       initialWeekStart={weekStart}
       initialConfig={configResult.data}
+      initialLocations={locationsResult.data.filter((loc) => loc.isActive)}
       today={today}
     />
   );

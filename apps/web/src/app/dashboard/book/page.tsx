@@ -56,7 +56,23 @@ export default async function BookPage(props: {
   const householdFailed = household === null;
   const isViewer = !householdFailed && household.myRole === "viewer";
   const householdId = householdFailed ? null : household.id;
+  const lastBookedLocationId = householdFailed ? null : household.lastBookedLocationId;
   const locations = locationsResult.data.map(({ id, name, isHomePool }) => ({ id, name, isHomePool }));
+  // Preselection order for /dashboard/book:
+  //   1. the family's most recently booked pool
+  //   2. the coach's default pool
+  //   3. the first pool in the list
+  const defaultPoolId =
+    locationsResult.data.find((loc) => loc.isDefault)?.id ?? null;
+  const preselectedLocationId =
+    (lastBookedLocationId && locations.some((loc) => loc.id === lastBookedLocationId)
+      ? lastBookedLocationId
+      : null) ??
+    (defaultPoolId && locations.some((loc) => loc.id === defaultPoolId)
+      ? defaultPoolId
+      : null) ??
+    locations[0]?.id ??
+    null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">
@@ -74,6 +90,7 @@ export default async function BookPage(props: {
             householdFailed={householdFailed}
             initialView={initialView}
             balanceCents={balanceResult !== null ? balanceResult.balanceCents : null}
+            preselectedLocationId={preselectedLocationId}
             {...(initialDate !== undefined && { initialDate })}
           />
         </div>

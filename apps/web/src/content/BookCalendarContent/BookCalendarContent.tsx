@@ -99,6 +99,10 @@ interface Props {
   // "balance unknown" and relies on the server's 422 insufficient_balance
   // response.
   balanceCents?: number | null;
+  // Resolved on the server using: last-booked pool → coach default → first.
+  // Null when the household has no locations at all. Falls back to the
+  // first location id when omitted (older test callers).
+  preselectedLocationId?: string | null;
 }
 
 type CalendarView = "week" | "month";
@@ -135,6 +139,7 @@ export default function BookCalendarContent({
   initialView = "week",
   initialDate,
   balanceCents: initialBalanceCents = null,
+  preselectedLocationId,
 }: Props) {
   const router = useRouter();
   const today = todayLA();
@@ -167,7 +172,12 @@ export default function BookCalendarContent({
   const resolvedInitialDate =
     initialDate !== undefined && initialDate < today ? today : initialDate ?? today;
   const [currentDate, setCurrentDate] = useState<string>(resolvedInitialDate);
-  const [locationId, setLocationId] = useState<string | null>(locations[0]?.id ?? null);
+  const [locationId, setLocationId] = useState<string | null>(() => {
+    if (preselectedLocationId && locations.some((loc) => loc.id === preselectedLocationId)) {
+      return preselectedLocationId;
+    }
+    return locations[0]?.id ?? null;
+  });
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [swimmerIds, setSwimmerIds] = useState<string[]>(
     swimmers.length === 1 ? [swimmers[0]!.id] : [],

@@ -9,6 +9,7 @@ import {
   type CoachHouseholdSearchResponse,
   type LessonLocation,
   type LessonResponse,
+  type PatchLocationBody,
 } from "@swim-app/shared";
 
 import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
@@ -16,6 +17,32 @@ import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
 // Coach-specific locations fetch. The parent endpoint (/locations) is behind
 // requireParent and 403s for coaches; /coach/locations returns every named
 // pool (home pools live per-household and come from the household lookup).
+export async function patchCoachLocation(
+  accessToken: string,
+  id: string,
+  body: PatchLocationBody,
+): Promise<LoadResult<LessonLocation>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/locations/${id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return loadError("server");
+    const parsed = LessonLocationSchema.safeParse(await response.json());
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
 export async function fetchCoachLocations(
   accessToken: string,
 ): Promise<LoadResult<LessonLocation[]>> {

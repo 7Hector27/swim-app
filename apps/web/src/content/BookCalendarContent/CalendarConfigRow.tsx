@@ -11,6 +11,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import poolPickerStyles from "./PoolPickerDialog.module.css";
+
 interface Location {
   id: string;
   name: string;
@@ -311,64 +313,62 @@ function PoolPickerDialog({
       onClick={handleBackdrop}
       aria-labelledby="pool-picker-title"
       data-testid="pool-picker-dialog"
-      className="bg-transparent p-0 m-0 inset-0 w-full h-full max-w-full max-h-full backdrop:bg-ink/60"
+      className={poolPickerStyles.dialog}
     >
-      <div className="min-h-full flex items-end tablet:items-center justify-center p-0 tablet:p-4">
-        <div className="w-full max-w-[420px] bg-background rounded-t-card tablet:rounded-card border border-border p-5 flex flex-col gap-3">
-          <h2
-            id="pool-picker-title"
-            className="font-heading text-xl text-heading"
-          >
-            Pool
-          </h2>
-          <ul className="flex flex-col divide-y divide-border">
-            {locations.map((location) => {
-              const active = location.id === selectedId;
-              return (
-                <li key={location.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(location.id)}
-                    aria-pressed={active}
-                    className="w-full min-h-[48px] px-1 py-3 flex items-center gap-3 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft"
+      <div className="w-full max-w-[420px] bg-background rounded-t-card tablet:rounded-card border border-border p-5 flex flex-col gap-3">
+        <h2
+          id="pool-picker-title"
+          className="font-heading text-xl text-heading"
+        >
+          Pool
+        </h2>
+        <ul className="flex flex-col divide-y divide-border">
+          {locations.map((location) => {
+            const active = location.id === selectedId;
+            return (
+              <li key={location.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(location.id)}
+                  aria-pressed={active}
+                  className="w-full min-h-[48px] px-1 py-3 flex items-center gap-3 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={[
+                      "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
+                      active ? "border-accent" : "border-border",
+                    ].join(" ")}
                   >
                     <span
-                      aria-hidden="true"
                       className={[
-                        "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                        active ? "border-accent" : "border-border",
+                        "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
+                        active ? "bg-accent scale-100" : "scale-0",
                       ].join(" ")}
-                    >
-                      <span
-                        className={[
-                          "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                          active ? "bg-accent scale-100" : "scale-0",
-                        ].join(" ")}
-                      />
+                    />
+                  </span>
+                  <span className="flex-1 min-w-0 flex items-center gap-2">
+                    <span className="text-sm font-semibold text-text truncate">
+                      {location.name}
                     </span>
-                    <span className="flex-1 min-w-0 flex items-center gap-2">
-                      <span className="text-sm font-semibold text-text truncate">
-                        {location.name}
+                    {location.isHomePool && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
+                        Home
                       </span>
-                      {location.isHomePool && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
-                          Home
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] mt-1 text-sm font-semibold text-text-secondary hover:text-text"
-          >
-            Cancel
-          </button>
-        </div>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] mt-1 text-sm font-semibold text-text-secondary hover:text-text"
+        >
+          Cancel
+        </button>
       </div>
     </dialog>
   );

@@ -7,6 +7,7 @@ import type {
   CreateOverrideBody,
   CreateSeasonBody,
   CopyNextYearResponse,
+  LessonLocation,
   OverrideDeleteResponse,
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
@@ -31,6 +32,7 @@ import {
   patchOverride,
   patchSeason,
 } from "@/lib/api/coachAvailability";
+import { patchCoachLocation } from "@/lib/api/coachBooking";
 
 async function getToken(): Promise<string | null> {
   const supabase = await createClient();
@@ -125,4 +127,12 @@ export async function patchAvailabilityConfigAction(
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return patchAvailabilityConfig(token, body);
+}
+
+export async function setDefaultPoolAction(
+  locationId: string,
+): Promise<LoadResult<LessonLocation>> {
+  const token = await getToken();
+  if (!token) return loadError("server");
+  return patchCoachLocation(token, locationId, { isDefault: true });
 }

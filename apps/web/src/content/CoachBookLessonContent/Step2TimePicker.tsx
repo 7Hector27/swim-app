@@ -37,6 +37,9 @@ interface Props {
   household: CoachHouseholdSearchResult;
   swimmerIds: string[];
   namedPools: LessonLocation[];
+  // Coach's default pool for preselection. Null falls back to the first
+  // option in the built list (home pool then named pools).
+  defaultLocationId?: string | null;
   // Called when the coach taps Confirm. Receives the selected slot's UTC ISO
   // string plus the current overrideWindow intent + duration + locationId.
   onConfirm: (args: {
@@ -93,6 +96,7 @@ export default function Step2TimePicker({
   household,
   swimmerIds,
   namedPools,
+  defaultLocationId = null,
   onConfirm,
   onBack,
 }: Props) {
@@ -103,9 +107,12 @@ export default function Step2TimePicker({
     [household, namedPools],
   );
 
-  const [locationId, setLocationId] = useState<string | null>(
-    locationOptions[0]?.id ?? null,
-  );
+  const [locationId, setLocationId] = useState<string | null>(() => {
+    if (defaultLocationId && locationOptions.some((option) => option.id === defaultLocationId)) {
+      return defaultLocationId;
+    }
+    return locationOptions[0]?.id ?? null;
+  });
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [mondayStr, setMondayStr] = useState<string>(getMondayOfWeek(today));
   const [selectedPhoneDay, setSelectedPhoneDay] = useState<string | null>(today);

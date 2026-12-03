@@ -10,6 +10,7 @@ import type {
   CreateOverrideBody,
   CreateSeasonBody,
   ImpactWarning,
+  LessonLocation,
   PatchAvailabilityConfigBody,
   PatchOverrideBody,
   PatchSeasonBody,
@@ -40,6 +41,7 @@ import {
 import BookingNoticeCard from "./BookingNoticeCard";
 import CopyToNextYearButton from "./CopyToNextYearButton";
 import DefaultHoursCard from "./DefaultHoursCard";
+import PoolsCard from "./PoolsCard";
 import DefaultHoursModal from "./DefaultHoursModal";
 import DeleteSeasonConfirmModal from "./DeleteSeasonConfirmModal";
 import ImpactWarningModal from "./ImpactWarningModal";
@@ -57,6 +59,7 @@ interface Props {
   initialPreview: AvailabilityPreviewResponse;
   initialWeekStart: string;
   initialConfig: AvailabilityConfig;
+  initialLocations?: LessonLocation[];
   today: string;
 }
 
@@ -79,6 +82,7 @@ export default function CoachAvailabilityContent({
   initialPreview,
   initialWeekStart,
   initialConfig,
+  initialLocations = [],
   today,
 }: Props) {
   const [seasons, setSeasons] = useState(initialSeasons);
@@ -164,7 +168,7 @@ export default function CoachAvailabilityContent({
     const label =
       minYear === maxYear
         ? `${minYear} seasons`
-        : `${minYear}–${String(maxYear).slice(2)} seasons`;
+        : `${minYear} to ${String(maxYear).slice(2)} seasons`;
     return { nextYearLabel: `${nextYear}`, cycleLabel: label };
   }, [seasons]);
 
@@ -528,6 +532,9 @@ export default function CoachAvailabilityContent({
           isPending={bookingNoticePending}
         />
 
+        {/* ── Pools (default selection) ─────────────────────────────────── */}
+        <PoolsCard initialLocations={initialLocations} />
+
         {/* ── Seasons ───────────────────────────────────────────────────── */}
         <section aria-label="Seasons">
           {/* Phone: card with heading */}
@@ -546,7 +553,7 @@ export default function CoachAvailabilityContent({
               />
             ) : (
               <p className="text-sm text-text-secondary">
-                No season active right now — your default hours above are in
+                No season active right now. Your default hours above are in
                 effect. Add a season to override them for a stretch.
               </p>
             )}

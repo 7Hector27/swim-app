@@ -64,6 +64,7 @@ const locations: LessonLocation[] = [
     zip: "90274",
     isHomePool: true,
     isActive: true,
+    isDefault: false,
     sortOrder: 0,
   },
 ];
