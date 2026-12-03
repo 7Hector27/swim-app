@@ -43,6 +43,7 @@ locationsRouter.get(
       zip: row.zip,
       isHomePool: row.householdId !== null,
       isActive: row.isActive,
+      isDefault: row.isDefault,
       sortOrder: row.sortOrder,
     }));
 
@@ -101,6 +102,7 @@ export function registerHomePoolRoutes(router: Router): void {
         zip: newLocation.zip,
         isHomePool: true,
         isActive: true,
+        isDefault: false,
         sortOrder: newLocation.sortOrder,
       };
 

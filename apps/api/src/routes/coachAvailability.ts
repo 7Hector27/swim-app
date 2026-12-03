@@ -87,6 +87,7 @@ coachAvailabilityRouter.get(
       zip: row.zip,
       isHomePool: false,
       isActive: row.isActive,
+      isDefault: row.isDefault,
       sortOrder: row.sortOrder,
     }));
 
@@ -125,6 +126,7 @@ coachAvailabilityRouter.post(
       zip: newLocation.zip,
       isHomePool: false,
       isActive: newLocation.isActive,
+      isDefault: newLocation.isDefault,
       sortOrder: newLocation.sortOrder,
     };
 
@@ -141,21 +143,33 @@ coachAvailabilityRouter.patch(
     const { id } = req.params as { id: string };
     const body = req.body as PatchLocationBody;
 
-    const rows = await db
-      .update(lessonLocations)
-      .set({
-        ...(body.name !== undefined && { name: body.name }),
-        ...(body.address !== undefined && { address: body.address }),
-        ...(body.city !== undefined && { city: body.city }),
-        ...(body.state !== undefined && { state: body.state }),
-        ...(body.zip !== undefined && { zip: body.zip }),
-        ...(body.isActive !== undefined && { isActive: body.isActive }),
-        ...(body.sortOrder !== undefined && { sortOrder: body.sortOrder }),
-      })
-      .where(and(eq(lessonLocations.id, id), isNull(lessonLocations.householdId)))
-      .returning();
+    // When isDefault flips to true, clear it from every other named pool in
+    // the same transaction so the partial unique index on named pools never
+    // sees two rows with is_default = true.
+    const updated = await db.transaction(async (tx) => {
+      if (body.isDefault === true) {
+        await tx
+          .update(lessonLocations)
+          .set({ isDefault: false })
+          .where(and(isNull(lessonLocations.householdId), ne(lessonLocations.id, id)));
+      }
+      const rows = await tx
+        .update(lessonLocations)
+        .set({
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.address !== undefined && { address: body.address }),
+          ...(body.city !== undefined && { city: body.city }),
+          ...(body.state !== undefined && { state: body.state }),
+          ...(body.zip !== undefined && { zip: body.zip }),
+          ...(body.isActive !== undefined && { isActive: body.isActive }),
+          ...(body.isDefault !== undefined && { isDefault: body.isDefault }),
+          ...(body.sortOrder !== undefined && { sortOrder: body.sortOrder }),
+        })
+        .where(and(eq(lessonLocations.id, id), isNull(lessonLocations.householdId)))
+        .returning();
+      return rows[0];
+    });
 
-    const updated = rows[0];
     if (!updated) {
       res.status(404).json({ error: "Location not found" });
       return;
@@ -170,6 +184,7 @@ coachAvailabilityRouter.patch(
       zip: updated.zip,
       isHomePool: updated.householdId !== null,
       isActive: updated.isActive,
+      isDefault: updated.isDefault,
       sortOrder: updated.sortOrder,
     };
 

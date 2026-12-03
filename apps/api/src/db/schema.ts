@@ -389,6 +389,10 @@ export const lessonLocations = pgTable("lesson_locations", {
   // non-null = home pool (visible only to coach and that household)
   householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
   isActive: boolean("is_active").notNull().default(true),
+  // Coach's default pool for new bookings — only meaningful on named pools
+  // (householdId IS NULL). A partial unique index at the DB level enforces
+  // at most one default across named pools.
+  isDefault: boolean("is_default").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),

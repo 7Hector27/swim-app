@@ -652,6 +652,20 @@
       "when": 1795036363152,
       "tag": "0092_skill_ratings_append_only_golf_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796334881536,
+      "tag": "0093_lesson_locations_is_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796334913915,
+      "tag": "0094_lesson_locations_is_default_index_and_seed",
+      "breakpoints": true
     }
   ]
 }

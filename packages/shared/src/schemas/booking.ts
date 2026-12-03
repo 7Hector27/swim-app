@@ -13,6 +13,7 @@ export const LessonLocationSchema = z.object({
   zip: z.string(),
   isHomePool: z.boolean(),
   isActive: z.boolean(),
+  isDefault: z.boolean(),
   sortOrder: z.number().int(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
@@ -42,6 +43,7 @@ export const PatchLocationBodySchema = z.object({
   state: z.string().min(1).max(2).optional(),
   zip: z.string().min(1).optional(),
   isActive: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
 export type PatchLocationBody = z.infer<typeof PatchLocationBodySchema>;

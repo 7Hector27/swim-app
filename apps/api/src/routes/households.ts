@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { createHash, randomBytes } from "crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ChangeRoleBody,
@@ -22,6 +22,7 @@ import {
   householdInvites,
   householdMembers,
   households,
+  lessons,
   profiles,
   swimmers,
 } from "../db/schema";
@@ -59,7 +60,7 @@ householdsRouter.get(
   asyncHandler(async (req, res) => {
     const { householdId, householdRole } = req;
 
-    const [householdRows, memberRows, swimmerRows] = await Promise.all([
+    const [householdRows, memberRows, swimmerRows, lastLocationRows] = await Promise.all([
       db.select({ id: households.id, name: households.name }).from(households).where(eq(households.id, householdId)).limit(1),
       db
         .select({
@@ -75,6 +76,15 @@ householdsRouter.get(
         .select({ id: swimmers.id })
         .from(swimmers)
         .where(and(isActiveSwimmer, eq(swimmers.householdId, householdId))),
+      // Most recently *created* lesson for this household with a non-null
+      // location. Anonymized rows (locationId null) are skipped so the
+      // preselection matches a pool the user actually clicked through.
+      db
+        .select({ locationId: lessons.locationId })
+        .from(lessons)
+        .where(and(eq(lessons.householdId, householdId), isNotNull(lessons.locationId)))
+        .orderBy(desc(lessons.createdAt))
+        .limit(1),
     ]);
 
     const household = householdRows[0];
@@ -95,6 +105,7 @@ householdsRouter.get(
         joinedAt: row.joinedAt.toISOString(),
       })),
       swimmerIds: swimmerRows.map((row) => row.id),
+      lastBookedLocationId: lastLocationRows[0]?.locationId ?? null,
     };
 
     res.json(result);
