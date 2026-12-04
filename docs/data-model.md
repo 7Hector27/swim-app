@@ -448,15 +448,18 @@ Named pools (coach-managed) and household home pools. Named pools have `househol
 | `zip` | `text` | no | — | |
 | `household_id` | `uuid` | yes | `NULL` | FK → `households.id` (cascade on delete). `NULL` = named pool; non-null = home pool. |
 | `is_active` | `boolean` | no | `true` | Soft-delete. Inactive rows are kept for past-lesson address preservation. |
+| `is_default` | `boolean` | no | `false` | Coach's default pool for new bookings. Only meaningful on named pools (`household_id IS NULL`); home pools always carry `false`. `/dashboard/book` and `/coach/book` sort the default to the top of the picker and preselect it. |
 | `sort_order` | `integer` | no | `0` | Display order for named pools. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated. |
 
 RLS is enabled. Policies TBD.
 
+**Constraints:** a partial unique index `lesson_locations_one_default_named` on `(is_default)` filtered to `WHERE is_default = true AND household_id IS NULL` enforces at most one default across named pools. The coach's PATCH on `/coach/locations/:id` clears every other named pool's `is_default` inside the same transaction as the set, so the index never sees two true rows mid-write.
+
 **Home pool lifecycle:** `PUT /households/mine/home-pool` inserts a new row and sets `is_active = false` on the prior row (never updates in place). This preserves past lesson addresses when a household changes their pool.
 
-**Seed rows:** Egret Park (45 Ovation, Irvine CA 92620), Swallows Park (60 Lawnwood, Irvine CA 92620), The Commons Park (46 Passage, Irvine CA 92603).
+**Seed rows:** Egret Park (45 Ovation, Irvine CA 92620), Swallows Park (60 Lawnwood, Irvine CA 92620, `is_default = true`), The Commons Park (46 Passage, Irvine CA 92603).
 
 ---
 
