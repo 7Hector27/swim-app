@@ -504,20 +504,6 @@ const SWIMMERS = [
 ];
 
 describe("CalendarConfigRow", () => {
-  // jsdom doesn't ship HTMLDialogElement.{showModal,close} — the pool
-  // picker inside CalendarConfigRow uses the native <dialog> element, so
-  // stub the two methods to the open/close-attribute behavior the
-  // component relies on. Scoped to this describe so the rest of the
-  // file isn't affected.
-  beforeEach(() => {
-    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-      this.setAttribute("open", "");
-    };
-    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-      this.removeAttribute("open");
-    };
-  });
-
   it("lists every pool inside the Change ↦ picker and marks the current one selected", () => {
     const onLocationChange = vi.fn();
     render(
@@ -544,16 +530,18 @@ describe("CalendarConfigRow", () => {
     // Open the picker via the "Change" link.
     fireEvent.click(screen.getByTestId("pool-row-change"));
 
-    // Picker dialog now shows every location, each as a selectable
-    // button; the currently-selected one is marked aria-pressed=true.
-    const dialog = screen.getByTestId("pool-picker-dialog");
-    const sunsetBtn = within(dialog).getByRole("button", { name: /Sunset Pool/ });
-    const oakBtn = within(dialog).getByRole("button", { name: /Oak Park Pool/ });
-    expect(sunsetBtn).toHaveAttribute("aria-pressed", "true");
-    expect(oakBtn).toHaveAttribute("aria-pressed", "false");
+    // Picker is a listbox of role="option" entries; the currently-selected
+    // one carries aria-selected="true".
+    const listbox = screen.getByTestId("pool-picker-dialog");
+    const options = within(listbox).getAllByRole("option");
+    expect(options).toHaveLength(2);
+    const sunsetOption = within(listbox).getByRole("option", { name: /Sunset Pool/ });
+    const oakOption = within(listbox).getByRole("option", { name: /Oak Park Pool/ });
+    expect(sunsetOption).toHaveAttribute("aria-selected", "true");
+    expect(oakOption).toHaveAttribute("aria-selected", "false");
 
     // Tapping another pool fires onLocationChange with its id.
-    fireEvent.click(oakBtn);
+    fireEvent.click(oakOption);
     expect(onLocationChange).toHaveBeenCalledWith("loc-2");
   });
 

@@ -103,14 +103,14 @@ const app = createApp(logger);
 // weekday bookable.
 const TEST_NOW = new Date();
 
-// Per-run random day offset so the two tests in this file don't trip
-// over lessons left behind by earlier runs on the shared ADR 035 test
-// DB. The app has one coach (`getActiveCoachProfile`), so coach-wide
-// slot checks collide across runs if the anchor stays fixed.
-// bookingMaxAdvanceWeeks is forced to 52 in beforeAll (~364 days), so
-// an offset up to ~200 days still fits the window with room for
-// manual-batch and weekly-expansion picks on top.
-const RANDOM_DAY_OFFSET = Math.floor(Math.random() * 180);
+// Booking dates are deterministic relative to TEST_NOW, not randomized.
+// A prior random-offset scheme made the test flaky: ~5% of runs landed
+// the anchor on a date where a leftover pending/approved lesson from an
+// earlier run sat at the same UTC timestamp, which the batch-booking
+// classifier rejects as a slot conflict. cancelConflictingSlots below
+// clears exactly the target slots before each test runs, so the test
+// stays independent of whatever residue the shared ADR 035 DB carries.
+const DAY_OFFSET = 0;
 
 const TEST_PASSWORD = "integration-test-password-1";
 const DELETION_PHRASE = "delete";
@@ -296,6 +296,26 @@ function laDateTimeToUtc(laDate: string, timeOfDay: string): Date {
   return new Date(asUtcIfPst - adjustMs);
 }
 
+// Cancels any pending/approved lessons sitting at the exact UTC start times
+// the current test is about to book. The shared ADR 035 test DB accumulates
+// pending/approved lessons across runs; classifyBatchPick rejects a candidate
+// as a slot conflict if any such lesson sits at the same timestamp. Flipping
+// those rows to 'canceled' removes them from the batch classifier's view
+// without touching FK-linked rows (outbox, batches, lesson_swimmers), which
+// keeps the surrounding deletion assertions untouched.
+async function cancelConflictingSlots(utcStarts: Date[]): Promise<void> {
+  if (utcStarts.length === 0) return;
+  await adminDb()
+    .update(lessons)
+    .set({ status: "canceled", canceledAt: new Date() })
+    .where(
+      and(
+        inArray(lessons.startsAt, utcStarts),
+        inArray(lessons.status, ["pending", "approved"]),
+      ),
+    );
+}
+
 async function seedHomePool(householdId: string, label: string): Promise<string> {
   const rows = await adminDb()
     .insert(lessonLocations)
@@ -351,6 +371,9 @@ async function bookSingle(opts: {
       locationId: opts.locationId,
       swimmerIds: [opts.swimmerId],
     });
+  if (res.status !== 201) {
+    console.error("[bookSingle] non-201", res.status, JSON.stringify(res.body), { startsAt: opts.startsAt });
+  }
   expect(res.status).toBe(201);
   return res.body.id as string;
 }
@@ -374,6 +397,9 @@ async function bookManualBatch(opts: {
         swimmerIds: [opts.swimmerId],
       })),
     });
+  if (res.status !== 201) {
+    console.error("[bookManualBatch] non-201", res.status, JSON.stringify(res.body), { startsAtList: opts.startsAtList });
+  }
   expect(res.status).toBe(201);
   return { batchId: res.body.batchId as string, lessonIds: res.body.lessonIds as string[] };
 }
@@ -407,6 +433,14 @@ async function bookWeeklyBatch(opts: {
       overrides: [],
       skips: [],
     });
+  if (res.status !== 201) {
+    console.error("[bookWeeklyBatch] non-201", res.status, JSON.stringify(res.body), {
+      startLaDate: opts.startLaDate,
+      weekday: opts.weekday,
+      weeks: opts.weeks,
+      timeOfDay: opts.timeOfDay,
+    });
+  }
   expect(res.status).toBe(201);
   return { batchId: res.body.batchId as string, lessonIds: res.body.lessonIds as string[] };
 }
@@ -547,13 +581,27 @@ describe("POST /me/deletion/confirm — solo path, real-flow seed", () => {
 
     // Pick safe LA dates: start 20 days out so bookingMinAdvanceHours is
     // satisfied and the weekly expansion has room to walk forward.
-    const anchorLaDate = addDays(toLaDate(TEST_NOW), 20 + RANDOM_DAY_OFFSET);
+    const anchorLaDate = addDays(toLaDate(TEST_NOW), 20 + DAY_OFFSET);
     const singleStartsAtUtc = laDateTimeToUtc(addDays(anchorLaDate, 0), "16:00");
     const manual1Utc = laDateTimeToUtc(addDays(anchorLaDate, 1), "16:30");
     const manual2Utc = laDateTimeToUtc(addDays(anchorLaDate, 2), "16:30");
     const manual3Utc = laDateTimeToUtc(addDays(anchorLaDate, 3), "16:30");
     const weeklyStartLaDate = addDays(anchorLaDate, 7);
     const weeklyWeekday = new Date(`${weeklyStartLaDate}T12:00:00Z`).getUTCDay() || 7; // ISO 1..7
+    const weekly1Utc = laDateTimeToUtc(weeklyStartLaDate, "17:00");
+    const weekly2Utc = laDateTimeToUtc(addDays(weeklyStartLaDate, 7), "17:00");
+
+    // Scrub any pending/approved lessons leftover from prior runs at the
+    // exact slots this test is about to book, so batch classification can't
+    // trip on shared-DB residue.
+    await cancelConflictingSlots([
+      singleStartsAtUtc,
+      manual1Utc,
+      manual2Utc,
+      manual3Utc,
+      weekly1Utc,
+      weekly2Utc,
+    ]);
 
     // ── Real flows ───────────────────────────────────────────
 
@@ -1061,9 +1109,11 @@ describe("POST /me/deletion/confirm — leave path, real-flow seed", () => {
     // the audit log). The leave path must scrub the manager-authored
     // audit-log payloads but leave the batch + outbox rows intact for the
     // household to continue using.
-    const anchorLaDate = addDays(toLaDate(TEST_NOW), 15 + RANDOM_DAY_OFFSET);
+    const anchorLaDate = addDays(toLaDate(TEST_NOW), 15 + DAY_OFFSET);
     const b1 = laDateTimeToUtc(addDays(anchorLaDate, 0), "16:30");
     const b2 = laDateTimeToUtc(addDays(anchorLaDate, 1), "16:30");
+    // Scrub prior-run residue at this test's target slots before booking.
+    await cancelConflictingSlots([b1, b2]);
     const manualBatch = await bookManualBatch({
       user: manager,
       locationId,
