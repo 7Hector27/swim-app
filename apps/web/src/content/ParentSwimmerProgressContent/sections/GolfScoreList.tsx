@@ -258,7 +258,7 @@ function firstMonth(points: ReadonlyArray<ParentGolfScoreTrendPoint>): string | 
 }
 
 function formatScore(value: number | null): string {
-  if (value === null) return "—";
+  if (value === null) return "-";
   return value.toFixed(1);
 }
 

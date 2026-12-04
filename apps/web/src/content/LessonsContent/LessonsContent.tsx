@@ -24,7 +24,7 @@ export default function LessonsContent() {
           <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
             <h1 className="text-heading mb-4">Lessons</h1>
             <p className="text-text-secondary text-lg max-w-xl mb-12 tablet:mb-16">
-              Every lesson is private — one swimmer, one coach. No groups, no distractions.
+              Every lesson is private: one swimmer, one coach. No groups, no distractions.
             </p>
 
             <div className="grid gap-6 tablet:grid-cols-3">

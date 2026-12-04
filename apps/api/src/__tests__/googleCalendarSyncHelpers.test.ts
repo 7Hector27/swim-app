@@ -42,12 +42,12 @@ function homePool(overrides: Partial<LessonLocation> = {}): LessonLocation {
 describe("formatLocation", () => {
   it("includes the full street address for named pools (public venues)", () => {
     const out = formatLocation(namedPool());
-    expect(out).toBe("Rose Bowl Aquatics — 360 N Arroyo Blvd, Pasadena, CA 91103");
+    expect(out).toBe("Rose Bowl Aquatics, 360 N Arroyo Blvd, Pasadena, CA 91103");
   });
 
   it("drops the street address for home pools and keeps only city + state", () => {
     const out = formatLocation(homePool());
-    expect(out).toBe("Smith home pool — Pasadena, CA");
+    expect(out).toBe("Smith home pool, Pasadena, CA");
     expect(out).not.toContain("123 Private Lane");
     expect(out).not.toContain("91103");
   });

@@ -124,7 +124,7 @@ function TopupResultBanner({ state }: { state: "success" | "cancelled" }) {
         aria-live="polite"
         className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4"
       >
-        <p className="font-body font-semibold">Thanks — your balance is refreshing.</p>
+        <p className="font-body font-semibold">Thanks. Your balance is refreshing.</p>
         <p className="font-body text-sm text-text-secondary-on-section mt-1">
           If it doesn&apos;t update in a moment, refresh the page.
         </p>

@@ -101,7 +101,7 @@ export default function BookResumeBanner({
     >
       {topupSuccess ? (
         <p className="font-body text-sm text-accent-on-section mb-2">
-          Thanks — your balance is refreshing. If the balance looks off, give it a moment and retry.
+          Thanks. Your balance is refreshing. If the balance looks off, give it a moment and retry.
         </p>
       ) : null}
       <p className="font-body text-sm font-semibold uppercase tracking-wide text-text-secondary-on-section">

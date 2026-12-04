@@ -434,7 +434,7 @@ function InlineStatus({ state }: { state: Awaited<ReturnType<typeof confirmDelet
   if (state.status === "phrase_mismatch") {
     return (
       <p aria-live="polite" className="text-danger text-sm">
-        Type the phrase exactly — {DELETION_CONFIRMATION_PHRASE} — to confirm.
+        Type the phrase exactly ({DELETION_CONFIRMATION_PHRASE}) to confirm.
       </p>
     );
   }

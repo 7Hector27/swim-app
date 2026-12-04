@@ -9,9 +9,9 @@ Run these checks from the repo root, in this order, one at a time:
 2. pnpm lint
 3. pnpm test
 4. pnpm test:integration
-5. `rm -rf apps/web/.next && pnpm --filter web build` (on Windows PowerShell: `Remove-Item -Recurse -Force apps/web/.next -ErrorAction SilentlyContinue; pnpm --filter web build`)
+5. `NEXT_DIST_DIR=.next-check rm -rf apps/web/.next-check && NEXT_DIST_DIR=.next-check pnpm --filter web build` (on Windows PowerShell: `Remove-Item -Recurse -Force apps/web/.next-check -ErrorAction SilentlyContinue; $env:NEXT_DIST_DIR = ".next-check"; pnpm --filter web build; Remove-Item Env:NEXT_DIST_DIR`)
 
-Step 5 wipes `apps/web/.next` before building because a stale incremental cache from an earlier interleaved run (integration tests before build, build after a partial run, etc.) has caused `/_not-found` and `Cannot find module './vendor-chunks/...'` prerender errors that disappear on a clean rebuild. Always start from an empty `.next` so a build failure in this step is a real failure.
+Step 5 builds into `.next-check` instead of `.next` so a running `pnpm dev` can never collide with the production build. On Windows, dev and the prod build both writing to the same folder produces intermittent "Invariant: no direct app page entry found for /_not-found" and "Cannot find module './vendor-chunks/...'" prerender errors. `next.config.ts` reads `NEXT_DIST_DIR`; the folder is gitignored. The step wipes `apps/web/.next-check` first so a build failure here is a real failure, not stale cache.
 
 If $ARGUMENTS is "quick", skip step 4.
 

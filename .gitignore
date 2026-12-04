@@ -1,5 +1,10 @@
 node_modules
 .next
+.next-check
+# Next.js writes this per-build with a reference path tied to distDir, so
+# tracking it causes churn when /check and pre-push build into .next-check.
+# Next.js docs explicitly say to gitignore it.
+next-env.d.ts
 dist
 .env
 .env.*

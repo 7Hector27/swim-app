@@ -74,7 +74,7 @@ function formatLessonTimeRange(startsAt: string, durationMinutes: number): strin
       minute: "2-digit",
       hour12: true,
     }).format(d);
-  return `${fmt(start)} – ${fmt(end)}`;
+  return `${fmt(start)} to ${fmt(end)}`;
 }
 
 function formatLessonDateFull(startsAt: string): string {

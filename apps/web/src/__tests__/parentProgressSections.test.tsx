@@ -138,7 +138,7 @@ describe("CoachFocusList", () => {
     );
     const cards = screen.getAllByTestId("parent-coach-focus-card");
     expect(within(cards[0]!).getByTestId("parent-coach-focus-next")).toHaveTextContent(
-      "Advanced — Efficient at race pace on most strokes.",
+      "Advanced: Efficient at race pace on most strokes.",
     );
     expect(within(cards[1]!).queryByTestId("parent-coach-focus-next")).toBeNull();
   });

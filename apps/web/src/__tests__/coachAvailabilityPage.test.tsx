@@ -467,7 +467,7 @@ describe("CoachAvailabilityContent — edit season", () => {
         season({ id: "s2", name: "Winter", startDate: "2026-12-15", endDate: "2027-01-31" }),
       ],
     });
-    expect(screen.getByRole("heading", { name: "2026–27 seasons" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2026 to 27 seasons" })).toBeInTheDocument();
   });
 });
 

@@ -33,7 +33,7 @@ export default function CoachBookingBatchRequest({ payload, siteUrl, replyToEmai
       ? `${payload.approvedCount} auto-approved, ${payload.pendingCount} waiting for you.`
       : payload.pendingCount > 0
         ? `All ${payload.pendingCount} waiting for you to approve or decline.`
-        : `All ${payload.approvedCount} were auto-approved — this is a heads-up.`;
+        : `All ${payload.approvedCount} were auto-approved. This is a heads-up.`;
   return (
     <EmailLayout
       siteUrl={siteUrl}

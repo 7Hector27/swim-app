@@ -214,7 +214,7 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
         if (category.assessedCount === 0) return null;
         return (
           <g key={`dot-${index}`}>
-            <title>{`${category.name}: ${category.average !== null ? category.average.toFixed(1) : "—"}`}</title>
+            <title>{`${category.name}: ${category.average !== null ? category.average.toFixed(1) : "-"}`}</title>
             <circle
               cx={pointCoord.x}
               cy={pointCoord.y}

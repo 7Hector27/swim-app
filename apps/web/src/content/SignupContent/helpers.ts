@@ -30,7 +30,7 @@ export function mapApiResponse(
   ) {
     return {
       status: "error",
-      message: "The policies were updated — refresh and try again.",
+      message: "The policies were updated. Refresh and try again.",
     };
   }
 

@@ -580,7 +580,7 @@ function feedbackFor(
         ) === target,
     )
   ) {
-    return { tone: "danger", message: "Duplicate — already in this meet." };
+    return { tone: "danger", message: "Duplicate. Already in this meet." };
   }
 
   // Find current best for (event, stroke, course). Consider all-time PBs and
@@ -667,7 +667,7 @@ function PendingList({
       if (result.status === "row_errors") {
         onRowErrors(result.rowErrors);
         setBannerError(
-          "Some results couldn't be saved — fix the flagged rows and try again. Nothing was saved.",
+          "Some results couldn't be saved. Fix the flagged rows and try again. Nothing was saved.",
         );
         return;
       }

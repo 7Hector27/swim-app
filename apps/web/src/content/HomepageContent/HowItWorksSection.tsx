@@ -17,7 +17,7 @@ const steps = [
     numeral: "3",
     title: "Book a private lesson",
     description:
-      "Pick an open time on Jason's schedule. Every lesson is one on one.",
+      "Pick an open time on Jason's schedule. Lessons are private: just your swimmer, or siblings together.",
   },
 ];
 

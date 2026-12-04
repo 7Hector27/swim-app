@@ -579,9 +579,9 @@ function formatLocation(location: typeof lessonLocations.$inferSelect): string {
   // keep the full address so Google Maps gives the coach the "View map"
   // link they expect.
   if (location.householdId !== null) {
-    return `${location.name} — ${location.city}, ${location.state}`;
+    return `${location.name}, ${location.city}, ${location.state}`;
   }
-  return `${location.name} — ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
+  return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
 }
 
 async function markLessonSynced(

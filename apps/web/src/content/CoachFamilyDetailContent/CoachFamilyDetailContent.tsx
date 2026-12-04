@@ -869,7 +869,7 @@ function CashOutModal({ householdId, onDone, onClose }: CashOutModalProps) {
             {result.needsManualHandlingCents > 0 && (
               <p className="text-xs text-text-secondary">
                 {formatDollars(result.needsManualHandlingCents)} needs manual
-                handling — see the banner above.
+                handling. See the banner above.
               </p>
             )}
             <div className="flex gap-2 justify-end">

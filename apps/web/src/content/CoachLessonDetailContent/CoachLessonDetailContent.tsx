@@ -127,7 +127,7 @@ export default function CoachLessonDetailContent({ lesson, notes, toastAction }:
                 <Row label="Pool">{lesson.locationName}</Row>
                 {poolAddress !== null && <Row label="Address">{poolAddress}</Row>}
                 <Row label="Duration">{`${lesson.durationMinutes} min`}</Row>
-                <Row label="Swimmers">{swimmerNames || "—"}</Row>
+                <Row label="Swimmers">{swimmerNames || "-"}</Row>
                 <Row label="Type">{lessonType}</Row>
                 {lesson.householdName !== null && (
                   <Row label="Household">{lesson.householdName}</Row>

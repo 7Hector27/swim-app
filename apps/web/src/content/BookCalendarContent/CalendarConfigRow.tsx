@@ -1,13 +1,10 @@
 "use client";
 
 // Single "choices card" that holds the three per-booking decisions, in
-// the order the parent makes them: Who's swimming → Length → Pool. Pool
-// collapses to a one-line summary with a "Change ›" link that opens a
-// small picker dialog so the row stays compact on a narrow phone.
-//
-// Design tokens only; the card is just a rounded border with dividers
-// between sections. Behavior (nonce-driven swimmer-missing feedback,
-// per-pick chip labels in Multiple / Recurring) is unchanged.
+// the order the parent makes them: Who's swimming → Length → Pool. The
+// Pool row shows the current pool and, when more than one pool is
+// available, opens an inline popover listing every pool the family can
+// book. A single-pool household sees the row but no Change control.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -116,9 +113,29 @@ export default function CalendarConfigRow({
 }: Props) {
   const swimmerSectionRef = useRef<HTMLDivElement>(null);
   const firstSwimmerChipRef = useRef<HTMLButtonElement>(null);
+  const poolSectionRef = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState(false);
   const [poolPickerOpen, setPoolPickerOpen] = useState(false);
   const errorVisible = swimmerErrorNonce > 0 && swimmerIds.length === 0;
+
+  useEffect(() => {
+    if (!poolPickerOpen) return;
+    function handleOutside(event: MouseEvent) {
+      const node = poolSectionRef.current;
+      if (!node) return;
+      if (event.target instanceof Node && node.contains(event.target)) return;
+      setPoolPickerOpen(false);
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setPoolPickerOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [poolPickerOpen]);
 
   useEffect(() => {
     if (swimmerErrorNonce === 0) return;
@@ -150,7 +167,8 @@ export default function CalendarConfigRow({
     locations.find((location) => location.id === locationId) ?? null;
   const selectedLocationName =
     selectedLocation?.name ?? (locations.length > 0 ? locations[0]?.name ?? "" : "");
-  const hasPoolRow = locations.length > 1;
+  const showPoolRow = locations.length >= 1;
+  const canChangePool = locations.length > 1;
 
   return (
     <div className="rounded-card border border-border bg-background">
@@ -229,108 +247,80 @@ export default function CalendarConfigRow({
         </div>
       </div>
 
-      {hasPoolRow && (
-        <div className="border-t border-border p-4 tablet:p-5 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
-              Pool
-            </p>
-            <p
-              className="text-sm font-semibold text-text mt-1 truncate"
-              data-testid="pool-row-selected"
+      {showPoolRow && (
+        <div ref={poolSectionRef} className="border-t border-border relative">
+          {canChangePool ? (
+            <button
+              type="button"
+              onClick={() => setPoolPickerOpen((prev) => !prev)}
+              disabled={isLoading}
+              aria-haspopup="listbox"
+              aria-expanded={poolPickerOpen}
+              data-testid="pool-row-change"
+              className="w-full p-4 tablet:p-5 flex items-center justify-between gap-3 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft disabled:opacity-40 disabled:cursor-default"
             >
-              {selectedLocationName || "No pool selected"}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPoolPickerOpen(true)}
-            disabled={isLoading}
-            data-testid="pool-row-change"
-            className="shrink-0 min-h-[44px] px-3 text-sm font-semibold text-link hover:text-link-hover disabled:opacity-40 disabled:cursor-default"
-          >
-            Change <span aria-hidden="true">›</span>
-          </button>
-        </div>
-      )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
+                  Pool
+                </p>
+                <p
+                  className="text-sm font-semibold text-text mt-1 truncate"
+                  data-testid="pool-row-selected"
+                >
+                  {selectedLocationName || "No pool selected"}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm font-semibold text-link flex items-center gap-1">
+                Change
+                <span
+                  aria-hidden="true"
+                  className={`inline-block transition-transform duration-150 motion-reduce:transition-none ${poolPickerOpen ? "rotate-90" : ""}`}
+                >
+                  ›
+                </span>
+              </span>
+            </button>
+          ) : (
+            <div className="p-4 tablet:p-5">
+              <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
+                Pool
+              </p>
+              <p
+                className="text-sm font-semibold text-text mt-1 truncate"
+                data-testid="pool-row-selected"
+              >
+                {selectedLocationName || "No pool selected"}
+              </p>
+            </div>
+          )}
 
-      {hasPoolRow && poolPickerOpen && (
-        <PoolPickerDialog
-          locations={locations}
-          selectedId={locationId}
-          onSelect={(id) => {
-            onLocationChange(id);
-            setPoolPickerOpen(false);
-          }}
-          onClose={() => setPoolPickerOpen(false)}
-        />
-      )}
-    </div>
-  );
-}
-
-// ── Pool picker dialog ──────────────────────────────────────────────────
-//
-// Bottom-sheet on mobile, centered modal on tablet+. Keeps focus trapped
-// via native <dialog>, dismisses on Escape or backdrop click, and emits
-// the chosen pool id straight to the parent — the state machine upstream
-// handles the fetch refresh.
-
-interface PoolPickerDialogProps {
-  locations: Location[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onClose: () => void;
-}
-
-function PoolPickerDialog({
-  locations,
-  selectedId,
-  onSelect,
-  onClose,
-}: PoolPickerDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
-  function handleBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) onClose();
-  }
-
-  return (
-    <dialog
-      ref={dialogRef}
-      onClose={onClose}
-      onClick={handleBackdrop}
-      aria-labelledby="pool-picker-title"
-      data-testid="pool-picker-dialog"
-      className="bg-transparent p-0 m-0 inset-0 w-full h-full max-w-full max-h-full backdrop:bg-ink/60"
-    >
-      <div className="min-h-full flex items-end tablet:items-center justify-center p-0 tablet:p-4">
-        <div className="w-full max-w-[420px] bg-background rounded-t-card tablet:rounded-card border border-border p-5 flex flex-col gap-3">
-          <h2
-            id="pool-picker-title"
-            className="font-heading text-xl text-heading"
-          >
-            Pool
-          </h2>
-          <ul className="flex flex-col divide-y divide-border">
-            {locations.map((location) => {
-              const active = location.id === selectedId;
-              return (
-                <li key={location.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(location.id)}
-                    aria-pressed={active}
-                    className="w-full min-h-[48px] px-1 py-3 flex items-center gap-3 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft"
+          {canChangePool && poolPickerOpen && (
+            <ul
+              role="listbox"
+              aria-label="Pool"
+              data-testid="pool-picker-dialog"
+              className="absolute left-3 right-3 tablet:left-4 tablet:right-4 top-full -mt-1 z-20 bg-background border border-border rounded-card shadow-lg p-1 max-h-80 overflow-y-auto flex flex-col"
+            >
+              {locations.map((location) => {
+                const active = location.id === locationId;
+                function selectPool() {
+                  onLocationChange(location.id);
+                  setPoolPickerOpen(false);
+                }
+                return (
+                  <li
+                    key={location.id}
+                    role="option"
+                    aria-selected={active}
+                    tabIndex={0}
+                    onClick={selectPool}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectPool();
+                      }
+                    }}
+                    className="w-full min-h-[48px] px-3 py-3 flex items-center gap-3 text-left rounded-md transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   >
                     <span
                       aria-hidden="true"
@@ -356,20 +346,13 @@ function PoolPickerDialog({
                         </span>
                       )}
                     </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] mt-1 text-sm font-semibold text-text-secondary hover:text-text"
-          >
-            Cancel
-          </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-      </div>
-    </dialog>
+      )}
+    </div>
   );
 }

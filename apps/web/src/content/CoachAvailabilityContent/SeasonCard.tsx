@@ -28,7 +28,7 @@ export default function SeasonCard({ season, onEdit }: Props) {
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           <span className="text-xs text-text-secondary whitespace-nowrap">
-            {formatMonthDay(season.startDate)} – {formatMonthDay(season.endDate)}
+            {formatMonthDay(season.startDate)} to {formatMonthDay(season.endDate)}
           </span>
           <button
             type="button"

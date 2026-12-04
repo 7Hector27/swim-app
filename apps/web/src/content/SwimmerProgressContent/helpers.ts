@@ -9,7 +9,7 @@ import type {
 export function currentLevelDisplay(level: SkillCurrentLevel): string {
   if (level.notLegal) return "Not legal";
   if (level.noConcept) return "No concept";
-  if (level.grade === null) return "—";
+  if (level.grade === null) return "-";
   return String(level.grade);
 }
 

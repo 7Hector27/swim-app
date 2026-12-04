@@ -125,7 +125,7 @@ export default function MeasurementInput({ skill, draft, draftKey, onChange, iss
           Measurement
         </span>
         <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
-          Measurements in {skill.unit} can&apos;t be saved yet — record this in the note below.
+          Measurements in {skill.unit} can&apos;t be saved yet. Record this in the note below.
         </p>
       </div>
     );

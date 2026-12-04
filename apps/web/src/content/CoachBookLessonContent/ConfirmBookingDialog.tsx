@@ -213,8 +213,8 @@ export default function ConfirmBookingDialog({
                 data-testid="coach-charge-short-hint"
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
-                Family is short by {formatDollars(priceCents - balanceCents)} —
-                choose Free lesson, or ask them to top up.
+                Family is short by {formatDollars(priceCents - balanceCents)}.
+                Choose Free lesson, or ask them to top up.
               </p>
             )}
           </div>

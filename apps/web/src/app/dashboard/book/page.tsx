@@ -56,7 +56,11 @@ export default async function BookPage(props: {
   const householdFailed = household === null;
   const isViewer = !householdFailed && household.myRole === "viewer";
   const householdId = householdFailed ? null : household.id;
+  // GET /locations already returns rows in (isDefault DESC, sortOrder ASC)
+  // order, so the client-side preselect and the picker both naturally lead
+  // with the coach's default pool.
   const locations = locationsResult.data.map(({ id, name, isHomePool }) => ({ id, name, isHomePool }));
+  const preselectedLocationId = locations[0]?.id ?? null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">
@@ -74,6 +78,7 @@ export default async function BookPage(props: {
             householdFailed={householdFailed}
             initialView={initialView}
             balanceCents={balanceResult !== null ? balanceResult.balanceCents : null}
+            preselectedLocationId={preselectedLocationId}
             {...(initialDate !== undefined && { initialDate })}
           />
         </div>

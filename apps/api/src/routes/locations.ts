@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import type { LessonLocation, SetHomePoolBody } from "@swim-app/shared";
 import { SetHomePoolBodySchema } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -15,7 +15,14 @@ export const locationsRouter = Router();
 
 locationsRouter.use(requireUser, requireParent, requireHouseholdMember);
 
-// GET /locations — named pools + caller's home pool
+// GET /locations — named pools + caller's home pool.
+//
+// Rows are already sorted into the client's preselect order:
+// `is_default DESC` puts the coach's default pool at index 0, then
+// `sort_order ASC` falls back to the configured display order for
+// everything else. The `is_default` flag itself is a coach-configuration
+// field that parents have no use for past this sort, so it's omitted
+// from the response body.
 locationsRouter.get(
   "/",
   validate({}),
@@ -32,7 +39,7 @@ locationsRouter.get(
           ),
         ),
       )
-      .orderBy(lessonLocations.sortOrder);
+      .orderBy(desc(lessonLocations.isDefault), asc(lessonLocations.sortOrder));
 
     const body: LessonLocation[] = rows.map((row) => ({
       id: row.id,
@@ -101,6 +108,7 @@ export function registerHomePoolRoutes(router: Router): void {
         zip: newLocation.zip,
         isHomePool: true,
         isActive: true,
+        isDefault: false,
         sortOrder: newLocation.sortOrder,
       };
 

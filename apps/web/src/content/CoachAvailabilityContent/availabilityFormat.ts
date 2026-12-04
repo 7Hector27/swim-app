@@ -17,7 +17,7 @@ export function formatTeachesDays(days: readonly number[]): string {
 
 // Converts "15:00" -> "3:00 pm", nullable passthrough.
 export function formatTime12(time: string | null): string {
-  if (time === null) return "—";
+  if (time === null) return "-";
   const [hoursStr, minutesStr] = time.split(":") as [string, string];
   const hours = Number(hoursStr);
   const minutes = minutesStr;
@@ -75,7 +75,7 @@ export function dayOfMonth(dateIso: string): number {
 }
 
 export function formatWindowRange(start: string, end: string): string {
-  return `${formatTime12(start)} – ${formatTime12(end)}`;
+  return `${formatTime12(start)} to ${formatTime12(end)}`;
 }
 
 // "2026-06-15T18:00:00-07:00" -> { date: "Jun 15", time: "6:00 pm" } in LA.

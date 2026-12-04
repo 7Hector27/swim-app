@@ -159,7 +159,7 @@ export default function SwimmersTable({ swimmers }: SwimmersTableProps) {
                   <td className="px-5 py-3 text-text-secondary">
                     {swimmer.memberNames.length > 0
                       ? swimmer.memberNames.join(", ")
-                      : "—"}
+                      : "-"}
                   </td>
                   <td className="px-5 py-3 whitespace-nowrap">
                     {swimmer.lastLesson ? (

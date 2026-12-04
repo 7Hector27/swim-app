@@ -109,7 +109,7 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
 }
 
 function formatStat(value: number | undefined): string {
-  return value === undefined ? "—" : String(value);
+  return value === undefined ? "-" : String(value);
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────

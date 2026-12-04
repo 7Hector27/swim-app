@@ -122,6 +122,10 @@ UI follows the jg-swim-design skill. Never hardcode hex values or Tailwind's def
 
 Don't use inline `style` for anything a class, token, or global rule covers. Inline `style` is only for values computed at runtime.
 
+**Copy rules**
+
+User-facing copy never uses em dashes (—). Rewrite with a period, comma, colon, or parentheses, whichever reads best for the sentence. For numeric or date ranges, use "to" ("4 to 7 PM", "Sep 1 to Dec 31"), not an en dash. This applies to page content, FAQ, policies, button and form labels, error and empty states, page metadata (titles, descriptions), and email templates. Code comments and `docs/` files are not user-facing and are not covered by this rule.
+
 ## Design skills
 
 - **jg-swim-design** owns the brand: colors, tokens, fonts, visual motifs, component shapes, section rhythm, and layout rules.

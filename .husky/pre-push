@@ -17,6 +17,12 @@ run_step() {
 run_step "pnpm typecheck" pnpm typecheck
 run_step "pnpm lint" pnpm lint
 run_step "pnpm test" pnpm test
+
+# Build into .next-check instead of .next so a running `pnpm dev` can't
+# collide with the production build and trigger intermittent Windows
+# "Invariant: /_not-found" / "Cannot find vendor-chunks" prerender
+# errors. next.config.ts reads NEXT_DIST_DIR; the folder is gitignored.
+export NEXT_DIST_DIR=.next-check
 run_step "pnpm --filter web build" pnpm --filter web build
 
 echo ""

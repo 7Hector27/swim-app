@@ -5,7 +5,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/.next/**", "**/dist/**", "**/next-env.d.ts", ".claude/worktrees/**"] },
+  { ignores: ["**/node_modules/**", "**/.next/**", "**/.next-check/**", "**/dist/**", "**/next-env.d.ts", ".claude/worktrees/**"] },
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {

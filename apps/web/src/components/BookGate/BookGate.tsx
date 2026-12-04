@@ -195,7 +195,7 @@ function NoSwimmersModal({ onClose }: ModalProps) {
         Add your swimmer first
       </h2>
       <p className="text-sm text-text-secondary text-center max-w-xs mx-auto">
-        Booking needs someone on the lesson. Add their name and birthday — it
+        Booking needs someone on the lesson. Add their name and birthday. It
         takes a minute.
       </p>
       <div className="flex flex-col gap-2">
@@ -248,8 +248,8 @@ function LowFundsModal({ onClose }: ModalProps) {
         Add funds before booking
       </h2>
       <p className="text-sm text-text-secondary text-center max-w-xs mx-auto">
-        Your balance is below one lesson. You can still browse available times
-        — you&apos;ll need credit when you Confirm.
+        Your balance is below one lesson. You can still browse available times,
+        but you&apos;ll need credit when you Confirm.
       </p>
       <div className="flex flex-col gap-2">
         <Link

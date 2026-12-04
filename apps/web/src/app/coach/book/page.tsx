@@ -64,9 +64,18 @@ export default async function CoachBookPage({ searchParams }: Props) {
   const initialSwimmerIds = computeInitialSwimmerIds(initialHousehold, params.swimmer);
 
   // /coach/locations returns every named pool (including deactivated ones).
-  // Drop inactive pools here — the coach's availability editor hides them
-  // from the booking flow once set inactive.
-  const namedPools = coachLocationsResult.data.filter((pool) => pool.isActive);
+  // Drop inactive pools here, and sort the coach's default to the top so
+  // Step2TimePicker's chip row leads with it under the home-pool entry.
+  const namedPools = coachLocationsResult.data
+    .filter((pool) => pool.isActive)
+    .sort((a, b) => {
+      if (a.isDefault && !b.isDefault) return -1;
+      if (!a.isDefault && b.isDefault) return 1;
+      return a.sortOrder - b.sortOrder;
+    });
+  // Coach booking always preselects the coach's default pool when one is
+  // set. Null falls back to the picker's own first-option fallback.
+  const defaultLocationId = namedPools.find((pool) => pool.isDefault)?.id ?? null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">
@@ -76,6 +85,7 @@ export default async function CoachBookPage({ searchParams }: Props) {
             initialHousehold={initialHousehold}
             initialSwimmerIds={initialSwimmerIds}
             namedPools={namedPools}
+            defaultLocationId={defaultLocationId}
             bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
           />
         </div>

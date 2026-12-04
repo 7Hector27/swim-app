@@ -340,7 +340,7 @@ function TimesPane({
       )}
       {meetsFailed && !swimsFailed && (
         <InlineError
-          message="Couldn't load the meets list — Add meet time is unavailable until reload."
+          message="Couldn't load the meets list. Add meet time is unavailable until reload."
           reloadOnRetry
         />
       )}
@@ -1125,7 +1125,7 @@ function FamilyBalanceSnippet({
     balanceCents !== null && balanceCents < FAMILY_LOW_BALANCE_THRESHOLD_CENTS;
   const display =
     balanceCents === null
-      ? "—"
+      ? "-"
       : `$${Math.floor(balanceCents / 100).toLocaleString("en-US")}.${String(
           Math.abs(balanceCents % 100),
         ).padStart(2, "0")}`;

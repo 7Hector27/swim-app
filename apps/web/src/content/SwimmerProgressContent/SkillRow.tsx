@@ -193,7 +193,7 @@ function CoachSkillEditList({
             ? "No concept"
             : point.grade !== null
               ? String(point.grade)
-              : "—";
+              : "-";
         const previousLabel = previousValueLabel(point.previousValue);
         return (
           <li key={point.id} className="flex flex-col gap-1 py-2 text-xs">
@@ -246,7 +246,7 @@ function SingleBadge({ level }: { level: Level }) {
   if (level.noConcept) {
     return <Pill label="No concept" tone="muted" />;
   }
-  if (level.grade === null) return <span className="text-xs text-text-secondary">—</span>;
+  if (level.grade === null) return <span className="text-xs text-text-secondary">-</span>;
   return <Pill label={String(level.grade)} tone="neutral" />;
 }
 
@@ -272,13 +272,13 @@ function SideBadge({ label, level }: { label: "L" | "R"; level: Level }) {
         className="text-xs px-1.5 py-0.5 rounded-md border tabular-nums"
         style={{ borderColor: "var(--color-border)", color: "var(--color-text-secondary)" }}
       >
-        {label} —
+        {label} -
       </span>
     );
   }
   if (level.notLegal) return <Pill label={`${label} Not legal`} tone="danger" />;
   if (level.noConcept) return <Pill label={`${label} No concept`} tone="muted" />;
-  return <Pill label={`${label} ${level.grade ?? "—"}`} tone="neutral" />;
+  return <Pill label={`${label} ${level.grade ?? "-"}`} tone="neutral" />;
 }
 
 function AsymmetryDot({ asymmetry }: { asymmetry: number | null }) {

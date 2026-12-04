@@ -10,7 +10,7 @@ import type { CatalogIndexEntry } from "@/lib/screenGroups";
 export function currentLevelDisplay(level: SkillCurrentLevel): string {
   if (level.notLegal) return "DQ";
   if (level.noConcept) return "NC";
-  if (level.grade === null) return "—";
+  if (level.grade === null) return "-";
   return String(level.grade);
 }
 
@@ -30,15 +30,15 @@ export function formatStartGradeDisplay(result: StartGradeResult, slugToName: (s
   if (result.status === "graded") return String(result.grade);
   if (result.missing.length === 0) return "In progress";
   const names = result.missing.slice(0, 2).map(slugToName).join(", ");
-  return `In progress — needs ${names}`;
+  return `In progress, needs ${names}`;
 }
 
 export const LEVEL_DESCRIPTIONS: Record<number, string> = {
-  1: "Just getting started — learning the basic movement",
-  2: "Developing — shows the skill sometimes, not yet consistent",
-  3: "Consistent — performs the skill correctly most of the time",
-  4: "Strong — reliable technique with good confidence",
-  5: "Mastered — excellent form, performed consistently",
+  1: "Just getting started: learning the basic movement",
+  2: "Developing: shows the skill sometimes, not yet consistent",
+  3: "Consistent: performs the skill correctly most of the time",
+  4: "Strong: reliable technique with good confidence",
+  5: "Mastered: excellent form, performed consistently",
 };
 
 export const SPECIAL_DESCRIPTIONS = {
@@ -232,18 +232,18 @@ export function rowLevelLabel(skill: ParentSkillProgress): string {
     if (fallback === null) return "Not rated";
     if (fallback.notLegal) return "DQ";
     if (fallback.noConcept) return "No concept";
-    return "—";
+    return "-";
   }
   const current = skill.current;
   if (current === null) return "Not rated";
   if (current.notLegal) return "DQ";
   if (current.noConcept) return "No concept";
-  if (current.grade === null) return "—";
+  if (current.grade === null) return "-";
   const grade = current.grade;
   if (grade === 1 || grade === 2 || grade === 3 || grade === 4 || grade === 5) {
     return LEVEL_NAMES[grade];
   }
-  return "—";
+  return "-";
 }
 
 // Pip count (1..5) for the mini five-step bar in the row header. Null

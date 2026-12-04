@@ -29,6 +29,7 @@ const POOL: LessonLocation = {
   zip: "92620",
   isHomePool: false,
   isActive: true,
+  isDefault: false,
   sortOrder: 0,
 };
 

@@ -92,7 +92,7 @@ export function buildAriaLabel(lanes: ReadonlyArray<Lane>): string {
   return lanes
     .map((lane) => {
       if (!laneIsRated(lane)) return `${lane.name}: not rated yet`;
-      const avg = lane.currentAverage !== null ? lane.currentAverage.toFixed(1) : "—";
+      const avg = lane.currentAverage !== null ? lane.currentAverage.toFixed(1) : "-";
       return `${lane.name}: average ${avg}, ${lane.currentAssessedCount} of ${lane.totalCount} skills rated`;
     })
     .join(". ");
