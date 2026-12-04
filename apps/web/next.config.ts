@@ -130,6 +130,14 @@ const securityHeaders = [
 
 const config: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "../../"),
+  // CI/pre-push/`/check` builds set NEXT_DIST_DIR=.next-check so they
+  // never share apps/web/.next with a running `pnpm dev`. On Windows
+  // in particular, the two processes writing the same folder produces
+  // the intermittent "Invariant: no direct app page entry found for
+  // /_not-found" and "Cannot find module './vendor-chunks/...'" errors.
+  // The variable is unset in normal dev + prod deploys, which keep
+  // writing to .next.
+  distDir: process.env["NEXT_DIST_DIR"] ?? ".next",
   // Audit item 1 — stop emitting `X-Powered-By: Next.js`.
   poweredByHeader: false,
   async headers() {
