@@ -371,9 +371,6 @@ async function bookSingle(opts: {
       locationId: opts.locationId,
       swimmerIds: [opts.swimmerId],
     });
-  if (res.status !== 201) {
-    console.error("[bookSingle] non-201", res.status, JSON.stringify(res.body), { startsAt: opts.startsAt });
-  }
   expect(res.status).toBe(201);
   return res.body.id as string;
 }
@@ -397,9 +394,6 @@ async function bookManualBatch(opts: {
         swimmerIds: [opts.swimmerId],
       })),
     });
-  if (res.status !== 201) {
-    console.error("[bookManualBatch] non-201", res.status, JSON.stringify(res.body), { startsAtList: opts.startsAtList });
-  }
   expect(res.status).toBe(201);
   return { batchId: res.body.batchId as string, lessonIds: res.body.lessonIds as string[] };
 }
@@ -433,14 +427,6 @@ async function bookWeeklyBatch(opts: {
       overrides: [],
       skips: [],
     });
-  if (res.status !== 201) {
-    console.error("[bookWeeklyBatch] non-201", res.status, JSON.stringify(res.body), {
-      startLaDate: opts.startLaDate,
-      weekday: opts.weekday,
-      weeks: opts.weeks,
-      timeOfDay: opts.timeOfDay,
-    });
-  }
   expect(res.status).toBe(201);
   return { batchId: res.body.batchId as string, lessonIds: res.body.lessonIds as string[] };
 }
