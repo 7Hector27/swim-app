@@ -26,7 +26,6 @@ describe("fetchHousehold", () => {
         myRole: "owner",
         members: [],
         swimmerIds: [],
-        lastBookedLocationId: null,
       }),
     });
     const result = await fetchHousehold("token");

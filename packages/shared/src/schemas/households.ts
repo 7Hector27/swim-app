@@ -26,11 +26,6 @@ export const HouseholdResponseSchema = z.object({
   myRole: HouseholdRoleSchema,
   members: z.array(HouseholdMemberSchema),
   swimmerIds: z.array(z.string().uuid()),
-  // Pool id of the household's most recently booked lesson (any status),
-  // or null if the household has never booked. Used by /dashboard/book to
-  // preselect the family's familiar pool before falling back to the coach
-  // default.
-  lastBookedLocationId: z.string().uuid().nullable(),
 });
 
 export type HouseholdResponse = z.infer<typeof HouseholdResponseSchema>;
