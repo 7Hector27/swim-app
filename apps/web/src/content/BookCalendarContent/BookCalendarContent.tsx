@@ -99,9 +99,9 @@ interface Props {
   // "balance unknown" and relies on the server's 422 insufficient_balance
   // response.
   balanceCents?: number | null;
-  // Resolved on the server using: last-booked pool → coach default → first.
-  // Null when the household has no locations at all. Falls back to the
-  // first location id when omitted (older test callers).
+  // Resolved on the server using: coach default → first. Null when the
+  // household has no locations at all. Falls back to the first location
+  // id when omitted (older test callers).
   preselectedLocationId?: string | null;
 }
 

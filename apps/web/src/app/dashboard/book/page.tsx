@@ -56,23 +56,20 @@ export default async function BookPage(props: {
   const householdFailed = household === null;
   const isViewer = !householdFailed && household.myRole === "viewer";
   const householdId = householdFailed ? null : household.id;
-  const lastBookedLocationId = householdFailed ? null : household.lastBookedLocationId;
-  const locations = locationsResult.data.map(({ id, name, isHomePool }) => ({ id, name, isHomePool }));
-  // Preselection order for /dashboard/book:
-  //   1. the family's most recently booked pool
-  //   2. the coach's default pool
-  //   3. the first pool in the list
-  const defaultPoolId =
-    locationsResult.data.find((loc) => loc.isDefault)?.id ?? null;
-  const preselectedLocationId =
-    (lastBookedLocationId && locations.some((loc) => loc.id === lastBookedLocationId)
-      ? lastBookedLocationId
-      : null) ??
-    (defaultPoolId && locations.some((loc) => loc.id === defaultPoolId)
-      ? defaultPoolId
-      : null) ??
-    locations[0]?.id ??
-    null;
+  // Sort the coach's default pool to the top so the preselected pool and the
+  // picker both lead with it. Named pools without the default flag fall back
+  // to their configured sortOrder, which keeps Egret / The Commons Park in
+  // their usual positions.
+  const sortedLocations = [...locationsResult.data].sort((a, b) => {
+    if (a.isDefault && !b.isDefault) return -1;
+    if (!a.isDefault && b.isDefault) return 1;
+    return a.sortOrder - b.sortOrder;
+  });
+  const locations = sortedLocations.map(({ id, name, isHomePool }) => ({ id, name, isHomePool }));
+  // Preselect: coach default → first pool. The sort above puts the default
+  // at index 0 when one is set, so the first-pool fallback and the default
+  // collapse to the same expression.
+  const preselectedLocationId = locations[0]?.id ?? null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">
