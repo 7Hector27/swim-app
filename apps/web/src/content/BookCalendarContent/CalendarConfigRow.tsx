@@ -303,43 +303,49 @@ export default function CalendarConfigRow({
             >
               {locations.map((location) => {
                 const active = location.id === locationId;
+                function selectPool() {
+                  onLocationChange(location.id);
+                  setPoolPickerOpen(false);
+                }
                 return (
-                  <li key={location.id}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onClick={() => {
-                        onLocationChange(location.id);
-                        setPoolPickerOpen(false);
-                      }}
-                      className="w-full min-h-[48px] px-3 py-3 flex items-center gap-3 text-left rounded-md transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft"
+                  <li
+                    key={location.id}
+                    role="option"
+                    aria-selected={active}
+                    tabIndex={0}
+                    onClick={selectPool}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectPool();
+                      }
+                    }}
+                    className="w-full min-h-[48px] px-3 py-3 flex items-center gap-3 text-left rounded-md transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
+                        active ? "border-accent" : "border-border",
+                      ].join(" ")}
                     >
                       <span
-                        aria-hidden="true"
                         className={[
-                          "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                          active ? "border-accent" : "border-border",
+                          "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
+                          active ? "bg-accent scale-100" : "scale-0",
                         ].join(" ")}
-                      >
-                        <span
-                          className={[
-                            "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                            active ? "bg-accent scale-100" : "scale-0",
-                          ].join(" ")}
-                        />
+                      />
+                    </span>
+                    <span className="flex-1 min-w-0 flex items-center gap-2">
+                      <span className="text-sm font-semibold text-text truncate">
+                        {location.name}
                       </span>
-                      <span className="flex-1 min-w-0 flex items-center gap-2">
-                        <span className="text-sm font-semibold text-text truncate">
-                          {location.name}
+                      {location.isHomePool && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
+                          Home
                         </span>
-                        {location.isHomePool && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
-                            Home
-                          </span>
-                        )}
-                      </span>
-                    </button>
+                      )}
+                    </span>
                   </li>
                 );
               })}
