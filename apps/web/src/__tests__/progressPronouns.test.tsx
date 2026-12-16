@@ -177,6 +177,7 @@ const COACH_SWIMMER: CoachSwimmerDetail = {
   lastLesson: null,
   members: [],
   homePool: null,
+  lastEvaluatedAt: null,
 };
 
 const PARENT_SWIMMER: ParentSwimmer = {

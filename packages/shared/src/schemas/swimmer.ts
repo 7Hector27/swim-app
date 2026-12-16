@@ -219,6 +219,10 @@ export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
       zip: z.string(),
     })
     .nullable(),
+  // Most recent saved evaluation session date (YYYY-MM-DD). Drafts don't
+  // count — they live in a separate table. Null when the swimmer has never
+  // been evaluated.
+  lastEvaluatedAt: z.string().date().nullable(),
 });
 
 export type CoachSwimmerDetail = z.infer<typeof CoachSwimmerDetailSchema>;

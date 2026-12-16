@@ -173,55 +173,71 @@ coachSwimmersRouter.get(
       return;
     }
 
-    const [clubRows, regRows, memberRows, homePoolRows, householdRows, lastLessonBySwimmer] =
-      await Promise.all([
-        db
-          .select({
-            id: swimmerClubs.id,
-            swimmerId: swimmerClubs.swimmerId,
-            clubId: swimmerClubs.clubId,
-            clubName: clubs.name,
-            otherClubName: swimmerClubs.otherClubName,
-            createdAt: swimmerClubs.createdAt,
-            updatedAt: swimmerClubs.updatedAt,
-          })
-          .from(swimmerClubs)
-          .leftJoin(clubs, eq(swimmerClubs.clubId, clubs.id))
-          .where(eq(swimmerClubs.swimmerId, swimmerId)),
-        db
-          .select({ swimmerId: leagueRegistrations.swimmerId, league: leagueRegistrations.league })
-          .from(leagueRegistrations)
-          .where(activeRegsWhere([swimmerId])),
-        db
-          .select({ fullName: profiles.fullName, phone: profiles.phone })
-          .from(householdMembers)
-          .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
-          .where(eq(householdMembers.householdId, swimmer.householdId)),
-        db
-          .select({
-            address: lessonLocations.address,
-            city: lessonLocations.city,
-            state: lessonLocations.state,
-            zip: lessonLocations.zip,
-          })
-          .from(lessonLocations)
-          .where(
-            and(
-              eq(lessonLocations.householdId, swimmer.householdId),
-              eq(lessonLocations.isActive, true),
-            ),
-          )
-          .limit(1),
-        db
-          .select({ name: households.name })
-          .from(households)
-          .where(eq(households.id, swimmer.householdId))
-          .limit(1),
-        fetchLastLessonsForSwimmers([swimmerId], nowUtc()),
-      ]);
+    const [
+      clubRows,
+      regRows,
+      memberRows,
+      homePoolRows,
+      householdRows,
+      lastLessonBySwimmer,
+      lastEvaluationRows,
+    ] = await Promise.all([
+      db
+        .select({
+          id: swimmerClubs.id,
+          swimmerId: swimmerClubs.swimmerId,
+          clubId: swimmerClubs.clubId,
+          clubName: clubs.name,
+          otherClubName: swimmerClubs.otherClubName,
+          createdAt: swimmerClubs.createdAt,
+          updatedAt: swimmerClubs.updatedAt,
+        })
+        .from(swimmerClubs)
+        .leftJoin(clubs, eq(swimmerClubs.clubId, clubs.id))
+        .where(eq(swimmerClubs.swimmerId, swimmerId)),
+      db
+        .select({ swimmerId: leagueRegistrations.swimmerId, league: leagueRegistrations.league })
+        .from(leagueRegistrations)
+        .where(activeRegsWhere([swimmerId])),
+      db
+        .select({ fullName: profiles.fullName, phone: profiles.phone })
+        .from(householdMembers)
+        .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+        .where(eq(householdMembers.householdId, swimmer.householdId)),
+      db
+        .select({
+          address: lessonLocations.address,
+          city: lessonLocations.city,
+          state: lessonLocations.state,
+          zip: lessonLocations.zip,
+        })
+        .from(lessonLocations)
+        .where(
+          and(
+            eq(lessonLocations.householdId, swimmer.householdId),
+            eq(lessonLocations.isActive, true),
+          ),
+        )
+        .limit(1),
+      db
+        .select({ name: households.name })
+        .from(households)
+        .where(eq(households.id, swimmer.householdId))
+        .limit(1),
+      fetchLastLessonsForSwimmers([swimmerId], nowUtc()),
+      // Most recent saved evaluation. Drafts live in evaluation_drafts, so
+      // every row here is already a finalized session — no status filter.
+      db
+        .select({ sessionDate: evaluationSessions.sessionDate })
+        .from(evaluationSessions)
+        .where(eq(evaluationSessions.swimmerId, swimmerId))
+        .orderBy(desc(evaluationSessions.sessionDate))
+        .limit(1),
+    ]);
 
     const homePool = homePoolRows[0] ?? null;
     const lastLessonRaw = lastLessonBySwimmer.get(swimmerId);
+    const lastEvaluatedAt = lastEvaluationRows[0]?.sessionDate ?? null;
 
     const result: CoachSwimmerDetail = {
       id: swimmer.id,
@@ -246,6 +262,7 @@ coachSwimmersRouter.get(
       lastLesson: lastLessonRaw
         ? { id: lastLessonRaw.id, startsAt: toISO(lastLessonRaw.startsAt) }
         : null,
+      lastEvaluatedAt,
     };
 
     res.json(result);

@@ -67,6 +67,7 @@ const TEST_SWIMMER = {
   householdName: "Smith",
   birthMonthYear: "2013-01",
   homePool: null,
+  lastEvaluatedAt: null,
   createdAt: "2024-01-01T00:00:00Z",
   updatedAt: "2024-01-01T00:00:00Z",
 };
