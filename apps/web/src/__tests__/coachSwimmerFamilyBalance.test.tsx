@@ -37,6 +37,8 @@ const SWIMMER = {
   householdName: "Smith",
   birthMonthYear: "2013-01",
   homePool: null,
+  lastEvaluatedAt: null,
+  nextLesson: null,
   createdAt: "2024-01-01T00:00:00Z",
   updatedAt: "2024-01-01T00:00:00Z",
 };

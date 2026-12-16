@@ -200,6 +200,17 @@ export const CoachSwimmerSchema = z.object({
 
 export type CoachSwimmer = z.infer<typeof CoachSwimmerSchema>;
 
+// Next upcoming lesson for a swimmer on the coach detail page. "Upcoming" =
+// starts_at in the future and status IN ('pending','approved'). Null when
+// nothing is on the books. Powers the "Next lesson" glance tile.
+export const CoachSwimmerNextLessonSchema = z.object({
+  id: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+  status: z.enum(["pending", "approved"]),
+  poolName: z.string().nullable(),
+});
+export type CoachSwimmerNextLesson = z.infer<typeof CoachSwimmerNextLessonSchema>;
+
 export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   birthDate: z.string().date(),
   // Household the swimmer belongs to. Used by the coach "Book lesson"
@@ -219,6 +230,11 @@ export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
       zip: z.string(),
     })
     .nullable(),
+  // Most recent saved evaluation session date (YYYY-MM-DD). Drafts don't
+  // count — they live in a separate table. Null when the swimmer has never
+  // been evaluated.
+  lastEvaluatedAt: z.string().date().nullable(),
+  nextLesson: CoachSwimmerNextLessonSchema.nullable(),
 });
 
 export type CoachSwimmerDetail = z.infer<typeof CoachSwimmerDetailSchema>;

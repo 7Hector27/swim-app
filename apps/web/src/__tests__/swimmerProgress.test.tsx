@@ -37,6 +37,8 @@ const swimmer: CoachSwimmerDetail = {
   birthMonthYear: "2013-01",
   members: [],
   homePool: null,
+  lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 const emptyProgress: SwimmerProgressResponse = {

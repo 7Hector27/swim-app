@@ -57,6 +57,8 @@ const SWIMMER: CoachSwimmerDetail = {
   householdId: "00000000-0000-0000-0000-000000000ff0",
   members: [],
   homePool: null,
+  lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 const SCREENS: ScreensResponse = [

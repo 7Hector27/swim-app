@@ -45,6 +45,8 @@ const SWIMMER: CoachSwimmerDetail = {
   birthMonthYear: "2013-01",
   members: [],
   homePool: null,
+  lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 function makeItem(options: {

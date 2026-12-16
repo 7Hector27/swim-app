@@ -105,6 +105,8 @@ const testSwimmer = {
   householdName: "Smith",
   birthMonthYear: "2013-01",
   homePool: null,
+  lastEvaluatedAt: null,
+  nextLesson: null,
   createdAt: now,
   updatedAt: now,
 };

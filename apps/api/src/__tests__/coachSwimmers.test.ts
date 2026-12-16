@@ -148,6 +148,26 @@ function householdsDetailSelect(name: string) {
   return { from: vi.fn().mockReturnValue({ where }) };
 }
 
+function lastEvaluationSelect(sessionDate: string | null) {
+  const rows = sessionDate ? [{ sessionDate }] : [];
+  const limit = vi.fn().mockResolvedValue(rows);
+  const orderBy = vi.fn().mockReturnValue({ limit });
+  const where = vi.fn().mockReturnValue({ orderBy });
+  return { from: vi.fn().mockReturnValue({ where }) };
+}
+
+function nextLessonSelect(
+  row: { id: string; startsAt: Date; status: "pending" | "approved"; poolName: string | null } | null,
+) {
+  const rows = row ? [row] : [];
+  const limit = vi.fn().mockResolvedValue(rows);
+  const orderBy = vi.fn().mockReturnValue({ limit });
+  const where = vi.fn().mockReturnValue({ orderBy });
+  const leftJoin = vi.fn().mockReturnValue({ where });
+  const innerJoin = vi.fn().mockReturnValue({ leftJoin });
+  return { from: vi.fn().mockReturnValue({ innerJoin }) };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -294,7 +314,9 @@ describe("GET /coach/swimmers/:id", () => {
       .mockReturnValueOnce(regsSelect())
       .mockReturnValueOnce(membersSelect())
       .mockReturnValueOnce(homePoolSelect(pool))
-      .mockReturnValueOnce(householdsDetailSelect("Smith"));
+      .mockReturnValueOnce(householdsDetailSelect("Smith"))
+      .mockReturnValueOnce(lastEvaluationSelect(null))
+      .mockReturnValueOnce(nextLessonSelect(null));
     mockDbExecute.mockResolvedValueOnce([]);
 
     const res = await request(app)
@@ -319,7 +341,9 @@ describe("GET /coach/swimmers/:id", () => {
       .mockReturnValueOnce(regsSelect())
       .mockReturnValueOnce(membersSelect())
       .mockReturnValueOnce(homePoolSelect(null))
-      .mockReturnValueOnce(householdsDetailSelect("Smith"));
+      .mockReturnValueOnce(householdsDetailSelect("Smith"))
+      .mockReturnValueOnce(lastEvaluationSelect(null))
+      .mockReturnValueOnce(nextLessonSelect(null));
     mockDbExecute.mockResolvedValueOnce([]);
 
     const res = await request(app)

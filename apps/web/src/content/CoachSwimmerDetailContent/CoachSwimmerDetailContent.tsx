@@ -142,6 +142,31 @@ function formatShortDate(iso: string | null): string {
   }).format(new Date(iso));
 }
 
+// lastEvaluatedAt comes back as a bare YYYY-MM-DD (date only, no time).
+// Anchor to UTC noon so it falls on the same day everywhere between
+// UTC-11 and UTC+13 — in particular in America/Los_Angeles, which is all
+// the formatters below use.
+function dateOnlyToAnchoredIso(dateStr: string | null): string | null {
+  return dateStr ? `${dateStr}T12:00:00Z` : null;
+}
+
+function formatWeekdayDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+}
+
+function formatLessonTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
 // ── Times sub-components ──────────────────────────────────────────────────────
 
 interface SwimRowProps {
@@ -472,14 +497,16 @@ export default function CoachSwimmerDetailContent({
     return names;
   }, [coachingPriorities, slugToName]);
 
-  // Last evaluated: timeline items of type "coaching_priority" or
-  // "rating_note" are only produced inside an evaluation session, so the
-  // first of either marks the most recent eval. See GAP in /dev/ preview —
-  // a dedicated `latestSessionDate` would be cheaper, but this works today.
-  const lastEvaluatedISO =
-    timelineItems.find(
-      (item) => item.type === "coaching_priority" || item.type === "rating_note",
-    )?.createdAt ?? null;
+  const lastEvaluatedISO = dateOnlyToAnchoredIso(swimmer.lastEvaluatedAt);
+  const { nextLesson } = swimmer;
+  const nextLessonSecondary = nextLesson
+    ? [
+        `${formatLessonTime(nextLesson.startsAt)}${nextLesson.poolName ? ` · ${nextLesson.poolName}` : ""}`,
+        nextLesson.status === "pending" ? "Pending" : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" · ")
+    : null;
 
   // The primary club name shown next to age. Mirrors the resolver used by
   // the roster: otherClubName takes precedence, then resolved clubName.
@@ -693,11 +720,20 @@ export default function CoachSwimmerDetailContent({
                   primary={formatRelativeDay(lastEvaluatedISO)}
                   secondary={lastEvaluatedISO ? formatShortDate(lastEvaluatedISO) : "No evaluations yet"}
                 />
-                <GlanceTile
-                  label="Next lesson"
-                  primary="Not scheduled"
-                  secondary="Tap Book lesson above"
-                />
+                {nextLesson ? (
+                  <GlanceTile
+                    label="Next lesson"
+                    primary={formatWeekdayDate(nextLesson.startsAt)}
+                    {...(nextLessonSecondary && { secondary: nextLessonSecondary })}
+                    href={`/coach/lessons/${nextLesson.id}`}
+                  />
+                ) : (
+                  <GlanceTile
+                    label="Next lesson"
+                    primary="Not scheduled"
+                    secondary="Tap Book lesson above"
+                  />
+                )}
               </section>
 
               {/* Tabs. Tab list is sticky-free (no sticky header on this page
@@ -791,13 +827,15 @@ interface GlanceTileProps {
   primary: string;
   secondary?: string;
   tone?: "neutral" | "accent" | "muted";
+  href?: string;
 }
 
-function GlanceTile({ label, primary, secondary, tone = "neutral" }: GlanceTileProps) {
+function GlanceTile({ label, primary, secondary, tone = "neutral", href }: GlanceTileProps) {
   const border = tone === "accent" ? "border-accent" : "border-border";
   const primaryColor = tone === "accent" ? "text-accent" : tone === "muted" ? "text-text-secondary" : "text-heading";
-  return (
-    <section className={`rounded-lg border ${border} bg-background p-4 flex flex-col gap-1`}>
+  const baseClass = `rounded-lg border ${border} bg-background p-4 flex flex-col gap-1`;
+  const body = (
+    <>
       <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
         {label}
       </span>
@@ -805,8 +843,19 @@ function GlanceTile({ label, primary, secondary, tone = "neutral" }: GlanceTileP
       {secondary && (
         <span className="text-xs text-text-secondary leading-snug line-clamp-2">{secondary}</span>
       )}
-    </section>
+    </>
   );
+  if (href) {
+    return (
+      <a
+        href={href}
+        className={`${baseClass} transition-colors duration-150 hover:border-accent focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-focus-ring`}
+      >
+        {body}
+      </a>
+    );
+  }
+  return <section className={baseClass}>{body}</section>;
 }
 
 interface TabProps {
