@@ -24,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   custom_hours_missing_times: "Custom-hours overrides need both a start and end time.",
   custom_hours_date_mismatch: "Custom-hours overrides must start and end on the same day.",
   override_conflict: "This override overlaps an existing one.",
+  closure_overlap: "This pool already has a closure that overlaps those dates.",
   end_date_before_start: "End date must be on or after the start date.",
 };
 

@@ -1264,6 +1264,32 @@ coachAvailabilityRouter.get(
 
 const PoolClosureIdParamsSchema = z.object({ id: z.string().uuid() });
 
+// Overlap: existing.start_date <= endDate AND existing.end_date >= startDate,
+// restricted to the same pool. Two closures at the same pool that touch the
+// same dates would be redundant at best and confusing at worst, so the API
+// rejects the second one.
+async function hasOverlappingClosure(
+  locationId: string,
+  startDate: string,
+  endDate: string,
+  excludeId: string | null,
+): Promise<boolean> {
+  const baseClause = and(
+    eq(poolClosures.locationId, locationId),
+    lte(poolClosures.startDate, endDate),
+    gte(poolClosures.endDate, startDate),
+  );
+  const whereClause = excludeId === null
+    ? baseClause
+    : and(baseClause, ne(poolClosures.id, excludeId));
+  const rows = await db
+    .select({ id: poolClosures.id })
+    .from(poolClosures)
+    .where(whereClause)
+    .limit(1);
+  return rows.length > 0;
+}
+
 function mapPoolClosureRow(row: typeof poolClosures.$inferSelect): PoolClosure {
   return {
     id: row.id,
@@ -1418,6 +1444,11 @@ coachAvailabilityRouter.post(
       return;
     }
 
+    if (await hasOverlappingClosure(body.locationId, body.startDate, body.endDate, null)) {
+      res.status(422).json({ error: "closure_overlap" });
+      return;
+    }
+
     const created = await db.transaction(async (tx) => {
       const rows = await tx
         .insert(poolClosures)
@@ -1481,6 +1512,14 @@ coachAvailabilityRouter.patch(
     const nextEnd = body.endDate ?? existing.endDate;
     if (nextEnd < nextStart) {
       res.status(422).json({ error: "end_date_before_start" });
+      return;
+    }
+
+    if (
+      (nextStart !== existing.startDate || nextEnd !== existing.endDate) &&
+      (await hasOverlappingClosure(existing.locationId, nextStart, nextEnd, id))
+    ) {
+      res.status(422).json({ error: "closure_overlap" });
       return;
     }
 
