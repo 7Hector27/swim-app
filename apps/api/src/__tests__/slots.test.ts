@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeAvailableSlots, classifyDaySlots } from "../lib/slots";
+import { classifyDaySlots, computeAvailableSlots, diagnoseSlotRejection } from "../lib/slots";
 import type { SlotParams } from "../lib/slots";
 import type { AvailabilityConfig, AvailabilitySeason, AvailabilityOverride } from "@swim-app/shared";
 
@@ -622,6 +622,87 @@ describe("computeAvailableSlots", () => {
       makeBaseParams({ date: "2025-11-02", seasons, nowUtc: nowUtc1s }),
     );
     expect(slots1s[0]?.startsAt.toISOString()).toBe("2025-11-03T00:45:00.000Z");
+  });
+});
+
+describe("computeAvailableSlots — pool closures", () => {
+  it("single-day pool closure on `date` returns no slots", () => {
+    const slots = computeAvailableSlots(
+      makeBaseParams({
+        poolClosures: [{ startDate: BASE_DATE, endDate: BASE_DATE }],
+      }),
+    );
+    expect(slots).toHaveLength(0);
+  });
+
+  it("multi-day pool closure covering `date` returns no slots on each day in range", () => {
+    // 2025-09-15 (Mon) through 2025-09-17 (Wed). The season teaches
+    // Mon/Tue/Wed/Fri, so without the closure each weekday would have
+    // slots. Every covered weekday must come back empty.
+    const closure = { startDate: "2025-09-15", endDate: "2025-09-17" };
+    const monday = computeAvailableSlots(
+      makeBaseParams({ date: "2025-09-15", poolClosures: [closure] }),
+    );
+    const tuesday = computeAvailableSlots(
+      makeBaseParams({ date: "2025-09-16", poolClosures: [closure] }),
+    );
+    const wednesday = computeAvailableSlots(
+      makeBaseParams({ date: "2025-09-17", poolClosures: [closure] }),
+    );
+
+    expect(monday).toHaveLength(0);
+    expect(tuesday).toHaveLength(0);
+    expect(wednesday).toHaveLength(0);
+  });
+
+  it("multiple separate closures (recurring-style) each zero out their own date", () => {
+    // Two single-day closures on two teaching Tuesdays. Mimics the
+    // "recurring" pattern coaches build by adding one closure row per
+    // occurrence. The slot engine takes the flat list; each date in a
+    // closure returns empty, dates outside all closures stay normal.
+    const closures = [
+      { startDate: "2025-09-16", endDate: "2025-09-16" },
+      { startDate: "2025-09-23", endDate: "2025-09-23" },
+    ];
+    const closedA = computeAvailableSlots(
+      makeBaseParams({ date: "2025-09-16", poolClosures: closures }),
+    );
+    const closedB = computeAvailableSlots(
+      makeBaseParams({
+        date: "2025-09-23",
+        poolClosures: closures,
+        nowUtc: new Date("2025-09-21T00:00:00.000Z"),
+      }),
+    );
+    // A different Tuesday one week later is NOT in either closure — it
+    // must still produce the full set of slots. Proves the closures are
+    // scoped by date, not a blanket "closed forever".
+    const openDay = computeAvailableSlots(
+      makeBaseParams({
+        date: "2025-09-30",
+        poolClosures: closures,
+        nowUtc: new Date("2025-09-28T00:00:00.000Z"),
+      }),
+    );
+
+    expect(closedA).toHaveLength(0);
+    expect(closedB).toHaveLength(0);
+    expect(openDay.length).toBeGreaterThan(0);
+  });
+
+  it("diagnoseSlotRejection returns 'pool_closed' when a closure covers the slot's date", () => {
+    // Pool-closed takes precedence over every other rejection reason.
+    // Pair it with a slot inside the normal teaching window so a bug
+    // that fell through to a generic "outside hours" reason would be
+    // caught here.
+    const slotStartMs = pdt("17:00");
+    const reason = diagnoseSlotRejection(
+      makeBaseParams({
+        poolClosures: [{ startDate: BASE_DATE, endDate: BASE_DATE }],
+      }),
+      slotStartMs,
+    );
+    expect(reason).toBe("pool_closed");
   });
 });
 
