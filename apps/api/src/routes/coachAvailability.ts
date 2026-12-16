@@ -1337,7 +1337,6 @@ async function fetchPoolClosureImpactLessons(
   }
 
   return inRange
-    .filter((row) => row.status === "pending" || row.status === "approved")
     .map((row) => ({
       lessonId: row.id,
       startsAt: row.startsAt.toISOString(),
