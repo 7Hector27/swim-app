@@ -755,6 +755,10 @@ export const CoachScheduleLessonItemSchema = z.object({
   // household name. Added so the coach schedule can label anonymized
   // history without a second lookup. ADR 034.
   householdName: z.string().optional(),
+  // True when the lesson's LA calendar date falls inside a pool closure at
+  // its own pool. The coach schedule renders a small "Pool closed" badge
+  // next to the row so he remembers to reach out and reschedule.
+  poolClosed: z.boolean().optional(),
 });
 export type CoachScheduleLessonItem = z.infer<typeof CoachScheduleLessonItemSchema>;
 
