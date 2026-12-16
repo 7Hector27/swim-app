@@ -545,6 +545,35 @@ describe("CalendarConfigRow", () => {
     expect(onLocationChange).toHaveBeenCalledWith("loc-2");
   });
 
+  it("hides the Change control when only one pool is available (single-pool household)", () => {
+    // Households with a single named pool / home pool have nothing to
+    // pick between — the "Change" control is dead weight and would
+    // open an empty picker. The row still renders the pool's name,
+    // just without an action.
+    render(
+      <CalendarConfigRow
+        locations={[LOCATIONS[0]!]}
+        swimmers={SWIMMERS}
+        locationId="loc-1"
+        durationMinutes={30}
+        swimmerIds={[]}
+        isLoading={false}
+        swimmerErrorNonce={0}
+        onLocationChange={() => {}}
+        onDurationChange={() => {}}
+        onSwimmersChange={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId("pool-row-selected").textContent).toMatch(
+      /^Sunset Pool$/,
+    );
+    // No Change button and no picker dialog — the row collapses to a
+    // plain label.
+    expect(screen.queryByTestId("pool-row-change")).toBeNull();
+    expect(screen.queryByTestId("pool-picker-dialog")).toBeNull();
+  });
+
   it("renders all swimmer names", () => {
     render(
       <CalendarConfigRow
