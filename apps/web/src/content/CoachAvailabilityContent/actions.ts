@@ -16,6 +16,7 @@ import type {
   PatchPoolClosureBody,
   PatchSeasonBody,
   PoolClosureDeleteResponse,
+  PoolClosureImpactPreviewBody,
   PoolClosureImpactResponse,
   PoolClosureMutationResponse,
   SeasonDeleteResponse,
@@ -34,6 +35,7 @@ import {
   deleteSeason,
   fetchAvailabilityPreview,
   fetchPoolClosureImpact,
+  previewPoolClosureImpact,
   fetchSeasonDeleteImpact,
   fetchSeasons,
   patchAvailabilityConfig,
@@ -154,6 +156,14 @@ export async function fetchPoolClosureImpactAction(
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return fetchPoolClosureImpact(token, id);
+}
+
+export async function previewPoolClosureImpactAction(
+  body: PoolClosureImpactPreviewBody,
+): Promise<ApiResult<PoolClosureImpactResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return previewPoolClosureImpact(token, body);
 }
 
 export async function createPoolClosureAction(

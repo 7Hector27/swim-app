@@ -29,6 +29,7 @@ import {
   type PatchSeasonBody,
   type PoolClosure,
   type PoolClosureDeleteResponse,
+  type PoolClosureImpactPreviewBody,
   type PoolClosureImpactResponse,
   type PoolClosureMutationResponse,
   type SeasonDeleteResponse,
@@ -353,6 +354,29 @@ export async function fetchPoolClosureImpact(
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/${id}/impact`,
       { headers: authHeaders(accessToken), cache: "no-store" },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureImpactResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function previewPoolClosureImpact(
+  accessToken: string,
+  body: PoolClosureImpactPreviewBody,
+): Promise<ApiResult<PoolClosureImpactResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/impact-preview`,
+      {
+        method: "POST",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
     );
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();

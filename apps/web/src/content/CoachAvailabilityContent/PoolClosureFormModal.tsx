@@ -10,12 +10,22 @@ import type {
 
 import styles from "./CoachAvailabilityContent.module.css";
 
+interface InitialValues {
+  locationId: string;
+  startDate: string;
+  endDate: string;
+  note: string;
+}
+
 interface Props {
   open: boolean;
   closure: PoolClosure | null;
   // Pre-selected pool when opening the form from a specific Pool card's "Add
   // closure" button. Ignored on edit; the existing closure's pool is locked.
   initialLocationId: string | null;
+  // Overrides the normal seed (empty or from `closure`). Used when the impact
+  // modal sends the user back to the form so their entered values persist.
+  initialValues?: InitialValues | null;
   pools: LessonLocation[];
   onCancel: () => void;
   onSubmit: (
@@ -29,6 +39,7 @@ export default function PoolClosureFormModal({
   open,
   closure,
   initialLocationId,
+  initialValues,
   pools,
   onCancel,
   onSubmit,
@@ -52,7 +63,13 @@ export default function PoolClosureFormModal({
 
   useEffect(() => {
     if (!open) return;
-    if (closure) {
+    if (initialValues) {
+      // Returning from the impact modal: restore what the coach just typed.
+      setLocationId(initialValues.locationId);
+      setStartDate(initialValues.startDate);
+      setEndDate(initialValues.endDate);
+      setNote(initialValues.note);
+    } else if (closure) {
       setLocationId(closure.locationId);
       setStartDate(closure.startDate);
       setEndDate(closure.endDate);
@@ -64,7 +81,7 @@ export default function PoolClosureFormModal({
       setNote("");
     }
     setErrorMessage(null);
-  }, [open, closure, initialLocationId, pools]);
+  }, [open, closure, initialLocationId, initialValues, pools]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

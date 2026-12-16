@@ -25,6 +25,7 @@ import type {
   PoolClosure,
   PoolClosureDeleteResponse,
   PoolClosureImpactLesson,
+  PoolClosureImpactPreviewBody,
   PoolClosureImpactResponse,
   PoolClosureMutationResponse,
   SeasonDeleteResponse,
@@ -45,6 +46,7 @@ import {
   PatchOverrideBodySchema,
   PatchPoolClosureBodySchema,
   PatchSeasonBodySchema,
+  PoolClosureImpactPreviewBodySchema,
   UpsertTravelBufferBodySchema,
   closureCoversDate,
   findActiveSeasonId,
@@ -1416,6 +1418,28 @@ coachAvailabilityRouter.get(
     );
     const body: PoolClosureImpactResponse = { impactedLessons };
     res.json(body);
+  }),
+);
+
+// POST /coach/pool-closures/impact-preview
+//
+// Dry-run that answers "if I save a closure for this pool and date range, which
+// pending/approved lessons would overlap?". Called by the form on submit so
+// the coach sees a confirm modal before mutating. No DB writes. Serves both
+// add (no closure yet) and edit (closure exists but dates are being changed),
+// so the body carries the proposed location+range instead of a closure id.
+coachAvailabilityRouter.post(
+  "/pool-closures/impact-preview",
+  validate({ body: PoolClosureImpactPreviewBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as PoolClosureImpactPreviewBody;
+    const impactedLessons = await fetchPoolClosureImpactLessons(
+      body.locationId,
+      body.startDate,
+      body.endDate,
+    );
+    const responseBody: PoolClosureImpactResponse = { impactedLessons };
+    res.json(responseBody);
   }),
 );
 

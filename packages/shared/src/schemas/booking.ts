@@ -207,6 +207,28 @@ export type PoolClosureImpactResponse = z.infer<
   typeof PoolClosureImpactResponseSchema
 >;
 
+// Dry-run body: ask which pending/approved lessons would overlap this closure
+// if it were created or edited to these dates. Used by the form's "save
+// closure" button to show the confirm modal before actually mutating.
+export const PoolClosureImpactPreviewBodySchema = z
+  .object({
+    locationId: z.string().uuid(),
+    startDate: PoolClosureDateSchema,
+    endDate: PoolClosureDateSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.endDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date must be on or after start date.",
+      });
+    }
+  });
+export type PoolClosureImpactPreviewBody = z.infer<
+  typeof PoolClosureImpactPreviewBodySchema
+>;
+
 // Pure helper shared between the API routes and the slot engine: does a
 // closure (date-range) cover a given LA calendar date? Inclusive on both ends.
 export function closureCoversDate(

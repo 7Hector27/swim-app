@@ -9,10 +9,20 @@ import { formatLessonLA, joinNames } from "./availabilityFormat";
 interface Props {
   open: boolean;
   lessons: PoolClosureImpactLesson[];
-  onDismiss: () => void;
+  isPending: boolean;
+  errorMessage?: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
 }
 
-export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Props) {
+export default function PoolClosureImpactModal({
+  open,
+  lessons,
+  isPending,
+  errorMessage,
+  onCancel,
+  onConfirm,
+}: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -23,6 +33,7 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
   }, [open]);
 
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
+    if (isPending) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (
       event.clientX < rect.left ||
@@ -30,7 +41,7 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
       event.clientY < rect.top ||
       event.clientY > rect.bottom
     ) {
-      onDismiss();
+      onCancel();
     }
   }
 
@@ -38,7 +49,10 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
     <dialog
       ref={dialogRef}
       className={styles.dialog}
-      onCancel={onDismiss}
+      onCancel={(event) => {
+        if (isPending) event.preventDefault();
+        else onCancel();
+      }}
       onClick={handleBackdropClick}
       aria-labelledby="pool-closure-impact-title"
     >
@@ -52,8 +66,8 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
             {lessons.length} booked lesson{lessons.length === 1 ? "" : "s"} overlap this closure
           </h2>
           <p className="text-sm text-text-secondary leading-relaxed">
-            The closure is saved. Reach out to each family to reschedule.
-            Nothing was changed for them.
+            Existing lessons stay on the calendar. You'll need to reach out to
+            each family to reschedule after you save.
           </p>
         </div>
 
@@ -77,13 +91,28 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
           })}
         </ul>
 
-        <div className="flex justify-end">
+        {errorMessage && (
+          <p role="alert" aria-live="polite" className="text-sm text-danger">
+            {errorMessage}
+          </p>
+        )}
+
+        <div className="flex gap-3 justify-end flex-wrap">
           <button
             type="button"
-            onClick={onDismiss}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
+            onClick={onCancel}
+            disabled={isPending}
+            className="inline-flex items-center justify-center h-11 px-5 rounded-button border border-border text-text font-semibold text-sm transition-colors duration-150 hover:border-text-secondary disabled:opacity-60"
           >
-            Got it
+            Back to edit
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isPending}
+            className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+          >
+            {isPending ? "Saving…" : "Save closure"}
           </button>
         </div>
       </div>

@@ -18,6 +18,7 @@ import type {
   PatchSeasonBody,
   PoolClosure,
   PoolClosureImpactLesson,
+  PoolClosureImpactPreviewBody,
   SeasonWithIsCurrent,
 } from "@swim-app/shared";
 
@@ -32,13 +33,13 @@ import {
   deletePoolClosureAction,
   deleteSeasonAction,
   fetchAvailabilityPreviewAction,
-  fetchPoolClosureImpactAction,
   fetchSeasonDeleteImpactAction,
   fetchSeasonsAction,
   patchAvailabilityConfigAction,
   patchOverrideAction,
   patchPoolClosureAction,
   patchSeasonAction,
+  previewPoolClosureImpactAction,
 } from "./actions";
 import { addDaysIso, withIsCurrent } from "./availabilityFormat";
 import {
@@ -128,12 +129,28 @@ export default function CoachAvailabilityContent({
   const [closureModalOpen, setClosureModalOpen] = useState(false);
   const [editingClosure, setEditingClosure] = useState<PoolClosure | null>(null);
   const [closureInitialLocationId, setClosureInitialLocationId] = useState<string | null>(null);
+  // When the impact modal sends the user back to the form, reseed the form
+  // with what they just submitted so they don't have to re-enter the dates.
+  const [closureFormSeed, setClosureFormSeed] = useState<{
+    locationId: string;
+    startDate: string;
+    endDate: string;
+    note: string;
+  } | null>(null);
   const [closurePending, setClosurePending] = useState(false);
   const [pendingClosureDelete, setPendingClosureDelete] = useState<PoolClosure | null>(null);
   const [closureDeletePending, setClosureDeletePending] = useState(false);
   const [closureDeleteError, setClosureDeleteError] = useState<string | null>(null);
+  // A pre-save impact preview. `pendingSave` carries the body the coach just
+  // submitted; the impact modal shows the overlapping lessons and only when
+  // the coach confirms does the actual create/patch fire.
+  type PendingSave =
+    | { mode: "create"; body: CreatePoolClosureBody }
+    | { mode: "patch"; id: string; body: PatchPoolClosureBody };
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [closureImpactLessons, setClosureImpactLessons] = useState<PoolClosureImpactLesson[]>([]);
   const [closureImpactOpen, setClosureImpactOpen] = useState(false);
+  const [closureImpactError, setClosureImpactError] = useState<string | null>(null);
   const closureDeleteDialogRef = useRef<HTMLDialogElement>(null);
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
@@ -530,47 +547,116 @@ export default function CoachAvailabilityContent({
     setClosureDeleteError(null);
   }
 
+  // Runs the actual create/patch after either the preview came back empty or
+  // the coach confirmed through the impact modal. Returns an error message on
+  // failure, or null on success. Caller is responsible for closing modals.
+  async function executeClosureSave(save: PendingSave): Promise<string | null> {
+    if (save.mode === "create") {
+      const result = await createPoolClosureAction(save.body);
+      if (!result.ok) return apiErrorMessage(result.code);
+      setClosures((prev) =>
+        [...prev, result.data.closure].sort((a, b) =>
+          a.startDate.localeCompare(b.startDate),
+        ),
+      );
+      return null;
+    }
+    const result = await patchPoolClosureAction(save.id, save.body);
+    if (!result.ok) return apiErrorMessage(result.code);
+    setClosures((prev) =>
+      prev
+        .map((row) => (row.id === save.id ? result.data.closure : row))
+        .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    );
+    return null;
+  }
+
+  // Form submit: preview overlap first so the coach sees who they'll disrupt
+  // before the row lands. No overlap means save directly without the modal.
   async function handleClosureSubmit(
     body: CreatePoolClosureBody | PatchPoolClosureBody,
     mode: "create" | "patch",
   ): Promise<string | null> {
     setClosurePending(true);
     try {
-      if (mode === "create") {
-        const result = await createPoolClosureAction(body as CreatePoolClosureBody);
-        if (!result.ok) return apiErrorMessage(result.code);
-        setClosures((prev) =>
-          [...prev, result.data.closure].sort((a, b) =>
-            a.startDate.localeCompare(b.startDate),
-          ),
-        );
+      const save: PendingSave =
+        mode === "create"
+          ? { mode: "create", body: body as CreatePoolClosureBody }
+          : editingClosure
+            ? { mode: "patch", id: editingClosure.id, body: body as PatchPoolClosureBody }
+            : null!;
+      if (save === null!) return "That closure no longer exists.";
+
+      const locationId =
+        save.mode === "create" ? save.body.locationId : editingClosure!.locationId;
+      const startDate = body.startDate ?? editingClosure?.startDate;
+      const endDate = body.endDate ?? editingClosure?.endDate;
+      if (!startDate || !endDate) return "Pick a date range.";
+
+      const previewBody: PoolClosureImpactPreviewBody = { locationId, startDate, endDate };
+      const preview = await previewPoolClosureImpactAction(previewBody);
+      if (!preview.ok) return apiErrorMessage(preview.code);
+
+      if (preview.data.impactedLessons.length === 0) {
+        const error = await executeClosureSave(save);
+        if (error) return error;
         setClosureModalOpen(false);
-        if (result.data.impactedLessons.length > 0) {
-          setClosureImpactLessons(result.data.impactedLessons);
-          setClosureImpactOpen(true);
-        }
+        setClosureFormSeed(null);
+        setEditingClosure(null);
         return null;
       }
-      if (!editingClosure) return "That closure no longer exists.";
-      const result = await patchPoolClosureAction(
-        editingClosure.id,
-        body as PatchPoolClosureBody,
-      );
-      if (!result.ok) return apiErrorMessage(result.code);
-      setClosures((prev) =>
-        prev
-          .map((row) => (row.id === editingClosure.id ? result.data.closure : row))
-          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
-      );
+
+      // Overlap: stash the pending save and hand off to the impact modal.
+      // The form closes but `closureFormSeed` keeps the entered values for
+      // the "Back to edit" path.
+      setPendingSave(save);
+      setClosureImpactLessons(preview.data.impactedLessons);
+      setClosureImpactError(null);
+      setClosureFormSeed({
+        locationId,
+        startDate,
+        endDate,
+        note:
+          "note" in body && body.note !== null && body.note !== undefined
+            ? body.note
+            : "",
+      });
       setClosureModalOpen(false);
-      if (result.data.impactedLessons.length > 0) {
-        setClosureImpactLessons(result.data.impactedLessons);
-        setClosureImpactOpen(true);
-      }
+      setClosureImpactOpen(true);
       return null;
     } finally {
       setClosurePending(false);
     }
+  }
+
+  async function confirmClosureImpactSave() {
+    if (!pendingSave) return;
+    setClosurePending(true);
+    setClosureImpactError(null);
+    try {
+      const error = await executeClosureSave(pendingSave);
+      if (error) {
+        setClosureImpactError(error);
+        return;
+      }
+      setClosureImpactOpen(false);
+      setClosureImpactLessons([]);
+      setPendingSave(null);
+      setClosureFormSeed(null);
+      setEditingClosure(null);
+    } finally {
+      setClosurePending(false);
+    }
+  }
+
+  function cancelClosureImpact() {
+    if (closurePending) return;
+    setClosureImpactOpen(false);
+    setClosureImpactLessons([]);
+    setClosureImpactError(null);
+    setPendingSave(null);
+    // Reopen the form with the just-entered values so the coach can adjust.
+    setClosureModalOpen(true);
   }
 
   async function handleConfirmClosureDelete(event: React.FormEvent<HTMLFormElement>) {
@@ -590,15 +676,6 @@ export default function CoachAvailabilityContent({
       setClosureDeletePending(false);
     }
   }
-
-  async function openAddClosureWithImpactPreview(_closure: PoolClosure) {
-    // Reserved for a future flow; kept here to keep TS satisfied if we wire
-    // a "show me what's inside before I change dates" step on edit.
-    await fetchPoolClosureImpactAction(_closure.id);
-  }
-
-  // Silence unused-import noise if the helper isn't called elsewhere yet.
-  void openAddClosureWithImpactPreview;
 
   useEffect(() => {
     const dialog = closureDeleteDialogRef.current;
@@ -877,18 +954,23 @@ export default function CoachAvailabilityContent({
         open={closureModalOpen}
         closure={editingClosure}
         initialLocationId={closureInitialLocationId}
+        initialValues={closureFormSeed}
         pools={initialLocations}
-        onCancel={() => setClosureModalOpen(false)}
+        onCancel={() => {
+          setClosureModalOpen(false);
+          setClosureFormSeed(null);
+          setEditingClosure(null);
+        }}
         onSubmit={handleClosureSubmit}
         isPending={closurePending}
       />
       <PoolClosureImpactModal
         open={closureImpactOpen}
         lessons={closureImpactLessons}
-        onDismiss={() => {
-          setClosureImpactOpen(false);
-          setClosureImpactLessons([]);
-        }}
+        isPending={closurePending}
+        errorMessage={closureImpactError}
+        onCancel={cancelClosureImpact}
+        onConfirm={confirmClosureImpactSave}
       />
       <form
         id="pool-closure-delete-form"
