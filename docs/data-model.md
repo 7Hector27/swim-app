@@ -541,6 +541,26 @@ RLS is enabled. Policies TBD.
 
 ---
 
+### `pool_closures`
+
+Day-level closures for a named pool across a date range (e.g. "Egret Park closed Dec 21 to Dec 28 for maintenance"). Blocks new bookings at that pool on those dates for parents and the coach; existing lessons inside a closure stay booked and the coach reschedules them himself.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `location_id` | `uuid` | no | — | FK → `lesson_locations.id` (cascade on delete). Home pools (rows with a non-null `household_id`) are rejected at the API layer; closures are a named-pool concept. |
+| `start_date` | `date` | no | — | Inclusive LA calendar start of the closure. |
+| `end_date` | `date` | no | — | Inclusive LA calendar end. CHECK `end_date >= start_date`. |
+| `note` | `text` | yes | — | Optional label (e.g. "Pool maintenance"). CHECK `char_length(note) <= 500`. Shown to parents on the booking calendar when set. |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `updated_at` | `timestamptz` | no | `now()` | Auto-updated. |
+
+Index: `pool_closures_location_dates_idx` on `(location_id, start_date, end_date)` for the slot-engine lookup that spans every closure for a pool across the booking window.
+
+RLS is enabled. Policies TBD.
+
+---
+
 ### `travel_buffer_overrides`
 
 Per-pair overrides for the default 30-minute travel buffer between pools. Same-pool buffer is always 0 (computed, not stored).

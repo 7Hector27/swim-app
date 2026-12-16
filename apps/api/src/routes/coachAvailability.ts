@@ -13,13 +13,20 @@ import type {
   CreateBlockedTimeBody,
   CreateLocationBody,
   CreateOverrideBody,
+  CreatePoolClosureBody,
   CreateSeasonBody,
   OverrideDeleteResponse,
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
   PatchLocationBody,
   PatchOverrideBody,
+  PatchPoolClosureBody,
   PatchSeasonBody,
+  PoolClosure,
+  PoolClosureDeleteResponse,
+  PoolClosureImpactLesson,
+  PoolClosureImpactResponse,
+  PoolClosureMutationResponse,
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
@@ -31,12 +38,15 @@ import {
   CreateBlockedTimeBodySchema,
   CreateLocationBodySchema,
   CreateOverrideBodySchema,
+  CreatePoolClosureBodySchema,
   CreateSeasonBodySchema,
   PatchAvailabilityConfigBodySchema,
   PatchLocationBodySchema,
   PatchOverrideBodySchema,
+  PatchPoolClosureBodySchema,
   PatchSeasonBodySchema,
   UpsertTravelBufferBodySchema,
+  closureCoversDate,
   findActiveSeasonId,
 } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -49,6 +59,7 @@ import {
   lessons,
   lessonLocations,
   lessonSwimmers,
+  poolClosures,
   swimmers,
   travelBufferOverrides,
 } from "../db/schema";
@@ -1246,6 +1257,319 @@ coachAvailabilityRouter.get(
 
     const body: AvailabilityPreviewResponse = { days: preview };
     res.json(body);
+  }),
+);
+
+// ── Pool closures ─────────────────────────────────────────────────────────────
+
+const PoolClosureIdParamsSchema = z.object({ id: z.string().uuid() });
+
+function mapPoolClosureRow(row: typeof poolClosures.$inferSelect): PoolClosure {
+  return {
+    id: row.id,
+    locationId: row.locationId,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// Load the live pending/approved lessons for a named pool whose LA calendar
+// date falls inside the given closure window. Enriched with swimmer first
+// names and the pool name so the coach modal can label each impacted row.
+// COACH-ONLY: the returned shape contains other households' personal data —
+// never surface it to a parent or public route. See `fetchUpcomingLessons`
+// above for the same pattern used by the season/override impact modal.
+async function fetchPoolClosureImpactLessons(
+  locationId: string,
+  startDate: string,
+  endDate: string,
+): Promise<PoolClosureImpactLesson[]> {
+  const lessonRows = await db
+    .select({
+      id: lessons.id,
+      startsAt: lessons.startsAt,
+      durationMinutes: lessons.durationMinutes,
+      status: lessons.status,
+      poolName: lessonLocations.name,
+    })
+    .from(lessons)
+    .innerJoin(lessonLocations, eq(lessons.locationId, lessonLocations.id))
+    .where(
+      and(
+        eq(lessons.locationId, locationId),
+        inArray(lessons.status, ["pending", "approved"]),
+        gt(lessons.startsAt, new Date()),
+      ),
+    );
+
+  const inRange = lessonRows.filter((row) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(row.startsAt);
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    const laDate = `${get("year")}-${get("month")}-${get("day")}`;
+    return closureCoversDate({ startDate, endDate }, laDate);
+  });
+
+  if (inRange.length === 0) return [];
+
+  const swimmerRows = await db
+    .select({ lessonId: lessonSwimmers.lessonId, firstName: swimmers.firstName })
+    .from(lessonSwimmers)
+    .innerJoin(swimmers, eq(lessonSwimmers.swimmerId, swimmers.id))
+    .where(
+      and(
+        inArray(lessonSwimmers.lessonId, inRange.map((row) => row.id)),
+        isNull(swimmers.archivedAt),
+      ),
+    );
+
+  const firstNamesByLesson = new Map<string, string[]>();
+  for (const row of swimmerRows) {
+    const list = firstNamesByLesson.get(row.lessonId) ?? [];
+    list.push(row.firstName);
+    firstNamesByLesson.set(row.lessonId, list);
+  }
+
+  return inRange
+    .filter((row) => row.status === "pending" || row.status === "approved")
+    .map((row) => ({
+      lessonId: row.id,
+      startsAt: row.startsAt.toISOString(),
+      durationMinutes: row.durationMinutes as 30 | 45 | 60,
+      swimmerFirstNames: firstNamesByLesson.get(row.id) ?? [],
+      poolName: row.poolName,
+      status: row.status as "pending" | "approved",
+    }))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+coachAvailabilityRouter.get(
+  "/pool-closures",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const rows = await db
+      .select()
+      .from(poolClosures)
+      .orderBy(asc(poolClosures.startDate));
+    const body: PoolClosure[] = rows.map(mapPoolClosureRow);
+    res.json(body);
+  }),
+);
+
+// GET /coach/pool-closures/:id/impact
+//
+// Dry-run that previews which pending+approved lessons would be inside the
+// closure's current date range. Used by the edit modal's Delete confirm step
+// and by the "Add closure" flow to show the coach what they're about to
+// disrupt. Mirrors the impact query that POST/PATCH run so the preview
+// matches the final response.
+coachAvailabilityRouter.get(
+  "/pool-closures/:id/impact",
+  validate({ params: PoolClosureIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const existingRows = await db
+      .select()
+      .from(poolClosures)
+      .where(eq(poolClosures.id, id))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      res.status(404).json({ error: "Pool closure not found" });
+      return;
+    }
+    const impactedLessons = await fetchPoolClosureImpactLessons(
+      existing.locationId,
+      existing.startDate,
+      existing.endDate,
+    );
+    const body: PoolClosureImpactResponse = { impactedLessons };
+    res.json(body);
+  }),
+);
+
+coachAvailabilityRouter.post(
+  "/pool-closures",
+  validate({ body: CreatePoolClosureBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as CreatePoolClosureBody;
+    const coachId = req.profile.id;
+
+    const locationRows = await db
+      .select({ id: lessonLocations.id, householdId: lessonLocations.householdId })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, body.locationId))
+      .limit(1);
+    const location = locationRows[0];
+    if (!location) {
+      res.status(422).json({ error: "Location not found" });
+      return;
+    }
+    // Home pools (household-scoped) are not closeable — closures are a
+    // named-pool concept. Reject here rather than letting the row land and
+    // confusing parents whose home pool suddenly looks unavailable.
+    if (location.householdId !== null) {
+      res.status(422).json({ error: "pool_closures_named_pools_only" });
+      return;
+    }
+
+    const created = await db.transaction(async (tx) => {
+      const rows = await tx
+        .insert(poolClosures)
+        .values({
+          locationId: body.locationId,
+          startDate: body.startDate,
+          endDate: body.endDate,
+          ...(body.note !== undefined && { note: body.note }),
+        })
+        .returning();
+      const inserted = rows[0]!;
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_created",
+        payload: {
+          closureId: inserted.id,
+          locationId: inserted.locationId,
+          startDate: inserted.startDate,
+          endDate: inserted.endDate,
+          note: inserted.note,
+        },
+      });
+      return inserted;
+    });
+
+    const impactedLessons = await fetchPoolClosureImpactLessons(
+      created.locationId,
+      created.startDate,
+      created.endDate,
+    );
+
+    const responseBody: PoolClosureMutationResponse = {
+      closure: mapPoolClosureRow(created),
+      impactedLessons,
+    };
+    res.status(201).json(responseBody);
+  }),
+);
+
+coachAvailabilityRouter.patch(
+  "/pool-closures/:id",
+  validate({ params: PoolClosureIdParamsSchema, body: PatchPoolClosureBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as PatchPoolClosureBody;
+    const coachId = req.profile.id;
+
+    const existingRows = await db
+      .select()
+      .from(poolClosures)
+      .where(eq(poolClosures.id, id))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      res.status(404).json({ error: "Pool closure not found" });
+      return;
+    }
+
+    const nextStart = body.startDate ?? existing.startDate;
+    const nextEnd = body.endDate ?? existing.endDate;
+    if (nextEnd < nextStart) {
+      res.status(422).json({ error: "end_date_before_start" });
+      return;
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(poolClosures)
+        .set({
+          ...(body.startDate !== undefined && { startDate: body.startDate }),
+          ...(body.endDate !== undefined && { endDate: body.endDate }),
+          ...(body.note !== undefined && { note: body.note }),
+        })
+        .where(eq(poolClosures.id, id))
+        .returning();
+      const next = rows[0]!;
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_updated",
+        payload: {
+          closureId: next.id,
+          locationId: next.locationId,
+          previous: {
+            startDate: existing.startDate,
+            endDate: existing.endDate,
+            note: existing.note,
+          },
+          next: {
+            startDate: next.startDate,
+            endDate: next.endDate,
+            note: next.note,
+          },
+        },
+      });
+      return next;
+    });
+
+    const impactedLessons = await fetchPoolClosureImpactLessons(
+      updated.locationId,
+      updated.startDate,
+      updated.endDate,
+    );
+
+    const responseBody: PoolClosureMutationResponse = {
+      closure: mapPoolClosureRow(updated),
+      impactedLessons,
+    };
+    res.json(responseBody);
+  }),
+);
+
+coachAvailabilityRouter.delete(
+  "/pool-closures/:id",
+  validate({ params: PoolClosureIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const coachId = req.profile.id;
+
+    const deleted = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(poolClosures)
+        .where(eq(poolClosures.id, id))
+        .limit(1);
+      const existing = existingRows[0];
+      if (!existing) return null;
+      await tx.delete(poolClosures).where(eq(poolClosures.id, id));
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_deleted",
+        payload: {
+          closureId: existing.id,
+          locationId: existing.locationId,
+          startDate: existing.startDate,
+          endDate: existing.endDate,
+          note: existing.note,
+        },
+      });
+      return existing;
+    });
+
+    if (!deleted) {
+      res.status(404).json({ error: "Pool closure not found" });
+      return;
+    }
+
+    const responseBody: PoolClosureDeleteResponse = { id: deleted.id };
+    res.json(responseBody);
   }),
 );
 
