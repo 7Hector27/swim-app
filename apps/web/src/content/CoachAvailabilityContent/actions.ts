@@ -15,7 +15,6 @@ import type {
   PatchOverrideBody,
   PatchPoolClosureBody,
   PatchSeasonBody,
-  PoolClosure,
   PoolClosureDeleteResponse,
   PoolClosureImpactResponse,
   PoolClosureMutationResponse,
@@ -35,7 +34,6 @@ import {
   deleteSeason,
   fetchAvailabilityPreview,
   fetchPoolClosureImpact,
-  fetchPoolClosures,
   fetchSeasonDeleteImpact,
   fetchSeasons,
   patchAvailabilityConfig,
@@ -149,12 +147,6 @@ export async function setDefaultPoolAction(
 }
 
 // ── Pool closures ────────────────────────────────────────────────────────────
-
-export async function fetchPoolClosuresAction(): Promise<LoadResult<PoolClosure[]>> {
-  const token = await getToken();
-  if (!token) return loadError("server");
-  return fetchPoolClosures(token);
-}
 
 export async function fetchPoolClosureImpactAction(
   id: string,
