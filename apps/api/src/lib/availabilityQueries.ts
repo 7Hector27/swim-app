@@ -27,10 +27,11 @@ export interface PoolClosureForSlots {
 // Loader for every slot-engine call site. Pool closures are low-cardinality
 // (dozens of rows at most) so fetching the full set and filtering in-process
 // is cheaper than joining per lookup.
+//
+// Pass `tx` on booking/reschedule write paths so the closure read sees the
+// same transactional snapshot as the slot recheck; read-only callers (slot
+// listing, schedule GETs) use the default `db` and don't need a transaction.
 export async function fetchPoolClosures(
-  // A Drizzle `db` or in-transaction `tx` handle — both expose `.select()`.
-  // Parameterized so route handlers can pass `tx` when they already hold a
-  // transaction (keeps the closure read consistent with the slot recheck).
   conn: Pick<typeof db, "select"> = db,
 ): Promise<PoolClosureForSlots[]> {
   const rows = await conn.select().from(poolClosures);
