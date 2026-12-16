@@ -545,6 +545,35 @@ describe("CalendarConfigRow", () => {
     expect(onLocationChange).toHaveBeenCalledWith("loc-2");
   });
 
+  it("hides the Change control when only one pool is available (single-pool household)", () => {
+    // Households with a single named pool / home pool have nothing to
+    // pick between — the "Change" control is dead weight and would
+    // open an empty picker. The row still renders the pool's name,
+    // just without an action.
+    render(
+      <CalendarConfigRow
+        locations={[LOCATIONS[0]!]}
+        swimmers={SWIMMERS}
+        locationId="loc-1"
+        durationMinutes={30}
+        swimmerIds={[]}
+        isLoading={false}
+        swimmerErrorNonce={0}
+        onLocationChange={() => {}}
+        onDurationChange={() => {}}
+        onSwimmersChange={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId("pool-row-selected").textContent).toMatch(
+      /^Sunset Pool$/,
+    );
+    // No Change button and no picker dialog — the row collapses to a
+    // plain label.
+    expect(screen.queryByTestId("pool-row-change")).toBeNull();
+    expect(screen.queryByTestId("pool-picker-dialog")).toBeNull();
+  });
+
   it("renders all swimmer names", () => {
     render(
       <CalendarConfigRow
@@ -770,5 +799,29 @@ describe("BookCalendarContent", () => {
       />,
     );
     expect(screen.getByText(/No pools configured/)).toBeInTheDocument();
+  });
+
+  it("preselects the location passed in preselectedLocationId over the first one in the list", async () => {
+    // The booking page (apps/web/src/app/dashboard/book/page.tsx) hands
+    // down locations[0] as the preselect, and GET /locations returns
+    // rows ordered by (is_default DESC, sort_order ASC). So "preselect
+    // the coach's default" is realised by passing the default's id as
+    // preselectedLocationId. Prove BookCalendarContent honors that
+    // input end-to-end by routing the initial availability fetch to
+    // loc-2, not the sibling loc-1 that lives at the list head here.
+    await act(async () => {
+      render(
+        <BookCalendarContent
+          householdId="household-1"
+          locations={LOCATIONS}
+          swimmers={SWIMMERS}
+          isViewer={false}
+          preselectedLocationId="loc-2"
+        />,
+      );
+    });
+    expect(actions.findFirstAvailableDayAction).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: "loc-2" }),
+    );
   });
 });

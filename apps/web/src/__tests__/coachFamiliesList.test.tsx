@@ -233,6 +233,89 @@ describe("CoachFamiliesContent", () => {
       "/coach/families/11111111-1111-1111-1111-111111111111",
     );
   });
+
+  it("disables Previous on page 1 and Next on the last page", () => {
+    // 4 rows at pageSize=20 → totalPages=1 → the pager doesn't render,
+    // so pad the response to span 3 pages and exercise both boundaries.
+    const threePages = {
+      items: FAMILIES,
+      page: 1,
+      pageSize: 2,
+      total: 6, // 3 pages
+      lowBalanceCount: 0,
+    };
+    const { rerender } = render(
+      <CoachFamiliesContent
+        page={threePages}
+        sort="activity_desc"
+        search=""
+        initialNeedsAttention={[]}
+      />,
+    );
+    // Page 1 — Previous disabled, Next enabled.
+    expect(screen.getByTestId("families-pager-prev")).toBeDisabled();
+    expect(screen.getByTestId("families-pager-next")).not.toBeDisabled();
+
+    rerender(
+      <CoachFamiliesContent
+        page={{ ...threePages, page: 3 }}
+        sort="activity_desc"
+        search=""
+        initialNeedsAttention={[]}
+      />,
+    );
+    // Last page — Previous enabled, Next disabled.
+    expect(screen.getByTestId("families-pager-prev")).not.toBeDisabled();
+    expect(screen.getByTestId("families-pager-next")).toBeDisabled();
+  });
+
+  it("renders rows in the exact order the server returned (no client-side sort)", () => {
+    // The fixture balances are intentionally non-monotonic so a client
+    // sort by balance / name / activity would re-order them. The DOM
+    // rows must match FAMILIES index-for-index — the server picked the
+    // page and the sort; the client just draws it.
+    render(
+      <CoachFamiliesContent
+        page={makePage(FAMILIES)}
+        sort="activity_desc"
+        search=""
+        initialNeedsAttention={[]}
+      />,
+    );
+    const renderedNames = screen
+      .getAllByTestId("families-row")
+      .map((row) => {
+        for (const family of FAMILIES) {
+          if (row.textContent?.includes(family.householdName)) {
+            return family.householdName;
+          }
+        }
+        return "";
+      });
+    expect(renderedNames).toEqual(FAMILIES.map((family) => family.householdName));
+  });
+
+  it("search submitted while on page 3 drops page= from the URL (resets to page 1)", () => {
+    // This is the "search across pages" case: a parent user types a
+    // query while deep in the roster — the server returns page 1 of
+    // the filtered set, and the URL must reflect that so a refresh
+    // doesn't 404 on a non-existent page 3 of the filtered results.
+    render(
+      <CoachFamiliesContent
+        page={{ ...makePage(FAMILIES), page: 3 }}
+        sort="activity_desc"
+        search=""
+        initialNeedsAttention={[]}
+      />,
+    );
+    const input = screen.getByTestId("families-search-input");
+    fireEvent.change(input, { target: { value: "garcia" } });
+    fireEvent.submit(input.closest("form")!);
+
+    const href = mockRouterPush.mock.calls.at(-1)?.[0] as string;
+    expect(href).toMatch(/\?.*search=garcia/);
+    expect(href).not.toMatch(/page=/);
+  });
 });
 
 // ── Refunds needing attention (ADR 036 Phase 8 Part B) ────────────────

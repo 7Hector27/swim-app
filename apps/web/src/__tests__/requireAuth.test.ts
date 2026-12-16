@@ -38,6 +38,19 @@ describe("requireAuth", () => {
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
+  it("redirects to /auth/confirm-pending on 403 email_not_confirmed", async () => {
+    // Routes the API's 403 { error: "email_not_confirmed" } (requireUser
+    // pre-hijacking guard) to the "Confirm your email" screen with the
+    // resend button — never to /dashboard or /signin.
+    mockFetchMe.mockResolvedValue({
+      ok: false,
+      status: 403,
+      errorCode: "email_not_confirmed",
+    });
+    await expect(requireAuth()).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockRedirect).toHaveBeenCalledWith("/auth/confirm-pending");
+  });
+
   it("returns profile and accessToken on 200", async () => {
     const profile = { email: "a@b.com", fullName: "Jane", phone: null, role: "parent" as const };
     mockFetchMe.mockResolvedValue({ ok: true, profile, accessToken: "tok-abc" });

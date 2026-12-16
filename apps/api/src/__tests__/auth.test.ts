@@ -185,6 +185,30 @@ describe("requireUser middleware", () => {
     const res = await request(app).get("/me").set("Authorization", "Bearer any-token");
     expect(res.status).toBe(503);
   });
+
+  it("returns 403 { error: 'email_not_confirmed' } when Supabase's email_confirmed_at is null", async () => {
+    // Pre-hijacking guard: the on_auth_user_created trigger provisions the
+    // profile + household the moment Supabase issues the auth.users row, so
+    // an attacker who signed up with a victim's email already has rows in
+    // our tables. Refuse to serve any protected route until the auth user
+    // confirms the email. The web app maps this exact body to the
+    // /auth/confirm-pending screen (see requireAuth.ts).
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: {
+          id: baseProfile.id,
+          email: "unconfirmed@example.com",
+          email_confirmed_at: null,
+        },
+      },
+      error: null,
+    });
+
+    const res = await request(app).get("/me").set("Authorization", "Bearer unconfirmed");
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "email_not_confirmed" });
+  });
 });
 
 describe("POST /auth/signup", () => {
