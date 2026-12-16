@@ -153,6 +153,7 @@ export type {
   PublicSwimmer,
   CoachSwimmer,
   CoachSwimmerDetail,
+  CoachSwimmerNextLesson,
   CoachVisibilityBody,
   PatchCoachSwimmerBody,
 } from "./schemas/swimmer";
@@ -170,6 +171,7 @@ export {
   PublicSwimmerSchema,
   CoachSwimmerSchema,
   CoachSwimmerDetailSchema,
+  CoachSwimmerNextLessonSchema,
   CoachVisibilityBodySchema,
   PatchCoachSwimmerBodySchema,
 } from "./schemas/swimmer";

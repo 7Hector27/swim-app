@@ -671,6 +671,7 @@ const SWIMMER_DETAIL: CoachSwimmerDetail = {
   members: [],
   homePool: null,
   lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 const TEST_SCREENS: ScreensResponse = [

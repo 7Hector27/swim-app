@@ -46,6 +46,7 @@ const SWIMMER: CoachSwimmerDetail = {
   members: [],
   homePool: null,
   lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 function makeItem(options: {

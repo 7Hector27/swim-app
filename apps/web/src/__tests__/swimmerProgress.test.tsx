@@ -38,6 +38,7 @@ const swimmer: CoachSwimmerDetail = {
   members: [],
   homePool: null,
   lastEvaluatedAt: null,
+  nextLesson: null,
 };
 
 const emptyProgress: SwimmerProgressResponse = {
