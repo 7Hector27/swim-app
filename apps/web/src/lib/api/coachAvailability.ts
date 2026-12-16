@@ -6,6 +6,10 @@ import {
   CopyNextYearResponseSchema,
   OverrideDeleteResponseSchema,
   OverrideMutationResponseSchema,
+  PoolClosureDeleteResponseSchema,
+  PoolClosureImpactResponseSchema,
+  PoolClosureMutationResponseSchema,
+  PoolClosureSchema,
   SeasonDeleteResponseSchema,
   SeasonMutationResponseSchema,
   SeasonWithIsCurrentSchema,
@@ -15,12 +19,18 @@ import {
   type BlockedTime,
   type CopyNextYearResponse,
   type CreateOverrideBody,
+  type CreatePoolClosureBody,
   type CreateSeasonBody,
   type OverrideDeleteResponse,
   type OverrideMutationResponse,
   type PatchAvailabilityConfigBody,
   type PatchOverrideBody,
+  type PatchPoolClosureBody,
   type PatchSeasonBody,
+  type PoolClosure,
+  type PoolClosureDeleteResponse,
+  type PoolClosureImpactResponse,
+  type PoolClosureMutationResponse,
   type SeasonDeleteResponse,
   type SeasonMutationResponse,
   type SeasonWithIsCurrent,
@@ -312,6 +322,108 @@ export async function fetchBlockedTimes(
     return loadOk(parsed.data);
   } catch {
     return loadError("network");
+  }
+}
+
+// ── Pool closures ────────────────────────────────────────────────────────────
+
+export async function fetchPoolClosures(
+  accessToken: string,
+): Promise<LoadResult<PoolClosure[]>> {
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures`, {
+      headers: authHeaders(accessToken),
+      cache: "no-store",
+    });
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = PoolClosureSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export async function fetchPoolClosureImpact(
+  accessToken: string,
+  id: string,
+): Promise<ApiResult<PoolClosureImpactResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/${id}/impact`,
+      { headers: authHeaders(accessToken), cache: "no-store" },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureImpactResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function createPoolClosure(
+  accessToken: string,
+  body: CreatePoolClosureBody,
+): Promise<ApiResult<PoolClosureMutationResponse>> {
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures`, {
+      method: "POST",
+      headers: authHeaders(accessToken, true),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureMutationResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function patchPoolClosure(
+  accessToken: string,
+  id: string,
+  body: PatchPoolClosureBody,
+): Promise<ApiResult<PoolClosureMutationResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/${id}`,
+      {
+        method: "PATCH",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureMutationResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function deletePoolClosure(
+  accessToken: string,
+  id: string,
+): Promise<ApiResult<PoolClosureDeleteResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/${id}`,
+      { method: "DELETE", headers: authHeaders(accessToken) },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureDeleteResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
   }
 }
 

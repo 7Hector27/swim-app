@@ -162,6 +162,17 @@ export default function PhoneTimeList({
   takenByPicksSet,
   onSlotClick,
 }: Props) {
+  if (day !== null && day.poolClosure !== undefined) {
+    return (
+      <div className="flex flex-col items-center gap-1 py-6 text-center">
+        <p className="text-sm font-semibold text-text">Pool closed</p>
+        {day.poolClosure.note !== null && (
+          <p className="text-sm text-text-secondary">{day.poolClosure.note}</p>
+        )}
+      </div>
+    );
+  }
+
   if (day === null || day.slots.length === 0) {
     return (
       <p className="text-sm text-text-secondary py-6 text-center">

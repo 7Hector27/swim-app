@@ -38,14 +38,14 @@ function getDayNumber(dateStr: string): number {
 }
 
 function dayStateLabel(
-  dayState: WeekDayAvailability["dayState"],
-  openCount: number,
+  day: WeekDayAvailability,
 ): string | null {
-  if (dayState === "past") return "Past";
-  if (dayState === "closed") return "Closed";
-  if (dayState === "not_open_yet") return "Not open";
-  if (openCount === 0) return "Full";
-  return `${openCount} open`;
+  if (day.poolClosure !== undefined) return "Pool closed";
+  if (day.dayState === "past") return "Past";
+  if (day.dayState === "closed") return "Closed";
+  if (day.dayState === "not_open_yet") return "Not open";
+  if (day.openCount === 0) return "Full";
+  return `${day.openCount} open`;
 }
 
 export default function DayColumn({
@@ -62,8 +62,10 @@ export default function DayColumn({
   onSlotClick,
 }: Props) {
   const isToday = day.date === todayStr;
-  const label = dayStateLabel(day.dayState, day.openCount);
+  const label = dayStateLabel(day);
+  const isPoolClosed = day.poolClosure !== undefined;
   const isInactive =
+    isPoolClosed ||
     day.dayState === "closed" ||
     day.dayState === "past" ||
     day.dayState === "not_open_yet";
@@ -89,8 +91,19 @@ export default function DayColumn({
       </div>
 
       {isInactive ? (
-        <div className="flex-1 flex items-center justify-center text-xs text-text-secondary opacity-50 min-h-[44px]">
-          {day.dayState === "closed" ? "Closed" : ""}
+        <div className="flex-1 flex flex-col items-center justify-center text-xs text-text-secondary opacity-80 min-h-[44px] px-2 text-center">
+          {isPoolClosed ? (
+            <>
+              <span className="font-semibold text-text">Pool closed</span>
+              {day.poolClosure?.note !== null && day.poolClosure?.note !== undefined && (
+                <span className="text-text-secondary mt-0.5">{day.poolClosure.note}</span>
+              )}
+            </>
+          ) : day.dayState === "closed" ? (
+            "Closed"
+          ) : (
+            ""
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-[2px] pt-[2px]">

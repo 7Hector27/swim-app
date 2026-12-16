@@ -147,6 +147,7 @@ const FLAGGED_STATES: BatchPickState[] = [
   "outside_hours",
   "blocked_time",
   "day_closed",
+  "pool_closed",
   "conflicts_batch",
 ];
 

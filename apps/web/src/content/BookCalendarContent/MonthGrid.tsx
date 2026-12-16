@@ -8,6 +8,7 @@ interface MonthDayRaw {
   dayState: "open" | "closed" | "past" | "not_open_yet";
   openCount: number;
   totalCount: number;
+  poolClosure?: { note: string | null };
 }
 
 interface Props {
@@ -64,6 +65,7 @@ function buildGridCells(monthStr: string, days: MonthDayRaw[]): MonthDayCellData
       openCount: raw?.openCount ?? 0,
       totalCount: raw?.totalCount ?? 0,
       isCurrentMonth,
+      ...(raw?.poolClosure !== undefined && { poolClosure: raw.poolClosure }),
     });
   }
 

@@ -8,12 +8,16 @@ import type {
   AvailabilityPreviewResponse,
   BlockedTime,
   CreateOverrideBody,
+  CreatePoolClosureBody,
   CreateSeasonBody,
   ImpactWarning,
   LessonLocation,
   PatchAvailabilityConfigBody,
   PatchOverrideBody,
+  PatchPoolClosureBody,
   PatchSeasonBody,
+  PoolClosure,
+  PoolClosureImpactLesson,
   SeasonWithIsCurrent,
 } from "@swim-app/shared";
 
@@ -22,14 +26,18 @@ import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import {
   copyNextYearAction,
   createOverrideAction,
+  createPoolClosureAction,
   createSeasonAction,
   deleteOverrideAction,
+  deletePoolClosureAction,
   deleteSeasonAction,
   fetchAvailabilityPreviewAction,
+  fetchPoolClosureImpactAction,
   fetchSeasonDeleteImpactAction,
   fetchSeasonsAction,
   patchAvailabilityConfigAction,
   patchOverrideAction,
+  patchPoolClosureAction,
   patchSeasonAction,
 } from "./actions";
 import { addDaysIso, withIsCurrent } from "./availabilityFormat";
@@ -42,6 +50,8 @@ import BookingNoticeCard from "./BookingNoticeCard";
 import CopyToNextYearButton from "./CopyToNextYearButton";
 import DefaultHoursCard from "./DefaultHoursCard";
 import PoolsCard from "./PoolsCard";
+import PoolClosureFormModal from "./PoolClosureFormModal";
+import PoolClosureImpactModal from "./PoolClosureImpactModal";
 import DefaultHoursModal from "./DefaultHoursModal";
 import DeleteSeasonConfirmModal from "./DeleteSeasonConfirmModal";
 import ImpactWarningModal from "./ImpactWarningModal";
@@ -60,6 +70,7 @@ interface Props {
   initialWeekStart: string;
   initialConfig: AvailabilityConfig;
   initialLocations?: LessonLocation[];
+  initialPoolClosures?: PoolClosure[];
   today: string;
 }
 
@@ -83,6 +94,7 @@ export default function CoachAvailabilityContent({
   initialWeekStart,
   initialConfig,
   initialLocations = [],
+  initialPoolClosures = [],
   today,
 }: Props) {
   const [seasons, setSeasons] = useState(initialSeasons);
@@ -110,6 +122,19 @@ export default function CoachAvailabilityContent({
 
   const [warnings, setWarnings] = useState<ImpactWarning[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
+
+  // Pool closure state
+  const [closures, setClosures] = useState<PoolClosure[]>(initialPoolClosures);
+  const [closureModalOpen, setClosureModalOpen] = useState(false);
+  const [editingClosure, setEditingClosure] = useState<PoolClosure | null>(null);
+  const [closureInitialLocationId, setClosureInitialLocationId] = useState<string | null>(null);
+  const [closurePending, setClosurePending] = useState(false);
+  const [pendingClosureDelete, setPendingClosureDelete] = useState<PoolClosure | null>(null);
+  const [closureDeletePending, setClosureDeletePending] = useState(false);
+  const [closureDeleteError, setClosureDeleteError] = useState<string | null>(null);
+  const [closureImpactLessons, setClosureImpactLessons] = useState<PoolClosureImpactLesson[]>([]);
+  const [closureImpactOpen, setClosureImpactOpen] = useState(false);
+  const closureDeleteDialogRef = useRef<HTMLDialogElement>(null);
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
     null,
@@ -480,6 +505,108 @@ export default function CoachAvailabilityContent({
     await refreshPreview(next);
   }
 
+  // ── Pool closure handlers ──────────────────────────────────────────────
+
+  function openAddClosure(locationId: string) {
+    setEditingClosure(null);
+    setClosureInitialLocationId(locationId);
+    setClosureModalOpen(true);
+  }
+
+  function openEditClosure(closure: PoolClosure) {
+    setEditingClosure(closure);
+    setClosureInitialLocationId(closure.locationId);
+    setClosureModalOpen(true);
+  }
+
+  function requestDeleteClosure(closure: PoolClosure) {
+    setPendingClosureDelete(closure);
+    setClosureDeleteError(null);
+  }
+
+  function cancelDeleteClosure() {
+    if (closureDeletePending) return;
+    setPendingClosureDelete(null);
+    setClosureDeleteError(null);
+  }
+
+  async function handleClosureSubmit(
+    body: CreatePoolClosureBody | PatchPoolClosureBody,
+    mode: "create" | "patch",
+  ): Promise<string | null> {
+    setClosurePending(true);
+    try {
+      if (mode === "create") {
+        const result = await createPoolClosureAction(body as CreatePoolClosureBody);
+        if (!result.ok) return apiErrorMessage(result.code);
+        setClosures((prev) =>
+          [...prev, result.data.closure].sort((a, b) =>
+            a.startDate.localeCompare(b.startDate),
+          ),
+        );
+        setClosureModalOpen(false);
+        if (result.data.impactedLessons.length > 0) {
+          setClosureImpactLessons(result.data.impactedLessons);
+          setClosureImpactOpen(true);
+        }
+        return null;
+      }
+      if (!editingClosure) return "That closure no longer exists.";
+      const result = await patchPoolClosureAction(
+        editingClosure.id,
+        body as PatchPoolClosureBody,
+      );
+      if (!result.ok) return apiErrorMessage(result.code);
+      setClosures((prev) =>
+        prev
+          .map((row) => (row.id === editingClosure.id ? result.data.closure : row))
+          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      );
+      setClosureModalOpen(false);
+      if (result.data.impactedLessons.length > 0) {
+        setClosureImpactLessons(result.data.impactedLessons);
+        setClosureImpactOpen(true);
+      }
+      return null;
+    } finally {
+      setClosurePending(false);
+    }
+  }
+
+  async function handleConfirmClosureDelete(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pendingClosureDelete) return;
+    setClosureDeletePending(true);
+    setClosureDeleteError(null);
+    try {
+      const result = await deletePoolClosureAction(pendingClosureDelete.id);
+      if (!result.ok) {
+        setClosureDeleteError(apiErrorMessage(result.code));
+        return;
+      }
+      setClosures((prev) => prev.filter((row) => row.id !== pendingClosureDelete.id));
+      setPendingClosureDelete(null);
+    } finally {
+      setClosureDeletePending(false);
+    }
+  }
+
+  async function openAddClosureWithImpactPreview(_closure: PoolClosure) {
+    // Reserved for a future flow; kept here to keep TS satisfied if we wire
+    // a "show me what's inside before I change dates" step on edit.
+    await fetchPoolClosureImpactAction(_closure.id);
+  }
+
+  // Silence unused-import noise if the helper isn't called elsewhere yet.
+  void openAddClosureWithImpactPreview;
+
+  useEffect(() => {
+    const dialog = closureDeleteDialogRef.current;
+    if (!dialog) return;
+    if (pendingClosureDelete && !dialog.open) dialog.showModal();
+    if (!pendingClosureDelete && dialog.open) dialog.close();
+  }, [pendingClosureDelete]);
+
   const confirmTitle =
     pendingDelete?.kind === "season"
       ? `Delete ${pendingDelete.season.name}?`
@@ -532,8 +659,15 @@ export default function CoachAvailabilityContent({
           isPending={bookingNoticePending}
         />
 
-        {/* ── Pools (default selection) ─────────────────────────────────── */}
-        <PoolsCard initialLocations={initialLocations} />
+        {/* ── Pools (default selection + closures) ─────────────────────── */}
+        <PoolsCard
+          initialLocations={initialLocations}
+          closures={closures}
+          todayIso={today}
+          onAddClosure={openAddClosure}
+          onEditClosure={openEditClosure}
+          onDeleteClosure={requestDeleteClosure}
+        />
 
         {/* ── Seasons ───────────────────────────────────────────────────── */}
         <section aria-label="Seasons">
@@ -737,6 +871,41 @@ export default function CoachAvailabilityContent({
           setWarningsOpen(false);
           setWarnings([]);
         }}
+      />
+
+      <PoolClosureFormModal
+        open={closureModalOpen}
+        closure={editingClosure}
+        initialLocationId={closureInitialLocationId}
+        pools={initialLocations}
+        onCancel={() => setClosureModalOpen(false)}
+        onSubmit={handleClosureSubmit}
+        isPending={closurePending}
+      />
+      <PoolClosureImpactModal
+        open={closureImpactOpen}
+        lessons={closureImpactLessons}
+        onDismiss={() => {
+          setClosureImpactOpen(false);
+          setClosureImpactLessons([]);
+        }}
+      />
+      <form
+        id="pool-closure-delete-form"
+        onSubmit={handleConfirmClosureDelete}
+        className="hidden"
+      />
+      <ConfirmDialog
+        dialogRef={closureDeleteDialogRef}
+        title="Delete this closure?"
+        description="Parents will be able to book this pool on those dates again. Existing lessons stay on the calendar."
+        formId="pool-closure-delete-form"
+        confirmLabel="Delete"
+        confirmDanger
+        cancelLabel="Keep it"
+        isPending={closureDeletePending}
+        {...(closureDeleteError && { errorMessage: closureDeleteError })}
+        onCancel={cancelDeleteClosure}
       />
 
       {/* The form the ConfirmDialog's submit button targets. Lives outside the
