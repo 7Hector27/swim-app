@@ -49,7 +49,7 @@ export default function PoolClosureImpactModal({ open, lessons, onDismiss }: Pro
             className="text-lg font-heading font-semibold text-text leading-tight"
             style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
           >
-            {lessons.length} booked lesson{lessons.length === 1 ? "" : "s"} land inside this closure
+            {lessons.length} booked lesson{lessons.length === 1 ? "" : "s"} overlap this closure
           </h2>
           <p className="text-sm text-text-secondary leading-relaxed">
             The closure is saved. Reach out to each family to reschedule.
