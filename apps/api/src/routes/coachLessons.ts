@@ -32,6 +32,7 @@ import {
   DeclineLessonBodySchema,
   MarkNoShowBodySchema,
   UndoNoShowBodySchema,
+  closureCoversDate,
   priceForLesson,
   type LessonDurationMinutes,
   type SwimmerCount,
@@ -83,6 +84,7 @@ import {
   SYSTEM_ACTOR_ID,
 } from "../services/balance";
 import { computeAvailableSlots, mergeSlotWindows } from "../lib/slots";
+import { fetchPoolClosures, selectClosuresForLocation } from "../lib/availabilityQueries";
 import { z } from "zod";
 
 export const coachLessonsRouter = Router();
@@ -181,8 +183,8 @@ coachLessonsRouter.get(
       }
     }
 
-    // 3. Load config + buffers + blocked times + existing lessons + seasons + overrides for slot computation.
-    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows] =
+    // 3. Load config + buffers + blocked times + closures + existing lessons + seasons + overrides for slot computation.
+    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(travelBufferOverrides),
@@ -205,6 +207,7 @@ coachLessonsRouter.get(
           .then((rows) => rows.map(requireLiveLocationId)),
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
+        fetchPoolClosures(),
       ]);
 
     // 4. Build schedule items.
@@ -218,6 +221,22 @@ coachLessonsRouter.get(
     // anonymized rows (completed, no_show) stay visible so the archive
     // still shows a slot ran, just with "Deleted family" in place of
     // the identity.
+    // A lesson lands with `poolClosed: true` when a closure covers its LA
+    // calendar date at its own pool. The day view is already scoped to
+    // `date`, so this is a straight locationId + date check against the
+    // closures loaded above.
+    function isLessonPoolClosed(locationId: string | null): boolean {
+      if (locationId === null) return false;
+      return closureRows.some(
+        (closure) =>
+          closure.locationId === locationId &&
+          closureCoversDate(
+            { startDate: closure.startDate, endDate: closure.endDate },
+            date,
+          ),
+      );
+    }
+
     for (const row of lessonRows) {
       const anonymized = row.anonymizedAt != null;
       if (anonymized && (row.status === "canceled" || row.status === "declined")) {
@@ -243,12 +262,14 @@ coachLessonsRouter.get(
         locationSnapshot: row.locationSnapshot ?? null,
         swimmerCount: row.swimmerCount ?? null,
       };
+      const poolClosed = isLessonPoolClosed(row.locationId);
       items.push({
         type: "lesson",
         lesson: coachLessonResponse,
         locationName: anonymized ? row.locationSnapshot ?? "" : row.locationName ?? "",
         householdId: row.householdId,
         ...(anonymized && { householdName: "Deleted family" }),
+        ...(poolClosed && { poolClosed: true }),
       });
     }
 
@@ -337,6 +358,7 @@ coachLessonsRouter.get(
             locationId: row.locationId,
           })),
           blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+          poolClosures: selectClosuresForLocation(closureRows, pool.id),
           travelBufferOverrides: bufferRows.map((row) => ({
             fromLocationId: row.fromLocationId,
             toLocationId: row.toLocationId,
@@ -471,6 +493,11 @@ coachLessonsRouter.get(
       }
     }
 
+    // Pool closures covering any day in this week; filtered per lesson by
+    // (locationId, laDate) inside the loop below. Fetched outside the loop
+    // so the N lessons share the single pre-sorted set.
+    const closureRows = await fetchPoolClosures();
+
     // 3. Group lessons by LA calendar date.
     const itemsByDate = new Map<string, CoachScheduleLessonItem[]>();
     for (const dateStr of dateStrings) {
@@ -504,6 +531,16 @@ coachLessonsRouter.get(
         if (anonymized && (row.status === "canceled" || row.status === "declined")) {
           continue;
         }
+        const poolClosed =
+          row.locationId !== null &&
+          closureRows.some(
+            (closure) =>
+              closure.locationId === row.locationId &&
+              closureCoversDate(
+                { startDate: closure.startDate, endDate: closure.endDate },
+                laDate,
+              ),
+          );
         dayItems.push({
           type: "lesson",
           lesson: {
@@ -529,6 +566,7 @@ coachLessonsRouter.get(
           locationName: anonymized ? row.locationSnapshot ?? "" : row.locationName ?? "",
           householdId: row.householdId,
           ...(anonymized && { householdName: "Deleted family" }),
+          ...(poolClosed && { poolClosed: true }),
         });
       }
     }
@@ -1806,7 +1844,7 @@ coachLessonsRouter.post(
     const laDateStr = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
 
     // ── Fetch availability data for warning computation ───────────────────────
-    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows] =
+    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(availabilitySeasons),
@@ -1824,6 +1862,7 @@ coachLessonsRouter.post(
           // Live pending/approved lessons always have locationId populated —
           // narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
+        fetchPoolClosures(),
       ]);
     const config = configRows[0];
     if (!config) {
@@ -1832,6 +1871,18 @@ coachLessonsRouter.post(
     }
     const seasons = seasonRows.map(mapSeasonRow);
     const overrides = overrideRows.map(mapOverrideRow);
+
+    // Pool closures are a hard reject for both parents and the coach — the
+    // coach's `overrideWindow` acknowledgement flow covers out-of-hours and
+    // travel-buffer warnings, not a pool that is physically closed. Any
+    // overlap short-circuits with a 422 before the balance lock + insert.
+    const laClosures = selectClosuresForLocation(closureRows, body.locationId);
+    if (laClosures.some((closure) =>
+      closureCoversDate({ startDate: closure.startDate, endDate: closure.endDate }, laDateStr),
+    )) {
+      res.status(422).json({ error: "pool_closed" });
+      return;
+    }
 
     // ── Server-computed override warnings ─────────────────────────────────────
     // The server is the sole authority on what fired. The client's

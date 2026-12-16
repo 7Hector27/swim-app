@@ -6,6 +6,7 @@ import {
   fetchAvailabilityPreview,
   fetchBlockedTimes,
   fetchOverrides,
+  fetchPoolClosures,
   fetchSeasons,
 } from "@/lib/api/coachAvailability";
 import { fetchCoachLocations } from "@/lib/api/coachBooking";
@@ -29,6 +30,7 @@ export default async function CoachAvailabilityPage() {
     previewResult,
     configResult,
     locationsResult,
+    poolClosuresResult,
   ] = await Promise.all([
     fetchSeasons(auth.accessToken),
     fetchOverrides(auth.accessToken),
@@ -36,6 +38,7 @@ export default async function CoachAvailabilityPage() {
     fetchAvailabilityPreview(auth.accessToken, weekStart, 7),
     fetchAvailabilityConfig(auth.accessToken),
     fetchCoachLocations(auth.accessToken),
+    fetchPoolClosures(auth.accessToken),
   ]);
 
   // Availability is a write page: the coach is here to edit. Every read
@@ -59,6 +62,9 @@ export default async function CoachAvailabilityPage() {
   if (!locationsResult.ok) {
     throw new Error(`Failed to load availability (${locationsResult.reason})`);
   }
+  if (!poolClosuresResult.ok) {
+    throw new Error(`Failed to load availability (${poolClosuresResult.reason})`);
+  }
 
   return (
     <CoachAvailabilityContent
@@ -69,6 +75,7 @@ export default async function CoachAvailabilityPage() {
       initialWeekStart={weekStart}
       initialConfig={configResult.data}
       initialLocations={locationsResult.data.filter((loc) => loc.isActive)}
+      initialPoolClosures={poolClosuresResult.data}
       today={today}
     />
   );

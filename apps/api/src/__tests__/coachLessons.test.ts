@@ -124,6 +124,14 @@ vi.mock("../lib/slots", () => ({
   mergeSlotWindows: mockMergeSlotWindows,
 }));
 
+// Stub pool-closure loads so route handlers reading closures alongside the
+// slot engine don't hit the real db.select() helper.
+vi.mock("../lib/availabilityQueries", () => ({
+  fetchAvailabilityDefaults: async () => null,
+  fetchPoolClosures: async () => [],
+  selectClosuresForLocation: () => [],
+}));
+
 vi.mock("../services/balance", () => ({
   getHouseholdBalance: mockGetHouseholdBalance,
   applyLedgerEntry: mockApplyLedgerEntry,

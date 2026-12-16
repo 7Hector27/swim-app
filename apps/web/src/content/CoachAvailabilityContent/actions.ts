@@ -5,6 +5,7 @@ import type {
   AvailabilityConfig,
   AvailabilityPreviewResponse,
   CreateOverrideBody,
+  CreatePoolClosureBody,
   CreateSeasonBody,
   CopyNextYearResponse,
   LessonLocation,
@@ -12,7 +13,12 @@ import type {
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
   PatchOverrideBody,
+  PatchPoolClosureBody,
   PatchSeasonBody,
+  PoolClosureDeleteResponse,
+  PoolClosureImpactPreviewBody,
+  PoolClosureImpactResponse,
+  PoolClosureMutationResponse,
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
@@ -22,14 +28,19 @@ import { loadError, type LoadResult } from "@/lib/loadResult";
 import {
   copyNextYear,
   createOverride,
+  createPoolClosure,
   createSeason,
   deleteOverride,
+  deletePoolClosure,
   deleteSeason,
   fetchAvailabilityPreview,
+  fetchPoolClosureImpact,
+  previewPoolClosureImpact,
   fetchSeasonDeleteImpact,
   fetchSeasons,
   patchAvailabilityConfig,
   patchOverride,
+  patchPoolClosure,
   patchSeason,
 } from "@/lib/api/coachAvailability";
 import { patchCoachLocation } from "@/lib/api/coachBooking";
@@ -135,4 +146,47 @@ export async function setDefaultPoolAction(
   const token = await getToken();
   if (!token) return loadError("server");
   return patchCoachLocation(token, locationId, { isDefault: true });
+}
+
+// ── Pool closures ────────────────────────────────────────────────────────────
+
+export async function fetchPoolClosureImpactAction(
+  id: string,
+): Promise<ApiResult<PoolClosureImpactResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return fetchPoolClosureImpact(token, id);
+}
+
+export async function previewPoolClosureImpactAction(
+  body: PoolClosureImpactPreviewBody,
+): Promise<ApiResult<PoolClosureImpactResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return previewPoolClosureImpact(token, body);
+}
+
+export async function createPoolClosureAction(
+  body: CreatePoolClosureBody,
+): Promise<ApiResult<PoolClosureMutationResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return createPoolClosure(token, body);
+}
+
+export async function patchPoolClosureAction(
+  id: string,
+  body: PatchPoolClosureBody,
+): Promise<ApiResult<PoolClosureMutationResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return patchPoolClosure(token, id, body);
+}
+
+export async function deletePoolClosureAction(
+  id: string,
+): Promise<ApiResult<PoolClosureDeleteResponse>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return deletePoolClosure(token, id);
 }

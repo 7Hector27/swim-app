@@ -65,6 +65,14 @@ vi.mock("../lib/slots", async () => {
   return { ...actual, classifyDaySlots: mockClassifySlots };
 });
 
+// Stub pool-closure loads so route handlers reading closures alongside the
+// slot engine don't hit the real db.select() helper.
+vi.mock("../lib/availabilityQueries", () => ({
+  fetchAvailabilityDefaults: async () => null,
+  fetchPoolClosures: async () => [],
+  selectClosuresForLocation: () => [],
+}));
+
 vi.mock("../lib/lessonApproval", () => ({
   needsApproval:               mockNeedsApproval,
   // Enqueue helpers now take (tx, ...) and return Promise<string | null>.

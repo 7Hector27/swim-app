@@ -115,6 +115,129 @@ export const CreateBlockedTimeBodySchema = z.object({
 });
 export type CreateBlockedTimeBody = z.infer<typeof CreateBlockedTimeBodySchema>;
 
+// ── Pool closures ─────────────────────────────────────────────────────────────
+
+const PoolClosureDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+// A date-range closure of a named pool. Inclusive start/end in LA calendar
+// dates. `note` is optional, max 500 chars (matched to the DB check).
+export const PoolClosureSchema = z.object({
+  id: z.string().uuid(),
+  locationId: z.string().uuid(),
+  startDate: PoolClosureDateSchema,
+  endDate: PoolClosureDateSchema,
+  note: z.string().nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type PoolClosure = z.infer<typeof PoolClosureSchema>;
+
+export const CreatePoolClosureBodySchema = z
+  .object({
+    locationId: z.string().uuid(),
+    startDate: PoolClosureDateSchema,
+    endDate: PoolClosureDateSchema,
+    note: z.string().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.endDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date must be on or after start date.",
+      });
+    }
+  });
+export type CreatePoolClosureBody = z.infer<typeof CreatePoolClosureBodySchema>;
+
+export const PatchPoolClosureBodySchema = z
+  .object({
+    startDate: PoolClosureDateSchema.optional(),
+    endDate: PoolClosureDateSchema.optional(),
+    note: z.string().max(500).nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.startDate !== undefined &&
+      data.endDate !== undefined &&
+      data.endDate < data.startDate
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date must be on or after start date.",
+      });
+    }
+  });
+export type PatchPoolClosureBody = z.infer<typeof PatchPoolClosureBodySchema>;
+
+// COACH-ONLY payload: carries other households' swimmer first names and a
+// pool name. Used by the closure-impact modal when a new or edited closure
+// overlaps existing bookings so the coach can reschedule them by hand.
+export const PoolClosureImpactLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+  durationMinutes: z.union([z.literal(30), z.literal(45), z.literal(60)]),
+  swimmerFirstNames: z.array(z.string()),
+  poolName: z.string(),
+  // "approved" or "pending" — the UI labels the two states separately.
+  status: z.enum(["pending", "approved"]),
+});
+export type PoolClosureImpactLesson = z.infer<typeof PoolClosureImpactLessonSchema>;
+
+export const PoolClosureMutationResponseSchema = z.object({
+  closure: PoolClosureSchema,
+  impactedLessons: z.array(PoolClosureImpactLessonSchema),
+});
+export type PoolClosureMutationResponse = z.infer<
+  typeof PoolClosureMutationResponseSchema
+>;
+
+export const PoolClosureDeleteResponseSchema = z.object({
+  id: z.string().uuid(),
+});
+export type PoolClosureDeleteResponse = z.infer<
+  typeof PoolClosureDeleteResponseSchema
+>;
+
+// Dry-run response used to preview impacted lessons before the coach confirms.
+export const PoolClosureImpactResponseSchema = z.object({
+  impactedLessons: z.array(PoolClosureImpactLessonSchema),
+});
+export type PoolClosureImpactResponse = z.infer<
+  typeof PoolClosureImpactResponseSchema
+>;
+
+// Dry-run body: ask which pending/approved lessons would overlap this closure
+// if it were created or edited to these dates. Used by the form's "save
+// closure" button to show the confirm modal before actually mutating.
+export const PoolClosureImpactPreviewBodySchema = z
+  .object({
+    locationId: z.string().uuid(),
+    startDate: PoolClosureDateSchema,
+    endDate: PoolClosureDateSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.endDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date must be on or after start date.",
+      });
+    }
+  });
+export type PoolClosureImpactPreviewBody = z.infer<
+  typeof PoolClosureImpactPreviewBodySchema
+>;
+
+// Pure helper shared between the API routes and the slot engine: does a
+// closure (date-range) cover a given LA calendar date? Inclusive on both ends.
+export function closureCoversDate(
+  closure: { startDate: string; endDate: string },
+  dateStr: string,
+): boolean {
+  return closure.startDate <= dateStr && dateStr <= closure.endDate;
+}
+
 // ── Travel buffer overrides ───────────────────────────────────────────────────
 
 export const TravelBufferOverrideSchema = z.object({
@@ -489,6 +612,10 @@ export const DayAvailabilitySchema = z.object({
   openCount:       z.number().int(),
   totalCount:      z.number().int(),
   teachingWindows: z.array(TeachingWindowSchema),
+  // Populated when the queried pool has a closure covering this date. The
+  // client renders "Pool closed" (plus the optional note) in place of the
+  // normal open/full treatment. `note` is null when the coach didn't set one.
+  poolClosure:     z.object({ note: z.string().nullable() }).optional(),
 });
 export type DayAvailability = z.infer<typeof DayAvailabilitySchema>;
 
@@ -650,6 +777,10 @@ export const CoachScheduleLessonItemSchema = z.object({
   // household name. Added so the coach schedule can label anonymized
   // history without a second lookup. ADR 034.
   householdName: z.string().optional(),
+  // True when the lesson's LA calendar date falls inside a pool closure at
+  // its own pool. The coach schedule renders a small "Pool closed" badge
+  // next to the row so he remembers to reach out and reschedule.
+  poolClosed: z.boolean().optional(),
 });
 export type CoachScheduleLessonItem = z.infer<typeof CoachScheduleLessonItemSchema>;
 
@@ -903,6 +1034,7 @@ export const BatchPickStateSchema = z.enum([
   "outside_hours",
   "blocked_time",
   "day_closed",
+  "pool_closed",
   "conflicts_batch",
 ]);
 export type BatchPickState = z.infer<typeof BatchPickStateSchema>;

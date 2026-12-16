@@ -100,6 +100,15 @@ vi.mock("../lib/slots", async (importActual) => {
   return { ...actual, computeAvailableSlots: mockComputeSlots, classifyDaySlots: mockClassifyDaySlots };
 });
 
+// Stub pool-closure loads so route handlers that read closures alongside the
+// slot engine don't hit the real db.select() helper. Returning [] matches the
+// "no closures" default these tests already assume.
+vi.mock("../lib/availabilityQueries", () => ({
+  fetchAvailabilityDefaults: async () => null,
+  fetchPoolClosures: async () => [],
+  selectClosuresForLocation: () => [],
+}));
+
 vi.mock("../lib/lessonApproval", () => ({
   needsApproval: mockNeedsApproval,
   // Enqueue stubs now take a tx and return Promise<string | null>; mocks
@@ -124,6 +133,10 @@ vi.mock("../services/emails/outbox", () => ({
 
 vi.mock("../services/emails/sender", () => ({
   sendLessonEmailOutboxRow: vi.fn().mockResolvedValue(undefined),
+  // errorHandler imports redactEmails from this module; stub so any error
+  // thrown in the handler (e.g. a test with an incomplete mockDbSelect chain)
+  // surfaces as a clean 500 JSON response instead of crashing the handler.
+  redactEmails: (input: string) => input,
 }));
 
 vi.mock("../services/balance", () => ({

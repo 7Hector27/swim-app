@@ -25,6 +25,7 @@ function getDayNumber(dateStr: string): number {
 }
 
 function openLabel(day: WeekDayAvailability): string {
+  if (day.poolClosure !== undefined) return "Pool closed";
   if (day.dayState === "past") return "Past";
   if (day.dayState === "closed") return "Closed";
   if (day.dayState === "not_open_yet") return "Not open";
@@ -33,6 +34,7 @@ function openLabel(day: WeekDayAvailability): string {
 }
 
 function isUnavailable(day: WeekDayAvailability): boolean {
+  if (day.poolClosure !== undefined) return true;
   if (day.dayState === "past" || day.dayState === "closed" || day.dayState === "not_open_yet") {
     return true;
   }

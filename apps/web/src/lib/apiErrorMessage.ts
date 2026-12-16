@@ -1,5 +1,7 @@
 const MESSAGES: Record<string, string> = {
   slot_unavailable: "That time isn't available anymore. Pick another one.",
+  pool_closed: "This pool is closed on that date. Pick another day or pool.",
+  pool_closures_named_pools_only: "Closures only apply to named pools, not home pools.",
   not_a_lesson_day: "Jason doesn't teach on that day.",
   too_far: "That time is more than 10 weeks away.",
   lesson_not_active: "This lesson has already been canceled or completed.",
@@ -22,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   custom_hours_missing_times: "Custom-hours overrides need both a start and end time.",
   custom_hours_date_mismatch: "Custom-hours overrides must start and end on the same day.",
   override_conflict: "This override overlaps an existing one.",
+  closure_overlap: "This pool already has a closure that overlaps those dates.",
   end_date_before_start: "End date must be on or after the start date.",
 };
 

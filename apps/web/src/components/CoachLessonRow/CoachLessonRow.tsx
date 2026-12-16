@@ -91,7 +91,14 @@ export default function CoachLessonRow({ item }: Props) {
                 {locationName} &middot; {lessonTypeLabel}
               </p>
             </div>
-            <LessonStatusBadge status={lesson.status} viewer="coach" />
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {item.poolClosed && !isCanceled && (
+                <span className="inline-flex items-center h-[22px] px-2 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
+                  Pool closed
+                </span>
+              )}
+              <LessonStatusBadge status={lesson.status} viewer="coach" />
+            </div>
           </div>
 
           {isPending && (

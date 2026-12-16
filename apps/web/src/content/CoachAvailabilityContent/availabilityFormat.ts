@@ -98,6 +98,19 @@ export function formatLessonLA(isoWithOffset: string): { date: string; time: str
   return { date: dateLabel, time: timeLabel };
 }
 
+// "2026-12-21", "2026-12-28" → "Dec 21 to Dec 28" (or "Dec 21" for a
+// single-day closure). Both dates are LA calendar dates (YYYY-MM-DD) with no
+// time component, so new Date() at noon avoids any TZ off-by-one.
+export function formatDateRangeLA(startDate: string, endDate: string): string {
+  const format = (iso: string): string =>
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+    }).format(new Date(`${iso}T12:00:00`));
+  if (startDate === endDate) return format(startDate);
+  return `${format(startDate)} to ${format(endDate)}`;
+}
+
 export function joinNames(names: readonly string[]): string {
   if (names.length === 0) return "No swimmers";
   if (names.length === 1) return names[0]!;

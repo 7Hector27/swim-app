@@ -526,6 +526,31 @@ export const blockedTimes = pgTable(
   ],
 ).enableRLS();
 
+// ── Pool closures ─────────────────────────────────────────────────────────────
+
+// Day-level closure of a named pool across a date range (e.g. "Egret Park
+// closed Dec 21 to Dec 28 for maintenance"). Home pools are out of scope —
+// the API layer rejects any insert that points at a household-scoped location.
+// Existing lessons inside a closure stay booked; the coach reschedules them
+// himself. See the closure-impact modal in the coach availability UI.
+export const poolClosures = pgTable(
+  "pool_closures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    locationId: uuid("location_id").notNull().references(() => lessonLocations.id, { onDelete: "cascade" }),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check("pool_closures_end_on_or_after_start", sql`${table.endDate} >= ${table.startDate}`),
+    check("pool_closures_note_length", sql`${table.note} IS NULL OR char_length(${table.note}) <= 500`),
+    index("pool_closures_location_dates_idx").on(table.locationId, table.startDate, table.endDate),
+  ],
+).enableRLS();
+
 // ── Coach bulk cancellations (ADR 033) ────────────────────────────────────────
 
 // One row per coach invocation of the bulk-cancel flow. Owns the per-household

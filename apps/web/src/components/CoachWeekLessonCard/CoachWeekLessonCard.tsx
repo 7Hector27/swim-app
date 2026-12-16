@@ -60,6 +60,11 @@ export default function CoachWeekLessonCard({ item }: Props) {
             Canceled
           </span>
         )}
+        {item.poolClosed && !isCanceled && (
+          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
+            Pool closed
+          </span>
+        )}
         <p className={`text-sm font-semibold leading-snug break-words ${isMuted ? "text-text-secondary italic" : "text-text"}`}>
           {swimmerNames}
         </p>

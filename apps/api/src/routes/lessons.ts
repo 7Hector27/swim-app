@@ -74,6 +74,12 @@ import { asyncHandler } from "../middleware/asyncHandler";
 import { bookingLimiter, previewLimiter } from "../middleware/bookingRateLimit";
 import { classifyDaySlots, computeAvailableSlots, diagnoseSlotRejection, getDateInLA, getISODayOfWeek } from "../lib/slots";
 import {
+  fetchPoolClosures,
+  selectClosuresForLocation,
+  type PoolClosureForSlots,
+} from "../lib/availabilityQueries";
+import { closureCoversDate } from "@swim-app/shared";
+import {
   applyWeeklyOverridesAndSkips,
   expandWeeklyCandidates,
   slotRejectionToPickState,
@@ -362,7 +368,7 @@ lessonsRouter.get(
       }
     }
 
-    const [configRows, blockedRows, bufferRows, existingLessonRows, seasonRows, overrideRows] =
+    const [configRows, blockedRows, bufferRows, existingLessonRows, seasonRows, overrideRows, closureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(blockedTimes),
@@ -380,6 +386,7 @@ lessonsRouter.get(
           .then((rows) => rows.map(requireLiveLocationId)),
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
+        fetchPoolClosures(),
       ]);
 
     const config = configRows[0];
@@ -407,6 +414,7 @@ lessonsRouter.get(
         endsAt: row.endsAt,
         locationId: row.locationId,
       })),
+      poolClosures: selectClosuresForLocation(closureRows, query.locationId),
       travelBufferOverrides: bufferRows.map((row) => ({
         fromLocationId: row.fromLocationId,
         toLocationId: row.toLocationId,
@@ -467,7 +475,7 @@ lessonsRouter.get(
 
     const days = getRangeDays(query.view, query.date);
 
-    const [configRows, blockedRows, bufferRows, existingLessonRows, seasonRows, overrideRows] =
+    const [configRows, blockedRows, bufferRows, existingLessonRows, seasonRows, overrideRows, closureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(blockedTimes),
@@ -486,6 +494,7 @@ lessonsRouter.get(
           .then((rows) => rows.map(requireLiveLessonFields)),
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
+        fetchPoolClosures(),
       ]);
 
     const config = configRows[0];
@@ -525,6 +534,27 @@ lessonsRouter.get(
     // the flag is ignored and still sees the normal rule applied.
     const skipMinAdvance = isCoach && query.coachBypassNotice === "true";
 
+    const closuresForLocation: PoolClosureForSlots[] = closureRows.filter(
+      (closure) => closure.locationId === query.locationId,
+    );
+    const poolClosuresForEngine = closuresForLocation.map((closure) => ({
+      startDate: closure.startDate,
+      endDate: closure.endDate,
+    }));
+
+    // Returns the first closure (by start date) that covers `date` at the
+    // queried pool, or null. The client renders "Pool closed" plus the note
+    // when a closure is present; multiple overlapping closures are a coach
+    // error that would still render correctly from the first hit.
+    function closureForDate(
+      date: string,
+    ): { note: string | null } | null {
+      const hit = closuresForLocation.find((closure) =>
+        closureCoversDate({ startDate: closure.startDate, endDate: closure.endDate }, date),
+      );
+      return hit ? { note: hit.note } : null;
+    }
+
     const sharedClassifyParams = {
       locationId: query.locationId,
       durationMinutes: query.durationMinutes,
@@ -534,6 +564,7 @@ lessonsRouter.get(
         locationId: row.locationId,
       })),
       blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+      poolClosures: poolClosuresForEngine,
       travelBufferOverrides: bufferRows.map((row) => ({
         fromLocationId: row.fromLocationId,
         toLocationId: row.toLocationId,
@@ -549,10 +580,19 @@ lessonsRouter.get(
 
     if (query.view === "week") {
       const responseDays: WeekDayAvailability[] = days.map((date: string) => {
+        const closure = closureForDate(date);
         const windows = effectiveHours(date, seasons, overrides, config);
         const dayState = computeDayState(date, windows.length > 0, todayDateLA, maxAdvanceDateLA);
         if (dayState !== "open") {
-          return { date, dayState, openCount: 0, totalCount: 0, teachingWindows: [], slots: [] };
+          return {
+            date,
+            dayState,
+            openCount: 0,
+            totalCount: 0,
+            teachingWindows: [],
+            slots: [],
+            ...(closure !== null && { poolClosure: closure }),
+          };
         }
         const slots = classifyDaySlots({ ...sharedClassifyParams, date });
         return {
@@ -562,6 +602,7 @@ lessonsRouter.get(
           totalCount: slots.length,
           teachingWindows: windows,
           slots,
+          ...(closure !== null && { poolClosure: closure }),
         };
       });
       const body: WeekAvailabilityResponse = {
@@ -574,10 +615,18 @@ lessonsRouter.get(
       res.json(body);
     } else {
       const responseDays: DayAvailability[] = days.map((date: string) => {
+        const closure = closureForDate(date);
         const windows = effectiveHours(date, seasons, overrides, config);
         const dayState = computeDayState(date, windows.length > 0, todayDateLA, maxAdvanceDateLA);
         if (dayState !== "open") {
-          return { date, dayState, openCount: 0, totalCount: 0, teachingWindows: [] };
+          return {
+            date,
+            dayState,
+            openCount: 0,
+            totalCount: 0,
+            teachingWindows: [],
+            ...(closure !== null && { poolClosure: closure }),
+          };
         }
         const slots = classifyDaySlots({ ...sharedClassifyParams, date });
         return {
@@ -586,6 +635,7 @@ lessonsRouter.get(
           openCount: slots.filter((slot) => slot.state === "available").length,
           totalCount: slots.length,
           teachingWindows: windows,
+          ...(closure !== null && { poolClosure: closure }),
         };
       });
       const body: MonthAvailabilityResponse = {
@@ -725,7 +775,7 @@ lessonsRouter.post(
       );
 
       // Fetch fresh state inside the lock.
-      const [blockedRows, bufferRows, existingLessonRows] = await Promise.all([
+      const [blockedRows, bufferRows, existingLessonRows, closureRows] = await Promise.all([
         tx.select().from(blockedTimes),
         tx.select().from(travelBufferOverrides),
         tx
@@ -738,6 +788,7 @@ lessonsRouter.post(
           .where(inArray(lessons.status, ["pending", "approved"]))
           // Live pending/approved lessons — narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
+        fetchPoolClosures(tx),
       ]);
 
       const slotParams = {
@@ -750,6 +801,7 @@ lessonsRouter.post(
           locationId: row.locationId,
         })),
         blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+        poolClosures: selectClosuresForLocation(closureRows, body.locationId),
         travelBufferOverrides: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
@@ -866,7 +918,10 @@ lessonsRouter.post(
         },
         "slot rejected on booking recheck",
       );
-      res.status(422).json({ error: "slot_unavailable" });
+      // Pool closures get a dedicated code so the client can show "Pool
+      // closed" instead of the generic "slot no longer available" copy.
+      const code = newLesson.reason === "pool_closed" ? "pool_closed" : "slot_unavailable";
+      res.status(422).json({ error: code });
       return;
     }
     if (newLesson.kind === "insufficient_balance") {
@@ -962,6 +1017,9 @@ interface BatchContext {
   seasons: ReturnType<typeof mapSeasonRow>[];
   overrides: ReturnType<typeof mapOverrideRow>[];
   blocked: { startsAt: Date; endsAt: Date; locationId: string | null }[];
+  // Per-location closures loaded alongside blocked_times, filtered down to
+  // the batch's locationId when fed into the slot engine.
+  closures: PoolClosureForSlots[];
   buffers: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
   dbLessons: { startsAt: Date; durationMinutes: number; locationId: string }[];
   nowUtc: Date;
@@ -1000,6 +1058,7 @@ function classifyBatchPick(
     locationId,
     existingLessons: [...ctx.dbLessons, ...otherFoldIn],
     blockedTimes: ctx.blocked,
+    poolClosures: selectClosuresForLocation(ctx.closures, locationId),
     travelBufferOverrides: ctx.buffers,
     config: mapConfigRow(ctx.config),
     seasons: ctx.seasons,
@@ -1046,6 +1105,7 @@ function suggestionsForPick(
     locationId,
     existingLessons: [...ctx.dbLessons, ...otherFoldIn],
     blockedTimes: ctx.blocked,
+    poolClosures: selectClosuresForLocation(ctx.closures, locationId),
     travelBufferOverrides: ctx.buffers,
     config: mapConfigRow(ctx.config),
     seasons: ctx.seasons,
@@ -1126,7 +1186,7 @@ lessonsRouter.post(
       return;
     }
 
-    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows] =
+    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(availabilitySeasons),
@@ -1143,6 +1203,7 @@ lessonsRouter.post(
           .where(inArray(lessons.status, ["pending", "approved"]))
           // Live pending/approved lessons — narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
+        fetchPoolClosures(),
       ]);
     const config = configRows[0];
     if (!config) {
@@ -1155,6 +1216,7 @@ lessonsRouter.post(
       seasons: seasonRows.map(mapSeasonRow),
       overrides: overrideRows.map(mapOverrideRow),
       blocked: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+      closures: closureRows,
       buffers: bufferRows.map((row) => ({
         fromLocationId: row.fromLocationId,
         toLocationId: row.toLocationId,
@@ -1361,7 +1423,7 @@ lessonsRouter.post(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
 
-      const [blockedRows, bufferRows, existingLessonRows] = await Promise.all([
+      const [blockedRows, bufferRows, existingLessonRows, closureRows] = await Promise.all([
         tx.select().from(blockedTimes),
         tx.select().from(travelBufferOverrides),
         tx
@@ -1374,6 +1436,7 @@ lessonsRouter.post(
           .where(inArray(lessons.status, ["pending", "approved"]))
           // Live pending/approved lessons — narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
+        fetchPoolClosures(tx),
       ]);
 
       const ctx: BatchContext = {
@@ -1381,6 +1444,7 @@ lessonsRouter.post(
         seasons,
         overrides,
         blocked: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+        closures: closureRows,
         buffers: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
@@ -2508,7 +2572,7 @@ lessonsRouter.patch(
         );
       }
 
-      const [blockedRows, bufferRows, existingLessonRows] = await Promise.all([
+      const [blockedRows, bufferRows, existingLessonRows, closureRows] = await Promise.all([
         tx.select().from(blockedTimes),
         tx.select().from(travelBufferOverrides),
         tx
@@ -2521,6 +2585,7 @@ lessonsRouter.patch(
           .where(and(inArray(lessons.status, ["pending", "approved"]), ne(lessons.id, id)))
           // Live pending/approved lessons — narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
+        fetchPoolClosures(tx),
       ]);
 
       const slotParams = {
@@ -2533,6 +2598,7 @@ lessonsRouter.patch(
           locationId: row.locationId,
         })),
         blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+        poolClosures: selectClosuresForLocation(closureRows, newLocationId),
         travelBufferOverrides: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
@@ -2747,7 +2813,8 @@ lessonsRouter.patch(
         },
         "slot rejected on reschedule recheck",
       );
-      res.status(422).json({ error: "slot_unavailable" });
+      const code = updatedLesson.reason === "pool_closed" ? "pool_closed" : "slot_unavailable";
+      res.status(422).json({ error: code });
       return;
     }
     if ("kind" in updatedLesson && updatedLesson.kind === "insufficient_balance") {

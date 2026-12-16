@@ -129,6 +129,8 @@ export function slotRejectionToPickState(reason: SlotRejectionReason): BatchPick
       return "unavailable";
     case "blocked_time":
       return "blocked_time";
+    case "pool_closed":
+      return "pool_closed";
     case "google_calendar_busy":
       return "unavailable";
     case "daily_cap_exceeded":

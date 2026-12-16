@@ -44,6 +44,8 @@ export function pickReasonCopy(
       return "Jason is unavailable";
     case "day_closed":
       return "That day is closed";
+    case "pool_closed":
+      return "Pool closed";
     case "conflicts_batch":
       return "Overlaps another pick";
   }

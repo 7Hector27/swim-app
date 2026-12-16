@@ -21,6 +21,12 @@ export interface SlotParams {
   // for pool-scoped blocks (only applies when the slot query's locationId
   // matches). See ADR 033.
   blockedTimes: { startsAt: Date; endsAt: Date; locationId: string | null }[];
+  // Day-range closures at `locationId`. Each closure blocks the entire LA
+  // calendar day from `startDate` to `endDate` inclusive. Only entries whose
+  // `locationId` matches the slot query's `locationId` should be passed in —
+  // the slot engine does not filter by pool here. Omit entirely when no
+  // closures apply so existing callers don't need to pass an empty array.
+  poolClosures?: { startDate: string; endDate: string }[];
   travelBufferOverrides: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
   config: AvailabilityConfig;
   seasons: AvailabilitySeason[];
@@ -194,6 +200,18 @@ function resolveWindows(
   ]);
 }
 
+// Returns true when any pool closure in `poolClosures` covers `date`
+// (inclusive). Used by the slot engine to short-circuit closed days and by
+// the booking API (through `diagnoseSlotRejection`) to emit a dedicated
+// error code.
+function dateIsPoolClosed(
+  date: string,
+  poolClosures: SlotParams["poolClosures"],
+): boolean {
+  if (poolClosures === undefined) return false;
+  return poolClosures.some((c) => c.startDate <= date && date <= c.endDate);
+}
+
 export function computeAvailableSlots(params: SlotParams): Slot[] {
   const {
     date,
@@ -201,6 +219,7 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
     locationId,
     existingLessons,
     blockedTimes,
+    poolClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -209,6 +228,8 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
     nowUtc,
     skipMinAdvance,
   } = params;
+
+  if (dateIsPoolClosed(date, poolClosures)) return [];
 
   const windows = resolveWindows(date, seasons, overrides, config);
   if (windows.length === 0) return [];
@@ -290,6 +311,7 @@ export type SlotRejectionReason =
   | "occupied"
   | "travel_buffer_violated"
   | "blocked_time"
+  | "pool_closed"
   | "google_calendar_busy"
   | "daily_cap_exceeded"
   | "too_soon"
@@ -305,6 +327,7 @@ export function diagnoseSlotRejection(
     locationId,
     existingLessons,
     blockedTimes,
+    poolClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -313,6 +336,11 @@ export function diagnoseSlotRejection(
     nowUtc,
     skipMinAdvance,
   } = params;
+
+  // Pool closures take precedence over season/override reasoning so parents
+  // and the coach see a dedicated "Pool closed" message instead of a generic
+  // outside-hours or blocked-time one.
+  if (dateIsPoolClosed(date, poolClosures)) return "pool_closed";
 
   const slotEndMs = slotStartMs + durationMinutes * MIN_MS;
   const windows = resolveWindows(date, seasons, overrides, config);
@@ -384,6 +412,7 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     locationId,
     existingLessons,
     blockedTimes,
+    poolClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -392,6 +421,8 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     nowUtc,
     skipMinAdvance,
   } = params;
+
+  if (dateIsPoolClosed(date, poolClosures)) return [];
 
   const windows = resolveWindows(date, seasons, overrides, config);
   if (windows.length === 0) return [];
