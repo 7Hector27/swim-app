@@ -289,7 +289,7 @@ describe("CoachAvailabilityContent — seasons table", () => {
 
     await waitFor(() => expect(mockCreateSeason).toHaveBeenCalled());
     const warningDialog = await screen.findByRole("heading", {
-      name: /booked lesson/i,
+      name: /fall outside/i,
       hidden: true,
     });
     expect(warningDialog).toBeInTheDocument();
@@ -345,7 +345,7 @@ describe("CoachAvailabilityContent — seasons table", () => {
 
     await waitFor(() => expect(mockDeleteSeason).toHaveBeenCalled());
     const warningDialog = await screen.findByRole("heading", {
-      name: /booked lesson/i,
+      name: /fall outside/i,
       hidden: true,
     });
     expect(warningDialog).toBeInTheDocument();
@@ -452,7 +452,7 @@ describe("CoachAvailabilityContent — edit season", () => {
 
     await waitFor(() => expect(mockPatchSeason).toHaveBeenCalled());
     const warningHeading = await screen.findByRole("heading", {
-      name: /booked lesson/i,
+      name: /fall outside/i,
       hidden: true,
     });
     expect(warningHeading).toBeInTheDocument();
@@ -590,7 +590,7 @@ describe("CoachAvailabilityContent — overrides", () => {
     );
 
     const warningDialog = await screen.findByRole("heading", {
-      name: /booked lesson/i,
+      name: /fall outside/i,
       hidden: true,
     });
     expect(warningDialog).toBeInTheDocument();

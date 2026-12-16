@@ -982,7 +982,7 @@ export default function CoachAvailabilityContent({
         title="Delete this closure?"
         description="Parents will be able to book this pool on those dates again. Existing lessons stay on the calendar."
         formId="pool-closure-delete-form"
-        confirmLabel="Delete"
+        confirmLabel="Delete closure"
         confirmDanger
         cancelLabel="Keep it"
         isPending={closureDeletePending}
