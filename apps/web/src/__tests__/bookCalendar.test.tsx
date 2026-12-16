@@ -771,4 +771,28 @@ describe("BookCalendarContent", () => {
     );
     expect(screen.getByText(/No pools configured/)).toBeInTheDocument();
   });
+
+  it("preselects the location passed in preselectedLocationId over the first one in the list", async () => {
+    // The booking page (apps/web/src/app/dashboard/book/page.tsx) hands
+    // down locations[0] as the preselect, and GET /locations returns
+    // rows ordered by (is_default DESC, sort_order ASC). So "preselect
+    // the coach's default" is realised by passing the default's id as
+    // preselectedLocationId. Prove BookCalendarContent honors that
+    // input end-to-end by routing the initial availability fetch to
+    // loc-2, not the sibling loc-1 that lives at the list head here.
+    await act(async () => {
+      render(
+        <BookCalendarContent
+          householdId="household-1"
+          locations={LOCATIONS}
+          swimmers={SWIMMERS}
+          isViewer={false}
+          preselectedLocationId="loc-2"
+        />,
+      );
+    });
+    expect(actions.findFirstAvailableDayAction).toHaveBeenCalledWith(
+      expect.objectContaining({ locationId: "loc-2" }),
+    );
+  });
 });
