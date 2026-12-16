@@ -16,8 +16,7 @@
 import { vi, describe, expect, it, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-const { mockGetUser, mockCreateServerClient } = vi.hoisted(() => ({
-  mockGetUser: vi.fn(),
+const { mockCreateServerClient } = vi.hoisted(() => ({
   mockCreateServerClient: vi.fn(),
 }));
 
