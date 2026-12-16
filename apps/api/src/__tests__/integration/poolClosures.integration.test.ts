@@ -1,6 +1,6 @@
 // Integration tests for the pool-closures surface (PR #130).
 //
-// Three behaviors under test — one per common user mistake:
+// Four behaviors under test — one per common user mistake:
 //   1. POST /coach/pool-closures rejects a save that overlaps an existing
 //      closure at the same pool (422 closure_overlap).
 //   2. POST /coach/pool-closures/impact-preview lists the live
@@ -8,6 +8,9 @@
 //      Jason sees what he's about to disrupt before confirming.
 //   3. POST /lessons rejects a booking whose date is inside an active
 //      closure for that pool (422 pool_closed).
+//   4. POST /lessons/batch/preview flags the weekly-recurring pick that
+//      lands in a closure as pool_closed while the untouched week stays
+//      available — the batch surface must respect closures per-pick.
 //
 // The slot-engine unit tests already cover the empty-slots and
 // pool_closed-reason paths (see slots.test.ts). This file exercises the
@@ -304,6 +307,104 @@ describe("POST /lessons — pool_closed rejection", () => {
         .from(lessons)
         .where(eq(lessons.householdId, parent.householdId));
       expect(lessonsRows).toHaveLength(0);
+    });
+  });
+});
+
+// ── Recurring batch flags the covered pick as pool_closed ────────────────────
+
+describe("POST /lessons/batch/preview — pool_closed on the recurring pick that lands in a closure", () => {
+  it("marks the week-1 pick pool_closed when a closure covers that date; the week-2 pick stays available", async () => {
+    await wipeClosuresAndLessons();
+
+    await withAllDaysEnabled(async () => {
+      // Anchor the pattern on the first slot the parent can see — this
+      // is a real teaching slot inside the booking window, so the
+      // untouched second week must preview as "available".
+      const slot = await findFirstAvailableSlot(30);
+      const slotDate = new Date(slot);
+
+      const laParts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        weekday: "short",
+        hour12: false,
+      }).formatToParts(slotDate);
+      const get = (type: string) => laParts.find((part) => part.type === type)?.value ?? "";
+      const laDate = `${get("year")}-${get("month")}-${get("day")}`;
+      const timeOfDay = `${get("hour").padStart(2, "0")}:${get("minute").padStart(2, "0")}`;
+      const weekdayMap: Record<string, number> = {
+        Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
+      };
+      const weekday = weekdayMap[get("weekday")]!;
+
+      // Close ONLY the first week's LA date. Week 2 (same weekday,
+      // seven LA calendar days later) sits outside the closure.
+      const closureRes = await request(app)
+        .post("/coach/pool-closures")
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ locationId, startDate: laDate, endDate: laDate });
+      expect(closureRes.status).toBe(201);
+
+      const previewRes = await request(app)
+        .post("/lessons/batch/preview")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send({
+          mode: "weekly",
+          householdId: parent.householdId,
+          locationId,
+          pattern: [
+            {
+              weekday,
+              timeOfDay,
+              durationMinutes: 30,
+              swimmerIds: [swimmerId],
+            },
+          ],
+          startDate: laDate,
+          weeks: 2,
+        });
+
+      expect(previewRes.status).toBe(200);
+      const picks = previewRes.body.picks as Array<{
+        index: number;
+        startsAt: string;
+        state: string;
+      }>;
+      expect(picks).toHaveLength(2);
+
+      // Picks are sorted week-then-weekday → index 0 is the closed
+      // week, index 1 is a week later.
+      expect(picks[0]!.state).toBe("pool_closed");
+      expect(picks[1]!.state).toBe("available");
+
+      // Belt-and-suspenders on the dates: pick[1] is exactly 7 LA
+      // calendar days after pick[0].
+      const dayParts = (iso: string) => {
+        const p = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/Los_Angeles",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).formatToParts(new Date(iso));
+        const g = (type: string) => p.find((part) => part.type === type)?.value ?? "";
+        return `${g("year")}-${g("month")}-${g("day")}`;
+      };
+      expect(dayParts(picks[0]!.startsAt)).toBe(laDate);
+      // Pick 1 is 7 calendar days later — use the slotDate as the LA
+      // anchor and add 7*24 hours. LA DST may make the raw UTC offset
+      // 23 or 25 hours on a transition week; the test runs ~10 weeks
+      // in advance so this usually lines up as 7*24, but we allow a
+      // one-day slop on either side.
+      const week1Ms = new Date(picks[0]!.startsAt).getTime();
+      const week2Ms = new Date(picks[1]!.startsAt).getTime();
+      const deltaDays = (week2Ms - week1Ms) / (24 * 60 * 60 * 1000);
+      expect(deltaDays).toBeGreaterThanOrEqual(6.9);
+      expect(deltaDays).toBeLessThanOrEqual(7.1);
     });
   });
 });
