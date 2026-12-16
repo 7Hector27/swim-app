@@ -11,6 +11,9 @@ interface AddNoteFormProps {
   sessionId?: string;
   lessonId?: string;
   categories?: CategoriesResponse;
+  // When provided, renders a small-label row above the controls. Omit to
+  // let the containing section be the only heading (e.g. the Notes tab,
+  // where a duplicate "Add note" label would read as noise).
   label?: string;
 }
 
@@ -31,7 +34,7 @@ export default function AddNoteForm({
   sessionId,
   lessonId,
   categories = [],
-  label = "Add note",
+  label,
 }: AddNoteFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -65,7 +68,9 @@ export default function AddNoteForm({
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
-      <span className="text-xs font-semibold text-text-secondary">{label}</span>
+      {label !== undefined && (
+        <span className="text-xs font-semibold text-text-secondary">{label}</span>
+      )}
 
       <div className="flex gap-2 flex-wrap">
         <select
@@ -103,6 +108,7 @@ export default function AddNoteForm({
         required
         disabled={isPending}
         placeholder="Write a note…"
+        aria-label={label ?? "Add note"}
         value={body}
         onChange={(e) => setBody(e.target.value)}
         className="w-full rounded-lg border border-border bg-background text-text text-sm px-3 py-2 resize-none placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring)] disabled:opacity-50"

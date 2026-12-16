@@ -47,8 +47,6 @@ function renderDetail(familyBalanceCents: number | null) {
   return render(
     <CoachSwimmerDetailContent
       swimmer={SWIMMER}
-      grades={{}}
-      startGrades={{}}
       coachingPriorities={[]}
       categories={[]}
       timelineItems={[]}
@@ -56,7 +54,6 @@ function renderDetail(familyBalanceCents: number | null) {
       personalBests={[]}
       meets={[]}
       drafts={[]}
-      golfScoreTrends={[]}
       familyBalanceCents={familyBalanceCents}
     />,
   );
@@ -95,11 +92,11 @@ describe("Swimmer detail — family balance card", () => {
     expect(link.getAttribute("href")).toBe(`/coach/families/${HOUSEHOLD_ID}`);
   });
 
-  it("renders alongside the existing Household contacts card without replacing it", () => {
+  it("renders alongside the Details card (which hosts household contacts) without replacing it", () => {
     renderDetail(10_000);
     expect(screen.getByTestId("coach-swimmer-family-balance")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Household" }),
-    ).toBeInTheDocument();
+    // Household + Clubs now live inside one "Details" card on the left rail;
+    // family balance should sit beside it, not replace it.
+    expect(screen.getByRole("region", { name: /details/i })).toBeInTheDocument();
   });
 });

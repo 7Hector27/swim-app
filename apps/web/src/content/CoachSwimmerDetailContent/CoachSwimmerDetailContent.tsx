@@ -5,11 +5,9 @@ import {
   type CoachSwimmerDetail,
   type EvaluationDraft,
   type GetEvaluationsItem,
-  type GolfScoreTrend,
   type League,
   type CategoriesResponse,
   type SwimmerSkillsResponse,
-  type StartGradeResult,
   type TimelineResponse,
   type MeetSwimResponse,
   type PersonalBest,
@@ -24,9 +22,7 @@ import InlineError from "@/components/InlineError";
 import TimeInput from "@/components/TimeInput";
 import { formatSwimTime, parseSwimTime } from "@swim-app/shared";
 import AddSwimForm from "./AddSwimForm";
-import GolfScoreTrends from "./GolfScoreTrends";
 import HidePublicButton from "./HidePublicButton";
-import SwimmerSkillsHistory from "./SwimmerSkillsHistory";
 import SwimmerTimeline from "./SwimmerTimeline";
 import { editSwimForSwimmer, deleteSwimForSwimmer } from "./actions";
 import type { EditSwimState, DeleteSwimState } from "./actions";
@@ -39,22 +35,20 @@ export type SectionResult<T> = { ok: true; data: T } | { ok: false };
 // Per-section failure flags for the secondary fetches on this page. When a
 // flag is true the corresponding section renders an inline error (with a
 // retry) instead of its normal empty / data render — so a 500 never looks
-// like "nothing here yet." Optional so existing unit tests that pre-date
-// this wiring keep rendering happily (all false by default).
+// like "nothing here yet."
 export interface CoachSwimmerSectionFailures {
+  // The skills fetch feeds coachingPriorities, which drives the Current
+  // focus tile — a failure there matters even though the levels tab is gone.
   skills?: boolean;
   categories?: boolean;
   timeline?: boolean;
   swims?: boolean;
   meets?: boolean;
   drafts?: boolean;
-  golfScoreTrends?: boolean;
 }
 
 interface CoachSwimmerDetailContentProps {
   swimmer: CoachSwimmerDetail;
-  grades: SwimmerSkillsResponse["grades"];
-  startGrades: SwimmerSkillsResponse["startGrades"];
   coachingPriorities: SwimmerSkillsResponse["coachingPriorities"];
   categories: CategoriesResponse;
   timelineItems: TimelineResponse;
@@ -62,7 +56,6 @@ interface CoachSwimmerDetailContentProps {
   personalBests: PersonalBest[];
   meets: MeetResponse[];
   drafts: EvaluationDraft[];
-  golfScoreTrends: GolfScoreTrend[];
   // Top 5 past evaluations for the Evaluations section (ADR 032). Driven by
   // GET /coach/swimmers/:id/evaluations. Distinguishes a failed fetch (shows
   // an inline error with retry) from an empty list ("No evaluations yet.").
@@ -95,21 +88,6 @@ const COURSE_LABELS: Record<string, string> = {
   scm: "SCM",
   lcm: "LCM",
 };
-
-function gradeDisplay(grade: number | "not_legal" | "no_concept"): string {
-  if (grade === "not_legal") return "Not legal";
-  if (grade === "no_concept") return "No concept";
-  return String(grade);
-}
-
-function formatStartGrade(result: StartGradeResult, slugToName: Map<string, string>): string {
-  if (result.status === "not_legal") return "Not legal";
-  if (result.status === "no_concept") return "No concept";
-  if (result.status === "graded") return String(result.grade);
-  if (result.missing.length === 0) return "In progress";
-  const names = result.missing.slice(0, 2).map((slug) => slugToName.get(slug) ?? slug).join(", ");
-  return `In progress · needs ${names}`;
-}
 
 // ── Date helpers (LA timezone, same as the rest of the project) ────────────
 
@@ -443,12 +421,10 @@ function TimesPane({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-type TabId = "feed" | "times" | "levels";
+type TabId = "evaluations" | "notes" | "times";
 
 export default function CoachSwimmerDetailContent({
   swimmer,
-  grades,
-  startGrades,
   coachingPriorities,
   categories,
   timelineItems,
@@ -456,12 +432,11 @@ export default function CoachSwimmerDetailContent({
   personalBests,
   meets,
   drafts,
-  golfScoreTrends,
   evaluationsResult = { ok: true, data: [] },
   sectionFailures = {},
   familyBalanceCents = null,
 }: CoachSwimmerDetailContentProps) {
-  const [activeTab, setActiveTab] = useState<TabId>("feed");
+  const [activeTab, setActiveTab] = useState<TabId>("evaluations");
   const [timesFormMode, setTimesFormMode] = useState<"closed" | "meet">("closed");
 
   // ── Derived "at a glance" values ─────────────────────────────────────────
@@ -518,6 +493,9 @@ export default function CoachSwimmerDetailContent({
     setTimesFormMode("meet");
   }
 
+  const hasDetails =
+    swimmer.members.length > 0 || swimmer.clubs.length > 0 || swimmer.isPublic;
+
   return (
     <div className="flex flex-col flex-1">
       <main className="flex-1 px-page py-8 tablet:py-10">
@@ -532,7 +510,7 @@ export default function CoachSwimmerDetailContent({
           {/*
             Desktop (1248+): sticky left rail + content.
             Phone / tablet: single column, header card on top, stats strip,
-            then tabs. The rail content (family, drafts, hide-public) moves
+            then tabs. The rail content (family, drafts, details) moves
             below the tabs on narrow widths so nothing competes with the
             tabbed content for the top of the screen.
           */}
@@ -641,61 +619,61 @@ export default function CoachSwimmerDetailContent({
                 balanceCents={familyBalanceCents}
               />
 
-              {swimmer.members.length > 0 && (
+              {hasDetails && (
                 <section
-                  aria-label="Household"
-                  className="rounded-lg border border-border bg-background p-4 flex flex-col gap-2"
+                  aria-label="Details"
+                  className="rounded-lg border border-border bg-background p-4 flex flex-col gap-4"
                 >
                   <h2 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
-                    Household
+                    Details
                   </h2>
-                  <ul className="flex flex-col gap-2">
-                    {swimmer.members.map((guardian) => (
-                      <li
-                        key={`${guardian.fullName ?? ""}\u001f${guardian.phone ?? ""}`}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <span className="text-sm text-text truncate">
-                          {guardian.fullName ?? "Unknown"}
-                        </span>
-                        {guardian.phone !== null && (
-                          <a
-                            href={`tel:${guardian.phone}`}
-                            className="text-sm text-link tabular-nums underline underline-offset-2 shrink-0"
+
+                  {swimmer.members.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                        Household
+                      </p>
+                      <ul className="flex flex-col gap-2">
+                        {swimmer.members.map((guardian) => (
+                          <li
+                            key={`${guardian.fullName ?? ""}\u001f${guardian.phone ?? ""}`}
+                            className="flex items-center justify-between gap-2"
                           >
-                            {guardian.phone}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+                            <span className="text-sm text-text truncate">
+                              {guardian.fullName ?? "Unknown"}
+                            </span>
+                            {guardian.phone !== null && (
+                              <a
+                                href={`tel:${guardian.phone}`}
+                                className="text-sm text-link tabular-nums underline underline-offset-2 shrink-0"
+                              >
+                                {guardian.phone}
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-              {swimmer.clubs.length > 0 && (
-                <section
-                  aria-label="Clubs"
-                  className="rounded-lg border border-border bg-background p-4 flex flex-col gap-2"
-                >
-                  <h2 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
-                    Clubs
-                  </h2>
-                  <ul className="flex flex-col gap-1 text-sm text-text">
-                    {swimmer.clubs.map((club) => (
-                      <li key={club.id}>
-                        {club.otherClubName ?? club.clubName ?? "Unknown club"}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+                  {swimmer.clubs.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                        Clubs
+                      </p>
+                      <ul className="flex flex-col gap-1 text-sm text-text">
+                        {swimmer.clubs.map((club) => (
+                          <li key={club.id}>
+                            {club.otherClubName ?? club.clubName ?? "Unknown club"}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-              {swimmer.isPublic && (
-                <section
-                  aria-label="Public visibility"
-                  className="rounded-lg border border-border bg-background p-4"
-                >
-                  <HidePublicButton swimmerId={swimmer.id} firstName={swimmer.firstName} />
+                  {swimmer.isPublic && (
+                    <HidePublicButton swimmerId={swimmer.id} firstName={swimmer.firstName} />
+                  )}
                 </section>
               )}
             </aside>
@@ -745,24 +723,32 @@ export default function CoachSwimmerDetailContent({
                   aria-label="Swimmer sections"
                   className="flex items-center gap-1 px-3 pt-3 border-b border-border overflow-x-auto scrollbar-none"
                 >
-                  <Tab active={activeTab === "feed"} onClick={() => setActiveTab("feed")}>
-                    Notes &amp; evaluations
+                  <Tab
+                    active={activeTab === "evaluations"}
+                    onClick={() => setActiveTab("evaluations")}
+                  >
+                    Evaluations
+                  </Tab>
+                  <Tab active={activeTab === "notes"} onClick={() => setActiveTab("notes")}>
+                    Notes
                   </Tab>
                   <Tab active={activeTab === "times"} onClick={() => setActiveTab("times")}>
                     Times
                   </Tab>
-                  <Tab active={activeTab === "levels"} onClick={() => setActiveTab("levels")}>
-                    Current levels
-                  </Tab>
                 </div>
 
                 <div className="p-5 tablet:p-6">
-                  {activeTab === "feed" && (
-                    <FeedPane
+                  {activeTab === "evaluations" && (
+                    <EvaluationsPane
+                      swimmerId={swimmer.id}
+                      evaluationsResult={evaluationsResult}
+                    />
+                  )}
+                  {activeTab === "notes" && (
+                    <NotesPane
                       swimmerId={swimmer.id}
                       categories={categories}
                       timelineItems={timelineItems}
-                      evaluationsResult={evaluationsResult}
                       timelineFailed={sectionFailures.timeline ?? false}
                       categoriesFailed={sectionFailures.categories ?? false}
                     />
@@ -778,19 +764,6 @@ export default function CoachSwimmerDetailContent({
                       onFormModeChange={setTimesFormMode}
                       swimsFailed={sectionFailures.swims ?? false}
                       meetsFailed={sectionFailures.meets ?? false}
-                    />
-                  )}
-                  {activeTab === "levels" && (
-                    <LevelsPane
-                      swimmer={swimmer}
-                      categories={categories}
-                      grades={grades}
-                      startGrades={startGrades}
-                      coachingPriorities={coachingPriorities}
-                      golfScoreTrends={golfScoreTrends}
-                      skillsFailed={sectionFailures.skills ?? false}
-                      categoriesFailed={sectionFailures.categories ?? false}
-                      golfScoreTrendsFailed={sectionFailures.golfScoreTrends ?? false}
                     />
                   )}
                 </div>
@@ -890,269 +863,81 @@ function Tab({ active, onClick, children }: TabProps) {
 
 // ── Panes ─────────────────────────────────────────────────────────────────────
 
-interface FeedPaneProps {
+interface EvaluationsPaneProps {
+  swimmerId: string;
+  evaluationsResult: SectionResult<GetEvaluationsItem[]>;
+}
+
+function EvaluationsPane({ swimmerId, evaluationsResult }: EvaluationsPaneProps) {
+  const returnTo = `/coach/swimmers/${swimmerId}`;
+  const evaluations = evaluationsResult.ok ? evaluationsResult.data : [];
+  return (
+    <section className="flex flex-col gap-3" data-testid="coach-detail-evaluations-section">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-bold text-sm text-text uppercase tracking-wider">Evaluations</h2>
+        {evaluationsResult.ok && evaluations.length > 0 && (
+          <a
+            href={`/coach/swimmers/${swimmerId}/evaluations`}
+            className="text-xs font-semibold text-link hover:text-link-hover"
+            data-testid="coach-detail-see-all-evaluations"
+          >
+            See all evaluations →
+          </a>
+        )}
+      </div>
+      {!evaluationsResult.ok ? (
+        <InlineError message="Couldn't load evaluations." reloadOnRetry />
+      ) : evaluations.length === 0 ? (
+        <p className="text-sm text-text-secondary">No evaluations yet.</p>
+      ) : (
+        <EvaluationsList
+          swimmerId={swimmerId}
+          evaluations={evaluations}
+          returnTo={returnTo}
+        />
+      )}
+    </section>
+  );
+}
+
+interface NotesPaneProps {
   swimmerId: string;
   categories: CategoriesResponse;
   timelineItems: TimelineResponse;
-  evaluationsResult: SectionResult<GetEvaluationsItem[]>;
   timelineFailed: boolean;
   categoriesFailed: boolean;
 }
 
-function FeedPane({
+function NotesPane({
   swimmerId,
   categories,
   timelineItems,
-  evaluationsResult,
   timelineFailed,
   categoriesFailed,
-}: FeedPaneProps) {
-  const returnTo = `/coach/swimmers/${swimmerId}`;
-  const evaluations = evaluationsResult.ok ? evaluationsResult.data : [];
+}: NotesPaneProps) {
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3" data-testid="coach-detail-evaluations-section">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-bold text-sm text-text uppercase tracking-wider">
-            Evaluations
-          </h2>
-          {evaluationsResult.ok && evaluations.length > 0 && (
-            <a
-              href={`/coach/swimmers/${swimmerId}/evaluations`}
-              className="text-xs font-semibold text-link hover:text-link-hover"
-              data-testid="coach-detail-see-all-evaluations"
-            >
-              See all evaluations →
-            </a>
-          )}
-        </div>
-        {!evaluationsResult.ok ? (
-          <InlineError message="Couldn't load evaluations." reloadOnRetry />
-        ) : evaluations.length === 0 ? (
-          <p className="text-sm text-text-secondary">No evaluations yet.</p>
-        ) : (
-          <EvaluationsList
-            swimmerId={swimmerId}
-            evaluations={evaluations}
-            returnTo={returnTo}
+      {categoriesFailed ? (
+        <section
+          className="flex flex-col gap-3"
+          data-testid="coach-detail-addnote-section"
+        >
+          <InlineError
+            message="Couldn't load skill categories; note targeting is disabled."
+            reloadOnRetry
           />
-        )}
-      </section>
+        </section>
+      ) : (
+        <AddNoteForm swimmerId={swimmerId} categories={categories} />
+      )}
 
       {timelineFailed ? (
-        <section aria-label="Timeline" data-testid="coach-detail-timeline-section">
-          <InlineError message="Couldn't load the timeline." reloadOnRetry />
+        <section aria-label="Notes" data-testid="coach-detail-timeline-section">
+          <InlineError message="Couldn't load notes." reloadOnRetry />
         </section>
       ) : (
         <SwimmerTimeline swimmerId={swimmerId} items={timelineItems} categories={categories} />
       )}
-
-      {categoriesFailed ? (
-        <section className="flex flex-col gap-3 pt-2 border-t border-border" data-testid="coach-detail-addnote-section">
-          <h2 className="font-bold text-text">Add note</h2>
-          <InlineError message="Couldn't load skill categories; note targeting is disabled." reloadOnRetry />
-        </section>
-      ) : (
-        <section className="flex flex-col gap-3 pt-2 border-t border-border">
-          <h2 className="font-bold text-text">Add note</h2>
-          <AddNoteForm swimmerId={swimmerId} categories={categories} />
-        </section>
-      )}
-    </div>
-  );
-}
-
-interface LevelsPaneProps {
-  swimmer: CoachSwimmerDetail;
-  categories: CategoriesResponse;
-  grades: SwimmerSkillsResponse["grades"];
-  startGrades: SwimmerSkillsResponse["startGrades"];
-  coachingPriorities: SwimmerSkillsResponse["coachingPriorities"];
-  golfScoreTrends: GolfScoreTrend[];
-  skillsFailed: boolean;
-  categoriesFailed: boolean;
-  golfScoreTrendsFailed: boolean;
-}
-
-function LevelsPane({
-  swimmer,
-  categories,
-  grades,
-  startGrades,
-  coachingPriorities,
-  golfScoreTrends,
-  skillsFailed,
-  categoriesFailed,
-  golfScoreTrendsFailed,
-}: LevelsPaneProps) {
-  // Mirrors the pre-rewrite "Current Levels" rendering so no coach-visible
-  // signal moves between pages.
-  const categoriesWithData = categories.filter((cat) => {
-    const startParentIds = new Set(
-      cat.skills.filter((s) => s.parentSkillId !== null).map((s) => s.parentSkillId!),
-    );
-    return cat.skills.some((skill) => {
-      if (startParentIds.has(skill.id)) return startGrades[skill.slug] !== undefined;
-      if (skill.ratedPerSide) {
-        return (
-          grades[`${skill.slug}:left`] !== undefined ||
-          grades[`${skill.slug}:right`] !== undefined
-        );
-      }
-      return grades[skill.slug] !== undefined;
-    });
-  });
-
-  const slugToName = new Map<string, string>();
-  for (const cat of categories) {
-    for (const skill of cat.skills) slugToName.set(skill.slug, skill.name);
-  }
-
-  const prioritySuggestions = coachingPriorities
-    .map((priority) => {
-      const lastSlug = priority.chain[priority.chain.length - 1]?.slug;
-      if (!lastSlug) return null;
-      return slugToName.get(lastSlug) ?? lastSlug;
-    })
-    .filter((name): name is string => name !== null);
-  const uniquePrioritySuggestions = [...new Set(prioritySuggestions)].slice(0, 3);
-
-  // When skills or categories didn't load, Current Levels and the chart
-  // can't be rendered truthfully — fall back to InlineError in each slot.
-  const showLevelsError = skillsFailed || categoriesFailed;
-  return (
-    <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-2">
-        <h2 className="font-bold text-text">Details</h2>
-        <dl className="flex flex-col gap-1 text-sm">
-          <div className="flex gap-2">
-            <dt className="text-text-secondary w-24 shrink-0">Age</dt>
-            <dd className="text-text">{swimmer.age}</dd>
-          </div>
-          <div className="flex gap-2">
-            <dt className="text-text-secondary w-24 shrink-0">Sex</dt>
-            <dd className="text-text capitalize">{swimmer.sex}</dd>
-          </div>
-        </dl>
-      </section>
-
-      {showLevelsError ? (
-        <section
-          className="flex flex-col gap-3"
-          data-testid="coach-detail-current-levels-section"
-        >
-          <h2 className="font-bold text-text">Current Levels</h2>
-          <InlineError message="Couldn't load current levels." reloadOnRetry />
-        </section>
-      ) : (
-        golfScoreTrendsFailed && (
-          <section
-            className="flex flex-col gap-3"
-            data-testid="coach-detail-golf-score-section"
-          >
-            <h2 className="font-bold text-text">Scores over time</h2>
-            <InlineError message="Couldn't load the score chart." reloadOnRetry />
-          </section>
-        )
-      )}
-
-      {!showLevelsError && categoriesWithData.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-bold text-text">Current Levels</h2>
-          {categoriesWithData.map((category) => {
-            const startParentIds = new Set(
-              category.skills
-                .filter((s) => s.parentSkillId !== null)
-                .map((s) => s.parentSkillId!),
-            );
-            const slugToNameMap = new Map(category.skills.map((s) => [s.slug, s.name]));
-            const startParents = category.skills.filter(
-              (skill) => startParentIds.has(skill.id) && startGrades[skill.slug] !== undefined,
-            );
-            const ratedSkills = category.skills.filter((skill) => {
-              if (startParentIds.has(skill.id)) return false;
-              if (skill.ratedPerSide) {
-                return (
-                  grades[`${skill.slug}:left`] !== undefined ||
-                  grades[`${skill.slug}:right`] !== undefined
-                );
-              }
-              return grades[skill.slug] !== undefined;
-            });
-            return (
-              <div key={category.id} className="flex flex-col gap-1">
-                <p className="text-xs font-semibold text-text-secondary">{category.name}</p>
-                <dl className="flex flex-col gap-1">
-                  {startParents.map((skill) => (
-                    <div key={skill.id} className="flex gap-2 text-sm">
-                      <dt className="text-text-secondary w-48 shrink-0">{skill.name}</dt>
-                      <dd className="font-semibold text-text">
-                        {formatStartGrade(startGrades[skill.slug]!, slugToNameMap)}
-                      </dd>
-                    </div>
-                  ))}
-                  {ratedSkills.map((skill) => {
-                    if (skill.ratedPerSide) {
-                      return (
-                        <div key={skill.id} className="flex gap-2 text-sm">
-                          <dt className="text-text-secondary w-48 shrink-0">{skill.name}</dt>
-                          <dd className="text-text flex gap-2">
-                            {grades[`${skill.slug}:left`] !== undefined && (
-                              <span>
-                                L:{" "}
-                                <span className="font-semibold">
-                                  {gradeDisplay(grades[`${skill.slug}:left`]!)}
-                                </span>
-                              </span>
-                            )}
-                            {grades[`${skill.slug}:right`] !== undefined && (
-                              <span>
-                                R:{" "}
-                                <span className="font-semibold">
-                                  {gradeDisplay(grades[`${skill.slug}:right`]!)}
-                                </span>
-                              </span>
-                            )}
-                          </dd>
-                        </div>
-                      );
-                    }
-                    const grade = grades[skill.slug];
-                    if (grade === undefined) return null;
-                    return (
-                      <div key={skill.id} className="flex gap-2 text-sm">
-                        <dt className="text-text-secondary w-48 shrink-0">{skill.name}</dt>
-                        <dd className="font-semibold text-text">{gradeDisplay(grade)}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              </div>
-            );
-          })}
-          {uniquePrioritySuggestions.length > 0 && (
-            <div className="flex flex-col gap-1 pt-2">
-              <p className="text-xs font-semibold text-text-secondary">Coaching priorities</p>
-              <ul className="flex flex-col gap-0.5 text-sm">
-                {uniquePrioritySuggestions.map((name) => (
-                  <li key={name} className="text-text">
-                    Focus on <span className="font-semibold">{name}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* InlineError already rendered above when golfScoreTrendsFailed. */}
-      {!golfScoreTrendsFailed && <GolfScoreTrends trends={golfScoreTrends} />}
-
-      <SwimmerSkillsHistory
-        swimmerId={swimmer.id}
-        categories={categories}
-        grades={grades}
-      />
     </div>
   );
 }
