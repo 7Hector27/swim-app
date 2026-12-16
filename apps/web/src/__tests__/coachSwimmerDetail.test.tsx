@@ -1,5 +1,5 @@
 import { vi, describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 vi.mock("@/components/SiteNav", () => ({ default: () => <nav /> }));
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
@@ -22,33 +22,6 @@ import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/Coac
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 const SWIMMER_ID = "00000000-0000-0000-aaaa-000000000001";
-const CAT_ID = "00000000-0000-0000-bbbb-000000000001";
-const SKILL_ID = "00000000-0000-0000-cccc-000000000001";
-
-const TEST_CATEGORIES = [
-  {
-    id: CAT_ID,
-    slug: "freestyle",
-    name: "Freestyle",
-    sortOrder: 1,
-    skills: [
-      {
-        id: SKILL_ID,
-        slug: "flutter-kick",
-        name: "Flutter Kick",
-        type: "rubric" as const,
-        unit: null,
-        stroke: null,
-        ratedPerSide: false,
-        notLegalAllowed: false,
-        parentSkillId: null,
-        sortOrder: 1,
-        faultTags: [],
-        descriptors: [],
-      },
-    ],
-  },
-];
 
 const TEST_SWIMMER = {
   id: SWIMMER_ID,
@@ -73,10 +46,6 @@ const TEST_SWIMMER = {
   updatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TEST_GRADES: Record<string, number | "not_legal" | "no_concept"> = {
-  "flutter-kick": 3,
-};
-
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe("CoachSwimmerDetailContent", () => {
@@ -84,8 +53,6 @@ describe("CoachSwimmerDetailContent", () => {
     render(
       <CoachSwimmerDetailContent
         swimmer={TEST_SWIMMER}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -93,7 +60,6 @@ describe("CoachSwimmerDetailContent", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
       />,
     );
     const link = screen.getByRole("link", { name: /evaluate alex/i });
@@ -103,34 +69,10 @@ describe("CoachSwimmerDetailContent", () => {
     );
   });
 
-  it("shows current levels grade for a rated skill", () => {
+  it("surfaces the Household contacts under the Details card (never 'Guardians')", () => {
     render(
       <CoachSwimmerDetailContent
         swimmer={TEST_SWIMMER}
-        grades={TEST_GRADES}
-        startGrades={{}}
-        coachingPriorities={[]}
-        categories={TEST_CATEGORIES}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-        golfScoreTrends={[]}
-      />,
-    );
-    // Current levels lives on its own tab in the new layout. Switch to it
-    // before asserting the grade is on-screen.
-    fireEvent.click(screen.getByRole("tab", { name: /current levels/i }));
-    expect(screen.getByText("3")).toBeInTheDocument();
-  });
-
-  it('shows "Household" heading instead of "Guardians"', () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -138,34 +80,15 @@ describe("CoachSwimmerDetailContent", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
       />,
     );
-    expect(
-      screen.getByRole("heading", { name: "Household" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Guardians" })).toBeNull();
-  });
-
-  it("passes swimmerId to SwimmerSkillsHistory", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        grades={TEST_GRADES}
-        startGrades={{}}
-        coachingPriorities={[]}
-        categories={TEST_CATEGORIES}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-        golfScoreTrends={[]}
-      />,
-    );
-    fireEvent.click(screen.getByRole("tab", { name: /current levels/i }));
-    const history = screen.getByTestId("skills-history");
-    expect(history).toHaveAttribute("data-swimmer-id", SWIMMER_ID);
+    // Household + Clubs are merged into a single "Details" card on the left
+    // rail; the guardian name still renders inside it, and "Guardians" (the
+    // pre-rework label) must never resurface.
+    const details = screen.getByRole("region", { name: /details/i });
+    expect(within(details).getByText("Household")).toBeInTheDocument();
+    expect(within(details).getByText("Jane Smith")).toBeInTheDocument();
+    expect(screen.queryByText("Guardians")).toBeNull();
   });
 
   it("renders the resolved club name, not the club id", () => {
@@ -186,8 +109,6 @@ describe("CoachSwimmerDetailContent", () => {
             },
           ],
         }}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -195,7 +116,6 @@ describe("CoachSwimmerDetailContent", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
       />,
     );
     expect(screen.getByText("Terrapins")).toBeInTheDocument();
@@ -219,8 +139,6 @@ describe("CoachSwimmerDetailContent", () => {
             },
           ],
         }}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -228,7 +146,6 @@ describe("CoachSwimmerDetailContent", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
       />,
     );
     expect(screen.getByText("Backyard Pool Crew")).toBeInTheDocument();
@@ -245,8 +162,6 @@ describe("CoachSwimmerDetailContent — drafts failure", () => {
     render(
       <CoachSwimmerDetailContent
         swimmer={TEST_SWIMMER}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -254,7 +169,6 @@ describe("CoachSwimmerDetailContent — drafts failure", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
         sectionFailures={{ drafts: true }}
       />,
     );
@@ -270,8 +184,6 @@ describe("CoachSwimmerDetailContent — drafts failure", () => {
     render(
       <CoachSwimmerDetailContent
         swimmer={TEST_SWIMMER}
-        grades={{}}
-        startGrades={{}}
         coachingPriorities={[]}
         categories={[]}
         timelineItems={[]}
@@ -279,7 +191,6 @@ describe("CoachSwimmerDetailContent — drafts failure", () => {
         personalBests={[]}
         meets={[]}
         drafts={[]}
-        golfScoreTrends={[]}
       />,
     );
     expect(screen.queryByRole("region", { name: /drafts/i })).toBeNull();

@@ -112,6 +112,9 @@ describe("AddNoteForm", () => {
 // ── SwimmerTimeline — filter chips ────────────────────────────────────────────
 
 describe("SwimmerTimeline — filter chips", () => {
+  // Filter chips are hidden below five items on the Notes tab — pad with
+  // extra observation notes so the chip row renders and we're testing the
+  // filtering behavior itself, not its visibility threshold.
   const items: import("@swim-app/shared").TimelineResponse = [
     { type: "note", noteType: "observation", id: NOTE_ID, body: "Coach note body", createdAt: "2025-01-10T12:00:00.000Z" },
     {
@@ -121,6 +124,9 @@ describe("SwimmerTimeline — filter chips", () => {
       createdAt: "2025-01-09T12:00:00.000Z",
       tiedTo: { sessionId: SESSION_ID, skillId: SKILL_ID },
     },
+    { type: "note", noteType: "observation", id: "pad-1", body: "Pad note 1", createdAt: "2025-01-08T12:00:00.000Z" },
+    { type: "note", noteType: "observation", id: "pad-2", body: "Pad note 2", createdAt: "2025-01-07T12:00:00.000Z" },
+    { type: "note", noteType: "observation", id: "pad-3", body: "Pad note 3", createdAt: "2025-01-06T12:00:00.000Z" },
   ];
 
   it("renders All, four note types, Rating note, and Priority filter buttons", () => {
@@ -181,6 +187,8 @@ describe("SwimmerTimeline — filter chips", () => {
 // ── SwimmerTimeline — skill filter ────────────────────────────────────────────
 
 describe("SwimmerTimeline — skill filter", () => {
+  // The skill-filter select is gated on the same five-item threshold as the
+  // chip row — pad with plain notes so the dropdown renders.
   const items: import("@swim-app/shared").TimelineResponse = [
     {
       type: "rating_note",
@@ -189,6 +197,10 @@ describe("SwimmerTimeline — skill filter", () => {
       createdAt: "2025-01-10T12:00:00.000Z",
       tiedTo: { sessionId: SESSION_ID, skillId: SKILL_ID },
     },
+    { type: "note", noteType: "observation", id: "pad-1", body: "Pad note 1", createdAt: "2025-01-09T12:00:00.000Z" },
+    { type: "note", noteType: "observation", id: "pad-2", body: "Pad note 2", createdAt: "2025-01-08T12:00:00.000Z" },
+    { type: "note", noteType: "observation", id: "pad-3", body: "Pad note 3", createdAt: "2025-01-07T12:00:00.000Z" },
+    { type: "note", noteType: "observation", id: "pad-4", body: "Pad note 4", createdAt: "2025-01-06T12:00:00.000Z" },
   ];
 
   it("renders skill filter dropdown when rating_notes with skillId exist", () => {

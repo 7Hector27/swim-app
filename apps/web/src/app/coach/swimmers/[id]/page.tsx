@@ -12,7 +12,6 @@ import type {
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachSwimmerDetail, fetchSwimmerTimeline } from "@/lib/api/coachSwimmers";
 import {
-  fetchGolfScoreTrends,
   fetchSkillCategories,
   fetchSwimmerEvaluations,
   fetchSwimmerSkills,
@@ -40,7 +39,6 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
     swimsResult,
     meetsResult,
     draftsRes,
-    golfScoreTrendsResult,
     evaluationsResult,
   ] = await Promise.all([
     fetchCoachSwimmerDetail(id, auth.accessToken),
@@ -53,7 +51,6 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       headers: { Authorization: `Bearer ${auth.accessToken}` },
       cache: "no-store",
     }),
-    fetchGolfScoreTrends(id, auth.accessToken),
     // Only need the top 5 for the detail page's Evaluations section.
     fetchSwimmerEvaluations(id, auth.accessToken, { limit: 5 }),
   ]);
@@ -74,9 +71,10 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
   const familyBalanceCents =
     "ok" in balanceResult && balanceResult.ok ? balanceResult.data.balanceCents : null;
 
-  const grades: SwimmerSkillsResponse["grades"] = skillsResult.ok ? skillsResult.data.grades : {};
-  const startGrades: SwimmerSkillsResponse["startGrades"] = skillsResult.ok ? skillsResult.data.startGrades : {};
-  const coachingPriorities: SwimmerSkillsResponse["coachingPriorities"] = skillsResult.ok ? skillsResult.data.coachingPriorities : [];
+  // Skills fetch still runs: coachingPriorities feeds the Current focus tile.
+  const coachingPriorities: SwimmerSkillsResponse["coachingPriorities"] = skillsResult.ok
+    ? skillsResult.data.coachingPriorities
+    : [];
   const categories = categoriesResult.ok ? categoriesResult.categories : [];
   const timelineItems = timelineResult.ok ? timelineResult.items : [];
   const swims = swimsResult.ok ? swimsResult.data.swims : [];
@@ -89,7 +87,6 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
   const draftsParsed = DraftsListResponseSchema.safeParse(draftsJson);
   const draftsFailed = !draftsRes.ok || !draftsParsed.success;
   const swimmerDrafts = draftsParsed.success ? draftsParsed.data.drafts : [];
-  const golfScoreTrends = golfScoreTrendsResult.ok ? golfScoreTrendsResult.data.trends : [];
   // Thread the result all the way to the content so a server error renders
   // an inline retry instead of the "No evaluations yet" empty-state copy.
   const evaluationsSection: SectionResult<GetEvaluationsItem[]> = evaluationsResult.ok
@@ -104,14 +101,11 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
     swims: !swimsResult.ok,
     meets: !meetsResult.ok,
     drafts: draftsFailed,
-    golfScoreTrends: !golfScoreTrendsResult.ok,
   };
 
   return (
     <CoachSwimmerDetailContent
       swimmer={swimmerResult.swimmer}
-      grades={grades}
-      startGrades={startGrades}
       coachingPriorities={coachingPriorities}
       categories={categories}
       timelineItems={timelineItems}
@@ -119,7 +113,6 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       personalBests={personalBests}
       meets={meets}
       drafts={swimmerDrafts}
-      golfScoreTrends={golfScoreTrends}
       evaluationsResult={evaluationsSection}
       sectionFailures={sectionFailures}
       familyBalanceCents={familyBalanceCents}

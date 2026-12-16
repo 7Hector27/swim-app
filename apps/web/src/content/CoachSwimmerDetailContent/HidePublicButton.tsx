@@ -21,7 +21,7 @@ export default function HidePublicButton({ swimmerId, firstName }: HidePublicBut
       <button
         type="button"
         onClick={() => setConfirming(true)}
-        className="inline-flex items-center justify-center rounded-button border border-danger text-danger font-bold text-sm px-5 min-h-[44px] transition-opacity hover:opacity-80 active:scale-[0.97]"
+        className="self-start text-xs font-semibold text-text-secondary hover:text-text min-h-[44px] inline-flex items-center underline underline-offset-2 transition-colors duration-150"
       >
         Hide from public
       </button>

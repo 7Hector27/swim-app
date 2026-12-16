@@ -237,28 +237,34 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
     return true;
   });
 
+  // Hide the filter chips + skill filter when the list is short — with only
+  // a few entries, every filter is one tap at most and the chips add noise.
+  const showFilters = items.length >= 5;
+
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-bold text-text">Timeline</h2>
+      <h2 className="font-bold text-sm text-text uppercase tracking-wider">Notes</h2>
 
-      <div className="flex gap-2 flex-wrap">
-        {FILTERS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setActiveFilter(value)}
-            className={`text-xs font-semibold rounded-full px-3 py-1 border transition-colors duration-150 min-h-[28px] ${
-              activeFilter === value
-                ? "border-accent text-accent"
-                : "border-border text-text-secondary hover:border-text-secondary"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {showFilters && (
+        <div className="flex gap-2 flex-wrap">
+          {FILTERS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setActiveFilter(value)}
+              className={`text-xs font-semibold rounded-full px-3 py-1 border transition-colors duration-150 min-h-[28px] ${
+                activeFilter === value
+                  ? "border-accent text-accent"
+                  : "border-border text-text-secondary hover:border-text-secondary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {skillsInTimeline.length > 0 && (
+      {showFilters && skillsInTimeline.length > 0 && (
         <select
           value={skillFilter}
           onChange={(event) => setSkillFilter(event.target.value)}
