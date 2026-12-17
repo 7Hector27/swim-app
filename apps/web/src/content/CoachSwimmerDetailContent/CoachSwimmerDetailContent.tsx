@@ -74,6 +74,11 @@ interface CoachSwimmerDetailContentProps {
   // Null when none exists, or when the swimmer is linked. The NotLinkedCard
   // ignores this unless householdId is null.
   initialClaimLink?: ClaimLinkInfo | null;
+  // When the coach just added this swimmer from /coach/swimmers/new,
+  // the server page sees ?added=1 and sets this to true so the page
+  // renders a one-shot confirmation banner. The flag disappears on
+  // the next navigation.
+  showAddedConfirmation?: boolean;
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -442,6 +447,7 @@ export default function CoachSwimmerDetailContent({
   sectionFailures = {},
   familyBalanceCents = null,
   initialClaimLink = null,
+  showAddedConfirmation = false,
 }: CoachSwimmerDetailContentProps) {
   const [activeTab, setActiveTab] = useState<TabId>("evaluations");
   const [timesFormMode, setTimesFormMode] = useState<"closed" | "meet">("closed");
@@ -513,6 +519,19 @@ export default function CoachSwimmerDetailContent({
           >
             ← All swimmers
           </a>
+
+          {showAddedConfirmation && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="coach-swimmer-added-banner"
+              className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4"
+            >
+              <p className="font-body font-semibold">
+                {swimmer.firstName} {swimmer.lastName} added.
+              </p>
+            </div>
+          )}
 
           {/*
             Desktop (1248+): sticky left rail + content.

@@ -26,11 +26,24 @@ export const metadata: Metadata = {
 
 interface CoachSwimmerPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ added?: string | string[] }>;
 }
 
-export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps) {
-  const [auth, { id }] = await Promise.all([requireAuth(), params]);
+export default async function CoachSwimmerPage({ params, searchParams }: CoachSwimmerPageProps) {
+  const [auth, { id }, resolvedSearchParams] = await Promise.all([
+    requireAuth(),
+    params,
+    searchParams,
+  ]);
   if (!auth) return <AccountInactiveScreen />;
+
+  // ?added=1 lands here after POST /coach/swimmers via the Add swimmer
+  // form. Drives a one-shot confirmation banner that disappears on the
+  // next navigation.
+  const addedRaw = Array.isArray(resolvedSearchParams.added)
+    ? resolvedSearchParams.added[0]
+    : resolvedSearchParams.added;
+  const showAddedConfirmation = addedRaw === "1";
 
   const [
     swimmerResult,
@@ -130,6 +143,7 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       sectionFailures={sectionFailures}
       familyBalanceCents={familyBalanceCents}
       initialClaimLink={initialClaimLink}
+      showAddedConfirmation={showAddedConfirmation}
     />
   );
 }
