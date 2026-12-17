@@ -370,6 +370,14 @@ coachSwimmersRouter.delete(
       await tx.delete(swimmerClubs).where(eq(swimmerClubs.swimmerId, swimmerId));
       await tx.delete(leagueRegistrations).where(eq(leagueRegistrations.swimmerId, swimmerId));
       await tx.delete(swimmerClaimLinks).where(eq(swimmerClaimLinks.swimmerId, swimmerId));
+      // Historical audit rows for this swimmer (coach_swimmer_created, _updated,
+      // _archived, _claim_link_*) reference swimmers.id via ON DELETE RESTRICT.
+      // Delete them so the swimmer delete can proceed. The terminal
+      // coach_swimmer_hard_deleted row written below carries the id + counts
+      // in its payload and does NOT populate target_swimmer_id, so it
+      // survives the swimmer row — matching the ADR 034 posture for
+      // destructive-event audit rows.
+      await tx.delete(coachAuditLog).where(eq(coachAuditLog.targetSwimmerId, swimmerId));
       await tx.delete(swimmers).where(eq(swimmers.id, swimmerId));
 
       // Ids + counts only. No names, no birth date — the row survives
