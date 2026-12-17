@@ -160,6 +160,12 @@ export default function NotLinkedCard({
           >
             {initialClaimLink ? "Manage claim link" : "Create claim link"}
           </button>
+          <a
+            href={`/coach/swimmers/${swimmerId}/merge`}
+            className="inline-flex items-center justify-center rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+          >
+            Merge into a family&apos;s swimmer
+          </a>
           <button
             type="button"
             onClick={() => {
