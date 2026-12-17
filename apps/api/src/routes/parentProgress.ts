@@ -455,6 +455,8 @@ parentProgressRouter.get(
           and(
             inArray(meetSwims.swimmerId, swimmerIds),
             eq(meetSwims.swimType, "meet"),
+            eq(meetSwims.isDq, false),
+            isNotNull(meetSwims.timeHundredths),
           ),
         )
         .groupBy(

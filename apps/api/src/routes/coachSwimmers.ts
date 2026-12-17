@@ -1124,7 +1124,14 @@ coachSwimmersRouter.get(
       })
       .from(meetSwims)
       .innerJoin(swimmers, eq(swimmers.id, meetSwims.swimmerId))
-      .where(and(isActiveSwimmer, eq(meetSwims.swimType, "meet")))
+      .where(
+        and(
+          isActiveSwimmer,
+          eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
+          isNotNull(meetSwims.timeHundredths),
+        ),
+      )
       .groupBy(meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);
 
     // Resolve swimId for each (swimmer, event, course, bestTime). One extra
@@ -1140,7 +1147,13 @@ coachSwimmersRouter.get(
         timeHundredths: meetSwims.timeHundredths,
       })
       .from(meetSwims)
-      .where(eq(meetSwims.swimType, "meet"));
+      .where(
+        and(
+          eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
+          isNotNull(meetSwims.timeHundredths),
+        ),
+      );
 
     const idByKey = new Map<string, string>();
     for (const row of idRows) {
@@ -1733,9 +1746,9 @@ coachSwimmersRouter.get(
       toSwimResponse(row, row.meetName ?? null, row.meetStartDate ?? null),
     );
 
-    // Personal bests: fastest time per event+course for meet swims only,
-    // computed in SQL. DQ rows have null time_hundredths so they're excluded
-    // from MIN() naturally, but we also explicitly filter for clarity.
+    // Personal bests: fastest time per event+course for non-DQ meet swims only.
+    // DQ rows always have is_dq = true; they may also have a typed-then-flagged
+    // time, so the is_dq filter (not just the null-time filter) is load-bearing.
     const pbRows = await db
       .select({
         eventDistance: meetSwims.eventDistance,
@@ -1748,6 +1761,7 @@ coachSwimmersRouter.get(
         and(
           eq(meetSwims.swimmerId, swimmerId),
           eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
           isNotNull(meetSwims.timeHundredths),
         ),
       )
@@ -1757,6 +1771,7 @@ coachSwimmersRouter.get(
       const match = swimRows.find(
         (row) =>
           row.swimType === "meet" &&
+          row.isDq === false &&
           row.eventDistance === pb.eventDistance &&
           row.eventStroke === pb.eventStroke &&
           row.course === pb.course &&

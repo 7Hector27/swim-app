@@ -601,6 +601,7 @@ export async function computeScoreHistory(
       and(
         eq(meetSwims.swimmerId, swimmerId),
         eq(meetSwims.swimType, "meet"),
+        eq(meetSwims.isDq, false),
         isNotNull(meetSwims.timeHundredths),
       ),
     );

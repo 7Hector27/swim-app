@@ -1,4 +1,4 @@
-import { and, eq, inArray, min } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, min } from "drizzle-orm";
 import { db } from "../db/client";
 import { meetSwims } from "../db/schema";
 import { type AgeGroup, type LeaderboardQuery, type MotivationalStandardName } from "@swim-app/shared";
@@ -49,7 +49,14 @@ export async function fetchPbs(swimmerIds: string[]): Promise<RawPb[]> {
       timeHundredths: min(meetSwims.timeHundredths).as("time_hundredths"),
     })
     .from(meetSwims)
-    .where(and(eq(meetSwims.swimType, "meet"), inArray(meetSwims.swimmerId, swimmerIds)))
+    .where(
+      and(
+        eq(meetSwims.swimType, "meet"),
+        eq(meetSwims.isDq, false),
+        isNotNull(meetSwims.timeHundredths),
+        inArray(meetSwims.swimmerId, swimmerIds),
+      ),
+    )
     .groupBy(meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course) as Promise<RawPb[]>;
 }
 
