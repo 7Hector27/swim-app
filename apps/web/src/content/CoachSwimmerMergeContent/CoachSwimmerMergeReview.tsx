@@ -172,7 +172,7 @@ export default function CoachSwimmerMergeReview({ sourceId, preview }: Props) {
           href={`/coach/swimmers/${sourceId}`}
           className="text-sm text-link underline hover:text-link-hover"
         >
-          ← Back to {preview.source.firstName}
+          <span aria-hidden>←</span> Back to {preview.source.firstName}
         </a>
       </div>
 

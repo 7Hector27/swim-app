@@ -44,7 +44,7 @@ export default function MergeDestinationPicker({
           href={`/coach/swimmers/${sourceId}`}
           className="text-sm text-link underline hover:text-link-hover"
         >
-          ← Back to {sourceFirstName}
+          <span aria-hidden>←</span> Back to {sourceFirstName}
         </a>
       </div>
 
