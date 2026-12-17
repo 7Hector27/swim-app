@@ -369,6 +369,48 @@ export const householdInvites = pgTable(
   ],
 ).enableRLS();
 
+// ── Swimmer claim links (ADR 038) ─────────────────────────────────────────────
+// Single-use coach-generated tokens a parent opens to claim an unlinked
+// swimmer into their household. Mirrors household_invites in semantics:
+// 72-hour TTL, revocable, one-shot CAS accept. One live link per swimmer
+// at a time (enforced by the partial unique index below).
+
+export const swimmerClaimLinks = pgTable(
+  "swimmer_claim_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+    // Default set by the DB: now() + interval '72 hours'. Cannot reference
+    // created_at from a column default.
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '72 hours'`),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: uuid("accepted_by").references(() => profiles.id, { onDelete: "restrict" }),
+    // Household the swimmer landed in on accept. Convenient for audit
+    // queries without re-joining household_members.
+    acceptedInto: uuid("accepted_into").references(() => households.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "swimmer_claim_links_not_both_revoked_and_accepted",
+      sql`NOT (${table.revokedAt} IS NOT NULL AND ${table.acceptedAt} IS NOT NULL)`,
+    ),
+    // accepted_into is set iff accepted_at is set — keeps the audit view honest.
+    check(
+      "swimmer_claim_links_accepted_into_consistent",
+      sql`(${table.acceptedAt} IS NULL) = (${table.acceptedInto} IS NULL)`,
+    ),
+    // One live (not revoked, not accepted) link per swimmer — generating a
+    // new one must first revoke the old one in the same transaction.
+    uniqueIndex("swimmer_claim_links_one_live_per_swimmer")
+      .on(table.swimmerId)
+      .where(sql`${table.revokedAt} IS NULL AND ${table.acceptedAt} IS NULL`),
+  ],
+).enableRLS();
+
 // ── League registrations ───────────────────────────────────────────────────────
 
 export const leagueRegistrations = pgTable(
