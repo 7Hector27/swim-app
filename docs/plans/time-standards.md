@@ -34,7 +34,7 @@ New shape:
 
 - **Fork the age-group enum**, don't replace. Add a new `MotivationalAgeGroupSchema` in `packages/shared/src/lib/motivationalAgeGroup.ts` with values `10-under`, `11-12`, `13-14`, `15-16`, `17-18`. Used ONLY by `motivational_standards`, the cut logic in `packages/shared/src/lib/cuts.ts`, and the Master board's standards-matching call site. The existing `AgeGroupSchema` / `ageToGroup`, the ISL + club boards, and golf-score trends stay exactly as they are.
 - Drop the existing CHECK `motivational_standards_age_group_check` (migration 0027) and add a new one: `age_group IN ('10-under', '11-12', '13-14', '15-16', '17-18')`.
-- Add `standard_set` text (e.g., `usa-swimming`) and `season_start_year` integer (e.g., 2026 for the 2026-27 season). New unique constraint: `(standard_set, season_start_year, standard_name, event_distance, event_stroke, course, sex, age_group)`. Drop the old 6-column unique.
+- Add `standard_set` text (e.g., `usa-swimming`) plus `valid_from_year` and `valid_to_year` integers. USA Swimming publishes standards per **quad**, not per season — the current file covers 2024-2028, so one load covers 4 seasons. New unique constraint: `(standard_set, valid_from_year, valid_to_year, standard_name, event_distance, event_stroke, course, sex, age_group)`. Drop the old 6-column unique. The cut-lookup for a meet in year `Y` filters `valid_from_year <= Y AND valid_to_year >= Y`; if USA Swimming ever amends mid-quad, we insert overlapping rows with `valid_from_year = Y'` and pick the row with the largest `valid_from_year` that still contains `Y`.
 - Add `created_at`, `updated_at`, `created_by` (uuid → profiles.id). Needed for the edit-with-audit rule in mock 4.
 - Companion table `motivational_standards_audit`: id, standard_id, previous_cut_hundredths, new_cut_hundredths, changed_by, changed_at, reason. One row per edit; original value preserved on the standards row via `created_at` + first audit entry.
 
@@ -121,7 +121,7 @@ function focusEvents(bests: PBByEvent, standardsByEvent: StandardLookup, n: 2 | 
 function agingUpSoon(swimmers: SwimmerAgeInfo[], today: string, windowDays = 60): AgingUpRow[]
 ```
 
-Inputs: all times are integer hundredths; dates are ISO `YYYY-MM-DD`; standards are already filtered down to `(standard_set, season, course)` by the caller. The function does equality on `(sex, ageGroup, eventDistance, eventStroke)`.
+Inputs: all times are integer hundredths; dates are ISO `YYYY-MM-DD`; standards are already filtered down to `(standard_set, course)` AND to the row whose `[valid_from_year, valid_to_year]` range contains the meet's year by the caller. The function does equality on `(sex, ageGroup, eventDistance, eventStroke)`.
 
 Rules baked in:
 - DQ swims don't appear in `pbHundredths` because the caller excludes them in SQL. The pure function trusts its input.
@@ -158,16 +158,25 @@ Migrations (two or three, so each is reviewable):
 4. `meet_swims.is_dq` column.
 
 Shared Zod:
-- Update `AgeGroupSchema` values in `packages/shared/src/lib/ageGroup.ts`.
-- Rewrite `ageToGroup()` for new boundaries (`<=10 → 10-under`, `11-12 → 11-12`, `13-14 → 13-14`, `15-16 → 15-16`, `17-18 → 17-18`, `>18 → null`).
+- **Do not touch** `AgeGroupSchema` or `ageToGroup()` — they stay on the legacy 6-value enum (fork decision).
+- New `MotivationalAgeGroupSchema` (`10-under`, `11-12`, `13-14`, `15-16`, `17-18`) in `packages/shared/src/lib/motivationalAgeGroup.ts`.
 - New schemas `MotivationalStandardSchema`, `StandardSetSchema`, `CreateMeetEntryBodySchema`, `MeetEntryResponseSchema`.
 - Rename `meetDate` → `startDate` + add `endDate` across every meet schema.
 
 Standards parser + loader (two modes, one script):
 - `apps/api/scripts/import-standards.ts`
-  - `--parse data/time-standards/source/<file> --set=usa-swimming --season=2026 --course=scy` → writes `data/time-standards/parsed/usa-swimming-2026-scy.csv` with sorted, deterministic rows. Commit the CSV.
-  - `--load data/time-standards/parsed/<file>.csv` → validates with Zod, upserts `motivational_standards`. Idempotent. Prod seeding runs this against committed CSVs, no raw files needed.
+  - `--parse <file> --set=usa-swimming --valid-from=2024 --valid-to=2028` → parses all three courses out of the one PDF and writes three CSVs: `usa-swimming-2024-2028-scy.csv`, `usa-swimming-2024-2028-scm.csv`, `usa-swimming-2024-2028-lcm.csv`. One command, three outputs, deterministic sort.
+  - `--load <file>.csv` → validates with Zod, upserts `motivational_standards`. Idempotent. Prod seeding runs this against committed CSVs, no raw files needed.
 - Invoked by `pnpm --filter api standards:parse` and `pnpm --filter api standards:load`.
+
+Parser constraints baked in for the 2024-28 USA Swimming PDF (Hector confirmed from the dropped source):
+
+- **Three courses, one PDF.** Approximate page ranges: SCY pp 1-4, SCM pp 4-8, LCM pp 8-12. Course boundary detection by page header, not hard-coded page numbers.
+- **Row layout:** Girls cuts on the left (`B BB A AA AAA AAAA`), event name in the middle, Boys cuts on the right in **reverse** order (`AAAA AAA AA A BB B`). The parser reads both sides and flips the Boys side before emitting.
+- **Trailing `*` on most times.** Strip before parsing to hundredths. (The `*` marks the USA Swimming "no faster than" variant on some years; semantically we treat it as the same cut.)
+- **Skip relay rows.** Event names `FR-R` and `MED-R` are relays. Some wrap onto a second line (e.g., `200 MED-R` on line 1, `SCY` on line 2); the parser must join wrapped lines before deciding to skip.
+- **Missing cells are not errors.** 10 & under has no 1000 / 1650, no 200 Back / Breast / Fly, no 400 IM. Emit only rows that exist in the PDF; never invent zeros or placeholders.
+- **Age-group blocks:** one block per `(age_group, course)`. Row count per girls block = row count per boys block (same events). Validated as a post-parse sanity check — if they diverge, fail with a clear message.
 
 Backend route updates:
 - Every PB query gets `AND is_dq = false`. Spotted during phase 1: `parentProgress.ts:289`, `coachSwimmers.ts:1127,1736`.
@@ -185,9 +194,15 @@ Tests:
 
 **Click to check:**
 - Run `pnpm db:test:reset && pnpm db:test:migrate` — clean.
-- Run the import script against a sample file — `SELECT COUNT(*) FROM motivational_standards` matches.
+- Run `pnpm --filter api standards:parse -- --file data/time-standards/source/usa-swimming-2024-2028-motivational-standards.pdf.pdf --set usa-swimming --valid-from 2024 --valid-to 2028`. Three CSVs appear under `data/time-standards/parsed/`.
+- For each CSV, girls row count equals boys row count per age group (sanity invariant).
+- Run `pnpm --filter api standards:load` for each of the three CSVs. Count rows.
+- Spot-check lookups (these are the acceptance values from the dropped PDF):
+  - 10 & under girls, 50 FR, SCY, B = 39.79 (3979 hundredths)
+  - 11-12 boys, 100 BK, SCY, AAAA = 59.49 (5949 hundredths)
+  - 17-18 girls, 1500 FR, LCM, AAAA = 17:30.69 (105069 hundredths)
 - Open an existing meet detail page — dates still render, no 500.
-- Create a swim with `isDq: true` — it appears in the list but doesn't change the PB.
+- Create a swim with `isDq: true` and no time — it appears in the list rendering as "DQ" and doesn't change the PB. Create one with `isDq: true` + a time — renders as "DQ · 34.12".
 
 ### Phase 2 — Cut logic + unit tests
 
@@ -293,7 +308,7 @@ Parent progress page gets the same section but read-only (no "Edit goal" button 
 ### Phase 6 — `/coach/standards` view and edit with audit (mock 4)
 
 - Route `app/coach/standards/page.tsx` → `content/CoachStandardsContent/`.
-- Filters: standard set (USA Swimming only for now — Seahawks/custom are out of scope per README), season dropdown, course dropdown, age group dropdown.
+- Filters: standard set (USA Swimming only for now — Seahawks/custom are out of scope per README), validity-range dropdown (reads the distinct `(valid_from_year, valid_to_year)` pairs; currently only `2024-2028`), course dropdown, age group dropdown.
 - Table: rows = events, columns = cut levels (B, BB, A, AA; "+ Add AAA/AAAA" expands).
 - Tap a cell → inline edit (or small modal) → PATCH endpoint writes new value AND writes an `motivational_standards_audit` row in the same transaction.
 - No "Import CSV" / "Copy last season" buttons (out of scope per README).
@@ -305,7 +320,7 @@ Parent progress page gets the same section but read-only (no "Edit goal" button 
 - Tests: edit-with-audit integration test (transactional write both rows), coach-only access test, parent attempt returns 403.
 
 **API routes:**
-- `GET /coach/standards?set=usa-swimming&season=2026&course=scy&ageGroup=10-under`.
+- `GET /coach/standards?set=usa-swimming&validFrom=2024&validTo=2028&course=scy&ageGroup=10-under`.
 - `PATCH /coach/standards/:id` — body: `{ cutTimeHundredths: number, reason?: string }`. Writes audit row atomically.
 
 **Click to check:**
@@ -348,7 +363,9 @@ Parent progress page gets the same section but read-only (no "Edit goal" button 
 ## Decisions (resolved)
 
 1. **Age groups: fork, don't replace.** New `MotivationalAgeGroupSchema` (`10-under`, `11-12`, `13-14`, `15-16`, `17-18`) used only by `motivational_standards`, cut logic, and the Master board's standards matching. `AgeGroupSchema` / `ageToGroup`, ISL + club boards, and golf-score trends stay on the existing 6-value enum.
-2. **Courses:** import all three if the USA Swimming source bundles them; SCY + LCM first if they're separate files.
+2. **Courses:** the 2024-28 USA Swimming PDF bundles all three (SCY pp 1-4, SCM pp 4-8, LCM pp 8-12). Import all three in one run.
+
+8. **Validity range vs season:** USA Swimming publishes per quad (2024-2028). Model as `valid_from_year` + `valid_to_year` on `motivational_standards`, not `season_start_year`. Lookup filters `valid_from_year <= swimYear AND valid_to_year >= swimYear`; if a mid-quad amendment lands, insert overlapping rows and pick the largest `valid_from_year` that contains the swim year.
 3. **Meet date rename:** hard rename `meetDate` → `startDate`; add `endDate`. No alias.
 4. **New meet form:** dedicated `/coach/meets/new` page.
 5. **`/coach/times` nav placement:** More sheet, above Meets.
