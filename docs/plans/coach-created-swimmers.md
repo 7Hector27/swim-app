@@ -159,7 +159,10 @@ The merge path is different: it **rewrites** `swimmer_id` on existing rows rathe
 - Define a custom session variable `swim_app.allow_coach_swimmer_rewrite` (default `'off'`). Any value other than `'on'` means off.
 - Both trigger functions read `current_setting('swim_app.allow_coach_swimmer_rewrite', true)`. When the setting is `'on'`, a `swimmer_id` transition is permitted on that row only; every other locked column stays locked.
 - The merge API handler runs `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` as the first statement inside its transaction. `SET LOCAL` means commit or rollback resets it; the setting cannot leak into a subsequent request on the same connection.
-- The "only when source is coach-created" rule lives in the API handler (preflight check that `source.household_id IS NULL`), not in the trigger. The trigger only knows whether to permit the column rewrite; the handler decides when that is safe. This matches the ADR 034 posture: the DB opens the door; the behavior layer decides when to use it.
+- The "only when source is coach-created" rule is enforced at **both** layers:
+  - The trigger looks up `OLD.swimmer_id`'s `household_id` in the `swimmers` table. If it is non-null (linked), the rewrite is rejected even when the session variable is on. This is the DB-level backstop that lives in migration 0098.
+  - The API handler also preflight-checks `source.household_id IS NULL` before issuing any UPDATE, so a misuse surfaces as a typed 422 instead of a trigger error.
+  Belt and braces. A route bug that forgets the handler check still can't rewrite swimmer_id on a linked swimmer, and a trigger regression still can't let an out-of-handler path smuggle the rewrite through.
 
 Append-only tables the merge touches, with the policy decision per table:
 
