@@ -156,6 +156,10 @@ export type {
   CoachSwimmerNextLesson,
   CoachVisibilityBody,
   PatchCoachSwimmerBody,
+  CreateCoachSwimmerBody,
+  CreatedCoachSwimmer,
+  LinkCoachSwimmerBody,
+  CoachSwimmerDeleteCounts,
 } from "./schemas/swimmer";
 export {
   SexSchema,
@@ -174,6 +178,10 @@ export {
   CoachSwimmerNextLessonSchema,
   CoachVisibilityBodySchema,
   PatchCoachSwimmerBodySchema,
+  CreateCoachSwimmerBodySchema,
+  CreatedCoachSwimmerSchema,
+  LinkCoachSwimmerBodySchema,
+  CoachSwimmerDeleteCountsSchema,
 } from "./schemas/swimmer";
 
 export type {

@@ -4,8 +4,11 @@ import type { IdParams } from "@swim-app/shared";
 import { db } from "../db/client";
 import {
   clubs,
+  coachAuditLog,
   coachNotes,
+  evaluationDrafts,
   evaluationSessions,
+  householdAuditLog,
   householdMembers,
   households,
   leagueRegistrations,
@@ -15,10 +18,14 @@ import {
   meetSwims,
   meets,
   profiles,
+  ratingFaultTags,
   skillRatings,
+  swimmerClaimLinks,
   swimmers,
   swimmerClubs,
 } from "../db/schema";
+import { getEnv } from "../lib/env";
+import { enqueueCoachLinkedSwimmerEmail } from "../services/emails/coachLinkedSwimmerOutbox";
 import { nowUtc } from "../lib/clock";
 import {
   activeRegsWhere,
@@ -36,7 +43,9 @@ import {
   CoachVisibilityBodySchema,
   CreateCoachNoteBodySchema,
   UpdateCoachNoteBodySchema,
+  CreateCoachSwimmerBodySchema,
   CreateMeetSwimBodySchema,
+  LinkCoachSwimmerBodySchema,
   PatchMeetSwimBodySchema,
   PatchCoachSwimmerBodySchema,
   MAX_SWIM_HUNDREDTHS,
@@ -46,6 +55,10 @@ import {
   type CoachVisibilityBody,
   type CreateCoachNoteBody,
   type UpdateCoachNoteBody,
+  type CreateCoachSwimmerBody,
+  type CreatedCoachSwimmer,
+  type CoachSwimmerDeleteCounts,
+  type LinkCoachSwimmerBody,
   type TimelineItem,
   type CreateMeetSwimBody,
   type PatchMeetSwimBody,
@@ -77,6 +90,311 @@ coachSwimmersRouter.get(
   asyncHandler(async (_req, res) => {
     const result = await loadCoachSwimmerList();
     res.json(result);
+  }),
+);
+
+// POST /coach/swimmers — create an unlinked swimmer (ADR 038 Phase 2). The
+// coach creates a swimmer with no household; coach_created_by points at
+// req.profile.id. is_public is always false by DB check. Clubs are not
+// accepted here — they can be added after a link / claim.
+coachSwimmersRouter.post(
+  "/",
+  validate({ body: CreateCoachSwimmerBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as CreateCoachSwimmerBody;
+    const coachId = req.profile.id;
+
+    const created = await db.transaction(async (tx) => {
+      const [swimmer] = await tx
+        .insert(swimmers)
+        .values({
+          firstName: body.firstName,
+          lastName: body.lastName,
+          birthDate: body.birthDate,
+          sex: body.sex,
+          isPublic: false,
+          householdId: null,
+          coachCreatedBy: coachId,
+        })
+        .returning({
+          id: swimmers.id,
+          firstName: swimmers.firstName,
+          lastName: swimmers.lastName,
+          birthDate: swimmers.birthDate,
+          sex: swimmers.sex,
+          createdAt: swimmers.createdAt,
+        });
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_created",
+        targetSwimmerId: swimmer!.id,
+        payload: {
+          firstName: body.firstName,
+          lastName: body.lastName,
+        },
+      });
+
+      return swimmer!;
+    });
+
+    const response: CreatedCoachSwimmer = {
+      id: created.id,
+      firstName: created.firstName,
+      lastName: created.lastName,
+      birthDate: created.birthDate,
+      sex: created.sex,
+      householdId: null,
+      createdAt: toISO(created.createdAt),
+    };
+    res.status(201).json(response);
+  }),
+);
+
+// POST /coach/swimmers/:id/link — link an unlinked swimmer into an existing
+// household (ADR 038 Phase 2). In one transaction:
+//   1. Preflight: swimmer must be unlinked and non-archived; household
+//      must exist.
+//   2. UPDATE swimmers SET household_id = ?, coach_created_by = NULL.
+//   3. Write paired audit rows (coach_audit_log + household_audit_log).
+//   4. Enqueue one coach_linked_swimmer outbox email (owner + managers).
+coachSwimmersRouter.post(
+  "/:id/link",
+  validate({ params: IdParamsSchema, body: LinkCoachSwimmerBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const body = req.body as LinkCoachSwimmerBody;
+    const coachId = req.profile.id;
+    const targetHouseholdId = body.householdId;
+
+    type LinkResult =
+      | { kind: "ok" }
+      | { kind: "not_found" }
+      | { kind: "already_linked" }
+      | { kind: "household_not_found" };
+
+    const result: LinkResult = await db.transaction(async (tx) => {
+      const swimmerRows = await tx
+        .select({
+          id: swimmers.id,
+          firstName: swimmers.firstName,
+          householdId: swimmers.householdId,
+          archivedAt: swimmers.archivedAt,
+        })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId))
+        .for("update")
+        .limit(1);
+      const swimmer = swimmerRows[0];
+      if (!swimmer || swimmer.archivedAt !== null) return { kind: "not_found" };
+      if (swimmer.householdId !== null) return { kind: "already_linked" };
+
+      const householdRows = await tx
+        .select({ id: households.id, name: households.name })
+        .from(households)
+        .where(eq(households.id, targetHouseholdId))
+        .limit(1);
+      const household = householdRows[0];
+      if (!household) return { kind: "household_not_found" };
+
+      await tx
+        .update(swimmers)
+        .set({ householdId: targetHouseholdId, coachCreatedBy: null })
+        .where(eq(swimmers.id, swimmerId));
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_linked",
+        targetSwimmerId: swimmerId,
+        payload: { swimmerId, householdId: targetHouseholdId },
+      });
+      await tx.insert(householdAuditLog).values({
+        householdId: targetHouseholdId,
+        actorId: coachId,
+        action: "swimmer_added_by_coach_link",
+        targetSwimmerId: swimmerId,
+      });
+
+      // First-name-only email snapshot. Coach first-name comes from the
+      // signed-in coach's profile (first whitespace token).
+      const coachProfileRows = await tx
+        .select({ fullName: profiles.fullName })
+        .from(profiles)
+        .where(eq(profiles.id, coachId))
+        .limit(1);
+      const coachFullName = coachProfileRows[0]?.fullName ?? null;
+      const coachFirstName = coachFullName
+        ? (coachFullName.trim().split(/\s+/)[0] ?? null)
+        : null;
+
+      await enqueueCoachLinkedSwimmerEmail(tx, {
+        householdId: targetHouseholdId,
+        swimmerFirstName: swimmer.firstName,
+        coachFirstName,
+        householdName: household.name,
+        siteUrl: getEnv().siteUrl,
+      });
+
+      return { kind: "ok" };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (result.kind === "already_linked") {
+      res.status(409).json({ error: "already_linked" });
+      return;
+    }
+    if (result.kind === "household_not_found") {
+      res.status(422).json({ error: "household_not_found" });
+      return;
+    }
+    res.status(204).end();
+  }),
+);
+
+// DELETE /coach/swimmers/:id — permanently delete an unlinked swimmer
+// (ADR 038 §4.4). Linked swimmers are rejected with 422. Everything the
+// swimmer owns (ratings, sessions, notes, meets, leagues, clubs, drafts,
+// claim links) is removed in a single transaction. Enables the
+// `swim_app.allow_coach_swimmer_rewrite` session variable at the top of
+// the transaction for futureproofing (today's append-only triggers are
+// UPDATE-only, so DELETE already succeeds; a later BEFORE DELETE trigger
+// would otherwise break this handler silently). Audit payload is ids +
+// counts only — the row outlives the swimmer and must not leak names.
+coachSwimmersRouter.delete(
+  "/:id",
+  validate({ params: IdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const coachId = req.profile.id;
+
+    type DeleteResult =
+      | { kind: "ok"; counts: CoachSwimmerDeleteCounts }
+      | { kind: "not_found" }
+      | { kind: "linked" };
+
+    const result: DeleteResult = await db.transaction(async (tx) => {
+      // Enabling the bypass is a no-op today for DELETE but keeps the
+      // handler working if a future migration adds a BEFORE DELETE
+      // trigger. Mirrors the merge path's future-facing guard.
+      await tx.execute(sql`SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`);
+
+      const swimmerRows = await tx
+        .select({
+          id: swimmers.id,
+          householdId: swimmers.householdId,
+        })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId))
+        .for("update")
+        .limit(1);
+      const swimmer = swimmerRows[0];
+      if (!swimmer) return { kind: "not_found" };
+      if (swimmer.householdId !== null) return { kind: "linked" };
+
+      // Defensive: unlinked swimmers can't be booked (coachLessons.ts
+      // enforces household_id presence); confirm there is no lesson
+      // join before we delete.
+      const [lessonLinkCount] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(lessonSwimmers)
+        .where(eq(lessonSwimmers.swimmerId, swimmerId));
+      if ((lessonLinkCount?.n ?? 0) > 0) {
+        throw new Error(
+          `Invariant violated: unlinked swimmer ${swimmerId} has lesson_swimmers rows`,
+        );
+      }
+
+      const sessionRows = await tx
+        .select({ id: evaluationSessions.id })
+        .from(evaluationSessions)
+        .where(eq(evaluationSessions.swimmerId, swimmerId));
+      const sessionIds = sessionRows.map((row) => row.id);
+      const ratingRows = await tx
+        .select({ id: skillRatings.id })
+        .from(skillRatings)
+        .where(eq(skillRatings.swimmerId, swimmerId));
+      const ratingIds = ratingRows.map((row) => row.id);
+      const [notesCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(coachNotes)
+        .where(eq(coachNotes.swimmerId, swimmerId));
+      const [meetsCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(meetSwims)
+        .where(eq(meetSwims.swimmerId, swimmerId));
+      const [leaguesCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(leagueRegistrations)
+        .where(eq(leagueRegistrations.swimmerId, swimmerId));
+      const [clubsCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(swimmerClubs)
+        .where(eq(swimmerClubs.swimmerId, swimmerId));
+      const [draftsCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(evaluationDrafts)
+        .where(eq(evaluationDrafts.swimmerId, swimmerId));
+      const [claimLinksCountRow] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(swimmerClaimLinks)
+        .where(eq(swimmerClaimLinks.swimmerId, swimmerId));
+
+      const counts: CoachSwimmerDeleteCounts = {
+        evaluationSessions: sessionIds.length,
+        skillRatings: ratingIds.length,
+        coachNotes: notesCountRow?.n ?? 0,
+        meetSwims: meetsCountRow?.n ?? 0,
+        leagueRegistrations: leaguesCountRow?.n ?? 0,
+        swimmerClubs: clubsCountRow?.n ?? 0,
+        evaluationDrafts: draftsCountRow?.n ?? 0,
+        swimmerClaimLinks: claimLinksCountRow?.n ?? 0,
+      };
+
+      // Children first, in FK-safe order. Mirrors
+      // hardDeleteHouseholdSwimmerData's sequence, scoped to one swimmer.
+      if (ratingIds.length > 0) {
+        await tx.delete(ratingFaultTags).where(inArray(ratingFaultTags.ratingId, ratingIds));
+        await tx.delete(skillRatings).where(inArray(skillRatings.id, ratingIds));
+      }
+      await tx.delete(coachNotes).where(eq(coachNotes.swimmerId, swimmerId));
+      await tx.delete(evaluationDrafts).where(eq(evaluationDrafts.swimmerId, swimmerId));
+      if (sessionIds.length > 0) {
+        await tx.delete(evaluationSessions).where(inArray(evaluationSessions.id, sessionIds));
+      }
+      await tx.delete(meetSwims).where(eq(meetSwims.swimmerId, swimmerId));
+      await tx.delete(swimmerClubs).where(eq(swimmerClubs.swimmerId, swimmerId));
+      await tx.delete(leagueRegistrations).where(eq(leagueRegistrations.swimmerId, swimmerId));
+      await tx.delete(swimmerClaimLinks).where(eq(swimmerClaimLinks.swimmerId, swimmerId));
+      await tx.delete(swimmers).where(eq(swimmers.id, swimmerId));
+
+      // Ids + counts only. No names, no birth date — the row survives
+      // the swimmer, so leaking personal data here defeats the deletion.
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_hard_deleted",
+        // targetSwimmerId cannot be set — the swimmer row is gone and
+        // the FK is ON DELETE RESTRICT; the payload carries the id.
+        payload: { swimmerId, counts },
+      });
+
+      return { kind: "ok", counts };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (result.kind === "linked") {
+      res.status(422).json({ error: "swimmer_linked" });
+      return;
+    }
+    res.status(204).end();
   }),
 );
 

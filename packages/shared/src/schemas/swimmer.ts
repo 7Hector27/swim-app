@@ -258,3 +258,64 @@ export const PatchCoachSwimmerBodySchema = z.object({
   recommendedBreathingPattern: BreathingPatternSchema.nullable().optional(),
 });
 export type PatchCoachSwimmerBody = z.infer<typeof PatchCoachSwimmerBodySchema>;
+
+// ── Coach-created (unlinked) swimmer schemas — ADR 038 Phase 2 ───────────────
+
+// Request body for POST /coach/swimmers. Mirrors CreateSwimmerBody but with
+// no is_public (unlinked swimmers can never be made public; the DB enforces
+// it via the public_consent_required check) and no clubs (clubs are
+// optional and can be added after the link; keeping the create payload
+// minimal so Jason can add a swimmer in one tap).
+export const CreateCoachSwimmerBodySchema = z
+  .object({
+    firstName: z.string().trim().min(1),
+    lastName: z.string().trim().min(1),
+    birthDate: z
+      .string()
+      .date()
+      .refine((val) => val < todayLA(), "Birth date must be in the past"),
+    sex: SexSchema,
+  })
+  .strict();
+
+export type CreateCoachSwimmerBody = z.infer<typeof CreateCoachSwimmerBodySchema>;
+
+// Response for POST /coach/swimmers — enough for the client to render the
+// new row on the roster without a round-trip. householdId is always null
+// (fresh unlinked swimmer); the field is kept for symmetry with
+// CoachSwimmerDetail.
+export const CreatedCoachSwimmerSchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string().trim().min(1),
+  lastName: z.string().trim().min(1),
+  birthDate: z.string().date(),
+  sex: SexSchema,
+  householdId: z.null(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type CreatedCoachSwimmer = z.infer<typeof CreatedCoachSwimmerSchema>;
+
+// Request body for POST /coach/swimmers/:id/link.
+export const LinkCoachSwimmerBodySchema = z
+  .object({
+    householdId: z.string().uuid(),
+  })
+  .strict();
+
+export type LinkCoachSwimmerBody = z.infer<typeof LinkCoachSwimmerBodySchema>;
+
+// Counts surfaced by the hard-delete confirmation modal AND returned by
+// the DELETE endpoint so the UI can log what was actually removed.
+export const CoachSwimmerDeleteCountsSchema = z.object({
+  evaluationSessions: z.number().int().nonnegative(),
+  skillRatings: z.number().int().nonnegative(),
+  coachNotes: z.number().int().nonnegative(),
+  meetSwims: z.number().int().nonnegative(),
+  leagueRegistrations: z.number().int().nonnegative(),
+  swimmerClubs: z.number().int().nonnegative(),
+  evaluationDrafts: z.number().int().nonnegative(),
+  swimmerClaimLinks: z.number().int().nonnegative(),
+});
+
+export type CoachSwimmerDeleteCounts = z.infer<typeof CoachSwimmerDeleteCountsSchema>;
