@@ -363,6 +363,11 @@ export type ClaimLinkStatus = z.infer<typeof ClaimLinkStatusSchema>;
 // picker precision, never full birth date. Coach first name only (ADR 031
 // first-name-only rule). Fields are only populated when status is
 // "pending"; otherwise they're null and the UI renders an error state.
+//
+// Deliberately minimal — anyone with the token can hit this endpoint, so
+// activity details (last-evaluated date, etc.) stay off this preview.
+// Just enough for the parent to confirm the kid is theirs before
+// authenticating.
 export const ClaimPreviewResponseSchema = z.object({
   status: ClaimLinkStatusSchema,
   swimmerFirstName: z.string().nullable(),
@@ -371,7 +376,6 @@ export const ClaimPreviewResponseSchema = z.object({
     .regex(/^\d{4}-\d{2}$/)
     .nullable(),
   coachFirstName: z.string().nullable(),
-  lastEvaluatedAt: z.string().date().nullable(),
 });
 
 export type ClaimPreviewResponse = z.infer<typeof ClaimPreviewResponseSchema>;

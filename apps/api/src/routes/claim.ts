@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { createHash } from "crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { desc } from "drizzle-orm";
 import { z } from "zod";
 import type {
   AcceptClaimBody,
@@ -12,7 +11,6 @@ import { AcceptClaimBodySchema } from "@swim-app/shared";
 import { db } from "../db/client";
 import {
   coachAuditLog,
-  evaluationSessions,
   householdAuditLog,
   householdMembers,
   profiles,
@@ -98,7 +96,6 @@ claimRouter.get(
         swimmerFirstName: null,
         birthMonthYear: null,
         coachFirstName: null,
-        lastEvaluatedAt: null,
       };
       res.json(body);
       return;
@@ -114,19 +111,11 @@ claimRouter.get(
       ? (coachFullName.trim().split(/\s+/)[0] ?? null)
       : null;
 
-    const lastEvalRows = await db
-      .select({ sessionDate: evaluationSessions.sessionDate })
-      .from(evaluationSessions)
-      .where(eq(evaluationSessions.swimmerId, row.swimmerId))
-      .orderBy(desc(evaluationSessions.sessionDate))
-      .limit(1);
-
     const body: ClaimPreviewResponse = {
       status,
       swimmerFirstName: row.swimmerFirstName,
       birthMonthYear: row.swimmerBirthDate.slice(0, 7),
       coachFirstName,
-      lastEvaluatedAt: lastEvalRows[0]?.sessionDate ?? null,
     };
     res.json(body);
   }),

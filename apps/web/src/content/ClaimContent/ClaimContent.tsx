@@ -44,16 +44,6 @@ function formatBirthMonthYear(ym: string | null): string {
   }).format(date);
 }
 
-function formatShortDate(iso: string | null): string {
-  if (!iso) return "";
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(`${iso}T12:00:00Z`));
-}
-
 export default function ClaimContent(props: Props) {
   const boundAction = acceptClaimAction.bind(null, props.token);
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
@@ -77,7 +67,6 @@ export default function ClaimContent(props: Props) {
   const swimmerFirstName = preview.swimmerFirstName ?? "this swimmer";
   const coachFirstName = preview.coachFirstName ?? "Your coach";
   const birthLine = formatBirthMonthYear(preview.birthMonthYear);
-  const lastEvalLine = formatShortDate(preview.lastEvaluatedAt);
   const errorMessage = state.status === "error" ? state.error : null;
 
   return (
@@ -114,14 +103,6 @@ export default function ClaimContent(props: Props) {
                   Born
                 </span>
                 <span className="text-text-secondary text-sm">{birthLine}</span>
-              </div>
-            )}
-            {lastEvalLine && (
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs uppercase tracking-wider font-bold text-text-secondary">
-                  Last evaluated
-                </span>
-                <span className="text-text-secondary text-sm">{lastEvalLine}</span>
               </div>
             )}
           </section>
