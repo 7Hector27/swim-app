@@ -403,6 +403,13 @@ export const swimmerClaimLinks = pgTable(
       "swimmer_claim_links_accepted_into_consistent",
       sql`(${table.acceptedAt} IS NULL) = (${table.acceptedInto} IS NULL)`,
     ),
+    // accepted_by matches the same lifecycle — set together with
+    // accepted_at or both null. Belt and braces: the handler always
+    // writes them as a triple, but no code path is allowed to drift.
+    check(
+      "swimmer_claim_links_accepted_by_consistent",
+      sql`(${table.acceptedAt} IS NULL) = (${table.acceptedBy} IS NULL)`,
+    ),
     // One live (not revoked, not accepted) link per swimmer — generating a
     // new one must first revoke the old one in the same transaction.
     uniqueIndex("swimmer_claim_links_one_live_per_swimmer")

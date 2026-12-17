@@ -701,6 +701,13 @@
       "when": 1797484224015,
       "tag": "0099_lesson_email_outbox_coach_linked_swimmer",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797534571248,
+      "tag": "0100_claim_link_accepted_by_check",
+      "breakpoints": true
     }
   ]
 }
