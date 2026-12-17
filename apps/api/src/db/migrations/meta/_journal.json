@@ -694,6 +694,13 @@
       "when": 1797481565274,
       "tag": "0098_coach_swimmer_rewrite_bypass",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797484224015,
+      "tag": "0099_lesson_email_outbox_coach_linked_swimmer",
+      "breakpoints": true
     }
   ]
 }

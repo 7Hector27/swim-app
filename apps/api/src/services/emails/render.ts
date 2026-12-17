@@ -57,6 +57,9 @@ const SUBJECT_PREFIX: Record<LessonEmailEvent, string> = {
   // not through this dispatcher. Entry present to keep the Record
   // exhaustive.
   password_changed: "Your password was changed",
+  // ADR 038 Phase 2 — rendered by sendCoachLinkedSwimmerInner, not
+  // through this dispatcher. Entry present to keep the Record exhaustive.
+  coach_linked_swimmer: "A swimmer was added to your family",
 };
 
 type CoachBackupPayload = BookingRequestLessonPayload | BookingRequestBatchPayload;
@@ -150,6 +153,10 @@ function selectTemplate(
     case "password_changed":
       throw new Error(
         "password_changed rendered through sendPasswordChangedInner, not renderEmail",
+      );
+    case "coach_linked_swimmer":
+      throw new Error(
+        "coach_linked_swimmer rendered through sendCoachLinkedSwimmerInner, not renderEmail",
       );
   }
 }

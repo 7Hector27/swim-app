@@ -37,6 +37,7 @@ import type { AccountDeletedEmailPayload } from "./accountDeletedTypes";
 import type { BalanceAdjustedEmailPayload } from "./balanceAdjustedTypes";
 import type { BalanceCashedOutEmailPayload } from "./balanceCashedOutTypes";
 import type { BalanceFundedEmailPayload } from "./balanceFundedTypes";
+import type { CoachLinkedSwimmerEmailPayload } from "./coachLinkedSwimmerTypes";
 import type { PasswordChangedEmailPayload } from "./passwordChangedTypes";
 import { formatMoneyCents } from "./templates/shared/copyHelpers";
 import Batch from "./templates/Batch";
@@ -45,6 +46,7 @@ import BalanceCashedOut from "./templates/BalanceCashedOut";
 import BalanceFunded from "./templates/BalanceFunded";
 import CoachAccountDeleted from "./templates/CoachAccountDeleted";
 import CoachBulkCancel from "./templates/CoachBulkCancel";
+import CoachLinkedSwimmer from "./templates/CoachLinkedSwimmer";
 import PasswordChanged from "./templates/PasswordChanged";
 import { createTransport, type EmailTransport, type IcsAttachment, type TransportError } from "./transport";
 import type { IcsMethod, LessonEmailEvent, LessonEmailPayload } from "./types";
@@ -145,6 +147,8 @@ export async function sendLessonEmailOutboxRow(outboxId: string): Promise<void> 
       await sendBalanceCashedOutInner(outboxId);
     } else if (row.event === "password_changed") {
       await sendPasswordChangedInner(outboxId);
+    } else if (row.event === "coach_linked_swimmer") {
+      await sendCoachLinkedSwimmerInner(outboxId);
     } else if (row.lessonId !== null) {
       await sendInner(outboxId);
     } else if (row.batchId !== null) {
@@ -1852,6 +1856,132 @@ async function sendPasswordChangedInner(outboxId: string): Promise<void> {
       errorKind: result.error?.kind,
     },
     "password_changed email send failed",
+  );
+}
+
+// ── coach_linked_swimmer sender (ADR 038 Phase 2) ──────────────────────────
+//
+// Notification to owner + managers when the coach links a previously-
+// unlinked swimmer into their household. Claim + deliverable resolution
+// mirror sendPasswordChangedInner; the render path is dedicated.
+
+interface ClaimedCoachLinkedSwimmerRow {
+  id: string;
+  recipientProfileIds: string[];
+  payload: CoachLinkedSwimmerEmailPayload;
+  attempts: number;
+}
+
+async function claimCoachLinkedSwimmerRow(
+  outboxId: string,
+): Promise<ClaimedCoachLinkedSwimmerRow | null> {
+  const nowAtClaim = new Date();
+  return await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: lessonEmailOutbox.id,
+        recipientProfileIds: lessonEmailOutbox.recipientProfileIds,
+        payload: lessonEmailOutbox.payload,
+        attempts: lessonEmailOutbox.attempts,
+      })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.id, outboxId),
+          eq(lessonEmailOutbox.event, "coach_linked_swimmer"),
+          or(
+            inArray(lessonEmailOutbox.status, ["pending", "failed"]),
+            and(
+              eq(lessonEmailOutbox.status, "sending"),
+              lt(lessonEmailOutbox.claimedUntil, nowAtClaim),
+            ),
+          ),
+        ),
+      )
+      .for("update", { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    const leaseUntil = new Date(Date.now() + CLAIM_LEASE_MS);
+    await tx
+      .update(lessonEmailOutbox)
+      .set({
+        status: "sending",
+        claimedUntil: leaseUntil,
+        lastAttemptAt: new Date(),
+      })
+      .where(eq(lessonEmailOutbox.id, outboxId));
+    return {
+      id: row.id,
+      recipientProfileIds: row.recipientProfileIds,
+      payload: row.payload as CoachLinkedSwimmerEmailPayload,
+      attempts: row.attempts,
+    };
+  });
+}
+
+async function sendCoachLinkedSwimmerInner(outboxId: string): Promise<void> {
+  const transport = getTransport();
+  if (!transport) {
+    await finalizeSkipped(outboxId, "transport_not_configured");
+    return;
+  }
+  const claimed = await claimCoachLinkedSwimmerRow(outboxId);
+  if (!claimed) return;
+
+  const deliverable = await resolveRecipients(claimed.recipientProfileIds);
+  if (deliverable.length === 0) {
+    await finalizeSkipped(outboxId, "no_deliverable_recipients");
+    log.info({ outboxId }, "coach_linked_swimmer email skipped (no deliverable recipients)");
+    return;
+  }
+
+  const siteUrl = getEnv().siteUrl;
+  const replyToEmail = getEnv().email?.replyTo ?? null;
+  const element = CoachLinkedSwimmer({
+    payload: claimed.payload,
+    siteUrl,
+    replyToEmail,
+  });
+  const [html, text] = await Promise.all([
+    renderReactEmail(element),
+    renderReactEmail(element, { plainText: true }),
+  ]);
+  const coachLabel = claimed.payload.coachFirstName ?? "Your coach";
+  const subject = `${coachLabel} added ${claimed.payload.swimmerFirstName} to your family`;
+
+  const emailEnv = getEnv().email!;
+  const result = await transport.send({
+    from: emailEnv.from,
+    replyTo: emailEnv.replyTo,
+    to: deliverable,
+    subject,
+    text,
+    ...(html && { html }),
+    idempotencyKey: outboxId,
+  });
+
+  if (result.ok) {
+    await finalizeSent(outboxId, result.providerMessageId);
+    log.info(
+      {
+        outboxId,
+        attempts: claimed.attempts + 1,
+        transport: emailEnv.transport,
+      },
+      "coach_linked_swimmer email sent",
+    );
+    return;
+  }
+  await finalizeFailed(outboxId, result.error?.kind ?? "unexpected", result.errorMessage);
+  log.warn(
+    {
+      outboxId,
+      transport: emailEnv.transport,
+      attempts: claimed.attempts + 1,
+      errorKind: result.error?.kind,
+    },
+    "coach_linked_swimmer email send failed",
   );
 }
 

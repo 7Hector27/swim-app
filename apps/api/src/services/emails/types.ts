@@ -48,7 +48,13 @@ export type LessonEmailEvent =
   // Payload is a `PasswordChangedEmailPayload`; recipient is the auth
   // user's own profile. No household / lesson / batch / bulk scope —
   // the exactly-one CHECK carves out this event.
-  | "password_changed";
+  | "password_changed"
+  // ADR 038 Phase 2. Fires when Jason links a previously-unlinked
+  // coach-created swimmer into an existing household. Payload is a
+  // `CoachLinkedSwimmerEmailPayload` (first names only across the
+  // transport); recipients are the household's owner + managers.
+  // Household-scoped — scope columns null, household_id set.
+  | "coach_linked_swimmer";
 
 export type LessonEmailStatus =
   | "pending"
