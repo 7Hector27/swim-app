@@ -16,6 +16,7 @@ import {
   fetchSwimmerEvaluations,
   fetchSwimmerSkills,
 } from "@/lib/api/evaluations";
+import { fetchCoachClaimLink } from "@/lib/api/claimLinks";
 import { fetchCoachFamilyBalance } from "@/lib/api/coachHouseholds";
 import { fetchSwimmerMeetSwims, fetchMeets } from "@/lib/api/meets";
 
@@ -25,11 +26,24 @@ export const metadata: Metadata = {
 
 interface CoachSwimmerPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ added?: string | string[] }>;
 }
 
-export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps) {
-  const [auth, { id }] = await Promise.all([requireAuth(), params]);
+export default async function CoachSwimmerPage({ params, searchParams }: CoachSwimmerPageProps) {
+  const [auth, { id }, resolvedSearchParams] = await Promise.all([
+    requireAuth(),
+    params,
+    searchParams,
+  ]);
   if (!auth) return <AccountInactiveScreen />;
+
+  // ?added=1 lands here after POST /coach/swimmers via the Add swimmer
+  // form. Drives a one-shot confirmation banner that disappears on the
+  // next navigation.
+  const addedRaw = Array.isArray(resolvedSearchParams.added)
+    ? resolvedSearchParams.added[0]
+    : resolvedSearchParams.added;
+  const showAddedConfirmation = addedRaw === "1";
 
   const [
     swimmerResult,
@@ -63,13 +77,25 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
 
   // Family balance for the left-rail snippet — soft-fails to null so a
   // transient /coach/households/:id/balance error doesn't break the whole
-  // swimmer page.
-  const balanceResult = await fetchCoachFamilyBalance(
-    auth.accessToken,
-    swimmerResult.swimmer.householdId,
-  );
+  // swimmer page. ADR 038: unlinked swimmers have no household, so skip
+  // the balance call entirely rather than passing null through the helper.
+  const swimmerHouseholdId = swimmerResult.swimmer.householdId;
+  const balanceResult = swimmerHouseholdId === null
+    ? null
+    : await fetchCoachFamilyBalance(auth.accessToken, swimmerHouseholdId);
   const familyBalanceCents =
-    "ok" in balanceResult && balanceResult.ok ? balanceResult.data.balanceCents : null;
+    balanceResult !== null && "ok" in balanceResult && balanceResult.ok
+      ? balanceResult.data.balanceCents
+      : null;
+
+  // ADR 038 Phase 3: for unlinked swimmers, fetch the current live claim
+  // link so the Not-linked card can render the Manage / Revoke affordances
+  // without a client round-trip. The raw token is never returned here —
+  // only metadata (id + expiresAt + createdAt).
+  const claimLinkResponse = swimmerHouseholdId === null
+    ? await fetchCoachClaimLink(swimmerResult.swimmer.id, auth.accessToken)
+    : null;
+  const initialClaimLink = claimLinkResponse?.link ?? null;
 
   // Skills fetch still runs: coachingPriorities feeds the Current focus tile.
   const coachingPriorities: SwimmerSkillsResponse["coachingPriorities"] = skillsResult.ok
@@ -116,6 +142,8 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       evaluationsResult={evaluationsSection}
       sectionFailures={sectionFailures}
       familyBalanceCents={familyBalanceCents}
+      initialClaimLink={initialClaimLink}
+      showAddedConfirmation={showAddedConfirmation}
     />
   );
 }

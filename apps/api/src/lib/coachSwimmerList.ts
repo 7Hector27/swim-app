@@ -173,7 +173,17 @@ export async function loadCoachSwimmerList(
   if (swimmerRows.length === 0) return [];
 
   const swimmerIds = swimmerRows.map((row) => row.id);
-  const householdIds = [...new Set(swimmerRows.map((row) => row.householdId))];
+  // ADR 038: unlinked swimmers have householdId === null. Filter them out
+  // here so the household / member lookups only chase live household ids.
+  // The per-swimmer map below returns null householdName / [] memberNames
+  // for unlinked rows.
+  const householdIds = [
+    ...new Set(
+      swimmerRows
+        .map((row) => row.householdId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
 
   const [clubRows, regRows, memberRows, householdRows, lastLessonBySwimmer] = await Promise.all([
     db
@@ -193,15 +203,19 @@ export async function loadCoachSwimmerList(
       .select({ swimmerId: leagueRegistrations.swimmerId, league: leagueRegistrations.league })
       .from(leagueRegistrations)
       .where(activeRegsWhere(swimmerIds)),
-    db
-      .select({ householdId: householdMembers.householdId, fullName: profiles.fullName })
-      .from(householdMembers)
-      .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
-      .where(inArray(householdMembers.householdId, householdIds)),
-    db
-      .select({ id: households.id, name: households.name })
-      .from(households)
-      .where(inArray(households.id, householdIds)),
+    householdIds.length === 0
+      ? Promise.resolve([] as { householdId: string; fullName: string | null }[])
+      : db
+          .select({ householdId: householdMembers.householdId, fullName: profiles.fullName })
+          .from(householdMembers)
+          .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+          .where(inArray(householdMembers.householdId, householdIds)),
+    householdIds.length === 0
+      ? Promise.resolve([] as { id: string; name: string }[])
+      : db
+          .select({ id: households.id, name: households.name })
+          .from(households)
+          .where(inArray(households.id, householdIds)),
     fetchLastLessonsForSwimmers(swimmerIds, nowUtc()),
   ]);
 
@@ -230,6 +244,10 @@ export async function loadCoachSwimmerList(
 
   return swimmerRows.map((swimmer) => {
     const last = lastLessonBySwimmer.get(swimmer.id);
+    // ADR 038: unlinked swimmers have no household, so memberNames is [] and
+    // householdName is null. The roster UI reads the null to render the
+    // "Unlinked" badge and "Not linked yet" family column.
+    const householdId = swimmer.householdId;
     return {
       id: swimmer.id,
       firstName: swimmer.firstName,
@@ -241,8 +259,8 @@ export async function loadCoachSwimmerList(
       updatedAt: toISO(swimmer.updatedAt),
       clubs: (clubsBySwimmer.get(swimmer.id) ?? []).map(mapClub),
       currentLeagues: leaguesBySwimmer.get(swimmer.id) ?? [],
-      memberNames: memberNamesByHousehold.get(swimmer.householdId) ?? [],
-      householdName: householdNameById.get(swimmer.householdId) ?? "",
+      memberNames: householdId === null ? [] : memberNamesByHousehold.get(householdId) ?? [],
+      householdName: householdId === null ? null : householdNameById.get(householdId) ?? null,
       birthMonthYear: swimmer.birthMonthYear,
       lastLesson: last ? { id: last.id, startsAt: toISO(last.startsAt) } : null,
     };

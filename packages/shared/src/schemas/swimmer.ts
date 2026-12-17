@@ -194,7 +194,13 @@ export const CoachSwimmerSchema = z.object({
   // two active swimmers share the same first + last name. `birthMonthYear`
   // is a "YYYY-MM" string — finer than `age` without exposing the raw
   // birthdate across the wire (ADR 016).
-  householdName: z.string(),
+  //
+  // `householdName` is null for coach-created (unlinked) swimmers that have
+  // no household yet (ADR 038). The roster UI renders "Not linked yet" in
+  // that case and derives the Unlinked badge from this field being null.
+  // `memberNames` is an empty array for the same reason — no household
+  // means no household members.
+  householdName: z.string().nullable(),
   birthMonthYear: z.string().regex(/^\d{4}-\d{2}$/),
 });
 
@@ -215,7 +221,10 @@ export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   birthDate: z.string().date(),
   // Household the swimmer belongs to. Used by the coach "Book lesson"
   // entry on the swimmer detail page to pre-fill the booking flow (ADR 029).
-  householdId: z.string().uuid(),
+  // Null for coach-created (unlinked) swimmers — the booking entry on the
+  // swimmer page is hidden in that case because unlinked swimmers can't be
+  // booked (ADR 038).
+  householdId: z.string().uuid().nullable(),
   members: z.array(
     z.object({
       fullName: z.string().nullable(),
@@ -249,3 +258,228 @@ export const PatchCoachSwimmerBodySchema = z.object({
   recommendedBreathingPattern: BreathingPatternSchema.nullable().optional(),
 });
 export type PatchCoachSwimmerBody = z.infer<typeof PatchCoachSwimmerBodySchema>;
+
+// ── Coach-created (unlinked) swimmer schemas — ADR 038 Phase 2 ───────────────
+
+// Request body for POST /coach/swimmers. Mirrors CreateSwimmerBody but with
+// no is_public (unlinked swimmers can never be made public; the DB enforces
+// it via the public_consent_required check) and no clubs (clubs are
+// optional and can be added after the link; keeping the create payload
+// minimal so Jason can add a swimmer in one tap).
+export const CreateCoachSwimmerBodySchema = z
+  .object({
+    firstName: z.string().trim().min(1),
+    lastName: z.string().trim().min(1),
+    birthDate: z
+      .string()
+      .date()
+      .refine((val) => val < todayLA(), "Birth date must be in the past"),
+    sex: SexSchema,
+  })
+  .strict();
+
+export type CreateCoachSwimmerBody = z.infer<typeof CreateCoachSwimmerBodySchema>;
+
+// Response for POST /coach/swimmers — enough for the client to render the
+// new row on the roster without a round-trip. householdId is always null
+// (fresh unlinked swimmer); the field is kept for symmetry with
+// CoachSwimmerDetail.
+export const CreatedCoachSwimmerSchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string().trim().min(1),
+  lastName: z.string().trim().min(1),
+  birthDate: z.string().date(),
+  sex: SexSchema,
+  householdId: z.null(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type CreatedCoachSwimmer = z.infer<typeof CreatedCoachSwimmerSchema>;
+
+// Request body for POST /coach/swimmers/:id/link.
+export const LinkCoachSwimmerBodySchema = z
+  .object({
+    householdId: z.string().uuid(),
+  })
+  .strict();
+
+export type LinkCoachSwimmerBody = z.infer<typeof LinkCoachSwimmerBodySchema>;
+
+// Counts surfaced by the hard-delete confirmation modal AND returned by
+// the DELETE endpoint so the UI can log what was actually removed.
+export const CoachSwimmerDeleteCountsSchema = z.object({
+  evaluationSessions: z.number().int().nonnegative(),
+  skillRatings: z.number().int().nonnegative(),
+  coachNotes: z.number().int().nonnegative(),
+  meetSwims: z.number().int().nonnegative(),
+  leagueRegistrations: z.number().int().nonnegative(),
+  swimmerClubs: z.number().int().nonnegative(),
+  evaluationDrafts: z.number().int().nonnegative(),
+  swimmerClaimLinks: z.number().int().nonnegative(),
+});
+
+export type CoachSwimmerDeleteCounts = z.infer<typeof CoachSwimmerDeleteCountsSchema>;
+
+// ── Claim links (ADR 038 Phase 3) ────────────────────────────────────────────
+
+// Current live link info shown on the coach swimmer detail page. Only one
+// live link per swimmer exists at a time (partial unique index on
+// swimmer_claim_links). The raw token is never returned here — it's shown
+// exactly once in GenerateClaimLinkResponse.
+export const ClaimLinkInfoSchema = z.object({
+  id: z.string().uuid(),
+  expiresAt: z.string().datetime({ offset: true }),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type ClaimLinkInfo = z.infer<typeof ClaimLinkInfoSchema>;
+
+export const ListClaimLinkResponseSchema = z.object({
+  link: ClaimLinkInfoSchema.nullable(),
+});
+
+export type ListClaimLinkResponse = z.infer<typeof ListClaimLinkResponseSchema>;
+
+// Response from POST /coach/swimmers/:id/claim-link. The raw token is
+// embedded in the URL and only returned once; the server stores only the
+// SHA-256 hash. If Jason loses it, he has to regenerate.
+export const GenerateClaimLinkResponseSchema = z.object({
+  id: z.string().uuid(),
+  url: z.string().url(),
+  expiresAt: z.string().datetime({ offset: true }),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type GenerateClaimLinkResponse = z.infer<typeof GenerateClaimLinkResponseSchema>;
+
+// Parent-facing preview for GET /claim/:token. Lifecycle status gates what
+// the UI shows: "pending" = still accept-able; the others each render a
+// specific error state.
+export const ClaimLinkStatusSchema = z.enum(["pending", "expired", "revoked", "accepted"]);
+export type ClaimLinkStatus = z.infer<typeof ClaimLinkStatusSchema>;
+
+// Swimmer preview details shown on the public claim page. Birth date is a
+// coarse "YYYY-MM" (month + year only) — matches the coach meet-detail
+// picker precision, never full birth date. Coach first name only (ADR 031
+// first-name-only rule). Fields are only populated when status is
+// "pending"; otherwise they're null and the UI renders an error state.
+//
+// Deliberately minimal — anyone with the token can hit this endpoint, so
+// activity details (last-evaluated date, etc.) stay off this preview.
+// Just enough for the parent to confirm the kid is theirs before
+// authenticating.
+export const ClaimPreviewResponseSchema = z.object({
+  status: ClaimLinkStatusSchema,
+  swimmerFirstName: z.string().nullable(),
+  birthMonthYear: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .nullable(),
+  coachFirstName: z.string().nullable(),
+});
+
+export type ClaimPreviewResponse = z.infer<typeof ClaimPreviewResponseSchema>;
+
+// Request body for POST /claim/:token/accept. `guardianConfirmed: true` is
+// the explicit guardian-consent checkbox from section 3.2. `makePublic` is
+// owner-only — the handler ignores it for managers and rejects viewers up
+// front (no makePublic choice reaches them).
+export const AcceptClaimBodySchema = z
+  .object({
+    guardianConfirmed: z.literal(true),
+    makePublic: z.boolean().default(false),
+  })
+  .strict();
+
+export type AcceptClaimBody = z.infer<typeof AcceptClaimBodySchema>;
+
+export const AcceptClaimResponseSchema = z.object({
+  swimmerId: z.string().uuid(),
+  householdId: z.string().uuid(),
+});
+
+export type AcceptClaimResponse = z.infer<typeof AcceptClaimResponseSchema>;
+
+// ── Merge (ADR 038 Phase 4) ──────────────────────────────────────────────────
+
+// Per-table counts for the merge preview + response. Everything here
+// moves from source -> destination; `conflicts` are rows the source has
+// that the destination already has, which are dropped from the source
+// side so the unique indexes don't fire.
+export const MergeCoachSwimmerCountsSchema = z.object({
+  evaluationSessions: z.number().int().nonnegative(),
+  skillRatings: z.number().int().nonnegative(),
+  coachNotes: z.number().int().nonnegative(),
+  meetSwims: z.number().int().nonnegative(),
+  leagueRegistrations: z.number().int().nonnegative(),
+  swimmerClubs: z.number().int().nonnegative(),
+  evaluationDrafts: z.number().int().nonnegative(),
+});
+
+export type MergeCoachSwimmerCounts = z.infer<typeof MergeCoachSwimmerCountsSchema>;
+
+export const MergeCoachSwimmerConflictsSchema = z.object({
+  skippedClubs: z.number().int().nonnegative(),
+  skippedLeagueRegs: z.number().int().nonnegative(),
+  skippedDrafts: z.number().int().nonnegative(),
+});
+
+export type MergeCoachSwimmerConflicts = z.infer<typeof MergeCoachSwimmerConflictsSchema>;
+
+// A minimal swimmer summary used by both source and destination panels
+// on the review screen. Birth date is the full YYYY-MM-DD here — this
+// payload is coach-only (requireCoach), and surfacing the full date on
+// the review is explicitly what lets Jason confirm the two profiles are
+// the same kid (ADR 038 §4.1 step 2).
+export const MergeSwimmerSummarySchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string(),
+  lastName: z.string(),
+  birthDate: z.string().date(),
+  sex: SexSchema,
+  clubNames: z.array(z.string()),
+  currentLeagues: z.array(LeagueSchema),
+});
+
+export type MergeSwimmerSummary = z.infer<typeof MergeSwimmerSummarySchema>;
+
+export const MergePreviewResponseSchema = z.object({
+  source: MergeSwimmerSummarySchema,
+  destination: MergeSwimmerSummarySchema.extend({
+    householdName: z.string(),
+    memberNames: z.array(z.string()),
+  }),
+  counts: MergeCoachSwimmerCountsSchema,
+  conflicts: MergeCoachSwimmerConflictsSchema,
+});
+
+export type MergePreviewResponse = z.infer<typeof MergePreviewResponseSchema>;
+
+export const MergePreviewQuerySchema = z.object({
+  destinationId: z.string().uuid(),
+});
+
+export type MergePreviewQuery = z.infer<typeof MergePreviewQuerySchema>;
+
+// Request body for POST /coach/swimmers/:sourceId/merge. The destination
+// first-name typed-confirm happens client-side; the server only needs the
+// destination id to run the merge.
+export const MergeCoachSwimmerBodySchema = z
+  .object({
+    destinationId: z.string().uuid(),
+  })
+  .strict();
+
+export type MergeCoachSwimmerBody = z.infer<typeof MergeCoachSwimmerBodySchema>;
+
+// Response from a successful merge. Echoes the recomputed counts +
+// conflicts so the UI can show "N evaluations moved, M clubs skipped"
+// without re-hitting the preview.
+export const MergeCoachSwimmerResponseSchema = z.object({
+  destinationId: z.string().uuid(),
+  householdId: z.string().uuid(),
+  counts: MergeCoachSwimmerCountsSchema,
+  conflicts: MergeCoachSwimmerConflictsSchema,
+});
+
+export type MergeCoachSwimmerResponse = z.infer<typeof MergeCoachSwimmerResponseSchema>;

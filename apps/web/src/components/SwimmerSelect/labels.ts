@@ -8,10 +8,18 @@ export interface DisambigSwimmer {
   firstName: string;
   lastName: string;
   age: number;
-  householdName: string;
+  // Null for coach-created (unlinked) swimmers. The label falls back to
+  // "Unlinked" in that case. ADR 038.
+  householdName: string | null;
   // "YYYY-MM" — used only when first/last/age collision + householdName
   // collision still leaves two swimmers indistinguishable.
   birthMonthYear: string;
+}
+
+const UNLINKED_LABEL = "Unlinked";
+
+function householdDisplay(swimmer: DisambigSwimmer): string {
+  return swimmer.householdName ?? UNLINKED_LABEL;
 }
 
 // Case-insensitive, trim-insensitive full-name key so "Alex Smith" and
@@ -21,7 +29,7 @@ function fullNameKey(swimmer: DisambigSwimmer): string {
 }
 
 function householdKey(swimmer: DisambigSwimmer): string {
-  return swimmer.householdName.trim().toLowerCase();
+  return householdDisplay(swimmer).trim().toLowerCase();
 }
 
 function formatMonthYear(birthMonthYear: string): string {

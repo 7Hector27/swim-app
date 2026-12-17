@@ -217,7 +217,18 @@ export const swimmers = pgTable(
     }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     recommendedBreathingPattern: text("recommended_breathing_pattern"),
-    householdId: uuid("household_id").notNull().references(() => households.id, { onDelete: "restrict" }),
+    // Nullable so coach-created (unlinked) swimmers can exist before a parent
+    // household does (ADR 038). A row must still have either a household or a
+    // coach_created_by — see the household_or_creator_required check below.
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "restrict" }),
+    // Populated when this swimmer was created by a coach without a household
+    // (ADR 038). Stays set until / unless the swimmer is claimed into a
+    // household, at which point the claim/link path nulls this out and sets
+    // household_id. Kept as a FK (not a snapshot) so ON DELETE RESTRICT is
+    // the gate for future coach account deletion (ADR 038 §5.1).
+    coachCreatedBy: uuid("coach_created_by").references(() => profiles.id, {
+      onDelete: "restrict",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -227,12 +238,26 @@ export const swimmers = pgTable(
       .$onUpdateFn(() => new Date()),
   },
   (table) => [
-    // When is_public is true, both consent fields must be present.
+    // When is_public is true, consent fields must be present AND the swimmer
+    // must belong to a household. Coach-created (unlinked) swimmers can never
+    // be public because consent lives on the household owner (ADR 038 §1.1).
     check(
       "public_consent_required",
-      sql`NOT ${table.isPublic} OR (${table.publicConsentAt} IS NOT NULL AND ${table.publicConsentBy} IS NOT NULL)`,
+      sql`NOT ${table.isPublic} OR (${table.publicConsentAt} IS NOT NULL AND ${table.publicConsentBy} IS NOT NULL AND ${table.householdId} IS NOT NULL)`,
+    ),
+    // Every swimmer must be either a household member or a coach-created
+    // (unlinked) swimmer waiting to be claimed. Rejects a swimmer with no
+    // owning context (ADR 038 §1.1).
+    check(
+      "household_or_creator_required",
+      sql`${table.householdId} IS NOT NULL OR ${table.coachCreatedBy} IS NOT NULL`,
     ),
     check("recommended_breathing_pattern_valid", sql`${table.recommendedBreathingPattern} IS NULL OR ${table.recommendedBreathingPattern} IN ('every_1','every_2','every_3','every_4','every_5','other')`),
+    // Cheap list for the "Unlinked" roster filter; small by construction so
+    // we only index the live unlinked rows (excludes archived).
+    index("swimmers_unlinked_idx")
+      .on(table.coachCreatedBy)
+      .where(sql`${table.householdId} IS NULL AND ${table.archivedAt} IS NULL`),
   ],
 ).enableRLS();
 
@@ -341,6 +366,55 @@ export const householdInvites = pgTable(
       "invites_not_both_revoked_and_accepted",
       sql`NOT (${table.revokedAt} IS NOT NULL AND ${table.acceptedAt} IS NOT NULL)`,
     ),
+  ],
+).enableRLS();
+
+// ── Swimmer claim links (ADR 038) ─────────────────────────────────────────────
+// Single-use coach-generated tokens a parent opens to claim an unlinked
+// swimmer into their household. Mirrors household_invites in semantics:
+// 72-hour TTL, revocable, one-shot CAS accept. One live link per swimmer
+// at a time (enforced by the partial unique index below).
+
+export const swimmerClaimLinks = pgTable(
+  "swimmer_claim_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+    // Default set by the DB: now() + interval '72 hours'. Cannot reference
+    // created_at from a column default.
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '72 hours'`),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: uuid("accepted_by").references(() => profiles.id, { onDelete: "restrict" }),
+    // Household the swimmer landed in on accept. Convenient for audit
+    // queries without re-joining household_members.
+    acceptedInto: uuid("accepted_into").references(() => households.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "swimmer_claim_links_not_both_revoked_and_accepted",
+      sql`NOT (${table.revokedAt} IS NOT NULL AND ${table.acceptedAt} IS NOT NULL)`,
+    ),
+    // accepted_into is set iff accepted_at is set — keeps the audit view honest.
+    check(
+      "swimmer_claim_links_accepted_into_consistent",
+      sql`(${table.acceptedAt} IS NULL) = (${table.acceptedInto} IS NULL)`,
+    ),
+    // accepted_by matches the same lifecycle — set together with
+    // accepted_at or both null. Belt and braces: the handler always
+    // writes them as a triple, but no code path is allowed to drift.
+    check(
+      "swimmer_claim_links_accepted_by_consistent",
+      sql`(${table.acceptedAt} IS NULL) = (${table.acceptedBy} IS NULL)`,
+    ),
+    // One live (not revoked, not accepted) link per swimmer — generating a
+    // new one must first revoke the old one in the same transaction.
+    uniqueIndex("swimmer_claim_links_one_live_per_swimmer")
+      .on(table.swimmerId)
+      .where(sql`${table.revokedAt} IS NULL AND ${table.acceptedAt} IS NULL`),
   ],
 ).enableRLS();
 

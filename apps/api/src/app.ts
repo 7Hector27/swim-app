@@ -29,6 +29,7 @@ import { clubsRouter } from "./routes/clubs";
 import { swimmersRouter } from "./routes/swimmers";
 import { householdsRouter } from "./routes/households";
 import { invitesRouter } from "./routes/invites";
+import { claimRouter } from "./routes/claim";
 import { locationsRouter } from "./routes/locations";
 import { lessonsRouter } from "./routes/lessons";
 import { internalRouter } from "./routes/internal";
@@ -535,6 +536,7 @@ export function createApp(logger: Logger) {
   app.use("/parent", parentCatalogRouter);
   app.use("/households", householdsRouter);
   app.use("/invites", invitesRouter);
+  app.use("/claim", claimRouter);
   app.use("/locations", locationsRouter);
   app.use("/lessons", lessonsRouter);
   app.use("/internal", internalRouter);

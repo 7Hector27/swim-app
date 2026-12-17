@@ -1,0 +1,1 @@
+ALTER TABLE "swimmer_claim_links" ADD CONSTRAINT "swimmer_claim_links_accepted_by_consistent" CHECK (("swimmer_claim_links"."accepted_at" IS NULL) = ("swimmer_claim_links"."accepted_by" IS NULL));

@@ -342,18 +342,21 @@ One row per swimmer. Swimmers are **never hard-deleted** — use `archived_at` t
 | `public_consent_at` | `timestamptz` | yes | — | Timestamp of public opt-in. Required when `is_public` is true. |
 | `public_consent_by` | `uuid` | yes | — | FK → `profiles.id` (restrict on delete). Profile that gave consent. Must be the household owner. |
 | `archived_at` | `timestamptz` | yes | — | Null = active. Set to soft-delete a swimmer. |
-| `household_id` | `uuid` | no | — | FK → `households.id` (restrict on delete). The household this swimmer belongs to. |
+| `household_id` | `uuid` | yes | — | FK → `households.id` (restrict on delete). The household this swimmer belongs to. Nullable since ADR 038: coach-created swimmers start unlinked (null) until a coach links or a parent claims them. Must be non-null for `is_public = true` (see constraint). |
+| `coach_created_by` | `uuid` | yes | — | FK → `profiles.id` (restrict on delete). Set to the authoring coach when the swimmer was coach-created. Cleared on link / claim. Carries the "created by Coach X" context for the claim page and the coach-side audit payload. Partial index `swimmers_unlinked_idx` keys on `(coach_created_by)` where `household_id IS NULL AND archived_at IS NULL` to list unlinked swimmers cheaply. See ADR 038. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Updated automatically on any change |
 
 RLS is enabled. Policies TBD.
 
 Constraints:
-- `CHECK (public_consent_required)` — when `is_public` is true, both `public_consent_at` and `public_consent_by` must be non-null.
+- `CHECK (public_consent_required)` — when `is_public` is true, both `public_consent_at` and `public_consent_by` must be non-null **and `household_id` must be non-null**. An unlinked swimmer can never be public (ADR 038).
+- `CHECK (household_id IS NOT NULL OR coach_created_by IS NOT NULL)` — a swimmer must be either household-owned or coach-created. ADR 038.
 
 **Notes:**
-- `is_public` controls whether a swimmer appears on public leaderboards. When set to `true`, `public_consent_at` and `public_consent_by` must also be set.
+- `is_public` controls whether a swimmer appears on public leaderboards. When set to `true`, `public_consent_at` and `public_consent_by` must also be set, and the swimmer must have a household.
 - Birth dates are stored (unlike profile birth dates, which are discarded after the age check). They are needed to determine age groups for competition. See ADR 016.
+- Rewriting `swimmer_id` on `evaluation_sessions` / `skill_ratings` is gated by the `swim_app.allow_coach_swimmer_rewrite` session variable (ADR 038 §1.6) — only the coach-created-swimmer merge and hard-delete handlers may set it.
 
 ---
 
@@ -429,6 +432,40 @@ Constraints:
 - `PUT /swimmers/:id/registrations/:league` — register for the current season. If a withdrawn row exists for that season, clears `withdrawn_at` and keeps the original `registered_on`. Idempotent if already active.
 - `DELETE /swimmers/:id/registrations/:league` — withdraw from the current season (sets `withdrawn_at`). Returns 404 if not registered.
 - `GET /swimmers/me` and `GET /swimmers/:id` include `currentLeagues`: an array of leagues with active registrations in the current season.
+
+---
+
+### `swimmer_claim_links`
+
+Single-use, coach-generated tokens a parent opens to claim an unlinked swimmer into their household. ADR 038 Phase 3. Mirrors `household_invites` in semantics: 72-hour TTL, revocable, one-shot CAS accept. One live link per swimmer at a time, enforced by a partial unique index.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `swimmer_id` | `uuid` | no | — | FK → `swimmers.id` (restrict on delete). The unlinked swimmer this token claims. |
+| `token_hash` | `text` | no | — | SHA-256 hex of the raw token. The raw token is embedded in the generated URL exactly once in the API response; only the hash is stored. If the coach loses the URL, they regenerate. |
+| `created_by` | `uuid` | no | — | FK → `profiles.id` (restrict on delete). The coach who minted the token. Powers the "Coach <first name>" line on the public preview. |
+| `expires_at` | `timestamptz` | no | `now() + interval '72 hours'` | Lifecycle expiry. Default is set at the DB level because column defaults cannot reference sibling columns. |
+| `revoked_at` | `timestamptz` | yes | — | Set when the coach revokes the link, when a newer live link supersedes this one, or when `POST /coach/swimmers/:id/link` directly links the swimmer. |
+| `accepted_at` | `timestamptz` | yes | — | Set by `POST /claim/:token/accept` under CAS. Mutually exclusive with `revoked_at`. |
+| `accepted_by` | `uuid` | yes | — | FK → `profiles.id` (restrict on delete). The parent who accepted. Set iff `accepted_at` is set. |
+| `accepted_into` | `uuid` | yes | — | FK → `households.id` (restrict on delete). The household the swimmer landed in. Set iff `accepted_at` is set. Kept here so audit queries don't need to re-join `household_members`. |
+| `created_at` | `timestamptz` | no | `now()` | |
+
+Constraints:
+- `CHECK (swimmer_claim_links_not_both_revoked_and_accepted)` — a row cannot be simultaneously revoked and accepted.
+- `CHECK (swimmer_claim_links_accepted_into_consistent)` — `(accepted_at IS NULL) = (accepted_into IS NULL)`.
+- `UNIQUE INDEX swimmer_claim_links_one_live_per_swimmer ON (swimmer_id) WHERE revoked_at IS NULL AND accepted_at IS NULL` — enforces one live link per swimmer. Regenerating revokes the old row inside the same transaction as the insert.
+
+RLS is enabled. Policies TBD.
+
+**API behaviour** (ADR 038 Phase 3):
+- `POST /coach/swimmers/:id/claim-link` — mints a fresh link. Revokes any live row first, then inserts. Returns `{ id, url, expiresAt, createdAt }`; the raw token is in the URL and only there.
+- `GET /coach/swimmers/:id/claim-link` — returns the current live link metadata (id, expires-at, created-at). The raw token is never returned.
+- `DELETE /coach/swimmers/:id/claim-link/:linkId` — sets `revoked_at = now()`.
+- `GET /claim/:token` — public preview. Returns the lifecycle status plus (when pending) the swimmer first name, `YYYY-MM` birth, and the minting coach's first name.
+- `POST /claim/:token/accept` — authenticated parent claims. Row-locks the swimmer, CAS-updates the link row, moves the swimmer into the caller's household, pairs a `coach_audit_log` and `household_audit_log` row inside the same transaction.
+- `POST /coach/swimmers/:id/link` — revokes any live claim link for the swimmer as part of the link transaction, so a parent holding the old URL sees a clean "revoked" state at preview time.
 
 ---
 

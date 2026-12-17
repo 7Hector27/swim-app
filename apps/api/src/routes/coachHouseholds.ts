@@ -291,6 +291,10 @@ coachHouseholdsRouter.get(
     }
     const countsByHousehold = new Map<string, number>();
     for (const row of swimmerCountRows) {
+      // ADR 038: swimmers.householdId is nullable. The GROUP BY selected only
+      // rows where householdId IS IN (pageIds), so SQL three-valued logic
+      // already excluded nulls; this guard is for TypeScript's benefit.
+      if (row.householdId === null) continue;
       countsByHousehold.set(row.householdId, Number(row.count));
     }
 

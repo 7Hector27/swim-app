@@ -146,6 +146,18 @@ const config: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      // Claim links carry a single-use token in the URL path. The
+      // project-wide Referrer-Policy strips the path on *cross-origin*
+      // navigations, but a parent clicking a same-origin link from the
+      // claim page (e.g. the /signup redirect for logged-out users)
+      // would otherwise send the full URL — including the token — in
+      // the Referer header. Scoping Referrer-Policy: no-referrer here
+      // overrides the global policy for /claim/<token> only, so the
+      // token never leaves the browser via Referer.
+      {
+        source: "/claim/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
 };

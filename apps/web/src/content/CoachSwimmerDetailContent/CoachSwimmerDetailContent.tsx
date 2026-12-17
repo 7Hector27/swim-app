@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useRef, useState } from "react";
 import {
+  type ClaimLinkInfo,
   type CoachSwimmerDetail,
   type EvaluationDraft,
   type GetEvaluationsItem,
@@ -23,6 +24,7 @@ import TimeInput from "@/components/TimeInput";
 import { formatSwimTime, parseSwimTime } from "@swim-app/shared";
 import AddSwimForm from "./AddSwimForm";
 import HidePublicButton from "./HidePublicButton";
+import NotLinkedCard from "./NotLinkedCard";
 import SwimmerTimeline from "./SwimmerTimeline";
 import { editSwimForSwimmer, deleteSwimForSwimmer } from "./actions";
 import type { EditSwimState, DeleteSwimState } from "./actions";
@@ -68,6 +70,15 @@ interface CoachSwimmerDetailContentProps {
   // Low badge stays off so a transient fetch error doesn't look like
   // "running low."
   familyBalanceCents?: number | null;
+  // Current live claim link for an unlinked swimmer (ADR 038 Phase 3).
+  // Null when none exists, or when the swimmer is linked. The NotLinkedCard
+  // ignores this unless householdId is null.
+  initialClaimLink?: ClaimLinkInfo | null;
+  // When the coach just added this swimmer from /coach/swimmers/new,
+  // the server page sees ?added=1 and sets this to true so the page
+  // renders a one-shot confirmation banner. The flag disappears on
+  // the next navigation.
+  showAddedConfirmation?: boolean;
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -435,6 +446,8 @@ export default function CoachSwimmerDetailContent({
   evaluationsResult = { ok: true, data: [] },
   sectionFailures = {},
   familyBalanceCents = null,
+  initialClaimLink = null,
+  showAddedConfirmation = false,
 }: CoachSwimmerDetailContentProps) {
   const [activeTab, setActiveTab] = useState<TabId>("evaluations");
   const [timesFormMode, setTimesFormMode] = useState<"closed" | "meet">("closed");
@@ -506,6 +519,19 @@ export default function CoachSwimmerDetailContent({
           >
             ← All swimmers
           </a>
+
+          {showAddedConfirmation && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="coach-swimmer-added-banner"
+              className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4"
+            >
+              <p className="font-body font-semibold">
+                {swimmer.firstName} {swimmer.lastName} added.
+              </p>
+            </div>
+          )}
 
           {/*
             Desktop (1248+): sticky left rail + content.
@@ -614,10 +640,22 @@ export default function CoachSwimmerDetailContent({
                 )
               )}
 
-              <FamilyBalanceSnippet
-                householdId={swimmer.householdId}
-                balanceCents={familyBalanceCents}
-              />
+              {/* ADR 038: unlinked swimmers get the Not-linked card here
+                  (link / delete actions). Linked swimmers get the family
+                  balance snippet. Phase 3 adds claim links; Phase 4 adds
+                  merge. */}
+              {swimmer.householdId === null ? (
+                <NotLinkedCard
+                  swimmerId={swimmer.id}
+                  swimmerFirstName={swimmer.firstName}
+                  initialClaimLink={initialClaimLink}
+                />
+              ) : (
+                <FamilyBalanceSnippet
+                  householdId={swimmer.householdId}
+                  balanceCents={familyBalanceCents}
+                />
+              )}
 
               {hasDetails && (
                 <section
