@@ -319,3 +319,79 @@ export const CoachSwimmerDeleteCountsSchema = z.object({
 });
 
 export type CoachSwimmerDeleteCounts = z.infer<typeof CoachSwimmerDeleteCountsSchema>;
+
+// ── Claim links (ADR 038 Phase 3) ────────────────────────────────────────────
+
+// Current live link info shown on the coach swimmer detail page. Only one
+// live link per swimmer exists at a time (partial unique index on
+// swimmer_claim_links). The raw token is never returned here — it's shown
+// exactly once in GenerateClaimLinkResponse.
+export const ClaimLinkInfoSchema = z.object({
+  id: z.string().uuid(),
+  expiresAt: z.string().datetime({ offset: true }),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type ClaimLinkInfo = z.infer<typeof ClaimLinkInfoSchema>;
+
+export const ListClaimLinkResponseSchema = z.object({
+  link: ClaimLinkInfoSchema.nullable(),
+});
+
+export type ListClaimLinkResponse = z.infer<typeof ListClaimLinkResponseSchema>;
+
+// Response from POST /coach/swimmers/:id/claim-link. The raw token is
+// embedded in the URL and only returned once; the server stores only the
+// SHA-256 hash. If Jason loses it, he has to regenerate.
+export const GenerateClaimLinkResponseSchema = z.object({
+  id: z.string().uuid(),
+  url: z.string().url(),
+  expiresAt: z.string().datetime({ offset: true }),
+  createdAt: z.string().datetime({ offset: true }),
+});
+
+export type GenerateClaimLinkResponse = z.infer<typeof GenerateClaimLinkResponseSchema>;
+
+// Parent-facing preview for GET /claim/:token. Lifecycle status gates what
+// the UI shows: "pending" = still accept-able; the others each render a
+// specific error state.
+export const ClaimLinkStatusSchema = z.enum(["pending", "expired", "revoked", "accepted"]);
+export type ClaimLinkStatus = z.infer<typeof ClaimLinkStatusSchema>;
+
+// Swimmer preview details shown on the public claim page. Birth date is a
+// coarse "YYYY-MM" (month + year only) — matches the coach meet-detail
+// picker precision, never full birth date. Coach first name only (ADR 031
+// first-name-only rule). Fields are only populated when status is
+// "pending"; otherwise they're null and the UI renders an error state.
+export const ClaimPreviewResponseSchema = z.object({
+  status: ClaimLinkStatusSchema,
+  swimmerFirstName: z.string().nullable(),
+  birthMonthYear: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .nullable(),
+  coachFirstName: z.string().nullable(),
+  lastEvaluatedAt: z.string().date().nullable(),
+});
+
+export type ClaimPreviewResponse = z.infer<typeof ClaimPreviewResponseSchema>;
+
+// Request body for POST /claim/:token/accept. `guardianConfirmed: true` is
+// the explicit guardian-consent checkbox from section 3.2. `makePublic` is
+// owner-only — the handler ignores it for managers and rejects viewers up
+// front (no makePublic choice reaches them).
+export const AcceptClaimBodySchema = z
+  .object({
+    guardianConfirmed: z.literal(true),
+    makePublic: z.boolean().default(false),
+  })
+  .strict();
+
+export type AcceptClaimBody = z.infer<typeof AcceptClaimBodySchema>;
+
+export const AcceptClaimResponseSchema = z.object({
+  swimmerId: z.string().uuid(),
+  householdId: z.string().uuid(),
+});
+
+export type AcceptClaimResponse = z.infer<typeof AcceptClaimResponseSchema>;

@@ -160,6 +160,13 @@ export type {
   CreatedCoachSwimmer,
   LinkCoachSwimmerBody,
   CoachSwimmerDeleteCounts,
+  ClaimLinkInfo,
+  ListClaimLinkResponse,
+  GenerateClaimLinkResponse,
+  ClaimLinkStatus,
+  ClaimPreviewResponse,
+  AcceptClaimBody,
+  AcceptClaimResponse,
 } from "./schemas/swimmer";
 export {
   SexSchema,
@@ -182,6 +189,13 @@ export {
   CreatedCoachSwimmerSchema,
   LinkCoachSwimmerBodySchema,
   CoachSwimmerDeleteCountsSchema,
+  ClaimLinkInfoSchema,
+  ListClaimLinkResponseSchema,
+  GenerateClaimLinkResponseSchema,
+  ClaimLinkStatusSchema,
+  ClaimPreviewResponseSchema,
+  AcceptClaimBodySchema,
+  AcceptClaimResponseSchema,
 } from "./schemas/swimmer";
 
 export type {

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createHash, randomBytes } from "crypto";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { IdParams } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -58,6 +59,8 @@ import {
   type CreateCoachSwimmerBody,
   type CreatedCoachSwimmer,
   type CoachSwimmerDeleteCounts,
+  type GenerateClaimLinkResponse,
+  type ListClaimLinkResponse,
   type LinkCoachSwimmerBody,
   type TimelineItem,
   type CreateMeetSwimBody,
@@ -400,6 +403,188 @@ coachSwimmersRouter.delete(
     }
     if (result.kind === "linked") {
       res.status(422).json({ error: "swimmer_linked" });
+      return;
+    }
+    res.status(204).end();
+  }),
+);
+
+// ── Claim links (ADR 038 Phase 3) ────────────────────────────────────────────
+
+const ClaimLinkIdParamsSchema = z.object({
+  id: z.string().uuid(),
+  linkId: z.string().uuid(),
+});
+type ClaimLinkIdParams = z.infer<typeof ClaimLinkIdParamsSchema>;
+
+// GET /coach/swimmers/:id/claim-link — return the current live claim link for
+// the swimmer, if any. The raw token is never returned here; this endpoint
+// only drives the "existing live link" card on the detail page.
+coachSwimmersRouter.get(
+  "/:id/claim-link",
+  validate({ params: IdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const now = new Date();
+
+    const rows = await db
+      .select({
+        id: swimmerClaimLinks.id,
+        expiresAt: swimmerClaimLinks.expiresAt,
+        createdAt: swimmerClaimLinks.createdAt,
+      })
+      .from(swimmerClaimLinks)
+      .where(
+        and(
+          eq(swimmerClaimLinks.swimmerId, swimmerId),
+          isNull(swimmerClaimLinks.revokedAt),
+          isNull(swimmerClaimLinks.acceptedAt),
+          gt(swimmerClaimLinks.expiresAt, now),
+        ),
+      )
+      .limit(1);
+
+    const row = rows[0];
+    const body: ListClaimLinkResponse = {
+      link: row
+        ? {
+            id: row.id,
+            expiresAt: row.expiresAt.toISOString(),
+            createdAt: row.createdAt.toISOString(),
+          }
+        : null,
+    };
+    res.json(body);
+  }),
+);
+
+// POST /coach/swimmers/:id/claim-link — mint a fresh claim link.
+//
+// One live link per swimmer by construction (partial unique index on
+// swimmer_claim_links). This handler revokes any existing live link for the
+// swimmer in the same transaction as the insert so regenerating always
+// invalidates the previous URL — matches the household invites pattern.
+// The raw token appears in the response URL exactly once; only the SHA-256
+// hash is stored. 404 for unknown swimmer, 422 for linked swimmer (claim
+// links only exist for unlinked swimmers).
+coachSwimmersRouter.post(
+  "/:id/claim-link",
+  validate({ params: IdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const coachId = req.profile.id;
+    const now = new Date();
+
+    const raw = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(raw).digest("hex");
+
+    type Result =
+      | { kind: "ok"; id: string; expiresAt: Date; createdAt: Date }
+      | { kind: "not_found" }
+      | { kind: "swimmer_linked" };
+
+    const result: Result = await db.transaction(async (tx) => {
+      const swimmerRows = await tx
+        .select({ id: swimmers.id, householdId: swimmers.householdId, archivedAt: swimmers.archivedAt })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId))
+        .for("update")
+        .limit(1);
+      const swimmer = swimmerRows[0];
+      if (!swimmer || swimmer.archivedAt !== null) return { kind: "not_found" };
+      if (swimmer.householdId !== null) return { kind: "swimmer_linked" };
+
+      // Revoke any existing live link so the partial unique index stays
+      // clear before we insert the new one.
+      await tx
+        .update(swimmerClaimLinks)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(swimmerClaimLinks.swimmerId, swimmerId),
+            isNull(swimmerClaimLinks.revokedAt),
+            isNull(swimmerClaimLinks.acceptedAt),
+          ),
+        );
+
+      const inserted = await tx
+        .insert(swimmerClaimLinks)
+        .values({ swimmerId, tokenHash, createdBy: coachId })
+        .returning({
+          id: swimmerClaimLinks.id,
+          expiresAt: swimmerClaimLinks.expiresAt,
+          createdAt: swimmerClaimLinks.createdAt,
+        });
+      const row = inserted[0]!;
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_claim_link_created",
+        targetSwimmerId: swimmerId,
+        payload: { swimmerId, claimLinkId: row.id },
+      });
+
+      return { kind: "ok", id: row.id, expiresAt: row.expiresAt, createdAt: row.createdAt };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (result.kind === "swimmer_linked") {
+      res.status(422).json({ error: "swimmer_linked" });
+      return;
+    }
+
+    const body: GenerateClaimLinkResponse = {
+      id: result.id,
+      url: `${getEnv().siteUrl}/claim/${raw}`,
+      expiresAt: result.expiresAt.toISOString(),
+      createdAt: result.createdAt.toISOString(),
+    };
+    res.status(201).json(body);
+  }),
+);
+
+// DELETE /coach/swimmers/:id/claim-link/:linkId — revoke a live link.
+coachSwimmersRouter.delete(
+  "/:id/claim-link/:linkId",
+  validate({ params: ClaimLinkIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId, linkId } = req.params as unknown as ClaimLinkIdParams;
+    const coachId = req.profile.id;
+    const now = new Date();
+
+    type Result = { kind: "ok" } | { kind: "not_found" };
+
+    const result: Result = await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(swimmerClaimLinks)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(swimmerClaimLinks.id, linkId),
+            eq(swimmerClaimLinks.swimmerId, swimmerId),
+            isNull(swimmerClaimLinks.revokedAt),
+            isNull(swimmerClaimLinks.acceptedAt),
+          ),
+        )
+        .returning({ id: swimmerClaimLinks.id });
+      if (!updated[0]) return { kind: "not_found" };
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_claim_link_revoked",
+        targetSwimmerId: swimmerId,
+        payload: { swimmerId, claimLinkId: linkId },
+      });
+      return { kind: "ok" };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Not found" });
       return;
     }
     res.status(204).end();
