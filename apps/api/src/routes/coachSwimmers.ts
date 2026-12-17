@@ -223,6 +223,23 @@ coachSwimmersRouter.post(
         .set({ householdId: targetHouseholdId, coachCreatedBy: null })
         .where(eq(swimmers.id, swimmerId));
 
+      // Revoke any live claim link so the partial unique index doesn't
+      // retain a stale "live" row for a swimmer that just got linked by
+      // a different path. The /claim/:token preview + accept endpoints
+      // reject revoked rows, so without this a parent who held the old
+      // URL would see a stale pending preview and hit a runtime 409
+      // instead of a clean "revoked" state.
+      await tx
+        .update(swimmerClaimLinks)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(swimmerClaimLinks.swimmerId, swimmerId),
+            isNull(swimmerClaimLinks.revokedAt),
+            isNull(swimmerClaimLinks.acceptedAt),
+          ),
+        );
+
       await tx.insert(coachAuditLog).values({
         coachId,
         actorId: coachId,

@@ -219,6 +219,42 @@ describe("POST /coach/swimmers/:id/claim-link", () => {
       .set("Authorization", `Bearer ${coach.accessToken}`);
     expect(res.status).toBe(422);
     expect(res.body?.error).toBe("swimmer_linked");
+
+    await cleanupLinkOutboxForHouseholds([parentOwner.householdId]);
+  });
+
+  it("direct link revokes any live claim link in the same transaction", async () => {
+    const swimmerId = await createUnlinkedSwimmer(coach.accessToken);
+    const gen = await request(app)
+      .post(`/coach/swimmers/${swimmerId}/claim-link`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(gen.status).toBe(201);
+    const linkId = gen.body.id as string;
+    const token = tokenFromUrl(gen.body.url as string);
+
+    const linkRes = await request(app)
+      .post(`/coach/swimmers/${swimmerId}/link`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ householdId: parentOwner.householdId });
+    expect(linkRes.status).toBe(204);
+
+    // The claim link row is now revoked.
+    const [row] = await adminDb()
+      .select({
+        revokedAt: swimmerClaimLinks.revokedAt,
+        acceptedAt: swimmerClaimLinks.acceptedAt,
+      })
+      .from(swimmerClaimLinks)
+      .where(eq(swimmerClaimLinks.id, linkId));
+    expect(row?.revokedAt).not.toBeNull();
+    expect(row?.acceptedAt).toBeNull();
+
+    // The public preview surfaces the revoked status.
+    const previewRes = await request(app).get(`/claim/${token}`);
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.body.status).toBe("revoked");
+
+    await cleanupLinkOutboxForHouseholds([parentOwner.householdId]);
   });
 
   it("rejects parents (403)", async () => {
@@ -535,14 +571,17 @@ describe("POST /claim/:token/accept", () => {
     expect(res.body?.code).toBe("expired");
   });
 
-  it("accepting an already-linked swimmer returns 409 already_linked", async () => {
+  it("accepting after a direct link returns 409 (link was revoked in the same transaction)", async () => {
     const swimmerId = await createUnlinkedSwimmer(coach.accessToken);
     const gen = await request(app)
       .post(`/coach/swimmers/${swimmerId}/claim-link`)
       .set("Authorization", `Bearer ${coach.accessToken}`);
     const token = tokenFromUrl(gen.body.url as string);
 
-    // Link the swimmer directly before the token is accepted.
+    // Link the swimmer directly before the token is accepted. The link
+    // handler revokes the live claim link inside its transaction, so
+    // the subsequent accept hits the "revoked" branch — the revoke
+    // runs before the swimmer-is-now-linked check at accept time.
     const linkRes = await request(app)
       .post(`/coach/swimmers/${swimmerId}/link`)
       .set("Authorization", `Bearer ${coach.accessToken}`)
@@ -554,7 +593,7 @@ describe("POST /claim/:token/accept", () => {
       .set("Authorization", `Bearer ${parentOwner2.accessToken}`)
       .send({ guardianConfirmed: true });
     expect(res.status).toBe(409);
-    expect(res.body?.code).toBe("already_linked");
+    expect(["revoked", "already_linked"]).toContain(res.body?.code);
   });
 
   it("422s a body without guardianConfirmed", async () => {
