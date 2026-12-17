@@ -23,6 +23,7 @@ import TimeInput from "@/components/TimeInput";
 import { formatSwimTime, parseSwimTime } from "@swim-app/shared";
 import AddSwimForm from "./AddSwimForm";
 import HidePublicButton from "./HidePublicButton";
+import NotLinkedCard from "./NotLinkedCard";
 import SwimmerTimeline from "./SwimmerTimeline";
 import { editSwimForSwimmer, deleteSwimForSwimmer } from "./actions";
 import type { EditSwimState, DeleteSwimState } from "./actions";
@@ -614,10 +615,16 @@ export default function CoachSwimmerDetailContent({
                 )
               )}
 
-              {/* ADR 038: unlinked swimmers have no household, so skip the
-                  family balance snippet entirely. Full link / claim / merge /
-                  delete affordances arrive in Phase 2. */}
-              {swimmer.householdId !== null && (
+              {/* ADR 038: unlinked swimmers get the Not-linked card here
+                  (link / delete actions). Linked swimmers get the family
+                  balance snippet. Phase 3 adds claim links; Phase 4 adds
+                  merge. */}
+              {swimmer.householdId === null ? (
+                <NotLinkedCard
+                  swimmerId={swimmer.id}
+                  swimmerFirstName={swimmer.firstName}
+                />
+              ) : (
                 <FamilyBalanceSnippet
                   householdId={swimmer.householdId}
                   balanceCents={familyBalanceCents}

@@ -12,6 +12,8 @@ const LEAGUE_LABELS: Record<League, string> = {
   summer_league: "Summer League",
 };
 
+type LinkFilter = "all" | "linked" | "unlinked";
+
 function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
   return clubs
     .map((club) => club.clubName ?? club.otherClubName)
@@ -22,13 +24,19 @@ function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
 export default function CoachRosterContent({ swimmers }: CoachRosterContentProps) {
   const [search, setSearch] = useState("");
   const [leagueFilter, setLeagueFilter] = useState<League | "all">("all");
+  const [linkFilter, setLinkFilter] = useState<LinkFilter>("all");
 
   const filtered = swimmers.filter((swimmer) => {
     const fullName = `${swimmer.firstName} ${swimmer.lastName}`.toLowerCase();
     const matchesSearch = search.trim() === "" || fullName.includes(search.trim().toLowerCase());
     const matchesLeague =
       leagueFilter === "all" || swimmer.currentLeagues.includes(leagueFilter);
-    return matchesSearch && matchesLeague;
+    const isUnlinked = swimmer.householdName === null;
+    const matchesLink =
+      linkFilter === "all" ||
+      (linkFilter === "unlinked" && isUnlinked) ||
+      (linkFilter === "linked" && !isUnlinked);
+    return matchesSearch && matchesLeague && matchesLink;
   });
 
   return (
@@ -68,6 +76,39 @@ export default function CoachRosterContent({ swimmers }: CoachRosterContentProps
             );
           })}
         </fieldset>
+
+        <fieldset className="flex gap-2 flex-wrap">
+          <legend className="sr-only">Filter by link status</legend>
+          {(
+            [
+              { value: "all", label: "Any" },
+              { value: "linked", label: "Linked" },
+              { value: "unlinked", label: "Unlinked" },
+            ] as const
+          ).map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setLinkFilter(value)}
+              className={[
+                "rounded-button px-4 min-h-[44px] text-sm font-semibold border transition-colors",
+                linkFilter === value
+                  ? "bg-button-primary-background text-button-primary-text border-transparent"
+                  : "bg-background text-text border-border hover:bg-surface-soft",
+              ].join(" ")}
+              aria-pressed={linkFilter === value}
+            >
+              {label}
+            </button>
+          ))}
+        </fieldset>
+
+        <a
+          href="/coach/swimmers/new"
+          className="tablet:ml-auto inline-flex items-center justify-center rounded-button px-4 min-h-[44px] text-sm font-semibold bg-button-primary-background text-button-primary-text hover:opacity-90 transition-opacity"
+        >
+          Add swimmer
+        </a>
       </div>
 
       {filtered.length === 0 ? (
@@ -76,23 +117,38 @@ export default function CoachRosterContent({ swimmers }: CoachRosterContentProps
         <ul className="flex flex-col gap-3">
           {filtered.map((swimmer) => {
             const clubLabel = swimmerClubLabel(swimmer.clubs);
+            const isUnlinked = swimmer.householdName === null;
             return (
               <li key={swimmer.id}>
                 <a
                   href={`/coach/swimmers/${swimmer.id}`}
                   className="flex flex-col gap-1 rounded-card border border-border p-4 hover:bg-surface-soft transition-colors"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <p className="font-bold text-text">
                       {swimmer.firstName} {swimmer.lastName}
                     </p>
-                    {!swimmer.isPublic && (
-                      <span className="text-xs text-text-secondary border border-border rounded px-2 py-0.5">
-                        Hidden
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {isUnlinked && (
+                        <span className="text-xs font-semibold bg-accent-weak text-accent border border-accent rounded px-2 py-0.5">
+                          Unlinked
+                        </span>
+                      )}
+                      {!swimmer.isPublic && !isUnlinked && (
+                        <span className="text-xs text-text-secondary border border-border rounded px-2 py-0.5">
+                          Hidden
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <p className="text-sm text-text-secondary">Age {swimmer.age}</p>
+                  {isUnlinked ? (
+                    <p className="text-xs text-text-secondary">Not linked yet</p>
+                  ) : (
+                    swimmer.householdName && (
+                      <p className="text-xs text-text-secondary">{swimmer.householdName} family</p>
+                    )
+                  )}
                   {clubLabel && <p className="text-xs text-text-secondary">{clubLabel}</p>}
                   {swimmer.currentLeagues.length > 0 && (
                     <div className="flex gap-2 flex-wrap mt-1">
