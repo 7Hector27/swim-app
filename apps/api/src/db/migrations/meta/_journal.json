@@ -687,6 +687,13 @@
       "when": 1797481515884,
       "tag": "0097_swimmer_claim_links",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797481565274,
+      "tag": "0098_coach_swimmer_rewrite_bypass",
+      "breakpoints": true
     }
   ]
 }
