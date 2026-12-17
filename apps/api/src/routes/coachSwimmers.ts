@@ -176,6 +176,12 @@ coachSwimmersRouter.get(
 
     const now = nowUtc();
 
+    // ADR 038: unlinked swimmers have no household, so the household-scoped
+    // lookups (members, home pool, household name) skip entirely and return
+    // empty results. The detail payload surfaces null householdId /
+    // householdName and an empty members array for those rows.
+    const swimmerHouseholdId = swimmer.householdId;
+
     const [
       clubRows,
       regRows,
@@ -203,31 +209,37 @@ coachSwimmersRouter.get(
         .select({ swimmerId: leagueRegistrations.swimmerId, league: leagueRegistrations.league })
         .from(leagueRegistrations)
         .where(activeRegsWhere([swimmerId])),
-      db
-        .select({ fullName: profiles.fullName, phone: profiles.phone })
-        .from(householdMembers)
-        .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
-        .where(eq(householdMembers.householdId, swimmer.householdId)),
-      db
-        .select({
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          state: lessonLocations.state,
-          zip: lessonLocations.zip,
-        })
-        .from(lessonLocations)
-        .where(
-          and(
-            eq(lessonLocations.householdId, swimmer.householdId),
-            eq(lessonLocations.isActive, true),
-          ),
-        )
-        .limit(1),
-      db
-        .select({ name: households.name })
-        .from(households)
-        .where(eq(households.id, swimmer.householdId))
-        .limit(1),
+      swimmerHouseholdId === null
+        ? Promise.resolve([] as { fullName: string | null; phone: string | null }[])
+        : db
+            .select({ fullName: profiles.fullName, phone: profiles.phone })
+            .from(householdMembers)
+            .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+            .where(eq(householdMembers.householdId, swimmerHouseholdId)),
+      swimmerHouseholdId === null
+        ? Promise.resolve([] as { address: string; city: string; state: string; zip: string }[])
+        : db
+            .select({
+              address: lessonLocations.address,
+              city: lessonLocations.city,
+              state: lessonLocations.state,
+              zip: lessonLocations.zip,
+            })
+            .from(lessonLocations)
+            .where(
+              and(
+                eq(lessonLocations.householdId, swimmerHouseholdId),
+                eq(lessonLocations.isActive, true),
+              ),
+            )
+            .limit(1),
+      swimmerHouseholdId === null
+        ? Promise.resolve([] as { name: string }[])
+        : db
+            .select({ name: households.name })
+            .from(households)
+            .where(eq(households.id, swimmerHouseholdId))
+            .limit(1),
       fetchLastLessonsForSwimmers([swimmerId], now),
       // Most recent saved evaluation. Drafts live in evaluation_drafts, so
       // every row here is already a finalized session — no status filter.

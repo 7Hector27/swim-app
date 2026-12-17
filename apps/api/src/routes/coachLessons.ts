@@ -2176,12 +2176,18 @@ coachLessonsRouter.get(
           .where(sql`${households.name} ILIKE ${pattern}`),
       ]);
 
+      // ADR 038: swimmers.householdId is nullable now, so unlinked-swimmer
+      // name hits would surface a null household id — drop those from the
+      // set. Unlinked swimmers never participate in the coach booking
+      // household search because they can't be booked.
       const matchingIds = Array.from(
-        new Set<string>([
-          ...swimmerHits.map((row) => row.householdId),
-          ...memberHits.map((row) => row.householdId),
-          ...householdHits.map((row) => row.householdId),
-        ]),
+        new Set<string>(
+          [
+            ...swimmerHits.map((row) => row.householdId),
+            ...memberHits.map((row) => row.householdId),
+            ...householdHits.map((row) => row.householdId),
+          ].filter((id): id is string => id !== null),
+        ),
       );
       if (matchingIds.length === 0) {
         res.json([] as CoachHouseholdSearchResponse);
@@ -2234,6 +2240,10 @@ coachLessonsRouter.get(
 
     const swimmersByHousehold = new Map<string, CoachHouseholdSearchSwimmer[]>();
     for (const row of swimmerDetailRows) {
+      // ADR 038: swimmers.householdId is nullable. The inArray filter above
+      // already excluded nulls via SQL three-valued logic; this guard is
+      // for TypeScript's benefit.
+      if (row.householdId === null) continue;
       const list = swimmersByHousehold.get(row.householdId) ?? [];
       list.push({
         id: row.id,

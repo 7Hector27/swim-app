@@ -1133,6 +1133,13 @@ sessionsRouter.patch(
       res.status(404).json({ error: "Not found" });
       return;
     }
+    // ADR 038: Phase 1 cannot create unlinked swimmers yet, so a null
+    // householdId here is defensive. When the create endpoint ships in
+    // Phase 2, this path will route to coach_audit_log instead.
+    if (session.householdId === null) {
+      res.status(409).json({ error: "swimmer_unlinked" });
+      return;
+    }
 
     // Load every live rating in this session plus its skill shape, keyed by
     // id so the diff step is a direct lookup.
@@ -1405,9 +1412,16 @@ sessionsRouter.patch(
           .where(eq(evaluationSessions.id, sessionId));
       }
 
+      // ADR 038: unlinked swimmers (householdId === null) will route audit
+      // writes to coach_audit_log in Phase 2+. Phase 1 cannot create
+      // unlinked swimmers yet, so household-audit writes pre-check this
+      // at the HTTP boundary (see the 409 above). The non-null assertion
+      // inside the transaction is safe because we already returned.
+      const sessionHouseholdId = session.householdId!;
+
       // One audit row per PATCH, inside the same transaction.
       await tx.insert(householdAuditLog).values({
-        householdId: session.householdId,
+        householdId: sessionHouseholdId,
         actorId: coachId,
         action: "evaluation_edited",
         targetSwimmerId: session.swimmerId,
@@ -1651,13 +1665,20 @@ ratingsRouter.delete(
       return;
     }
 
+    // ADR 038: see sessions PATCH above.
+    if (rating.householdId === null) {
+      res.status(409).json({ error: "swimmer_unlinked" });
+      return;
+    }
+    const ratingHouseholdId = rating.householdId;
+
     // Delete + audit row go together in one transaction per the
     // CLAUDE.md audit-log rule: if the insert fails, the delete rolls
     // back and nothing changes.
     await db.transaction(async (tx) => {
       await tx.delete(skillRatings).where(eq(skillRatings.id, ratingId));
       await tx.insert(householdAuditLog).values({
-        householdId: rating.householdId,
+        householdId: ratingHouseholdId,
         actorId: coachId,
         action: "rating_undone",
         targetSwimmerId: rating.swimmerId,
@@ -1713,6 +1734,13 @@ ratingsRouter.patch(
       return;
     }
 
+    // ADR 038: see sessions PATCH above.
+    if (rating.householdId === null) {
+      res.status(409).json({ error: "swimmer_unlinked" });
+      return;
+    }
+    const ratingHouseholdId = rating.householdId;
+
     const now = new Date();
 
     // Void + audit row go together in one transaction per the CLAUDE.md
@@ -1752,7 +1780,7 @@ ratingsRouter.patch(
           updatedAt: skillRatings.updatedAt,
         });
       await tx.insert(householdAuditLog).values({
-        householdId: rating.householdId,
+        householdId: ratingHouseholdId,
         actorId: coachId,
         action: "rating_voided",
         targetSwimmerId: rating.swimmerId,

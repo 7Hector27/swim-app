@@ -217,7 +217,18 @@ export const swimmers = pgTable(
     }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     recommendedBreathingPattern: text("recommended_breathing_pattern"),
-    householdId: uuid("household_id").notNull().references(() => households.id, { onDelete: "restrict" }),
+    // Nullable so coach-created (unlinked) swimmers can exist before a parent
+    // household does (ADR 038). A row must still have either a household or a
+    // coach_created_by — see the household_or_creator_required check below.
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "restrict" }),
+    // Populated when this swimmer was created by a coach without a household
+    // (ADR 038). Stays set until / unless the swimmer is claimed into a
+    // household, at which point the claim/link path nulls this out and sets
+    // household_id. Kept as a FK (not a snapshot) so ON DELETE RESTRICT is
+    // the gate for future coach account deletion (ADR 038 §5.1).
+    coachCreatedBy: uuid("coach_created_by").references(() => profiles.id, {
+      onDelete: "restrict",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -227,12 +238,26 @@ export const swimmers = pgTable(
       .$onUpdateFn(() => new Date()),
   },
   (table) => [
-    // When is_public is true, both consent fields must be present.
+    // When is_public is true, consent fields must be present AND the swimmer
+    // must belong to a household. Coach-created (unlinked) swimmers can never
+    // be public because consent lives on the household owner (ADR 038 §1.1).
     check(
       "public_consent_required",
-      sql`NOT ${table.isPublic} OR (${table.publicConsentAt} IS NOT NULL AND ${table.publicConsentBy} IS NOT NULL)`,
+      sql`NOT ${table.isPublic} OR (${table.publicConsentAt} IS NOT NULL AND ${table.publicConsentBy} IS NOT NULL AND ${table.householdId} IS NOT NULL)`,
+    ),
+    // Every swimmer must be either a household member or a coach-created
+    // (unlinked) swimmer waiting to be claimed. Rejects a swimmer with no
+    // owning context (ADR 038 §1.1).
+    check(
+      "household_or_creator_required",
+      sql`${table.householdId} IS NOT NULL OR ${table.coachCreatedBy} IS NOT NULL`,
     ),
     check("recommended_breathing_pattern_valid", sql`${table.recommendedBreathingPattern} IS NULL OR ${table.recommendedBreathingPattern} IN ('every_1','every_2','every_3','every_4','every_5','other')`),
+    // Cheap list for the "Unlinked" roster filter; small by construction so
+    // we only index the live unlinked rows (excludes archived).
+    index("swimmers_unlinked_idx")
+      .on(table.coachCreatedBy)
+      .where(sql`${table.householdId} IS NULL AND ${table.archivedAt} IS NULL`),
   ],
 ).enableRLS();
 

@@ -63,13 +63,16 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
 
   // Family balance for the left-rail snippet — soft-fails to null so a
   // transient /coach/households/:id/balance error doesn't break the whole
-  // swimmer page.
-  const balanceResult = await fetchCoachFamilyBalance(
-    auth.accessToken,
-    swimmerResult.swimmer.householdId,
-  );
+  // swimmer page. ADR 038: unlinked swimmers have no household, so skip
+  // the balance call entirely rather than passing null through the helper.
+  const swimmerHouseholdId = swimmerResult.swimmer.householdId;
+  const balanceResult = swimmerHouseholdId === null
+    ? null
+    : await fetchCoachFamilyBalance(auth.accessToken, swimmerHouseholdId);
   const familyBalanceCents =
-    "ok" in balanceResult && balanceResult.ok ? balanceResult.data.balanceCents : null;
+    balanceResult !== null && "ok" in balanceResult && balanceResult.ok
+      ? balanceResult.data.balanceCents
+      : null;
 
   // Skills fetch still runs: coachingPriorities feeds the Current focus tile.
   const coachingPriorities: SwimmerSkillsResponse["coachingPriorities"] = skillsResult.ok

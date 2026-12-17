@@ -614,10 +614,15 @@ export default function CoachSwimmerDetailContent({
                 )
               )}
 
-              <FamilyBalanceSnippet
-                householdId={swimmer.householdId}
-                balanceCents={familyBalanceCents}
-              />
+              {/* ADR 038: unlinked swimmers have no household, so skip the
+                  family balance snippet entirely. Full link / claim / merge /
+                  delete affordances arrive in Phase 2. */}
+              {swimmer.householdId !== null && (
+                <FamilyBalanceSnippet
+                  householdId={swimmer.householdId}
+                  balanceCents={familyBalanceCents}
+                />
+              )}
 
               {hasDetails && (
                 <section

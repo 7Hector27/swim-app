@@ -194,7 +194,13 @@ export const CoachSwimmerSchema = z.object({
   // two active swimmers share the same first + last name. `birthMonthYear`
   // is a "YYYY-MM" string — finer than `age` without exposing the raw
   // birthdate across the wire (ADR 016).
-  householdName: z.string(),
+  //
+  // `householdName` is null for coach-created (unlinked) swimmers that have
+  // no household yet (ADR 038). The roster UI renders "Not linked yet" in
+  // that case and derives the Unlinked badge from this field being null.
+  // `memberNames` is an empty array for the same reason — no household
+  // means no household members.
+  householdName: z.string().nullable(),
   birthMonthYear: z.string().regex(/^\d{4}-\d{2}$/),
 });
 
@@ -215,7 +221,10 @@ export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   birthDate: z.string().date(),
   // Household the swimmer belongs to. Used by the coach "Book lesson"
   // entry on the swimmer detail page to pre-fill the booking flow (ADR 029).
-  householdId: z.string().uuid(),
+  // Null for coach-created (unlinked) swimmers — the booking entry on the
+  // swimmer page is hidden in that case because unlinked swimmers can't be
+  // booked (ADR 038).
+  householdId: z.string().uuid().nullable(),
   members: z.array(
     z.object({
       fullName: z.string().nullable(),
