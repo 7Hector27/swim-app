@@ -145,6 +145,14 @@ coachSwimmersRouter.post(
           createdAt: swimmers.createdAt,
         });
 
+      // Names are allowed in this coach-scoped payload per ADR 038 §5
+      // (coach_swimmer_created, _updated, _archived carry first/last for
+      // coach-side debugging). This is distinct from the pino-log PII
+      // rule in docs/accounts.md, which forbids names in application
+      // logs — the coach_audit_log is a different surface. The hard-
+      // delete path strips these rows in the same transaction as the
+      // swimmer delete, so a destructive event never leaves personal
+      // data behind.
       await tx.insert(coachAuditLog).values({
         coachId,
         actorId: coachId,
