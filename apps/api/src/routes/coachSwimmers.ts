@@ -1839,7 +1839,12 @@ coachSwimmersRouter.post(
     }
 
     const meetRows = await db
-      .select({ id: meets.id, name: meets.name, startDate: meets.startDate })
+      .select({
+        id: meets.id,
+        name: meets.name,
+        startDate: meets.startDate,
+        endDate: meets.endDate,
+      })
       .from(meets)
       .where(eq(meets.id, body.meetId))
       .limit(1);
@@ -1850,8 +1855,8 @@ coachSwimmersRouter.post(
       return;
     }
 
-    if (body.swumOn < meet.startDate) {
-      res.status(422).json({ error: "swum_on_before_meet" });
+    if (body.swumOn < meet.startDate || body.swumOn > meet.endDate) {
+      res.status(422).json({ error: "swum_on_out_of_range" });
       return;
     }
 

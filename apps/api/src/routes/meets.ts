@@ -209,15 +209,26 @@ meetsRouter.patch(
       return;
     }
 
-    if (body.startDate !== undefined && body.startDate !== meet.startDate) {
-      const earliest = await db
-        .select({ earliest: sql<string | null>`min(${meetSwims.swumOn})` })
+    // If start_date or end_date change, ensure no existing swum_on falls outside
+    // the proposed range. Compare both the earliest and the latest swum_on.
+    if (body.startDate !== undefined || body.endDate !== undefined) {
+      const bounds = await db
+        .select({
+          earliest: sql<string | null>`min(${meetSwims.swumOn})`,
+          latest: sql<string | null>`max(${meetSwims.swumOn})`,
+        })
         .from(meetSwims)
         .where(eq(meetSwims.meetId, meetId));
-      const first = earliest[0]?.earliest ?? null;
-      // Both sides are ISO YYYY-MM-DD strings, so lexicographic > is also date >.
-      if (first !== null && body.startDate > first) {
+      const earliest = bounds[0]?.earliest ?? null;
+      const latest = bounds[0]?.latest ?? null;
+      const nextStart = body.startDate ?? meet.startDate;
+      const nextEnd = body.endDate ?? meet.endDate;
+      if (earliest !== null && earliest < nextStart) {
         res.status(422).json({ error: "meet_date_after_existing_swim" });
+        return;
+      }
+      if (latest !== null && latest > nextEnd) {
+        res.status(422).json({ error: "meet_date_before_existing_swim" });
         return;
       }
     }
@@ -269,7 +280,12 @@ meetsRouter.post(
     const body = req.body as CreateMeetSwimsBatchBody;
 
     const meetRows = await db
-      .select({ id: meets.id, startDate: meets.startDate, name: meets.name })
+      .select({
+        id: meets.id,
+        startDate: meets.startDate,
+        endDate: meets.endDate,
+        name: meets.name,
+      })
       .from(meets)
       .where(eq(meets.id, meetId))
       .limit(1);
@@ -352,8 +368,8 @@ meetsRouter.post(
         rowErrors.push({ index, error: "time_required_unless_dq" });
         return;
       }
-      if (row.swumOn < meet.startDate) {
-        rowErrors.push({ index, error: "swum_on_before_meet" });
+      if (row.swumOn < meet.startDate || row.swumOn > meet.endDate) {
+        rowErrors.push({ index, error: "swum_on_out_of_range" });
         return;
       }
       // Duplicate detection only applies to non-null times. Two DQs for the
