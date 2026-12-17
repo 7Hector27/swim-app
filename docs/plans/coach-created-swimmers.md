@@ -390,10 +390,11 @@ UI entry point lives in the swimmer-detail "Not linked to a family" card (sectio
    - `league_registrations`
    - `swimmer_claim_links` (sibling of household invites; `ON DELETE RESTRICT` on `swimmer_id`, so delete the links explicitly before the swimmer)
    - Lesson joins: assert zero `lesson_swimmers` rows for the swimmer (should be zero — unlinked swimmers can't be booked); 500 if not.
-5. `DELETE FROM swimmers WHERE id = ?`.
-6. Write one `coach_audit_log` row: `action = coach_swimmer_hard_deleted`, payload `{ swimmerId, counts: { sessions, ratings, notes, meets, leagues, clubs, drafts, claimLinks } }`. **Ids and counts only — no names, no birth date, no notes bodies.** The audit row survives after the swimmer row is gone, so leaking name there would defeat the deletion.
-7. No `household_audit_log` row — the swimmer never belonged to a household.
-8. Return `204`.
+5. **Delete the historical `coach_audit_log` rows for this swimmer.** Earlier lifecycle rows (`coach_swimmer_created`, `_updated`, `_archived`, `_claim_link_created`, `_claim_link_revoked`) carry `target_swimmer_id = <id>` under `ON DELETE RESTRICT` **and** their payloads include the swimmer's first + last name (and in the future, other details). Both reasons require them to go: the FK restrict blocks the swimmer DELETE until these rows are cleared, and the point of a hard delete is that a stale coach-side history of a now-deleted minor cannot survive. One `DELETE FROM coach_audit_log WHERE target_swimmer_id = ?`, same transaction.
+6. `DELETE FROM swimmers WHERE id = ?`.
+7. Write one `coach_audit_log` row: `action = coach_swimmer_hard_deleted`, payload `{ swimmerId, counts: { sessions, ratings, notes, meets, leagues, clubs, drafts, claimLinks } }`. **Ids and counts only — no names, no birth date, no notes bodies.** This row omits `target_swimmer_id` (the swimmer row is gone and the FK would reject it anyway), carrying the id in the payload instead. It is the only audit trail that survives — all per-swimmer lifecycle context before this is intentionally removed in step 5.
+8. No `household_audit_log` row — the swimmer never belonged to a household.
+9. Return `204`.
 
 The handler is the only API endpoint allowed to set `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` for a hard-delete path; `CLAUDE.md` lists both the merge and this endpoint as the permitted callers.
 
@@ -417,6 +418,7 @@ All writes are inside the same transaction as the data mutation (per `CLAUDE.md`
 
 Payload rules:
 - `coach_swimmer_hard_deleted` payload contains **ids and counts only** — `{ swimmerId, counts: {...} }`. No names, no birth date, no notes bodies. The row outlives the swimmer and must not leak anything deletion was meant to remove.
+- **Earlier swimmer-scoped rows are deleted inside the same hard-delete transaction** (section 4.4, step 5): the `coach_swimmer_created` row carries first + last name in its payload for coach-side debugging, and the `_updated` / `_archived` / `_claim_link_*` rows may carry equivalent context later. Keeping them around after a hard delete would re-expose the data deletion was meant to remove. The terminal `coach_swimmer_hard_deleted` row is the only coach-audit trace that survives — ids and counts only — matching the ADR 034 posture that destructive events keep an auditable breadcrumb but never the content that made them destructive.
 - `coach_swimmer_created`, `_updated`, `_archived` payloads may carry first + last name for coach-side debugging (consistent with the `coach_audit_log.payload` convention — see `schema.ts:317`, migration 0048).
 - `coach_swimmer_merged` payload: `{ sourceId, destinationId, counts: { sessions, ratings, notes, meets, leagues, clubs, drafts }, conflicts: { skippedClubs, skippedLeagueRegs, skippedDrafts } }`. No names.
 - `coach_swimmer_linked` / `coach_swimmer_claimed` payload: `{ swimmerId, householdId, acceptedBy? }`. No names.
