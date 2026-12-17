@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useRef, useState } from "react";
 import {
+  type ClaimLinkInfo,
   type CoachSwimmerDetail,
   type EvaluationDraft,
   type GetEvaluationsItem,
@@ -69,6 +70,10 @@ interface CoachSwimmerDetailContentProps {
   // Low badge stays off so a transient fetch error doesn't look like
   // "running low."
   familyBalanceCents?: number | null;
+  // Current live claim link for an unlinked swimmer (ADR 038 Phase 3).
+  // Null when none exists, or when the swimmer is linked. The NotLinkedCard
+  // ignores this unless householdId is null.
+  initialClaimLink?: ClaimLinkInfo | null;
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -436,6 +441,7 @@ export default function CoachSwimmerDetailContent({
   evaluationsResult = { ok: true, data: [] },
   sectionFailures = {},
   familyBalanceCents = null,
+  initialClaimLink = null,
 }: CoachSwimmerDetailContentProps) {
   const [activeTab, setActiveTab] = useState<TabId>("evaluations");
   const [timesFormMode, setTimesFormMode] = useState<"closed" | "meet">("closed");
@@ -623,6 +629,7 @@ export default function CoachSwimmerDetailContent({
                 <NotLinkedCard
                   swimmerId={swimmer.id}
                   swimmerFirstName={swimmer.firstName}
+                  initialClaimLink={initialClaimLink}
                 />
               ) : (
                 <FamilyBalanceSnippet

@@ -2,22 +2,25 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  type ClaimLinkInfo,
   type CoachHouseholdSearchResult,
   COACH_HOUSEHOLD_SEARCH_MIN_LENGTH,
 } from "@swim-app/shared";
 
+import ClaimLinkCard from "./ClaimLinkCard";
 import {
   deleteCoachSwimmer,
   linkCoachSwimmer,
   searchHouseholdsForLinkAction,
 } from "./unlinkedActions";
 
-type Panel = "none" | "link" | "delete";
+type Panel = "none" | "link" | "claim" | "delete";
 type LinkStep = "search" | "confirm";
 
 interface Props {
   swimmerId: string;
   swimmerFirstName: string;
+  initialClaimLink: ClaimLinkInfo | null;
 }
 
 const DEBOUNCE_MS = 220;
@@ -28,7 +31,11 @@ function familyDisplayName(household: CoachHouseholdSearchResult): string {
   return household.householdName;
 }
 
-export default function NotLinkedCard({ swimmerId, swimmerFirstName }: Props) {
+export default function NotLinkedCard({
+  swimmerId,
+  swimmerFirstName,
+  initialClaimLink,
+}: Props) {
   const [panel, setPanel] = useState<Panel>("none");
 
   // Link flow state.
@@ -146,6 +153,16 @@ export default function NotLinkedCard({ swimmerId, swimmerFirstName }: Props) {
           <button
             type="button"
             onClick={() => {
+              setPanel("claim");
+              setActionError(null);
+            }}
+            className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+          >
+            {initialClaimLink ? "Manage claim link" : "Create claim link"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setPanel("delete");
               setActionError(null);
             }}
@@ -153,6 +170,21 @@ export default function NotLinkedCard({ swimmerId, swimmerFirstName }: Props) {
           >
             Delete swimmer
           </button>
+        </div>
+      )}
+
+      {panel === "claim" && (
+        <div className="flex flex-col gap-3">
+          <ClaimLinkCard swimmerId={swimmerId} initialLink={initialClaimLink} />
+          <div>
+            <button
+              type="button"
+              onClick={() => setPanel("none")}
+              className="text-sm text-text-secondary underline"
+            >
+              Done
+            </button>
+          </div>
         </div>
       )}
 

@@ -16,6 +16,7 @@ import {
   fetchSwimmerEvaluations,
   fetchSwimmerSkills,
 } from "@/lib/api/evaluations";
+import { fetchCoachClaimLink } from "@/lib/api/claimLinks";
 import { fetchCoachFamilyBalance } from "@/lib/api/coachHouseholds";
 import { fetchSwimmerMeetSwims, fetchMeets } from "@/lib/api/meets";
 
@@ -74,6 +75,15 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       ? balanceResult.data.balanceCents
       : null;
 
+  // ADR 038 Phase 3: for unlinked swimmers, fetch the current live claim
+  // link so the Not-linked card can render the Manage / Revoke affordances
+  // without a client round-trip. The raw token is never returned here —
+  // only metadata (id + expiresAt + createdAt).
+  const claimLinkResponse = swimmerHouseholdId === null
+    ? await fetchCoachClaimLink(swimmerResult.swimmer.id, auth.accessToken)
+    : null;
+  const initialClaimLink = claimLinkResponse?.link ?? null;
+
   // Skills fetch still runs: coachingPriorities feeds the Current focus tile.
   const coachingPriorities: SwimmerSkillsResponse["coachingPriorities"] = skillsResult.ok
     ? skillsResult.data.coachingPriorities
@@ -119,6 +129,7 @@ export default async function CoachSwimmerPage({ params }: CoachSwimmerPageProps
       evaluationsResult={evaluationsSection}
       sectionFailures={sectionFailures}
       familyBalanceCents={familyBalanceCents}
+      initialClaimLink={initialClaimLink}
     />
   );
 }
