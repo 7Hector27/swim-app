@@ -43,6 +43,7 @@ interface Args {
   mode: "parse" | "load";
   file: string;
   setKey?: string;
+  dump: boolean;
 }
 
 function parseArgs(): Args {
@@ -56,7 +57,7 @@ function parseArgs(): Args {
   if (argv.includes("--parse")) mode = "parse";
   else if (argv.includes("--load")) mode = "load";
   else {
-    console.error("Usage: standardsImport --parse|--load --file <path> [--set-key <key>]");
+    console.error("Usage: standardsImport --parse|--load --file <path> [--set-key <key>] [--dump]");
     process.exit(2);
   }
   const file = flag("--file");
@@ -69,7 +70,8 @@ function parseArgs(): Args {
     console.error("--set-key is required with --parse");
     process.exit(2);
   }
-  return { mode, file: resolve(file), setKey };
+  const dump = argv.includes("--dump");
+  return { mode, file: resolve(file), setKey, dump };
 }
 
 // ── Shared types ─────────────────────────────────────────────────────────────
@@ -129,19 +131,15 @@ const STROKE_BY_TOKEN: ReadonlyMap<string, Stroke> = new Map([
   ["IM", "im"],
 ]);
 
-const TIME_PATTERN = /^\d+(?::\d+)?\.\d+$/;
-
-function stripAsterisk(token: string): string {
-  return token.endsWith("*") ? token.slice(0, -1) : token;
-}
+// Times in the PDF are M:SS.HH or SS.HH (hundredths).
+const TIME_PATTERN = /^(?:\d{1,2}:\d{2}\.\d{2}|\d{1,2}\.\d{2})$/;
 
 function isTimeToken(token: string): boolean {
-  return TIME_PATTERN.test(stripAsterisk(token));
+  return TIME_PATTERN.test(token);
 }
 
 function parseTime(token: string): number {
-  const cleaned = stripAsterisk(token);
-  const parsed = parseSwimTime(cleaned);
+  const parsed = parseSwimTime(token);
   if (parsed === null) {
     throw new Error(`Could not parse time '${token}'`);
   }
@@ -161,245 +159,196 @@ function runPdfToText(path: string): string {
   return result.stdout;
 }
 
-interface ParsedBlock {
-  ageGroupKey: string;
-  course: Course;
-  rows: EventRow[];
-}
+// Classification for --dump output.
+type LineKind =
+  | "EMPTY"
+  | "TITLE"
+  | "DATE"
+  | "LEVEL_HEADER"
+  | "PAGE"
+  | "AGE_HEADER"
+  | "DATA"
+  | "RELAY_INLINE"
+  | "RELAY_WRAP_START"
+  | "RELAY_WRAP_SKIP"
+  | "UNCLASSIFIED";
 
-// Walks the raw PDF text and emits one ParsedBlock per (age_group, course).
-// Rows within a block correspond to one individual event each; relay rows
-// (FR-R, MED-R) are skipped.
-function parsePdfText(raw: string, setKey: string): ParsedCut[] {
+const COURSE_BY_TOKEN: ReadonlyMap<string, Course> = new Map([
+  ["SCY", "scy"],
+  ["SCM", "scm"],
+  ["LCM", "lcm"],
+]);
+
+// Parse the raw pdftotext output line by line. Each individual-event data row
+// is self-contained on one line: 6 girls times, distance, stroke, course,
+// 6 boys times (in reverse: AAAA..B). Relay rows (FR-R, MED-R) wrap: the
+// course lands on its own next line and the boys times on the line after,
+// so a 6-time line with a relay marker consumes two more lines.
+function parsePdfText(raw: string, setKey: string, dump: boolean): ParsedCut[] {
   const lines = raw.split(/\r?\n/).map((line) => line.trim());
 
-  // Pattern matches "10 & under Girls Event 10 & under Boys" and similar.
   const headerPattern =
     /^(10 & under|\d{1,2}-\d{1,2})\s+Girls\s+Event\s+(?:10 & under|\d{1,2}-\d{1,2})\s+Boys$/;
+  const levelHeaderPattern = /^B\s+BB\s+A\s+AA\s+AAA\s+AAAA\s+AAAA\s+AAA\s+AA\s+A\s+BB\s+B$/;
+  const pagePattern = /^Page \d+ of \d+$/;
+  const datePattern = /^\d{1,2}\/\d{1,2}\/\d{4}/;
 
-  const blocks: ParsedBlock[] = [];
-  let i = 0;
+  const cuts: ParsedCut[] = [];
+  let currentAgeGroupKey: string | null = null;
+  let skipNextLines = 0;
 
-  while (i < lines.length) {
+  const log = (kind: LineKind, lineNumber: number, line: string, extra?: string): void => {
+    if (!dump) return;
+    const suffix = extra ? ` ${extra}` : "";
+    console.log(`[${String(lineNumber).padStart(4, " ")}] ${kind}${suffix}: ${line}`);
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!;
-    const match = headerPattern.exec(line);
-    if (!match) {
-      i += 1;
+    const lineNumber = i + 1;
+
+    if (skipNextLines > 0) {
+      log("RELAY_WRAP_SKIP", lineNumber, line);
+      skipNextLines -= 1;
       continue;
     }
 
-    const ageLabel = match[1]!;
-    const ageGroupKey = AGE_GROUP_KEY_BY_LABEL.get(ageLabel);
-    if (!ageGroupKey) {
-      throw new Error(`Unexpected age label '${ageLabel}' on line ${i + 1}`);
+    if (line === "") {
+      log("EMPTY", lineNumber, line);
+      continue;
     }
-    i += 1;
+    if (line.startsWith("USA Swimming")) {
+      log("TITLE", lineNumber, line);
+      continue;
+    }
+    if (datePattern.test(line)) {
+      log("DATE", lineNumber, line);
+      continue;
+    }
+    if (levelHeaderPattern.test(line)) {
+      log("LEVEL_HEADER", lineNumber, line);
+      continue;
+    }
+    if (pagePattern.test(line)) {
+      log("PAGE", lineNumber, line);
+      continue;
+    }
 
-    const block: ParsedBlock = { ageGroupKey, course: "scy", rows: [] };
-    let blockCourse: Course | null = null;
-
-    // Walk forward collecting data rows until the next age-group header or a
-    // page-footer-ish line.
-    while (i < lines.length) {
-      const next = lines[i]!;
-      if (headerPattern.test(next)) break;
-      if (/^Page \d+ of \d+$/.test(next)) {
-        i += 1;
-        continue;
+    const headerMatch = headerPattern.exec(line);
+    if (headerMatch) {
+      const label = headerMatch[1]!;
+      const key = AGE_GROUP_KEY_BY_LABEL.get(label);
+      if (!key) {
+        throw new Error(`Unexpected age label '${label}' on line ${lineNumber}`);
       }
-      if (next === "") {
-        i += 1;
-        continue;
-      }
-      if (next.startsWith("USA Swimming") || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(next)) {
-        i += 1;
-        continue;
-      }
-      // Column-headers row: `B BB A AA AAA AAAA AAAA AAA AA A BB B`
-      if (/^B\s+BB\s+A\s+AA\s+AAA\s+AAAA\s+AAAA\s+AAA\s+AA\s+A\s+BB\s+B$/.test(next)) {
-        i += 1;
-        continue;
-      }
-      // Lone course marker (also appears as the wrap of "200 MED-R \n SCY").
-      // Handled during token accumulation below, not here.
+      currentAgeGroupKey = key;
+      log("AGE_HEADER", lineNumber, line, `→ ${key}`);
+      continue;
+    }
 
-      // Accumulate tokens across possibly multiple wrapped lines until we
-      // have 12 time tokens + the event tokens in the middle.
-      const tokens: string[] = [];
-      let consumed = 0;
-      while (i + consumed < lines.length) {
-        const current = lines[i + consumed]!;
-        if (headerPattern.test(current)) break;
-        if (current === "") break;
-        if (/^Page \d+ of \d+$/.test(current)) break;
-        if (current.startsWith("USA Swimming") || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(current)) break;
-        tokens.push(...current.split(/\s+/).filter(Boolean));
-        consumed += 1;
-        const timeCount = tokens.filter(isTimeToken).length;
-        if (timeCount >= 12) break;
+    // Strip every `*` (both lone `*` tokens and trailing `*` on time tokens).
+    const tokens = line
+      .split(/\s+/)
+      .map((token) => (token.endsWith("*") ? token.slice(0, -1) : token))
+      .filter((token) => token.length > 0 && token !== "*");
+
+    const times: number[] = [];
+    const nonTimes: string[] = [];
+    const timePositions: number[] = [];
+    tokens.forEach((token, index) => {
+      if (isTimeToken(token)) {
+        times.push(parseTime(token));
+        timePositions.push(index);
+      } else {
+        nonTimes.push(token);
       }
+    });
 
-      if (tokens.length === 0) {
-        i += consumed || 1;
-        continue;
-      }
-
-      const timesByIndex: Array<{ idx: number; value: number; raw: string }> = [];
-      const nonTimes: Array<{ idx: number; value: string }> = [];
-      tokens.forEach((token, idx) => {
-        if (isTimeToken(token)) {
-          timesByIndex.push({ idx, value: parseTime(token), raw: stripAsterisk(token) });
-        } else {
-          nonTimes.push({ idx, value: token });
-        }
-      });
-
-      if (timesByIndex.length !== 12 || nonTimes.length === 0) {
-        // Not a valid row — advance past consumed lines without recording.
-        i += Math.max(consumed, 1);
-        continue;
-      }
-
-      // Event name = all non-time tokens between the first 6 girls times and
-      // the last 6 boys times, concatenated in order.
-      const sixthTimeIdx = timesByIndex[5]!.idx;
-      const seventhTimeIdx = timesByIndex[6]!.idx;
-      const eventTokens = nonTimes
-        .filter((nt) => nt.idx > sixthTimeIdx && nt.idx < seventhTimeIdx)
-        .map((nt) => nt.value);
-
-      if (eventTokens.length === 0) {
-        i += Math.max(consumed, 1);
-        continue;
-      }
-
-      // Last token is the course (SCY/SCM/LCM). Skip relays.
-      const isRelay = eventTokens.some((tok) => tok === "FR-R" || tok === "MED-R");
+    // Case 1: full data row — 12 times with [distance, stroke, course] between
+    // the 6th and 7th time.
+    if (times.length === 12) {
+      const eventTokens = tokens.slice(timePositions[5]! + 1, timePositions[6]!);
+      const isRelay = eventTokens.some((token) => token === "FR-R" || token === "MED-R");
       if (isRelay) {
-        i += Math.max(consumed, 1);
+        log("RELAY_INLINE", lineNumber, line);
         continue;
       }
-
-      // Expect [distance, stroke, course].
-      const [distStr, strokeToken, courseToken] = eventTokens;
-      if (!distStr || !strokeToken || !courseToken) {
-        i += Math.max(consumed, 1);
+      if (eventTokens.length !== 3) {
+        log("UNCLASSIFIED", lineNumber, line, `(bad event tokens: [${eventTokens.join(",")}])`);
         continue;
       }
+      const [distStr, strokeToken, courseToken] = eventTokens as [string, string, string];
       const eventDistance = Number(distStr);
-      if (!Number.isFinite(eventDistance) || eventDistance <= 0) {
-        i += Math.max(consumed, 1);
+      const eventStroke = STROKE_BY_TOKEN.get(strokeToken);
+      const course = COURSE_BY_TOKEN.get(courseToken);
+      if (!Number.isFinite(eventDistance) || eventDistance <= 0 || !eventStroke || !course) {
+        log(
+          "UNCLASSIFIED",
+          lineNumber,
+          line,
+          `(bad event meta: ${distStr}/${strokeToken}/${courseToken})`,
+        );
         continue;
       }
-      const stroke = STROKE_BY_TOKEN.get(strokeToken);
-      if (!stroke) {
-        // Not a stroke we understand; skip.
-        i += Math.max(consumed, 1);
-        continue;
+      if (!currentAgeGroupKey) {
+        throw new Error(`Line ${lineNumber}: data row before any age-group header`);
       }
-      const course: Course | null =
-        courseToken === "SCY" ? "scy" : courseToken === "SCM" ? "scm" : courseToken === "LCM" ? "lcm" : null;
-      if (!course) {
-        i += Math.max(consumed, 1);
-        continue;
-      }
-
-      if (blockCourse === null) blockCourse = course;
-      block.course = blockCourse;
-
-      const girls: number[] = timesByIndex.slice(0, 6).map((t) => t.value);
+      const girls = times.slice(0, 6);
       // Boys appear reversed on the page (AAAA..B); flip to slow → fast.
-      const boys: number[] = timesByIndex
-        .slice(6, 12)
-        .map((t) => t.value)
-        .reverse();
-      const girlsRaw: string[] = timesByIndex.slice(0, 6).map((t) => t.raw);
-      const boysRaw: string[] = timesByIndex
-        .slice(6, 12)
-        .map((t) => t.raw)
-        .reverse();
+      const boys = times.slice(6, 12).reverse();
 
-      block.rows.push({
-        ageGroupKey,
-        course,
-        eventDistance,
-        eventStroke: stroke,
-        girls,
-        boys,
-        girlsRaw,
-        boysRaw,
-      });
-      i += Math.max(consumed, 1);
-    }
-
-    if (block.rows.length > 0) blocks.push(block);
-  }
-
-  // Validate: for each block, every event row has 6 strictly-faster-sorted
-  // times per side. (Smaller hundredths = faster; so values go strictly down
-  // from B to AAAA.)
-  for (const block of blocks) {
-    for (const row of block.rows) {
-      for (const side of ["girls", "boys"] as const) {
-        const values = row[side];
-        for (let k = 1; k < values.length; k += 1) {
-          const prev = values[k - 1]!;
-          const curr = values[k]!;
-          if (!(curr < prev)) {
+      // Sanity: strictly faster from B → AAAA (smaller hundredths = faster).
+      for (const side of [girls, boys]) {
+        for (let k = 1; k < side.length; k += 1) {
+          if (!(side[k]! < side[k - 1]!)) {
             throw new Error(
-              `Cut times not strictly faster for ${block.ageGroupKey} ${side} ${row.eventDistance} ${row.eventStroke} ${row.course}: ` +
-                `[${values.join(", ")}] (hundredths). Expected strictly decreasing.`,
+              `Cut times not strictly faster on line ${lineNumber} ` +
+                `(${currentAgeGroupKey} ${eventDistance} ${eventStroke} ${course}): [${side.join(", ")}]`,
             );
           }
         }
       }
-    }
-  }
 
-  // Validate girls / boys row counts per (age_group, course) match (invariant
-  // from the user's spot-check requirements).
-  const countsByKey = new Map<string, { girls: number; boys: number }>();
-  for (const block of blocks) {
-    const key = `${block.ageGroupKey}|${block.course}`;
-    const existing = countsByKey.get(key) ?? { girls: 0, boys: 0 };
-    for (const row of block.rows) {
-      if (row.girls.length !== row.boys.length) {
-        throw new Error(
-          `Girls/boys column mismatch for ${block.ageGroupKey} ${row.eventDistance} ${row.eventStroke} ${row.course}`,
-        );
-      }
-      existing.girls += 1;
-      existing.boys += 1;
-    }
-    countsByKey.set(key, existing);
-  }
-  for (const [key, counts] of countsByKey) {
-    if (counts.girls !== counts.boys) {
-      throw new Error(`Girls (${counts.girls}) and boys (${counts.boys}) row counts differ for ${key}`);
-    }
-  }
-
-  // Flatten to cuts rows.
-  const cuts: ParsedCut[] = [];
-  for (const block of blocks) {
-    for (const row of block.rows) {
       LEVELS_SLOW_TO_FAST.forEach((levelName, levelIndex) => {
-        for (const sex of ["female", "male"] as const) {
-          const value = sex === "female" ? row.girls[levelIndex] : row.boys[levelIndex];
-          if (value === null || value === undefined) continue;
-          cuts.push({
-            setKey,
-            levelName,
-            ageGroupKey: row.ageGroupKey,
-            eventDistance: row.eventDistance,
-            eventStroke: row.eventStroke,
-            course: row.course,
-            sex,
-            cutTimeHundredths: value,
-          });
-        }
+        cuts.push({
+          setKey,
+          levelName,
+          ageGroupKey: currentAgeGroupKey!,
+          eventDistance,
+          eventStroke,
+          course,
+          sex: "female",
+          cutTimeHundredths: girls[levelIndex]!,
+        });
+        cuts.push({
+          setKey,
+          levelName,
+          ageGroupKey: currentAgeGroupKey!,
+          eventDistance,
+          eventStroke,
+          course,
+          sex: "male",
+          cutTimeHundredths: boys[levelIndex]!,
+        });
       });
+      log(
+        "DATA",
+        lineNumber,
+        line,
+        `→ ${currentAgeGroupKey} ${eventDistance}${eventStroke} ${course}`,
+      );
+      continue;
     }
+
+    // Case 2: wrapped relay row — 6 times + an event where the course lands
+    // on the next line and the boys times on the line after. Skip all three.
+    if (times.length === 6 && nonTimes.some((token) => token === "FR-R" || token === "MED-R")) {
+      skipNextLines = 2;
+      log("RELAY_WRAP_START", lineNumber, line);
+      continue;
+    }
+
+    log("UNCLASSIFIED", lineNumber, line, `(times=${times.length})`);
   }
 
   return cuts;
@@ -560,7 +509,7 @@ function runParse(args: Args): void {
 
   console.log(`Parsing ${basename(args.file)} …`);
   const raw = runPdfToText(args.file);
-  const cuts = sortCuts(parsePdfText(raw, setKey));
+  const cuts = sortCuts(parsePdfText(raw, setKey, args.dump));
 
   // Validity dates on the source PDF: 2024-09-01 to 2028-08-31 for the
   // current USA Swimming quad. Encoded in the CSV filename.
