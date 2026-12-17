@@ -26,7 +26,8 @@ const now = "2025-01-01T00:00:00.000Z";
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
-  meetDate: "2025-03-15",
+  startDate: "2025-03-15",
+  endDate: "2025-03-15",
   course: "scy" as const,
   createdAt: now,
   updatedAt: now,

@@ -748,7 +748,8 @@ describe("GET /coach/swimmers/:id/score-history", () => {
         .insert(meets)
         .values({
           name: "Winter Classic",
-          meetDate: "2026-11-01",
+          startDate: "2026-11-01",
+          endDate: "2026-11-01",
           course: "scy",
           createdBy: coach.userId,
         })

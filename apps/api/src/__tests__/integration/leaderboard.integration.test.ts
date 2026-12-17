@@ -119,7 +119,14 @@ async function insertMeet(opts: {
   createdBy: string;
 }): Promise<void> {
   trackedMeetIds.add(opts.id);
-  await adminDb().insert(meets).values(opts);
+  await adminDb().insert(meets).values({
+    id: opts.id,
+    name: opts.name,
+    startDate: opts.meetDate,
+    endDate: opts.meetDate,
+    course: opts.course,
+    createdBy: opts.createdBy,
+  });
 }
 
 // Public endpoints enforce MIN_SWIMMERS_PER_EVENT_LIST (= 3). Every test that

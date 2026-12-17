@@ -97,7 +97,7 @@ export default function AddSwimForm({
     startCreatingMeet(async () => {
       const result = await createMeetInline({
         name: newMeetName,
-        meetDate: newMeetDate,
+        startDate: newMeetDate,
         course: newMeetCourse,
       });
       if (result.status === "error") {
@@ -106,7 +106,7 @@ export default function AddSwimForm({
       }
       setMeetId(result.meet.id);
       setCourse(result.meet.course);
-      setSwumOn(result.meet.meetDate);
+      setSwumOn(result.meet.startDate);
       setMeetError(null);
       setShowCreateMeet(false);
       setNewMeetName("");
@@ -264,7 +264,7 @@ export default function AddSwimForm({
             const picked = meets.find((meet) => meet.id === next);
             if (picked) {
               setCourse(picked.course);
-              if (swumOn === "") setSwumOn(picked.meetDate);
+              if (swumOn === "") setSwumOn(picked.startDate);
             }
           }}
           className="h-11 min-h-[44px] px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring aria-[invalid=true]:border-danger"
@@ -272,7 +272,7 @@ export default function AddSwimForm({
           <option value="">Pick a meet…</option>
           {meets.map((meet) => (
             <option key={meet.id} value={meet.id}>
-              {meet.name} ({meet.meetDate})
+              {meet.name} ({meet.startDate === meet.endDate ? meet.startDate : `${meet.startDate} to ${meet.endDate}`})
             </option>
           ))}
           <option value="__new__">+ Create a new meet</option>

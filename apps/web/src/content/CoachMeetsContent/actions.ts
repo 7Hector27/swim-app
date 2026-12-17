@@ -27,9 +27,12 @@ export async function createMeet(
   const token = await getToken();
   if (!token) redirect("/login");
 
+  const rawStart = formData.get("startDate");
+  const rawEnd = formData.get("endDate");
   const raw = {
     name: formData.get("name"),
-    meetDate: formData.get("meetDate"),
+    startDate: rawStart,
+    ...(typeof rawEnd === "string" && rawEnd !== "" && { endDate: rawEnd }),
     course: formData.get("course"),
   };
 

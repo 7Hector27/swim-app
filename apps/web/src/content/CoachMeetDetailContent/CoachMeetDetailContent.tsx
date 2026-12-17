@@ -186,7 +186,8 @@ function MeetHeader({ meet }: { meet: MeetWithSwimsResponse }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(meet.name);
-  const [meetDate, setMeetDate] = useState(meet.meetDate);
+  const [startDate, setStartDate] = useState(meet.startDate);
+  const [endDate, setEndDate] = useState(meet.endDate);
   const [course, setCourse] = useState<Course>(meet.course);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -195,16 +196,17 @@ function MeetHeader({ meet }: { meet: MeetWithSwimsResponse }) {
     if (!editing) {
       // Keep displayed values in sync with props when not editing (revalidate).
       setName(meet.name);
-      setMeetDate(meet.meetDate);
+      setStartDate(meet.startDate);
+      setEndDate(meet.endDate);
       setCourse(meet.course);
       setError(null);
     }
-  }, [editing, meet.name, meet.meetDate, meet.course]);
+  }, [editing, meet.name, meet.startDate, meet.endDate, meet.course]);
 
   function onSave(): void {
     setError(null);
     startTransition(async () => {
-      const result = await patchMeetHeader(meet.id, { name, meetDate, course });
+      const result = await patchMeetHeader(meet.id, { name, startDate, endDate, course });
       if (result.status === "error") {
         setError(result.message);
         return;
@@ -225,7 +227,10 @@ function MeetHeader({ meet }: { meet: MeetWithSwimsResponse }) {
             {meet.name}
           </h1>
           <p className="text-sm text-text-secondary">
-            {meet.meetDate} · {COURSE_LABELS[meet.course]}
+            {meet.startDate === meet.endDate
+              ? meet.startDate
+              : `${meet.startDate} to ${meet.endDate}`}
+            {" · "}{COURSE_LABELS[meet.course]}
           </p>
         </div>
         <button
@@ -255,14 +260,26 @@ function MeetHeader({ meet }: { meet: MeetWithSwimsResponse }) {
       </div>
       <div className="flex flex-col gap-3 tablet:flex-row">
         <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-date" className="text-xs font-semibold text-text-secondary">
-            Date
+          <label htmlFor="meet-start-date" className="text-xs font-semibold text-text-secondary">
+            First day
           </label>
           <input
-            id="meet-date"
+            id="meet-start-date"
             type="date"
-            value={meetDate}
-            onChange={(event) => setMeetDate(event.target.value)}
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
+          />
+        </div>
+        <div className="flex flex-col gap-1 flex-1">
+          <label htmlFor="meet-end-date" className="text-xs font-semibold text-text-secondary">
+            Last day
+          </label>
+          <input
+            id="meet-end-date"
+            type="date"
+            value={endDate}
+            onChange={(event) => setEndDate(event.target.value)}
             className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
           />
         </div>
@@ -370,14 +387,18 @@ function EntryRow({ meet, swimmers, pending, savedSwims, bestsBySwimmer, onAdd }
     if (pending.some((row) => key(row) === target)) return true;
     if (
       savedSwims.some(
-        (swim) =>
-          key({
-            swimmerId: swim.swimmerId,
-            eventDistance: swim.eventDistance,
-            eventStroke: swim.eventStroke,
-            course: swim.course,
-            timeHundredths: swim.timeHundredths,
-          }) === target,
+        (swim) => {
+          if (swim.timeHundredths === null) return false;
+          return (
+            key({
+              swimmerId: swim.swimmerId,
+              eventDistance: swim.eventDistance,
+              eventStroke: swim.eventStroke,
+              course: swim.course,
+              timeHundredths: swim.timeHundredths,
+            }) === target
+          );
+        },
       )
     ) {
       return true;
@@ -571,6 +592,7 @@ function feedbackFor(
     ) ||
     savedSwims.some(
       (swim) =>
+        swim.timeHundredths !== null &&
         exactKey(
           swim.swimmerId,
           swim.eventDistance,
@@ -600,9 +622,13 @@ function feedbackFor(
     .filter(
       (swim) =>
         swim.swimmerId === row.swimmerId &&
+        swim.timeHundredths !== null &&
         sameKey(swim.eventDistance, swim.eventStroke, swim.course, row.swimmerId),
     )
-    .reduce<number | null>((min, swim) => (min === null || swim.timeHundredths < min ? swim.timeHundredths : min), null);
+    .reduce<number | null>((min, swim) => {
+      if (swim.timeHundredths === null) return min;
+      return min === null || swim.timeHundredths < min ? swim.timeHundredths : min;
+    }, null);
   const bestCandidates = [prior?.timeHundredths, earlierPending, earlierSaved].filter(
     (value): value is number => typeof value === "number",
   );
@@ -655,7 +681,7 @@ function PendingList({
       eventStroke: row.eventStroke,
       course: row.course,
       timeString: formatSwimTime(row.timeHundredths),
-      swumOn: meet.meetDate,
+      swumOn: meet.startDate,
     }));
     startSaving(async () => {
       const result = await saveBatchForMeet(meet.id, payload);
@@ -673,7 +699,7 @@ function PendingList({
       }
       setBannerError(result.message);
     });
-  }, [rows, meet.id, meet.meetDate, onSavedAll, onRowErrors, router]);
+  }, [rows, meet.id, meet.startDate, onSavedAll, onRowErrors, router]);
 
   if (rows.length === 0) return null;
 
@@ -827,7 +853,15 @@ function SavedResults({ meet }: { meet: MeetWithSwimsResponse }) {
     list.push(swim);
     groups.set(key, list);
   }
-  for (const list of groups.values()) list.sort((a, b) => a.timeHundredths - b.timeHundredths);
+  // DQs (null time) sort last; among timed swims, fastest first.
+  for (const list of groups.values()) {
+    list.sort((a, b) => {
+      if (a.timeHundredths === null && b.timeHundredths === null) return 0;
+      if (a.timeHundredths === null) return 1;
+      if (b.timeHundredths === null) return -1;
+      return a.timeHundredths - b.timeHundredths;
+    });
+  }
 
   // Order groups by distance then stroke.
   const orderedKeys = Array.from(groups.keys()).sort((a, b) => {

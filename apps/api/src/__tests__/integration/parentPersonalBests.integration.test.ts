@@ -60,7 +60,8 @@ beforeAll(async () => {
   await adminDb().insert(meets).values({
     id: meetId,
     name: "PB Test Invitational",
-    meetDate: "2026-09-15",
+    startDate: "2026-09-15",
+    endDate: "2026-09-15",
     course: "scy",
     createdBy: owner.userId,
   });

@@ -286,7 +286,14 @@ parentProgressRouter.get(
         timeHundredths: sql<number>`MIN(${meetSwims.timeHundredths})`.as("time_hundredths"),
       })
       .from(meetSwims)
-      .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")))
+      .where(
+        and(
+          eq(meetSwims.swimmerId, swimmerId),
+          eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
+          isNotNull(meetSwims.timeHundredths),
+        ),
+      )
       .groupBy(meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);
 
     const swimRows = pbRows.length === 0
@@ -298,11 +305,18 @@ parentProgressRouter.get(
             course: meetSwims.course,
             timeHundredths: meetSwims.timeHundredths,
             meetName: meets.name,
-            meetDate: meets.meetDate,
+            meetStartDate: meets.startDate,
           })
           .from(meetSwims)
           .leftJoin(meets, eq(meets.id, meetSwims.meetId))
-          .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")));
+          .where(
+            and(
+              eq(meetSwims.swimmerId, swimmerId),
+              eq(meetSwims.swimType, "meet"),
+              eq(meetSwims.isDq, false),
+              isNotNull(meetSwims.timeHundredths),
+            ),
+          );
 
     const personalBests: ParentPersonalBest[] = pbRows.flatMap((pb) => {
       const match = swimRows.find(
@@ -320,7 +334,7 @@ parentProgressRouter.get(
           course: pb.course,
           timeHundredths: pb.timeHundredths,
           timeString: formatSwimTime(pb.timeHundredths),
-          meetDate: match.meetDate ?? null,
+          meetStartDate: match.meetStartDate ?? null,
           meetName: match.meetName ?? null,
         },
       ];

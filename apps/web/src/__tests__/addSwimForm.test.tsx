@@ -27,7 +27,8 @@ const MEET_ID = "bbbbbbbb-0000-0000-0000-000000000002";
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
-  meetDate: "2025-06-15",
+  startDate: "2025-06-15",
+  endDate: "2025-06-15",
   course: "scy" as const,
   swimCount: 0,
   createdAt: "2025-05-01T00:00:00Z",

@@ -1913,6 +1913,7 @@ coachSwimmersRouter.patch(
         eventStroke: meetSwims.eventStroke,
         course: meetSwims.course,
         timeHundredths: meetSwims.timeHundredths,
+        isDq: meetSwims.isDq,
         swumOn: meetSwims.swumOn,
         createdAt: meetSwims.createdAt,
       })
@@ -1934,28 +1935,40 @@ coachSwimmersRouter.patch(
       return;
     }
 
-    let newTimeHundredths: number | undefined;
+    let newTimeHundredths: number | null | undefined;
     if (body.timeString !== undefined) {
       const parsedHundredths = parseSwimTime(body.timeString);
       if (parsedHundredths === null) {
         res.status(422).json({ error: "invalid_time" });
         return;
       }
+      if (parsedHundredths <= 0 || parsedHundredths > MAX_SWIM_HUNDREDTHS) {
+        res.status(422).json({ error: "time_out_of_range" });
+        return;
+      }
       newTimeHundredths = parsedHundredths;
+    }
+
+    const newIsDq = body.isDq ?? swim.isDq;
+    const resolvedTimeHundredths =
+      newTimeHundredths !== undefined ? newTimeHundredths : swim.timeHundredths;
+    if (!newIsDq && resolvedTimeHundredths === null) {
+      res.status(422).json({ error: "time_required_unless_dq" });
+      return;
     }
 
     const newSwumOn = body.swumOn ?? swim.swumOn;
 
     if (body.swumOn !== undefined && swim.swimType === "meet" && swim.meetId !== null) {
       const meetRows = await db
-        .select({ meetDate: meets.meetDate })
+        .select({ startDate: meets.startDate, endDate: meets.endDate })
         .from(meets)
         .where(eq(meets.id, swim.meetId))
         .limit(1);
 
       const meet = meetRows[0];
-      if (meet && newSwumOn < meet.meetDate) {
-        res.status(422).json({ error: "swum_on_before_meet" });
+      if (meet && (newSwumOn < meet.startDate || newSwumOn > meet.endDate)) {
+        res.status(422).json({ error: "swum_on_out_of_range" });
         return;
       }
     }
@@ -1966,6 +1979,7 @@ coachSwimmersRouter.patch(
         ...(body.eventDistance !== undefined && { eventDistance: body.eventDistance }),
         ...(body.eventStroke !== undefined && { eventStroke: body.eventStroke }),
         ...(newTimeHundredths !== undefined && { timeHundredths: newTimeHundredths }),
+        ...(body.isDq !== undefined && { isDq: body.isDq }),
         ...(body.swumOn !== undefined && { swumOn: body.swumOn }),
       })
       .where(eq(meetSwims.id, swimId))
@@ -1974,21 +1988,21 @@ coachSwimmersRouter.patch(
     const updated = updatedRows[0]!;
 
     let meetName: string | null = null;
-    let meetDate: string | null = null;
+    let meetStartDate: string | null = null;
     if (updated.meetId !== null) {
       const meetRows = await db
-        .select({ name: meets.name, meetDate: meets.meetDate })
+        .select({ name: meets.name, startDate: meets.startDate })
         .from(meets)
         .where(eq(meets.id, updated.meetId))
         .limit(1);
       const meet = meetRows[0];
       if (meet) {
         meetName = meet.name;
-        meetDate = meet.meetDate;
+        meetStartDate = meet.startDate;
       }
     }
 
-    res.json(toSwimResponse(updated, meetName, meetDate));
+    res.json(toSwimResponse(updated, meetName, meetStartDate));
   }),
 );
 

@@ -503,7 +503,8 @@ async function recordMeetSwim(opts: { coach: TestUser; swimmerId: string }): Pro
     .insert(meets)
     .values({
       name: `Deletion test meet ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      meetDate: toLaDate(TEST_NOW),
+      startDate: toLaDate(TEST_NOW),
+      endDate: toLaDate(TEST_NOW),
       course: "scy",
       createdBy: opts.coach.userId,
     })

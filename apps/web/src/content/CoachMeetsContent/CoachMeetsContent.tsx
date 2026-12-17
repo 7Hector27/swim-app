@@ -29,7 +29,8 @@ function CreateMeetForm() {
   });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [meetDate, setMeetDate] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [course, setCourse] = useState<Course>("scy");
   const errorRef = useRef<HTMLParagraphElement>(null);
   const didOpenRef = useRef(false);
@@ -44,7 +45,8 @@ function CreateMeetForm() {
     if (didOpenRef.current) return;
     didOpenRef.current = true;
     setName("");
-    setMeetDate("");
+    setStartDate("");
+    setEndDate("");
     setCourse("scy");
   }, [open]);
 
@@ -98,16 +100,30 @@ function CreateMeetForm() {
 
       <div className="flex flex-col gap-3 tablet:flex-row">
         <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-date" className="text-sm font-semibold text-text">
-            Date
+          <label htmlFor="meet-start-date" className="text-sm font-semibold text-text">
+            First day
           </label>
           <input
-            id="meet-date"
-            name="meetDate"
+            id="meet-start-date"
+            name="startDate"
             type="date"
             required
-            value={meetDate}
-            onChange={(event) => setMeetDate(event.target.value)}
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1 flex-1">
+          <label htmlFor="meet-end-date" className="text-sm font-semibold text-text">
+            Last day (optional)
+          </label>
+          <input
+            id="meet-end-date"
+            name="endDate"
+            type="date"
+            value={endDate}
+            onChange={(event) => setEndDate(event.target.value)}
             className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
           />
         </div>
@@ -188,7 +204,10 @@ function MeetRow({ meet }: { meet: MeetResponse }) {
           {meet.name}
         </Link>
         <p className="text-xs text-text-secondary">
-          {meet.meetDate} · {COURSE_LABELS[meet.course]}
+          {meet.startDate === meet.endDate
+            ? meet.startDate
+            : `${meet.startDate} to ${meet.endDate}`}
+          {" · "}{COURSE_LABELS[meet.course]}
           {meet.swimCount > 0 && ` · ${meet.swimCount} result${meet.swimCount === 1 ? "" : "s"}`}
         </p>
       </div>
@@ -229,7 +248,7 @@ function MeetRow({ meet }: { meet: MeetResponse }) {
 
 export default function CoachMeetsContent({ meets }: CoachMeetsContentProps) {
   // Newest first.
-  const sorted = [...meets].sort((a, b) => b.meetDate.localeCompare(a.meetDate));
+  const sorted = [...meets].sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   return (
     <div className="flex flex-col flex-1">
