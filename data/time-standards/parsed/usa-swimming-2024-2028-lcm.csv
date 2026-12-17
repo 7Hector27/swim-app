@@ -1,0 +1,13 @@
+set_key,level_name,age_group_key,event_distance,event_stroke,course,sex,cut_time_hundredths
+usa-swimming,B,13-14,50,free,lcm,female,3719
+usa-swimming,BB,13-14,50,free,lcm,female,3459
+usa-swimming,A,13-14,50,free,lcm,female,3189
+usa-swimming,AA,13-14,50,free,lcm,female,3059
+usa-swimming,AAA,13-14,50,free,lcm,female,2929
+usa-swimming,AAAA,13-14,50,free,lcm,female,2789
+usa-swimming,B,13-14,50,free,lcm,male,3429
+usa-swimming,BB,13-14,50,free,lcm,male,3179
+usa-swimming,A,13-14,50,free,lcm,male,2939
+usa-swimming,AA,13-14,50,free,lcm,male,2819
+usa-swimming,AAA,13-14,50,free,lcm,male,2689
+usa-swimming,AAAA,13-14,50,free,lcm,male,2569

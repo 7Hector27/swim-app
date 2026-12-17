@@ -1,0 +1,13 @@
+set_key,level_name,age_group_key,event_distance,event_stroke,course,sex,cut_time_hundredths
+usa-swimming,B,13-14,100,breast,scm,female,9799
+usa-swimming,BB,13-14,100,breast,scm,female,9099
+usa-swimming,A,13-14,100,breast,scm,female,8399
+usa-swimming,AA,13-14,100,breast,scm,female,8049
+usa-swimming,AAA,13-14,100,breast,scm,female,7699
+usa-swimming,AAAA,13-14,100,breast,scm,female,7349
+usa-swimming,B,13-14,100,breast,scm,male,8899
+usa-swimming,BB,13-14,100,breast,scm,male,8259
+usa-swimming,A,13-14,100,breast,scm,male,7629
+usa-swimming,AA,13-14,100,breast,scm,male,7309
+usa-swimming,AAA,13-14,100,breast,scm,male,6989
+usa-swimming,AAAA,13-14,100,breast,scm,male,6679

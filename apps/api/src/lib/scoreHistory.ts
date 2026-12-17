@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db/client";
 import {
   evaluationSessions,
@@ -597,24 +597,32 @@ export async function computeScoreHistory(
     })
     .from(meetSwims)
     .leftJoin(meets, eq(meets.id, meetSwims.meetId))
-    .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")));
+    .where(
+      and(
+        eq(meetSwims.swimmerId, swimmerId),
+        eq(meetSwims.swimType, "meet"),
+        isNotNull(meetSwims.timeHundredths),
+      ),
+    );
   meetSwimRows.sort((rowA, rowB) => {
     if (rowA.swumOn !== rowB.swumOn) return rowA.swumOn < rowB.swumOn ? -1 : 1;
     return rowA.createdAt.getTime() - rowB.createdAt.getTime();
   });
   const bestTimeByEvent = new Map<string, number>();
   for (const row of meetSwimRows) {
+    // `isNotNull` filter above means timeHundredths is non-null here.
+    const time = row.timeHundredths as number;
     const key = `${row.eventDistance}|${row.eventStroke}|${row.course}`;
     const previous = bestTimeByEvent.get(key);
-    if (previous === undefined || row.timeHundredths < previous) {
-      bestTimeByEvent.set(key, row.timeHundredths);
+    if (previous === undefined || time < previous) {
+      bestTimeByEvent.set(key, time);
       milestones.push({
         type: "personal_best",
         sessionDate: row.swumOn,
         eventDistance: row.eventDistance,
         eventStroke: row.eventStroke,
         course: row.course,
-        timeHundredths: row.timeHundredths,
+        timeHundredths: time,
         meetName: row.meetName,
       });
     }

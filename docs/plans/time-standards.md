@@ -543,3 +543,73 @@ Parent progress page gets the same section but read-only (no "Edit goal" button 
 ## Later (not building now)
 
 - **Expiration reminder cron.** A daily job that scans `standard_sets` and emails Hector when any set's `valid_to - today <= 14 days`, so there's time to find the next publication and load it before cuts go stale. Shape: scheduled task (same pattern as the existing lesson reminders), reads `standard_sets`, writes one email per set to `lesson_email_outbox` with a new event type. Not building in phases 1-7.
+
+## Phase 1 progress (resume marker)
+
+Context-clear marker: Phase 1 is partially done on `feature/time-standards`. Use this section to pick up without re-reading the whole plan.
+
+### Committed on this branch (on top of dev)
+
+- `2592d7f` docs: time standards mocks
+- `8c46ae2` docs: time standards plan
+- `c3bc323` chore: phase 0 time-standards data folders
+- `3b6c9ab` docs: amend time-standards plan for USA Swimming 2024-28 quad
+- `dd8c980` docs: amend time-standards plan for multi-set standards
+- `69377c8` feat(db): multi-set standards schema + meets date range + meet_swims DQ flag
+  - Migrations `0101_standards_and_meet_entries_tables.sql`, `0102_seed_usa_swimming_standard_set.sql`, `0103_meets_start_end_dates.sql`, `0104_meet_swims_is_dq.sql`. All custom SQL, applied cleanly on the test DB.
+  - `apps/api/src/db/schema.ts` reflects the final state (new tables, meets renamed, meet_swims DQ-aware).
+  - Snapshots 0101-0104 patched by `scripts/patch-standards-snapshots.py` so each one matches the real DB state after that migration. `pnpm db:generate` confirmed no schema drift.
+- (anticipated) `wip: phase 1 in progress` — the uncommitted work below lives on this branch too; typecheck is intentionally red.
+
+### Uncommitted (becomes "wip: phase 1 in progress")
+
+Shared Zod — **done**:
+- `packages/shared/src/schemas/meets.ts` fully rewritten:
+  - `MeetResponseSchema`, `CreateMeetBodySchema`, `MeetWithSwimsResponseSchema`, `PatchMeetBodySchema` use `startDate` + `endDate` (endDate optional on create/patch).
+  - `MeetSwimResponseSchema`, `MeetDetailSwimResponseSchema`, `CreateMeetSwimBodySchema`, `CreateMeetSwimsBatchRowSchema`, `PatchMeetSwimBodySchema` all gained `isDq: boolean` and `timeHundredths: nullable`. `timeString` is required unless `isDq === true` (refine).
+  - Joined swim-response `meetDate` renamed to `meetStartDate`.
+  - `PersonalBestSchema` and `ParentPersonalBestSchema` keep `timeHundredths: z.number().int()` (PBs are never DQ by construction). `ParentPersonalBestSchema.meetDate` renamed to `meetStartDate`.
+  - **Not yet created**: `packages/shared/src/schemas/standards.ts` (StandardSet/Level/AgeGroup/Cut schemas). Deferred to post-cleanup commit.
+
+API routes:
+- `apps/api/src/routes/meets.ts` — **fully rewritten**. All `meetDate` references gone; handles `startDate`/`endDate`/nullable `timeHundredths`/`isDq`; new `swimTimeDisplay()` helper renders "DQ" / "DQ · M:SS.HH" / "M:SS.HH". Batch validator accepts `isDq` rows with null time; duplicate detection skipped for DQ rows; `swumOn >= startDate` check retained (range check is a later commit).
+- `apps/api/src/lib/scoreHistory.ts` — **done**. PB walk filters `isNotNull(meetSwims.timeHundredths)`; added `isNotNull` to the drizzle import.
+- `apps/api/src/routes/coachSwimmers.ts` — **partial**:
+  - `toSwimResponse()` signature updated to accept nullable `timeHundredths` + `isDq`; returns new shape with `meetStartDate` and renders DQ.
+  - `GET /:id/meet-swims`: select list updated (`isDq` added, `meetStartDate` joined); PB query gains `isNotNull(timeHundredths)` filter.
+  - `POST /:id/meet-swims`: handles optional `timeString`, `isDq`, meet column rename `startDate`.
+  - **`PATCH /:id/meet-swims/:swimId` NOT updated.** Still references `meets.meetDate` on two lines and doesn't pass `isDq` or the new nullable shape. Ship-blocker for green typecheck.
+
+Not touched at all:
+- `apps/api/src/routes/parentProgress.ts` — one query selects `meets.meetDate`; PB response field names still `meetDate` (schema expects `meetStartDate`). ~2 edits.
+- `apps/api/src/__tests__/integration/*.test.ts` — 6 files with fixture errors (`accountDeletionRealFlows`, `coachSwimmerMerge`, `leaderboard`, `parentPersonalBests`, `parentSummary`, `scoreHistory`): need `meetDate → startDate`, add `endDate`, add `isDq` where meet-swim fixtures are inserted.
+- `apps/web/src/content/CoachMeetsContent/CoachMeetsContent.tsx` — renders `meet.meetDate` on 2 lines.
+- `apps/web/src/content/CoachSwimmerDetailContent/AddSwimForm.tsx` — posts `meetDate` in a create-meet action.
+- `apps/web/src/content/CoachMeetDetailContent/*` — reads `meetDate`.
+- `apps/web/src/__tests__/{addSwimForm,meetsUI,meetDetailPending,meetDetailEntry}.test.tsx` — 4 fixture files; each has many `meetDate: "..."` lines that need `startDate` + `endDate`, and swim fixtures need `isDq` + possibly `meetStartDate`.
+- `apps/api/src/routes/leaderboard.ts` and `apps/api/src/routes/coachLeaderboard.ts` — Master board still reads `motivationalStandards` (old table). Deliberately left alone: the old table is empty and the Master board returns "no standards" today anyway. Separate "Master board rewrite" commit later; schema.ts still exports `motivationalStandards` so this compiles.
+
+Parser + loader — **script written, parser has a bug**:
+- `apps/api/scripts/standardsImport.ts`: two modes (`--parse` reads PDF via `pdftotext -raw`, emits CSVs; `--load` upserts a CSV into `standard_cuts`). Script uses `REPO_ROOT` computed from `import.meta.url` so it runs from any cwd.
+- Spot-check acceptance values baked into the parser's self-check (five values the user provided).
+- **Known bug**: on first run against `data/time-standards/source/usa-swimming-2024-2028-motivational-standards.pdf` it emitted only 72 cuts (SCY 13-14: 12, SCY 15-16: 12, SCY 17-18: 24, SCM 13-14: 12, LCM 13-14: 12). 10-under and 11-12 blocks produced zero rows. Only 1 of 5 spot checks passed (15-16 girls 200 BR SCY AAAA = 2:19.49 ✓).
+- Likely cause: the block-processing outer loop breaks on mid-block page boundaries incorrectly, or the token-accumulation inner loop drops rows that wrap across the page-footer / page-header boundary. The `10 & under Girls Event 10 & under Boys` header regex has been verified visually to match the exact PDF line — not a regex issue. Needs tracing on actual tokens for the 10-under block before the fix.
+
+Generated CSVs (currently reflect the buggy parser output, committed anyway so the shape is reviewable):
+- `data/time-standards/usa-swimming-2024-2028.csv` — combined, 72 rows (BAD, should be hundreds).
+- `data/time-standards/usa-swimming-2024-2028-review.csv` — PDF-layout review CSV (course, age_group, girls_B..girls_AAAA, event, boys_AAAA..boys_B).
+- `data/time-standards/parsed/usa-swimming-2024-2028-{scy,scm,lcm}.csv` — per-course CSVs.
+
+### DB state
+
+- **Test DB (port 54422)**: migrations 0001..0104 applied. `standard_sets` has 1 row (`usa-swimming`), `standard_set_levels` 6 rows, `standard_set_age_groups` 5 rows, `standard_cuts` **empty** (never loaded — parser bug blocks load). `motivational_standards` still present and empty (old table untouched).
+- **Local dev DB (port 54322)**: UNTOUCHED. No new migrations applied. To sync: `pnpm db:migrate` from the repo root once the test DB state is confirmed good.
+
+### Resume plan (post context-clear)
+
+1. **Fix the parser.** Add a `--debug-age-group 10-under` flag that dumps the first N tokens the block loop sees, run it, find the drop, fix. Rerun until all 5 spot checks pass and totals look right (roughly 1,500+ cuts across the three courses). Commit parser + regenerated CSVs as "feat(standards): parser + loader + USA Swimming 2024-28 CSVs".
+2. **Load the CSVs** via `pnpm --filter api exec tsx scripts/standardsImport.ts --load --file data/time-standards/parsed/usa-swimming-2024-2028-{course}.csv` for each course. Confirm `SELECT COUNT(*) FROM standard_cuts` matches combined CSV row count.
+3. **TS cleanup commit** "chore(api,web): wire meets rename and DQ shape through consumers": finish `coachSwimmers.ts` PATCH, `parentProgress.ts` rename, 6 API integration tests, 4 web content files, 4 web test fixtures. Verify `pnpm typecheck` green.
+4. **is_dq filter commit** — add explicit `AND is_dq = false` to every PB query site (even where `isNotNull(timeHundredths)` already covers it, for explicit intent).
+5. **swum_on range commit** — replace `swumOn >= startDate` with `swumOn BETWEEN startDate AND endDate` in `routes/meets.ts` and `routes/coachSwimmers.ts`.
+6. **Run `pnpm test:integration`** against the test DB and the full `pnpm typecheck && pnpm lint && pnpm --filter web build` before handing Phase 1 off.

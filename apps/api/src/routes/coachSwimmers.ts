@@ -1658,25 +1658,33 @@ function toSwimResponse(
     eventDistance: number;
     eventStroke: "free" | "back" | "breast" | "fly" | "im";
     course: "scy" | "scm" | "lcm";
-    timeHundredths: number;
+    timeHundredths: number | null;
+    isDq: boolean;
     swumOn: string;
     createdAt: Date;
   },
   meetName: string | null,
-  meetDate: string | null,
+  meetStartDate: string | null,
 ): MeetSwimResponse {
+  const timeString =
+    swim.timeHundredths === null
+      ? "DQ"
+      : swim.isDq
+      ? `DQ · ${formatSwimTime(swim.timeHundredths)}`
+      : formatSwimTime(swim.timeHundredths);
   return {
     id: swim.id,
     swimmerId: swim.swimmerId,
     swimType: swim.swimType,
     ...(swim.meetId !== null && { meetId: swim.meetId }),
     ...(meetName !== null && { meetName }),
-    ...(meetDate !== null && { meetDate }),
+    ...(meetStartDate !== null && { meetStartDate }),
     eventDistance: swim.eventDistance,
     eventStroke: swim.eventStroke,
     course: swim.course,
     timeHundredths: swim.timeHundredths,
-    timeString: formatSwimTime(swim.timeHundredths),
+    timeString,
+    isDq: swim.isDq,
     swumOn: swim.swumOn,
     createdAt: swim.createdAt.toISOString(),
   };
@@ -1710,10 +1718,11 @@ coachSwimmersRouter.get(
         eventStroke: meetSwims.eventStroke,
         course: meetSwims.course,
         timeHundredths: meetSwims.timeHundredths,
+        isDq: meetSwims.isDq,
         swumOn: meetSwims.swumOn,
         createdAt: meetSwims.createdAt,
         meetName: meets.name,
-        meetDate: meets.meetDate,
+        meetStartDate: meets.startDate,
       })
       .from(meetSwims)
       .leftJoin(meets, eq(meets.id, meetSwims.meetId))
@@ -1721,10 +1730,12 @@ coachSwimmersRouter.get(
       .orderBy(desc(meetSwims.swumOn));
 
     const swims: MeetSwimResponse[] = swimRows.map((row) =>
-      toSwimResponse(row, row.meetName ?? null, row.meetDate ?? null),
+      toSwimResponse(row, row.meetName ?? null, row.meetStartDate ?? null),
     );
 
-    // Personal bests: fastest time per event+course for meet swims only, computed in SQL
+    // Personal bests: fastest time per event+course for meet swims only,
+    // computed in SQL. DQ rows have null time_hundredths so they're excluded
+    // from MIN() naturally, but we also explicitly filter for clarity.
     const pbRows = await db
       .select({
         eventDistance: meetSwims.eventDistance,
@@ -1733,7 +1744,13 @@ coachSwimmersRouter.get(
         timeHundredths: sql<number>`MIN(${meetSwims.timeHundredths})`.as("time_hundredths"),
       })
       .from(meetSwims)
-      .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")))
+      .where(
+        and(
+          eq(meetSwims.swimmerId, swimmerId),
+          eq(meetSwims.swimType, "meet"),
+          isNotNull(meetSwims.timeHundredths),
+        ),
+      )
       .groupBy(meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);
 
     const personalBests: PersonalBest[] = pbRows.flatMap((pb) => {
@@ -1787,18 +1804,27 @@ coachSwimmersRouter.post(
       return;
     }
 
-    const timeHundredths = parseSwimTime(body.timeString);
-    if (timeHundredths === null) {
-      res.status(422).json({ error: "invalid_time" });
-      return;
+    const isDq = body.isDq === true;
+    let timeHundredths: number | null = null;
+    if (body.timeString !== undefined) {
+      const parsed = parseSwimTime(body.timeString);
+      if (parsed === null) {
+        res.status(422).json({ error: "invalid_time" });
+        return;
+      }
+      if (parsed <= 0 || parsed > MAX_SWIM_HUNDREDTHS) {
+        res.status(422).json({ error: "time_out_of_range" });
+        return;
+      }
+      timeHundredths = parsed;
     }
-    if (timeHundredths <= 0 || timeHundredths > MAX_SWIM_HUNDREDTHS) {
-      res.status(422).json({ error: "time_out_of_range" });
+    if (!isDq && timeHundredths === null) {
+      res.status(422).json({ error: "time_required_unless_dq" });
       return;
     }
 
     const meetRows = await db
-      .select({ id: meets.id, name: meets.name, meetDate: meets.meetDate })
+      .select({ id: meets.id, name: meets.name, startDate: meets.startDate })
       .from(meets)
       .where(eq(meets.id, body.meetId))
       .limit(1);
@@ -1809,29 +1835,31 @@ coachSwimmersRouter.post(
       return;
     }
 
-    if (body.swumOn < meet.meetDate) {
+    if (body.swumOn < meet.startDate) {
       res.status(422).json({ error: "swum_on_before_meet" });
       return;
     }
 
-    const duplicates = await db
-      .select({ id: meetSwims.id })
-      .from(meetSwims)
-      .where(
-        and(
-          eq(meetSwims.swimmerId, swimmerId),
-          eq(meetSwims.meetId, body.meetId),
-          eq(meetSwims.eventDistance, body.eventDistance),
-          eq(meetSwims.eventStroke, body.eventStroke),
-          eq(meetSwims.course, body.course),
-          eq(meetSwims.timeHundredths, timeHundredths),
-        ),
-      )
-      .limit(1);
+    if (timeHundredths !== null) {
+      const duplicates = await db
+        .select({ id: meetSwims.id })
+        .from(meetSwims)
+        .where(
+          and(
+            eq(meetSwims.swimmerId, swimmerId),
+            eq(meetSwims.meetId, body.meetId),
+            eq(meetSwims.eventDistance, body.eventDistance),
+            eq(meetSwims.eventStroke, body.eventStroke),
+            eq(meetSwims.course, body.course),
+            eq(meetSwims.timeHundredths, timeHundredths),
+          ),
+        )
+        .limit(1);
 
-    if (duplicates[0]) {
-      res.status(422).json({ error: "duplicate_swim" });
-      return;
+      if (duplicates[0]) {
+        res.status(422).json({ error: "duplicate_swim" });
+        return;
+      }
     }
 
     const rows = await db
@@ -1844,6 +1872,7 @@ coachSwimmersRouter.post(
         eventStroke: body.eventStroke,
         course: body.course,
         timeHundredths,
+        isDq,
         swumOn: body.swumOn,
         createdBy: req.profile.id,
       })
@@ -1851,7 +1880,7 @@ coachSwimmersRouter.post(
 
     const created = rows[0]!;
 
-    res.status(201).json(toSwimResponse(created, meet.name, meet.meetDate));
+    res.status(201).json(toSwimResponse(created, meet.name, meet.startDate));
   }),
 );
 

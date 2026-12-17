@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { meetSwims, meets, swimmers } from "../db/schema";
 import { isActiveSwimmer } from "../db/queries";
@@ -28,6 +28,13 @@ export const meetsRouter = Router();
 
 const MeetIdParamsSchema = z.object({ id: z.string().uuid() });
 
+// "DQ" for a disqualified swim with no measured time; formatted time otherwise.
+function swimTimeDisplay(timeHundredths: number | null, isDq: boolean): string {
+  if (timeHundredths === null) return "DQ";
+  if (isDq) return `DQ · ${formatSwimTime(timeHundredths)}`;
+  return formatSwimTime(timeHundredths);
+}
+
 // ── GET /meets ────────────────────────────────────────────────────────────────
 
 meetsRouter.get(
@@ -37,7 +44,7 @@ meetsRouter.get(
     const rows = await db
       .select()
       .from(meets)
-      .orderBy(asc(meets.meetDate));
+      .orderBy(asc(meets.startDate));
 
     if (rows.length === 0) {
       res.json([]);
@@ -59,7 +66,8 @@ meetsRouter.get(
     const body: MeetResponse[] = rows.map((row) => ({
       id: row.id,
       name: row.name,
-      meetDate: row.meetDate,
+      startDate: row.startDate,
+      endDate: row.endDate,
       course: row.course,
       swimCount: countByMeet.get(row.id) ?? 0,
       createdAt: row.createdAt.toISOString(),
@@ -78,11 +86,14 @@ meetsRouter.post(
   asyncHandler(async (req, res) => {
     const body = req.body as CreateMeetBody;
 
+    const endDate = body.endDate ?? body.startDate;
+
     const rows = await db
       .insert(meets)
       .values({
         name: body.name,
-        meetDate: body.meetDate,
+        startDate: body.startDate,
+        endDate,
         course: body.course,
         createdBy: req.profile.id,
       })
@@ -93,7 +104,8 @@ meetsRouter.post(
     const responseBody: MeetResponse = {
       id: created.id,
       name: created.name,
-      meetDate: created.meetDate,
+      startDate: created.startDate,
+      endDate: created.endDate,
       course: created.course,
       swimCount: 0,
       createdAt: created.createdAt.toISOString(),
@@ -137,6 +149,7 @@ meetsRouter.get(
         course: meetSwims.course,
         swumOn: meetSwims.swumOn,
         timeHundredths: meetSwims.timeHundredths,
+        isDq: meetSwims.isDq,
         createdAt: meetSwims.createdAt,
       })
       .from(meetSwims)
@@ -147,7 +160,8 @@ meetsRouter.get(
     const responseBody: MeetWithSwimsResponse = {
       id: meet.id,
       name: meet.name,
-      meetDate: meet.meetDate,
+      startDate: meet.startDate,
+      endDate: meet.endDate,
       course: meet.course,
       createdAt: meet.createdAt.toISOString(),
       updatedAt: meet.updatedAt.toISOString(),
@@ -159,12 +173,13 @@ meetsRouter.get(
         swimType: swim.swimType,
         meetId: swim.meetId,
         meetName: meet.name,
-        meetDate: meet.meetDate,
+        meetStartDate: meet.startDate,
         eventDistance: swim.eventDistance,
         eventStroke: swim.eventStroke,
         course: swim.course,
         timeHundredths: swim.timeHundredths,
-        timeString: formatSwimTime(swim.timeHundredths),
+        timeString: swimTimeDisplay(swim.timeHundredths, swim.isDq),
+        isDq: swim.isDq,
         swumOn: swim.swumOn,
         createdAt: swim.createdAt.toISOString(),
       })),
@@ -175,9 +190,10 @@ meetsRouter.get(
 );
 
 // ── PATCH /meets/:id ──────────────────────────────────────────────────────────
-// Edit the meet's header (name, date, course). If `meetDate` moves later than
-// any already-recorded swim's `swumOn`, the update is rejected so existing
-// rows don't violate the `swumOn >= meet.meetDate` invariant.
+// Edit the meet's header (name, dates, course). If `startDate` moves later
+// than any already-recorded swim's `swumOn`, the update is rejected so
+// existing rows stay within [startDate, endDate]. Full range-check lands in a
+// later commit; this keeps the pre-rename behavior.
 
 meetsRouter.patch(
   "/meets/:id",
@@ -193,16 +209,14 @@ meetsRouter.patch(
       return;
     }
 
-    if (body.meetDate !== undefined && body.meetDate !== meet.meetDate) {
+    if (body.startDate !== undefined && body.startDate !== meet.startDate) {
       const earliest = await db
         .select({ earliest: sql<string | null>`min(${meetSwims.swumOn})` })
         .from(meetSwims)
         .where(eq(meetSwims.meetId, meetId));
       const first = earliest[0]?.earliest ?? null;
-      // Both sides are ISO YYYY-MM-DD strings (Drizzle's date column + Zod
-      // z.string().date() on the body), so lexicographic > is also date >.
-      // Same assumption as the batch-insert guard below (`row.swumOn < meet.meetDate`).
-      if (first !== null && body.meetDate > first) {
+      // Both sides are ISO YYYY-MM-DD strings, so lexicographic > is also date >.
+      if (first !== null && body.startDate > first) {
         res.status(422).json({ error: "meet_date_after_existing_swim" });
         return;
       }
@@ -210,7 +224,8 @@ meetsRouter.patch(
 
     const updates: Partial<typeof meets.$inferInsert> = {};
     if (body.name !== undefined) updates.name = body.name;
-    if (body.meetDate !== undefined) updates.meetDate = body.meetDate;
+    if (body.startDate !== undefined) updates.startDate = body.startDate;
+    if (body.endDate !== undefined) updates.endDate = body.endDate;
     if (body.course !== undefined) updates.course = body.course;
 
     const updated = await db
@@ -230,7 +245,8 @@ meetsRouter.patch(
     const response: MeetResponse = {
       id: row.id,
       name: row.name,
-      meetDate: row.meetDate,
+      startDate: row.startDate,
+      endDate: row.endDate,
       course: row.course,
       swimCount: countRows[0]?.count ?? 0,
       createdAt: row.createdAt.toISOString(),
@@ -253,7 +269,7 @@ meetsRouter.post(
     const body = req.body as CreateMeetSwimsBatchBody;
 
     const meetRows = await db
-      .select({ id: meets.id, meetDate: meets.meetDate, name: meets.name })
+      .select({ id: meets.id, startDate: meets.startDate, name: meets.name })
       .from(meets)
       .where(eq(meets.id, meetId))
       .limit(1);
@@ -271,7 +287,8 @@ meetsRouter.post(
     const activeSet = new Set(activeSwimmers.map((row) => row.id));
 
     // Existing (swimmer, event, course, time) quads for this meet — used for
-    // duplicate detection against already-saved swims.
+    // duplicate detection against already-saved swims. DQ rows have a null
+    // time and are deliberately excluded from duplicate matching.
     const existingSwims = await db
       .select({
         swimmerId: meetSwims.swimmerId,
@@ -281,7 +298,7 @@ meetsRouter.post(
         timeHundredths: meetSwims.timeHundredths,
       })
       .from(meetSwims)
-      .where(eq(meetSwims.meetId, meetId));
+      .where(and(eq(meetSwims.meetId, meetId), isNotNull(meetSwims.timeHundredths)));
 
     const seenKey = (row: {
       swimmerId: string;
@@ -290,7 +307,11 @@ meetsRouter.post(
       course: string;
       timeHundredths: number;
     }): string => `${row.swimmerId}|${row.eventDistance}|${row.eventStroke}|${row.course}|${row.timeHundredths}`;
-    const existingKeys = new Set(existingSwims.map((row) => seenKey(row)));
+    const existingKeys = new Set(
+      existingSwims.map((row) =>
+        seenKey({ ...row, timeHundredths: row.timeHundredths as number }),
+      ),
+    );
     const batchKeys = new Set<string>();
 
     const rowErrors: BatchRowError[] = [];
@@ -299,7 +320,8 @@ meetsRouter.post(
       eventDistance: number;
       eventStroke: "free" | "back" | "breast" | "fly" | "im";
       course: "scy" | "scm" | "lcm";
-      timeHundredths: number;
+      timeHundredths: number | null;
+      isDq: boolean;
       swumOn: string;
     }> = [];
 
@@ -312,37 +334,51 @@ meetsRouter.post(
         rowErrors.push({ index, error: "invalid_event" });
         return;
       }
-      const timeHundredths = parseSwimTime(row.timeString);
-      if (timeHundredths === null) {
-        rowErrors.push({ index, error: "invalid_time" });
+      const isDq = row.isDq === true;
+      let timeHundredths: number | null = null;
+      if (row.timeString !== undefined) {
+        const parsed = parseSwimTime(row.timeString);
+        if (parsed === null) {
+          rowErrors.push({ index, error: "invalid_time" });
+          return;
+        }
+        if (parsed <= 0 || parsed > MAX_SWIM_HUNDREDTHS) {
+          rowErrors.push({ index, error: "time_out_of_range" });
+          return;
+        }
+        timeHundredths = parsed;
+      }
+      if (!isDq && timeHundredths === null) {
+        rowErrors.push({ index, error: "time_required_unless_dq" });
         return;
       }
-      if (timeHundredths <= 0 || timeHundredths > MAX_SWIM_HUNDREDTHS) {
-        rowErrors.push({ index, error: "time_out_of_range" });
-        return;
-      }
-      if (row.swumOn < meet.meetDate) {
+      if (row.swumOn < meet.startDate) {
         rowErrors.push({ index, error: "swum_on_before_meet" });
         return;
       }
-      const key = seenKey({
-        swimmerId: row.swimmerId,
-        eventDistance: row.eventDistance,
-        eventStroke: row.eventStroke,
-        course: row.course,
-        timeHundredths,
-      });
-      if (existingKeys.has(key) || batchKeys.has(key)) {
-        rowErrors.push({ index, error: "duplicate_swim" });
-        return;
+      // Duplicate detection only applies to non-null times. Two DQs for the
+      // same event are allowed (unlikely, but not an error).
+      if (timeHundredths !== null) {
+        const key = seenKey({
+          swimmerId: row.swimmerId,
+          eventDistance: row.eventDistance,
+          eventStroke: row.eventStroke,
+          course: row.course,
+          timeHundredths,
+        });
+        if (existingKeys.has(key) || batchKeys.has(key)) {
+          rowErrors.push({ index, error: "duplicate_swim" });
+          return;
+        }
+        batchKeys.add(key);
       }
-      batchKeys.add(key);
       prepared.push({
         swimmerId: row.swimmerId,
         eventDistance: row.eventDistance,
         eventStroke: row.eventStroke,
         course: row.course,
         timeHundredths,
+        isDq,
         swumOn: row.swumOn,
       });
     });
@@ -363,6 +399,7 @@ meetsRouter.post(
           eventStroke: row.eventStroke,
           course: row.course,
           timeHundredths: row.timeHundredths,
+          isDq: row.isDq,
           swumOn: row.swumOn,
           createdBy: req.profile.id,
         })),
