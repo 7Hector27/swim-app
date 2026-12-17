@@ -395,3 +395,87 @@ export const AcceptClaimResponseSchema = z.object({
 });
 
 export type AcceptClaimResponse = z.infer<typeof AcceptClaimResponseSchema>;
+
+// ── Merge (ADR 038 Phase 4) ──────────────────────────────────────────────────
+
+// Per-table counts for the merge preview + response. Everything here
+// moves from source -> destination; `conflicts` are rows the source has
+// that the destination already has, which are dropped from the source
+// side so the unique indexes don't fire.
+export const MergeCoachSwimmerCountsSchema = z.object({
+  evaluationSessions: z.number().int().nonnegative(),
+  skillRatings: z.number().int().nonnegative(),
+  coachNotes: z.number().int().nonnegative(),
+  meetSwims: z.number().int().nonnegative(),
+  leagueRegistrations: z.number().int().nonnegative(),
+  swimmerClubs: z.number().int().nonnegative(),
+  evaluationDrafts: z.number().int().nonnegative(),
+});
+
+export type MergeCoachSwimmerCounts = z.infer<typeof MergeCoachSwimmerCountsSchema>;
+
+export const MergeCoachSwimmerConflictsSchema = z.object({
+  skippedClubs: z.number().int().nonnegative(),
+  skippedLeagueRegs: z.number().int().nonnegative(),
+  skippedDrafts: z.number().int().nonnegative(),
+});
+
+export type MergeCoachSwimmerConflicts = z.infer<typeof MergeCoachSwimmerConflictsSchema>;
+
+// A minimal swimmer summary used by both source and destination panels
+// on the review screen. Birth date is the full YYYY-MM-DD here — this
+// payload is coach-only (requireCoach), and surfacing the full date on
+// the review is explicitly what lets Jason confirm the two profiles are
+// the same kid (ADR 038 §4.1 step 2).
+export const MergeSwimmerSummarySchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string(),
+  lastName: z.string(),
+  birthDate: z.string().date(),
+  sex: SexSchema,
+  clubNames: z.array(z.string()),
+  currentLeagues: z.array(LeagueSchema),
+});
+
+export type MergeSwimmerSummary = z.infer<typeof MergeSwimmerSummarySchema>;
+
+export const MergePreviewResponseSchema = z.object({
+  source: MergeSwimmerSummarySchema,
+  destination: MergeSwimmerSummarySchema.extend({
+    householdName: z.string(),
+    memberNames: z.array(z.string()),
+  }),
+  counts: MergeCoachSwimmerCountsSchema,
+  conflicts: MergeCoachSwimmerConflictsSchema,
+});
+
+export type MergePreviewResponse = z.infer<typeof MergePreviewResponseSchema>;
+
+export const MergePreviewQuerySchema = z.object({
+  destinationId: z.string().uuid(),
+});
+
+export type MergePreviewQuery = z.infer<typeof MergePreviewQuerySchema>;
+
+// Request body for POST /coach/swimmers/:sourceId/merge. The destination
+// first-name typed-confirm happens client-side; the server only needs the
+// destination id to run the merge.
+export const MergeCoachSwimmerBodySchema = z
+  .object({
+    destinationId: z.string().uuid(),
+  })
+  .strict();
+
+export type MergeCoachSwimmerBody = z.infer<typeof MergeCoachSwimmerBodySchema>;
+
+// Response from a successful merge. Echoes the recomputed counts +
+// conflicts so the UI can show "N evaluations moved, M clubs skipped"
+// without re-hitting the preview.
+export const MergeCoachSwimmerResponseSchema = z.object({
+  destinationId: z.string().uuid(),
+  householdId: z.string().uuid(),
+  counts: MergeCoachSwimmerCountsSchema,
+  conflicts: MergeCoachSwimmerConflictsSchema,
+});
+
+export type MergeCoachSwimmerResponse = z.infer<typeof MergeCoachSwimmerResponseSchema>;

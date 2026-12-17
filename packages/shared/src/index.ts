@@ -167,6 +167,13 @@ export type {
   ClaimPreviewResponse,
   AcceptClaimBody,
   AcceptClaimResponse,
+  MergeCoachSwimmerCounts,
+  MergeCoachSwimmerConflicts,
+  MergeSwimmerSummary,
+  MergePreviewResponse,
+  MergePreviewQuery,
+  MergeCoachSwimmerBody,
+  MergeCoachSwimmerResponse,
 } from "./schemas/swimmer";
 export {
   SexSchema,
@@ -196,6 +203,13 @@ export {
   ClaimPreviewResponseSchema,
   AcceptClaimBodySchema,
   AcceptClaimResponseSchema,
+  MergeCoachSwimmerCountsSchema,
+  MergeCoachSwimmerConflictsSchema,
+  MergeSwimmerSummarySchema,
+  MergePreviewResponseSchema,
+  MergePreviewQuerySchema,
+  MergeCoachSwimmerBodySchema,
+  MergeCoachSwimmerResponseSchema,
 } from "./schemas/swimmer";
 
 export type {

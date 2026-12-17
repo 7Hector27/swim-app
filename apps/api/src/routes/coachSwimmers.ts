@@ -25,6 +25,14 @@ import {
   swimmers,
   swimmerClubs,
 } from "../db/schema";
+
+// Accepts either the top-level `db` or a `tx` from `db.transaction()`.
+// Drizzle's tx isn't assignable to the PostgresJsDatabase-with-$client
+// surface the top-level db exposes, so the helpers that run both inside
+// and outside a transaction take a union of the two concrete types.
+type DbOrTx =
+  | typeof db
+  | Parameters<Parameters<typeof db.transaction>[0]>[0];
 import { getEnv } from "../lib/env";
 import { enqueueCoachLinkedSwimmerEmail } from "../services/emails/coachLinkedSwimmerOutbox";
 import { nowUtc } from "../lib/clock";
@@ -47,6 +55,8 @@ import {
   CreateCoachSwimmerBodySchema,
   CreateMeetSwimBodySchema,
   LinkCoachSwimmerBodySchema,
+  MergeCoachSwimmerBodySchema,
+  MergePreviewQuerySchema,
   PatchMeetSwimBodySchema,
   PatchCoachSwimmerBodySchema,
   MAX_SWIM_HUNDREDTHS,
@@ -62,6 +72,13 @@ import {
   type GenerateClaimLinkResponse,
   type ListClaimLinkResponse,
   type LinkCoachSwimmerBody,
+  type MergeCoachSwimmerBody,
+  type MergeCoachSwimmerConflicts,
+  type MergeCoachSwimmerCounts,
+  type MergeCoachSwimmerResponse,
+  type MergePreviewQuery,
+  type MergePreviewResponse,
+  type MergeSwimmerSummary,
   type TimelineItem,
   type CreateMeetSwimBody,
   type PatchMeetSwimBody,
@@ -588,6 +605,480 @@ coachSwimmersRouter.delete(
       return;
     }
     res.status(204).end();
+  }),
+);
+
+// ── Merge (ADR 038 Phase 4) ──────────────────────────────────────────────────
+
+// Reusable helper: fetch two swimmers with the fields the review screen
+// renders. Returns null entries when a row doesn't exist so the handlers
+// can surface precise 422 codes. Birth date is the full date — this
+// payload is coach-only (requireCoach) and surfacing the full date on
+// the review is what lets Jason confirm the two profiles are the same
+// kid (ADR 038 §4.1 step 2).
+async function loadMergeSwimmerSummary(
+  tx: DbOrTx,
+  swimmerId: string,
+): Promise<
+  | {
+      id: string;
+      firstName: string;
+      lastName: string;
+      birthDate: string;
+      sex: "female" | "male";
+      householdId: string | null;
+      archivedAt: Date | null;
+      clubNames: string[];
+      currentLeagues: Array<"club" | "summer_league">;
+    }
+  | null
+> {
+  const rows = await tx
+    .select({
+      id: swimmers.id,
+      firstName: swimmers.firstName,
+      lastName: swimmers.lastName,
+      birthDate: swimmers.birthDate,
+      sex: swimmers.sex,
+      householdId: swimmers.householdId,
+      archivedAt: swimmers.archivedAt,
+    })
+    .from(swimmers)
+    .where(eq(swimmers.id, swimmerId))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+
+  const [clubRows, regRows] = await Promise.all([
+    tx
+      .select({
+        clubName: clubs.name,
+        otherClubName: swimmerClubs.otherClubName,
+      })
+      .from(swimmerClubs)
+      .leftJoin(clubs, eq(swimmerClubs.clubId, clubs.id))
+      .where(eq(swimmerClubs.swimmerId, swimmerId)),
+    tx
+      .select({ league: leagueRegistrations.league })
+      .from(leagueRegistrations)
+      .where(activeRegsWhere([swimmerId])),
+  ]);
+
+  return {
+    ...row,
+    clubNames: clubRows
+      .map((row) => row.otherClubName ?? row.clubName ?? null)
+      .filter((name): name is string => name !== null),
+    currentLeagues: regRows.map((row) => row.league),
+  };
+}
+
+// Compute the counts + conflicts both the preview and the response row
+// surface. Runs read-only against the same tx (so the POST handler sees
+// the row-locked state after FOR UPDATE).
+async function computeMergeCountsAndConflicts(
+  tx: DbOrTx,
+  sourceId: string,
+  destinationId: string,
+): Promise<{ counts: MergeCoachSwimmerCounts; conflicts: MergeCoachSwimmerConflicts }> {
+  const [
+    sessionRow,
+    ratingRow,
+    noteRow,
+    meetRow,
+    clubsRow,
+    draftsRow,
+    leaguesRow,
+    destClubRows,
+    destLeagueRows,
+    destDraftRows,
+    sourceClubRows,
+    sourceLeagueRows,
+    sourceDraftRows,
+  ] = await Promise.all([
+    tx.select({ n: sql<number>`count(*)::int` }).from(evaluationSessions).where(eq(evaluationSessions.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(skillRatings).where(eq(skillRatings.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(coachNotes).where(eq(coachNotes.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(meetSwims).where(eq(meetSwims.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(swimmerClubs).where(eq(swimmerClubs.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(evaluationDrafts).where(eq(evaluationDrafts.swimmerId, sourceId)),
+    tx.select({ n: sql<number>`count(*)::int` }).from(leagueRegistrations).where(eq(leagueRegistrations.swimmerId, sourceId)),
+    tx.select({ clubId: swimmerClubs.clubId }).from(swimmerClubs).where(and(eq(swimmerClubs.swimmerId, destinationId), isNotNull(swimmerClubs.clubId))),
+    tx.select({ league: leagueRegistrations.league, seasonStartYear: leagueRegistrations.seasonStartYear }).from(leagueRegistrations).where(eq(leagueRegistrations.swimmerId, destinationId)),
+    tx.select({ coachId: evaluationDrafts.coachId, screenSlug: evaluationDrafts.screenSlug }).from(evaluationDrafts).where(eq(evaluationDrafts.swimmerId, destinationId)),
+    tx.select({ clubId: swimmerClubs.clubId }).from(swimmerClubs).where(and(eq(swimmerClubs.swimmerId, sourceId), isNotNull(swimmerClubs.clubId))),
+    tx.select({ league: leagueRegistrations.league, seasonStartYear: leagueRegistrations.seasonStartYear }).from(leagueRegistrations).where(eq(leagueRegistrations.swimmerId, sourceId)),
+    tx.select({ coachId: evaluationDrafts.coachId, screenSlug: evaluationDrafts.screenSlug }).from(evaluationDrafts).where(eq(evaluationDrafts.swimmerId, sourceId)),
+  ]);
+
+  const destClubIds = new Set(destClubRows.map((row) => row.clubId!).filter(Boolean));
+  const destLeagueKeys = new Set(destLeagueRows.map((row) => `${row.league}|${row.seasonStartYear}`));
+  const destDraftKeys = new Set(destDraftRows.map((row) => `${row.coachId}|${row.screenSlug}`));
+
+  const skippedClubs = sourceClubRows.filter((row) => row.clubId !== null && destClubIds.has(row.clubId)).length;
+  const skippedLeagueRegs = sourceLeagueRows.filter((row) => destLeagueKeys.has(`${row.league}|${row.seasonStartYear}`)).length;
+  const skippedDrafts = sourceDraftRows.filter((row) => destDraftKeys.has(`${row.coachId}|${row.screenSlug}`)).length;
+
+  const counts: MergeCoachSwimmerCounts = {
+    evaluationSessions: sessionRow[0]?.n ?? 0,
+    skillRatings: ratingRow[0]?.n ?? 0,
+    coachNotes: noteRow[0]?.n ?? 0,
+    meetSwims: meetRow[0]?.n ?? 0,
+    leagueRegistrations: leaguesRow[0]?.n ?? 0,
+    swimmerClubs: clubsRow[0]?.n ?? 0,
+    evaluationDrafts: draftsRow[0]?.n ?? 0,
+  };
+  const conflicts: MergeCoachSwimmerConflicts = {
+    skippedClubs,
+    skippedLeagueRegs,
+    skippedDrafts,
+  };
+  return { counts, conflicts };
+}
+
+// GET /coach/swimmers/:sourceId/merge/preview?destinationId=...
+// Read-only preview powering the side-by-side review screen (§4.1 step 2).
+// 404 if either swimmer is missing; 422 with a specific code if the source
+// is linked or archived, or if the destination is unlinked or archived.
+coachSwimmersRouter.get(
+  "/:id/merge/preview",
+  validate({ params: IdParamsSchema, query: MergePreviewQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: sourceId } = req.params as unknown as IdParams;
+    const { destinationId } = req.query as unknown as MergePreviewQuery;
+
+    if (sourceId === destinationId) {
+      res.status(422).json({ error: "same_swimmer" });
+      return;
+    }
+
+    const source = await loadMergeSwimmerSummary(db, sourceId);
+    if (!source) {
+      res.status(404).json({ error: "source_not_found" });
+      return;
+    }
+    const destination = await loadMergeSwimmerSummary(db, destinationId);
+    if (!destination) {
+      res.status(404).json({ error: "destination_not_found" });
+      return;
+    }
+
+    if (source.householdId !== null) {
+      res.status(422).json({ error: "source_not_unlinked" });
+      return;
+    }
+    if (source.archivedAt !== null) {
+      res.status(422).json({ error: "source_archived" });
+      return;
+    }
+    if (destination.householdId === null) {
+      res.status(422).json({ error: "destination_not_linked" });
+      return;
+    }
+    if (destination.archivedAt !== null) {
+      res.status(422).json({ error: "destination_archived" });
+      return;
+    }
+
+    // Household + member names for the destination panel. Both are
+    // coach-visible already (used by the roster + detail payloads).
+    const [householdRows, memberRows] = await Promise.all([
+      db
+        .select({ name: households.name })
+        .from(households)
+        .where(eq(households.id, destination.householdId))
+        .limit(1),
+      db
+        .select({ fullName: profiles.fullName })
+        .from(householdMembers)
+        .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+        .where(eq(householdMembers.householdId, destination.householdId)),
+    ]);
+    const householdName = householdRows[0]?.name ?? "";
+    const memberNames = memberRows
+      .map((row) => row.fullName)
+      .filter((name): name is string => name !== null);
+
+    const { counts, conflicts } = await computeMergeCountsAndConflicts(
+      db,
+      sourceId,
+      destinationId,
+    );
+
+    const toSummary = (
+      row: NonNullable<Awaited<ReturnType<typeof loadMergeSwimmerSummary>>>,
+    ): MergeSwimmerSummary => ({
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      birthDate: row.birthDate,
+      sex: row.sex,
+      clubNames: row.clubNames,
+      currentLeagues: row.currentLeagues,
+    });
+
+    const body: MergePreviewResponse = {
+      source: toSummary(source),
+      destination: { ...toSummary(destination), householdName, memberNames },
+      counts,
+      conflicts,
+    };
+    res.json(body);
+  }),
+);
+
+// POST /coach/swimmers/:sourceId/merge — move the source's history into
+// the destination and delete the source. Runs under
+// SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on' (one of the two
+// callers permitted by CLAUDE.md). The handler also preflight-checks the
+// source is unlinked, which the append-only trigger also enforces at the
+// DB level — belt and braces (§1.6).
+coachSwimmersRouter.post(
+  "/:id/merge",
+  validate({ params: IdParamsSchema, body: MergeCoachSwimmerBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: sourceId } = req.params as unknown as IdParams;
+    const body = req.body as MergeCoachSwimmerBody;
+    const destinationId = body.destinationId;
+    const coachId = req.profile.id;
+
+    if (sourceId === destinationId) {
+      res.status(422).json({ error: "same_swimmer" });
+      return;
+    }
+
+    type MergeResult =
+      | {
+          kind: "ok";
+          householdId: string;
+          counts: MergeCoachSwimmerCounts;
+          conflicts: MergeCoachSwimmerConflicts;
+        }
+      | { kind: "source_not_found" }
+      | { kind: "destination_not_found" }
+      | { kind: "source_not_unlinked" }
+      | { kind: "source_archived" }
+      | { kind: "destination_not_linked" }
+      | { kind: "destination_archived" }
+      | { kind: "lesson_links" };
+
+    const result: MergeResult = await db.transaction(async (tx) => {
+      // First statement in the transaction — relax the append-only
+      // triggers for the duration of this one transaction. SET LOCAL
+      // resets on commit/rollback (§1.6).
+      await tx.execute(sql`SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`);
+
+      // FOR UPDATE on both rows so a concurrent merge of the same source
+      // is serialized against this one. Consistent id order (lower id
+      // first) to avoid deadlocks against the reverse direction.
+      const orderedIds = [sourceId, destinationId].sort();
+      const lockRows = await tx
+        .select({
+          id: swimmers.id,
+          householdId: swimmers.householdId,
+          archivedAt: swimmers.archivedAt,
+        })
+        .from(swimmers)
+        .where(inArray(swimmers.id, orderedIds))
+        .for("update");
+      const sourceRow = lockRows.find((row) => row.id === sourceId);
+      const destinationRow = lockRows.find((row) => row.id === destinationId);
+
+      if (!sourceRow) return { kind: "source_not_found" };
+      if (!destinationRow) return { kind: "destination_not_found" };
+
+      if (sourceRow.householdId !== null) return { kind: "source_not_unlinked" };
+      if (sourceRow.archivedAt !== null) return { kind: "source_archived" };
+      if (destinationRow.householdId === null) return { kind: "destination_not_linked" };
+      if (destinationRow.archivedAt !== null) return { kind: "destination_archived" };
+
+      // Defensive: unlinked swimmers can't be booked (coachLessons.ts
+      // enforces household_id presence). Confirm no lesson_swimmers rows
+      // exist on the source so the swimmer row can be deleted after the
+      // moves land.
+      const [lessonLinkCount] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(lessonSwimmers)
+        .where(eq(lessonSwimmers.swimmerId, sourceId));
+      if ((lessonLinkCount?.n ?? 0) > 0) return { kind: "lesson_links" };
+
+      // Preflight the counts and conflicts under lock so the audit
+      // payload matches what actually moved, and a stale client-side
+      // preview can't lie to us.
+      const { counts, conflicts } = await computeMergeCountsAndConflicts(
+        tx,
+        sourceId,
+        destinationId,
+      );
+
+      // Drop the source-side dupes before the move so the unique
+      // indexes on (swimmer, club), (swimmer, league, season), and
+      // (coach, swimmer, screen) don't fire on the UPDATE.
+      if (conflicts.skippedClubs > 0) {
+        const destClubRows = await tx
+          .select({ clubId: swimmerClubs.clubId })
+          .from(swimmerClubs)
+          .where(
+            and(
+              eq(swimmerClubs.swimmerId, destinationId),
+              isNotNull(swimmerClubs.clubId),
+            ),
+          );
+        const destClubIds = destClubRows
+          .map((row) => row.clubId)
+          .filter((id): id is string => id !== null);
+        if (destClubIds.length > 0) {
+          await tx
+            .delete(swimmerClubs)
+            .where(
+              and(
+                eq(swimmerClubs.swimmerId, sourceId),
+                inArray(swimmerClubs.clubId, destClubIds),
+              ),
+            );
+        }
+      }
+      if (conflicts.skippedLeagueRegs > 0) {
+        const destLeagueRows = await tx
+          .select({
+            league: leagueRegistrations.league,
+            seasonStartYear: leagueRegistrations.seasonStartYear,
+          })
+          .from(leagueRegistrations)
+          .where(eq(leagueRegistrations.swimmerId, destinationId));
+        // Postgres has no efficient tuple-in-set query here; fall back
+        // to deleting each conflicting source row individually. Rare and
+        // small so N round-trips is fine.
+        for (const dest of destLeagueRows) {
+          await tx
+            .delete(leagueRegistrations)
+            .where(
+              and(
+                eq(leagueRegistrations.swimmerId, sourceId),
+                eq(leagueRegistrations.league, dest.league),
+                eq(leagueRegistrations.seasonStartYear, dest.seasonStartYear),
+              ),
+            );
+        }
+      }
+      if (conflicts.skippedDrafts > 0) {
+        const destDraftRows = await tx
+          .select({
+            coachId: evaluationDrafts.coachId,
+            screenSlug: evaluationDrafts.screenSlug,
+          })
+          .from(evaluationDrafts)
+          .where(eq(evaluationDrafts.swimmerId, destinationId));
+        for (const dest of destDraftRows) {
+          await tx
+            .delete(evaluationDrafts)
+            .where(
+              and(
+                eq(evaluationDrafts.swimmerId, sourceId),
+                eq(evaluationDrafts.coachId, dest.coachId),
+                eq(evaluationDrafts.screenSlug, dest.screenSlug),
+              ),
+            );
+        }
+      }
+
+      // Move the remaining rows. Single UPDATE per table.
+      await tx
+        .update(evaluationSessions)
+        .set({ swimmerId: destinationId })
+        .where(eq(evaluationSessions.swimmerId, sourceId));
+      await tx
+        .update(skillRatings)
+        .set({ swimmerId: destinationId })
+        .where(eq(skillRatings.swimmerId, sourceId));
+      await tx
+        .update(coachNotes)
+        .set({ swimmerId: destinationId })
+        .where(eq(coachNotes.swimmerId, sourceId));
+      await tx
+        .update(meetSwims)
+        .set({ swimmerId: destinationId })
+        .where(eq(meetSwims.swimmerId, sourceId));
+      await tx
+        .update(leagueRegistrations)
+        .set({ swimmerId: destinationId })
+        .where(eq(leagueRegistrations.swimmerId, sourceId));
+      await tx
+        .update(swimmerClubs)
+        .set({ swimmerId: destinationId })
+        .where(eq(swimmerClubs.swimmerId, sourceId));
+      await tx
+        .update(evaluationDrafts)
+        .set({ swimmerId: destinationId })
+        .where(eq(evaluationDrafts.swimmerId, sourceId));
+
+      // Clean up any claim links on the source (defensive — Phase 3
+      // ensures only unlinked swimmers get links, which the source is).
+      // Historical swimmer-scoped audit rows reference swimmers.id via
+      // ON DELETE RESTRICT; clear them so the swimmer DELETE lands. The
+      // terminal coach_swimmer_merged audit written below carries the
+      // id in its payload and is NOT targeted at swimmers.id.
+      await tx
+        .delete(swimmerClaimLinks)
+        .where(eq(swimmerClaimLinks.swimmerId, sourceId));
+      await tx
+        .delete(coachAuditLog)
+        .where(eq(coachAuditLog.targetSwimmerId, sourceId));
+      await tx.delete(swimmers).where(eq(swimmers.id, sourceId));
+
+      // Paired audit rows (§1.5): coach-scoped summary + a household row
+      // for the destination's audit view. targetSwimmerId is not set on
+      // the coach row — the source swimmer is gone and its FK would
+      // reject it anyway; the payload carries the id.
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "coach_swimmer_merged",
+        payload: {
+          sourceId,
+          destinationId,
+          counts,
+          conflicts,
+        },
+      });
+      await tx.insert(householdAuditLog).values({
+        householdId: destinationRow.householdId,
+        actorId: coachId,
+        action: "swimmer_merged_in_by_coach",
+        targetSwimmerId: destinationId,
+      });
+
+      return {
+        kind: "ok",
+        householdId: destinationRow.householdId,
+        counts,
+        conflicts,
+      };
+    });
+
+    if (result.kind === "source_not_found" || result.kind === "destination_not_found") {
+      res.status(404).json({ error: result.kind });
+      return;
+    }
+    if (result.kind === "lesson_links") {
+      // Invariant violation — unlinked swimmers can't be booked. Surface
+      // as a 500 so it does not look like an expected 422 code.
+      throw new Error(
+        `Invariant violated: unlinked swimmer ${sourceId} has lesson_swimmers rows`,
+      );
+    }
+    if (result.kind !== "ok") {
+      res.status(422).json({ error: result.kind });
+      return;
+    }
+
+    const response: MergeCoachSwimmerResponse = {
+      destinationId,
+      householdId: result.householdId,
+      counts: result.counts,
+      conflicts: result.conflicts,
+    };
+    res.json(response);
   }),
 );
 
