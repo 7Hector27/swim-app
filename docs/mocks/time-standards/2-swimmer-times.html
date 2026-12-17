@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swimmer times, coach view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;family=Fraunces:opsz,wght@9..144,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1F45F0}a:hover{color:#14267A}
+.h2{margin:0;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:20px}
+.sub{margin:0;font-size:13px;color:#4A5470}
+.lbl{font-size:12px;color:#4A5470}
+.big{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:26px}
+.pill{font-family:inherit;font-size:13px;padding:8px 14px;border-radius:999px;border:1px solid #D9DFEC;background:#FFFFFF;color:#4A5470;min-height:44px}
+.pill.on{background:#1F45F0;border-color:#1F45F0;color:#FFFFFF;font-weight:600}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;background:#E3E9FD;color:#14267A}
+.track{position:relative;height:8px;border-radius:4px;background:#E3E9FD}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#1F45F0}
+.ev{display:flex;flex-direction:column;gap:6px;padding:14px 0;border-top:1px solid #E6EAF3}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px;background:#FFFFFF;border:1px solid #D9DFEC;border-radius:16px}
+.t th,.t td{padding:10px 12px;border-bottom:1px solid #E6EAF3;text-align:left;vertical-align:top}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 1780px; box-sizing: border-box; padding: 28px 20px 40px; background: #F5F7FB; color: #141B2D; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<a href="Main.dc.html" style="font-size: 13px">‹ Times &amp; cuts</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 34px">Lily M.</h1>
+<p class="sub">Girls 10 &amp; under · Club Swim, Seahawks · SCY</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="pill">Skills</button><button class="pill">Starts</button><button class="pill on">Times</button><button class="pill">Notes</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="grid-column: 1 / -1; background: #1F45F0; color: #FFFFFF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">−9.0 s</span><span style="font-size: 12px">dropped since September across 5 events</span></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">5</span><span class="lbl">cuts hit this season</span></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">Mar 4</span><span class="lbl">ages up to 11-12</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2 class="h2">50 Free</h2>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: flex-start">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="big">34.12</span><span class="lbl">Best · Winter Invite, Dec 6</span></div>
+<span class="chip" style="background: #1F45F0; color: #FFFFFF; font-weight: 600">BB</span>
+</div>
+<svg width="100%" viewBox="0 0 350 210" role="img" aria-label="50 Free times from Sep 13 to Dec 6, getting faster from 36.80 to 34.12. She passed her B and BB cuts and is 0.83 seconds from her A cut. A dashed marker shows her catch reached Competent on Oct 27, just before her biggest drops.">
+<rect x="8" y="26.3" width="338" height="71.1" fill="#E3E9FD"></rect>
+<line x1="8" y1="26.3" x2="346" y2="26.3" stroke="#7E99F0" stroke-width="1.5" stroke-dasharray="5 4"></line>
+<line x1="8" y1="97.4" x2="346" y2="97.4" stroke="#7E99F0" stroke-width="1.5" stroke-dasharray="5 4"></line>
+<line x1="8" y1="157.9" x2="346" y2="157.9" stroke="#7E99F0" stroke-width="1.5" stroke-dasharray="5 4"></line>
+<text x="346" y="20" font-size="11" font-weight="600" fill="#14267A" text-anchor="end">A 33.29</text>
+<text x="346" y="91" font-size="11" fill="#4A5470" text-anchor="end">BB 35.29</text>
+<text x="346" y="152" font-size="11" fill="#4A5470" text-anchor="end">B 36.99</text>
+<line x1="186" y1="6" x2="186" y2="178" stroke="#141B2D" stroke-width="1.5" stroke-dasharray="2 4"></line>
+<text x="191" y="12" font-size="11" fill="#141B2D">Catch: Competent</text>
+<polyline points="50,151.1 115,123.4 180,90.7 245,78.6 310,55.8" fill="none" stroke="#1F45F0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+<circle cx="50" cy="151.1" r="5.5" fill="#FFFFFF" stroke="#1F45F0" stroke-width="2.5"></circle>
+<circle cx="115" cy="123.4" r="5.5" fill="#FFFFFF" stroke="#1F45F0" stroke-width="2.5"></circle>
+<circle cx="180" cy="90.7" r="5.5" fill="#FFFFFF" stroke="#1F45F0" stroke-width="2.5"></circle>
+<circle cx="245" cy="78.6" r="5.5" fill="#FFFFFF" stroke="#1F45F0" stroke-width="2.5"></circle>
+<circle cx="310" cy="55.8" r="8" fill="#1F45F0"></circle>
+<text x="50" y="200" font-size="11" fill="#4A5470" text-anchor="middle">Sep 13</text>
+<text x="115" y="200" font-size="11" fill="#4A5470" text-anchor="middle">Oct 4</text>
+<text x="180" y="200" font-size="11" fill="#4A5470" text-anchor="middle">Oct 25</text>
+<text x="245" y="200" font-size="11" fill="#4A5470" text-anchor="middle">Nov 15</text>
+<text x="310" y="200" font-size="11" fill="#4A5470" text-anchor="middle">Dec 6</text>
+</svg>
+<p class="lbl" style="margin: 0">Faster is higher. Shaded band is BB to A, where she's working now. Dotted line is a skill change from her evaluations.</p>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid #E6EAF3">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 13px; font-weight: 600">Next cut</span><span style="font-size: 14px; font-weight: 600; color: #1F45F0">0.83 s to A</span></div>
+<div class="track"><div class="fill" style="width: 58%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>BB 35.29</span><span>A 33.29</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chip">Turns 11 on Mar 4: A becomes 32.19</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid #E6EAF3">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 600">Practice goal</span><span class="lbl">33.29 by Feb 22 · parents see this</span></div>
+<button class="pill" style="flex: none">Edit goal</button>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h2 class="h2">Other events</h2>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 0 16px 4px">
+<div class="ev" style="border-top: none">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">100 Free · 1:16.90</span><span style="font-size: 13px; font-weight: 600; color: #1F45F0">3.11 s to A</span></div>
+<div class="track"><div class="fill" style="width: 18%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>BB 1:17.59 · new Dec 6</span><span>A 1:13.79</span></div>
+</div>
+<div class="ev">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">50 Back · 40.55</span><span style="font-size: 13px; font-weight: 600; color: #1F45F0">0.86 s to BB</span></div>
+<div class="track"><div class="fill" style="width: 52%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>B 41.49</span><span>BB 39.69</span></div>
+</div>
+<div class="ev">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">50 Fly · 41.90</span><span style="font-size: 13px; font-weight: 600; color: #1F45F0">1.01 s to BB</span></div>
+<div class="track"><div class="fill" style="width: 54%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>B 43.09</span><span>BB 40.89</span></div>
+</div>
+<div class="ev">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">50 Breast · 47.10</span><span style="font-size: 13px; font-weight: 600; color: #1F45F0">1.01 s to B</span></div>
+<div class="track"><div class="fill" style="width: 69%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>Season start 49.30</span><span>B 46.09</span></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="h2">50 Free meet history</h2><p class="sub">Every swim you've entered, newest first.</p></div>
+<table class="t">
+<thead><tr><th scope="col" style="width: 20%" class="lbl">Date</th><th scope="col" style="width: 38%" class="lbl">Meet</th><th scope="col" style="width: 20%" class="lbl">Time</th><th scope="col" style="width: 22%; text-align: right" class="lbl">Change</th></tr></thead>
+<tbody>
+<tr><td>Dec 6</td><td>Winter Invite</td><td style="font-weight: 600">34.12<br><span class="lbl" style="font-weight: 400">PB</span></td><td style="text-align: right; color: #1F45F0; font-weight: 600">−0.64</td></tr>
+<tr><td>Nov 15</td><td>Fall Classic</td><td>34.76</td><td style="text-align: right; color: #1F45F0; font-weight: 600">−0.34</td></tr>
+<tr><td>Oct 25</td><td>Pumpkin Splash</td><td>35.10<br><span class="lbl">BB cut</span></td><td style="text-align: right; color: #1F45F0; font-weight: 600">−0.92</td></tr>
+<tr><td>Oct 4</td><td>Club Swim Dual</td><td>36.02</td><td style="text-align: right; color: #1F45F0; font-weight: 600">−0.78</td></tr>
+<tr><td>Sep 13</td><td>Season Opener</td><td>36.80<br><span class="lbl">B cut</span></td><td style="text-align: right" class="lbl">First swim</td></tr>
+</tbody>
+</table>
+</div>
+
+<p class="sub">Sample data and sample cut times.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
