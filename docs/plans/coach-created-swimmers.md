@@ -16,15 +16,17 @@ This plan creates a first-class **unlinked swimmer** concept: a swimmer that bel
 
 - Parents never browse or search Jason's unlinked swimmers. Linking is coach-initiated only.
 - Two linking paths:
-  - **Link to existing household.** Jason picks a known household and attaches the swimmer. The parent is notified in-app (no email in v1).
-  - **Claim link.** Jason generates a single-use token for the unlinked swimmer, same lifecycle as `household_invites` (72h TTL, revocable, one-shot). A parent opens the link, signs up or logs in, and the swimmer joins their household with full history.
+  - **Link to existing household.** Jason picks a known household and attaches the swimmer. On link, the household's owner and all managers get an email: _"Coach Jason added [first name] to your family."_ Delivered through the existing `lesson_email_outbox` plumbing (same send path, new event type). No coach approval step — the link is immediate.
+  - **Claim link.** Jason generates a single-use token for the unlinked swimmer, same lifecycle as `household_invites` (72h TTL, revocable, one-shot). A parent opens the link, signs up or logs in, and the swimmer joins their household with full history. No coach approval step on accept.
 - An unlinked swimmer is never public. `is_public` stays false; `public_consent_at` / `public_consent_by` stay null. There is no "coach consent" that substitutes for parent consent.
 - Unlinked swimmers can have: evaluations, ratings, coach notes, meet times, league registrations, personal bests, clubs.
 - Unlinked swimmers **cannot** be booked and have no balance. Booking and the balance ledger are per household (ADR 029, ADR 036).
 - Duplicates are resolved by a coach-only merge (section 4). Parents never merge.
-- Kids under 13 who end up unlinked long-term: the plan assumes a **coach retention policy** we will spell out in section 6; subject to legal review.
+- Jason can **permanently delete** an unlinked swimmer in one transaction. Linked swimmers keep today's rules (archive only; hard-deletion happens only through account deletion).
+- No unlink in v1. Once linked (via either path), a swimmer is a household swimmer and stays one.
+- Kids under 13 who end up unlinked long-term: 180 days of no activity triggers auto-archive. Pending legal review in section 6.
 
-Out of scope for v1: parent-initiated search, bulk create, auto-match on parent signup by name/birthdate, email notification on link.
+Out of scope for v1: parent-initiated search, bulk create, auto-match on parent signup by name/birthdate, unlink.
 
 ## 1. Data model
 
@@ -78,11 +80,12 @@ created_at       timestamptz not null default now()
 
 ### 1.3 Migrations (`pnpm db:generate`)
 
-Three generated migrations to keep each change reviewable:
+Four generated migrations to keep each change reviewable:
 
 1. `swimmers_nullable_household`: `ALTER TABLE swimmers ALTER COLUMN household_id DROP NOT NULL`, add `coach_created_by`, add check constraint, add index, drop-and-recreate the `public_consent_required` check with the new condition.
 2. `swimmer_claim_links`: create table + indexes.
-3. `audit_log_swimmer_actions` (custom migration, `--custom --name=`): extends the audit-log action string list we document in the plan (no DB-level enum change — `action` is `text`). Optional; nothing requires it but it's where to add a check constraint later if we start validating action strings.
+3. `coach_swimmer_rewrite_bypass` (custom, `--custom --name=coach_swimmer_rewrite_bypass`): relaxes the two append-only triggers (`skill_ratings_enforce_append_only` and `evaluation_sessions_enforce_immutable_columns`) to permit `swimmer_id` transitions when the session variable `swim_app.allow_coach_swimmer_rewrite` is `'on'`. See 1.6 for the exact trigger shape.
+4. `audit_log_swimmer_actions` (custom, `--custom --name=`): no DDL change required — the audit-log `action` column is `text` with no check constraint today. This migration exists as a placeholder with a comment listing the new action strings (section 5) so future engineers can find the vocabulary in `git log` / migration history, and so we can add a `CHECK (action IN (...))` later without a separate ADR.
 
 Migration 1 is incompatible with existing code paths that assume `swimmer.householdId: string` — see 1.4.
 
@@ -142,6 +145,38 @@ Integration helper:
 
 The plan standardises the action strings in section 5.
 
+### 1.6 Append-only trigger exception for merge and hard-delete
+
+Two tables carry BEFORE UPDATE triggers that lock `swimmer_id` after insert:
+
+- `skill_ratings` → `skill_ratings_enforce_append_only` (migrations 0020, 0062, 0092). Locks every non-void non-supersede column, including `swimmer_id`.
+- `evaluation_sessions` → `evaluation_sessions_enforce_immutable_columns` (migration 0062). Locks `swimmer_id`, `coach_id`, `category_id`, `screen_slug`, `created_at`, and `id`.
+
+Both are UPDATE-only triggers. DELETE is never gated. Account deletion (ADR 034, `deletion.ts:737`) hard-deletes these rows and does not touch the triggers — that is the current "exception" account deletion uses.
+
+The merge path is different: it **rewrites** `swimmer_id` on existing rows rather than deleting them, so the triggers will fire and reject the UPDATE. We add a transaction-scoped bypass modeled on the balance-ledger anonymization exception (migration 0079):
+
+- Define a custom session variable `swim_app.allow_coach_swimmer_rewrite` (default `'off'`). Any value other than `'on'` means off.
+- Both trigger functions read `current_setting('swim_app.allow_coach_swimmer_rewrite', true)`. When the setting is `'on'`, a `swimmer_id` transition is permitted on that row only; every other locked column stays locked.
+- The merge API handler runs `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` as the first statement inside its transaction. `SET LOCAL` means commit or rollback resets it; the setting cannot leak into a subsequent request on the same connection.
+- The "only when source is coach-created" rule lives in the API handler (preflight check that `source.household_id IS NULL`), not in the trigger. The trigger only knows whether to permit the column rewrite; the handler decides when that is safe. This matches the ADR 034 posture: the DB opens the door; the behavior layer decides when to use it.
+
+Append-only tables the merge touches, with the policy decision per table:
+
+| Table | Trigger today | Merge does | Bypass needed |
+| --- | --- | --- | --- |
+| `skill_ratings` | locks every column incl. `swimmer_id` (UPDATE only) | UPDATE `swimmer_id` | **yes — session variable** |
+| `evaluation_sessions` | locks `swimmer_id` (UPDATE only) | UPDATE `swimmer_id` | **yes — session variable** |
+| `household_balance_ledger` | append-only (migrations 0077, 0079) | not touched (balance stays with destination household) | no |
+| `user_policy_acceptances` | append-only (migration 0084) | not touched | no |
+| `coach_notes` | no append-only trigger | UPDATE `swimmer_id` | no |
+| `meet_swims` | no append-only trigger | UPDATE `swimmer_id` | no |
+| `swimmer_clubs`, `league_registrations`, `evaluation_drafts` | no append-only triggers | UPDATE or DELETE on conflict | no |
+
+The hard-delete path (section 4.4) uses the same `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` guard inside its transaction, even though today the only append-only tables it touches are DELETE-safe. The guard is belt-and-braces: if a future trigger change starts gating DELETE or starts gating a column we clear instead of drop, the hard-delete transaction will keep working without a second migration.
+
+`CLAUDE.md` is updated under the audit-log / append-only rule to call out this exception (merge and hard-delete of a coach-created swimmer are the only callers permitted to `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`; any new caller must appear in that list with an ADR reference).
+
 ## 2. Coach UI
 
 ### 2.1 Roster — `/coach/swimmers`
@@ -157,10 +192,11 @@ The plan standardises the action strings in section 5.
 
 The page was just refactored into three tabs (commit a5c02e1). For an unlinked swimmer, the tabs remain but:
 
-- **Overview tab:** the "Family" card is replaced by a **"Not linked to a family"** card with two buttons:
-  - **Link to a family** — opens a search-by-household picker (reuses the `/coach/households` search endpoint). On select, confirms (one-sentence explanation of what the parent will see) and POSTs `/coach/swimmers/:id/link { householdId }`.
+- **Overview tab:** the "Family" card is replaced by a **"Not linked to a family"** card with the following actions:
+  - **Link to a family** — opens a search-by-household picker (reuses the `/coach/households` search endpoint). On select, confirms (one-sentence explanation of what the parent will see and what email the owner + managers get) and POSTs `/coach/swimmers/:id/link { householdId }`.
   - **Create claim link** — generates the single-use token, shows the full URL once, copy-to-clipboard button, explains the parent-side flow and the 72-hour expiry. Lists existing live link (if any) with revoke.
-- **Merge** affordance (section 4) also sits in this card.
+  - **Merge into a family's swimmer** — opens the merge flow (section 4).
+  - **Delete permanently** (tertiary danger) — opens the hard-delete confirmation modal (section 4.4). Only available on unlinked swimmers.
 - Evaluations, ratings, notes, meet times work unchanged.
 - Visibility toggle is **disabled** with tooltip "A family must claim this swimmer before it can be made public." (The server rejects regardless; the disabled control is a UX courtesy.)
 - Member contact row is omitted (nothing to show).
@@ -187,8 +223,11 @@ Server-render page shows:
 
 - Shows the same preview card.
 - Explicit **consent step before accept**:
-  - "I confirm that I am a parent or legal guardian of this swimmer." (required checkbox)
-  - "Make this swimmer visible on public leaderboards." (optional — grants public consent inline; sets `is_public = true` with consent fields on the owning household at claim time; owner-only, so the same role check used by `swimmers.ts:393–400` applies here).
+  - "I confirm that I am a parent or legal guardian of this swimmer." (required checkbox).
+  - **Public-visibility checkbox is owner-only.** The server resolves the accepting parent's household role from `household_members.role` and renders one of two variants:
+    - **Owner.** Checkbox: "Make this swimmer visible on public leaderboards." Optional. Checked → `is_public = true`, `public_consent_at = now()`, `public_consent_by = req.profile.id` on the swimmer at claim time.
+    - **Manager.** No checkbox. A static informational line: "The household owner can turn this on later." Matches the current `swimmers.ts:393–400` posture (managers cannot grant public consent).
+    - **Viewer** cannot accept at all (rejected in 3.3 step 4).
 - **Accept** button POSTs `/claim/:token/accept`. On success, the swimmer is attached to the parent's household (which was auto-created at signup per ADR 017) and the claim link is marked accepted. The parent is routed to `/dashboard` with the swimmer card present.
 
 ### 3.3 Acceptance logic (transaction)
@@ -210,31 +249,63 @@ The merge rule: Jason's coach-created swimmer **moves its history into** a paren
 
 ### 4.1 UI
 
-On an **unlinked** swimmer's page, below "Not linked to a family," a **"Merge into a family's swimmer"** affordance. A dedicated merge page or modal shows:
+On an **unlinked** swimmer's page, below "Not linked to a family," a **"Merge into a family's swimmer"** affordance. The flow has three steps.
 
-1. A search picker for the destination swimmer (reuses the coach swimmer search; filtered to swimmers with `household_id IS NOT NULL`). The merge is one-way; never offered on linked swimmers.
-2. A **confirmation screen** that lists exactly what will move and what will not. Pulled live from the server so the counts are correct at the moment of confirmation:
-   - "Moving to [Destination First Last] (household [Name])"
-   - "N evaluation sessions"
-   - "N skill ratings"
-   - "N coach notes"
-   - "N meet times"
-   - "N league registrations"
-   - "N club memberships"
-   - "Personal bests: faster time wins per event / course"
-   - "The source profile — name, birth date, sex — will be deleted. Destination profile details (name, birth date, household, consent, balance, lessons) are not changed."
-   - "This cannot be undone."
-3. A typed-confirmation input: parent must type the destination swimmer's first name (not "delete" — the phrase has to be contextual so Jason doesn't blow past it). Open question: is typed confirmation sufficient, or require a second coach confirmation like the bulk-cancel flow? See section 7.
-4. A big red Merge button.
+**Step 1 — Picker.** A search picker for the destination swimmer. Reuses the coach swimmer search; server-side filtered to swimmers with `household_id IS NOT NULL` and not archived. The merge is one-way; the picker never shows unlinked swimmers.
+
+**Step 2 — Review (full page, not a modal).** After Jason picks a destination, the server returns a **side-by-side preview**. Two columns, source on the left, destination on the right, so Jason can confirm they really are the same kid:
+
+| | Source (unlinked) | Destination (family) |
+| --- | --- | --- |
+| Name | first + last | first + last |
+| Birth date | full date | full date |
+| Sex | | |
+| Clubs | list of clubs (named + "Other" free-text) | list of clubs |
+| Leagues | current-season registrations | current-season registrations |
+| Household | — | household name |
+| Parents | — | all `household_members` full names |
+
+Below the comparison, two stacked panels show the merge's effect. Counts come from the preflight on the server; nothing is computed on the client:
+
+- **What will move:**
+  - N evaluation sessions
+  - N skill ratings
+  - N coach notes
+  - N meet times (personal bests resolve to the faster per event + course automatically — no choice to make)
+  - N league registrations
+  - N club memberships
+  - N evaluation drafts
+- **What will be skipped as a duplicate (destination wins):**
+  - M league registrations (same `(league, season_start_year)` already on destination)
+  - M clubs (same `club_id` already on destination)
+  - M drafts (same `(coach, screen_slug)` already on destination)
+  - If any of these is zero, the row is omitted — don't show "0 duplicate drafts."
+- A plain sentence at the bottom: "The source profile — name, birth date, sex — will be deleted. The family's profile (name, birth date, household, consent, balance, lessons) is not changed." No em-dashes in the real copy; this bullet is for planning.
+- "This cannot be undone." in the error-text token color.
+
+A prominent **Merge** button triggers step 3.
+
+**Step 3 — Confirmation modal.** A small modal, not a full page:
+
+- Repeats the one-line destination summary: "Merging [Source first] [Source last] into [Destination first] [Destination last] (household [Name])."
+- Typed-confirmation input labeled: "Type the family's swimmer first name to confirm: **[Destination first name]**." Trimmed, case-insensitive compare (matches the ADR 034 `matchesDeletionConfirmationPhrase` pattern — autocapitalized "Alex" accepts). `autoCapitalize="none"`, `autoCorrect="off"`, `spellCheck={false}`.
+- Submit button is disabled until the input matches.
+- Cancel closes the modal and keeps Jason on the review page so he can revise or back out.
 
 ### 4.2 Transactional logic
 
-`POST /coach/swimmers/:sourceId/merge { destinationId }` runs one transaction:
+`POST /coach/swimmers/:sourceId/merge { destinationId }` runs one transaction. First statement inside the transaction:
+
+```
+SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on';
+```
+
+This unlocks the `swimmer_id` column on `skill_ratings` and `evaluation_sessions` for the duration of this transaction only (section 1.6). The handler is the single source-of-truth for *when* that is safe — the preflight below enforces "source must be coach-created / unlinked" before any UPDATE runs.
 
 Preflight (inside the transaction, under `FOR UPDATE` on both swimmer rows to serialize concurrent merges):
 
-- Load both rows. Source must be unlinked (`household_id IS NULL`) and non-archived. Destination must be linked and non-archived. Otherwise 422 with a specific `code`.
-- Load row counts for audit payload.
+- Load both rows. Source must be unlinked (`household_id IS NULL`) and non-archived. Destination must be linked and non-archived. Otherwise 422 with a specific `code`. **If preflight fails, roll back — the `SET LOCAL` guard goes with it.**
+- Load row counts for audit payload (same counts the review-screen preview returned; recompute here so a stale client can't lie to us).
 
 Moves — a single `UPDATE ... SET swimmer_id = destinationId WHERE swimmer_id = sourceId` on each:
 
@@ -278,6 +349,51 @@ Return: `204` on success. On conflict (destination already has ratings from the 
 - Two coaches racing to merge the same source: the `FOR UPDATE` on the source row serialises them; the second one loses with 422 `source_not_unlinked` because the first's transaction already deleted the source.
 - Source has in-flight booked lessons: impossible by construction (unlinked swimmers cannot be booked). The code path still asserts zero `lesson_swimmers` rows on the source and 500s if the invariant is violated.
 
+### 4.4 Permanent delete of an unlinked swimmer
+
+Jason can permanently delete an unlinked swimmer. This is distinct from archive (soft-delete via `archived_at`) and is the only hard-delete path exposed to a coach. **Linked swimmers cannot be hard-deleted through this path** — they follow today's rules (archive only; household account deletion handles their eventual teardown via ADR 034).
+
+Endpoint: `DELETE /coach/swimmers/:id`.
+
+UI entry point lives in the swimmer-detail "Not linked to a family" card (section 2.2). Tertiary danger button **"Delete permanently"**, below the Link / Create-claim-link / Merge actions. Clicking opens a confirmation modal:
+
+- Header: "Permanently delete [first] [last]?"
+- Bulleted "This will delete:"
+  - N evaluation sessions
+  - N skill ratings
+  - N coach notes
+  - N meet times
+  - N league registrations
+  - N club memberships
+  - N evaluation drafts
+  - N claim links
+- "The swimmer is not linked to a family, so no parent will be notified."
+- "This cannot be undone." in the error-text token color.
+- Typed-confirmation input: "Type the swimmer's first name to confirm: **[First name]**." Same trimmed + case-insensitive compare as merge.
+- Submit disabled until the input matches.
+
+**Transactional logic.** One transaction:
+
+1. `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`. Today the DELETE path does not actually require the bypass — both append-only triggers are UPDATE-only, so `DELETE FROM skill_ratings / evaluation_sessions WHERE swimmer_id = ?` already succeeds unchanged. The guard is set for consistency and futureproofing: if a later migration adds a BEFORE DELETE trigger that locks these rows, this handler keeps working without emergency intervention.
+2. `SELECT ... FOR UPDATE` on the swimmer row. Preflight: row exists, `household_id IS NULL`, `archived_at IS NULL OR archived_at IS NOT NULL` (archive status does not matter — Jason can hard-delete an archived unlinked swimmer too). If the swimmer is linked, 422 `swimmer_linked` — this endpoint is coach-created-only.
+3. Read the counts for the audit payload: `evaluation_sessions`, `skill_ratings`, `coach_notes`, `meet_swims`, `league_registrations`, `swimmer_clubs`, `evaluation_drafts`, `swimmer_claim_links`. These go into the audit row as `{ counts: { ... } }`.
+4. Delete children in the order `hardDeleteHouseholdSwimmerData` already uses (`deletion.ts:714`), scoped to this one `swimmerId`:
+   - `rating_fault_tags` → `skill_ratings`
+   - `coach_notes`
+   - `evaluation_drafts`
+   - `evaluation_sessions`
+   - `meet_swims`
+   - `swimmer_clubs`
+   - `league_registrations`
+   - `swimmer_claim_links` (sibling of household invites; `ON DELETE RESTRICT` on `swimmer_id`, so delete the links explicitly before the swimmer)
+   - Lesson joins: assert zero `lesson_swimmers` rows for the swimmer (should be zero — unlinked swimmers can't be booked); 500 if not.
+5. `DELETE FROM swimmers WHERE id = ?`.
+6. Write one `coach_audit_log` row: `action = coach_swimmer_hard_deleted`, payload `{ swimmerId, counts: { sessions, ratings, notes, meets, leagues, clubs, drafts, claimLinks } }`. **Ids and counts only — no names, no birth date, no notes bodies.** The audit row survives after the swimmer row is gone, so leaking name there would defeat the deletion.
+7. No `household_audit_log` row — the swimmer never belonged to a household.
+8. Return `204`.
+
+The handler is the only API endpoint allowed to set `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` for a hard-delete path; `CLAUDE.md` lists both the merge and this endpoint as the permitted callers.
+
 ## 5. Audit rows and lifecycle
 
 Standardised action strings and where they live.
@@ -287,7 +403,7 @@ Standardised action strings and where they live.
 | Coach creates an unlinked swimmer        | `coach_audit_log`    | `coach_swimmer_created`           | coach-scoped       |
 | Coach updates an unlinked swimmer        | `coach_audit_log`    | `coach_swimmer_updated`           | coach-scoped       |
 | Coach archives an unlinked swimmer       | `coach_audit_log`    | `coach_swimmer_archived`          | coach-scoped       |
-| Coach deletes an unlinked swimmer        | `coach_audit_log`    | `coach_swimmer_deleted`           | coach-scoped       |
+| Coach hard-deletes an unlinked swimmer   | `coach_audit_log`    | `coach_swimmer_hard_deleted`      | coach-scoped       |
 | Coach creates a claim link               | `coach_audit_log`    | `coach_swimmer_claim_link_created`| coach-scoped       |
 | Coach revokes a claim link               | `coach_audit_log`    | `coach_swimmer_claim_link_revoked`| coach-scoped       |
 | Coach links to an existing household     | `coach_audit_log` + `household_audit_log` | `coach_swimmer_linked` / `swimmer_added_by_coach_link` | coach + household |
@@ -296,20 +412,37 @@ Standardised action strings and where they live.
 
 All writes are inside the same transaction as the data mutation (per `CLAUDE.md`).
 
+Payload rules:
+- `coach_swimmer_hard_deleted` payload contains **ids and counts only** — `{ swimmerId, counts: {...} }`. No names, no birth date, no notes bodies. The row outlives the swimmer and must not leak anything deletion was meant to remove.
+- `coach_swimmer_created`, `_updated`, `_archived` payloads may carry first + last name for coach-side debugging (consistent with the `coach_audit_log.payload` convention — see `schema.ts:317`, migration 0048).
+- `coach_swimmer_merged` payload: `{ sourceId, destinationId, counts: { sessions, ratings, notes, meets, leagues, clubs, drafts }, conflicts: { skippedClubs, skippedLeagueRegs, skippedDrafts } }`. No names.
+- `coach_swimmer_linked` / `coach_swimmer_claimed` payload: `{ swimmerId, householdId, acceptedBy? }`. No names.
+- Household-scoped rows (`swimmer_added_by_coach_link`, `swimmer_added_via_claim`, `swimmer_merged_in_by_coach`) use the shared `targetSwimmerId` column; no payload needed.
+
+### 5.0 Email on direct link
+
+When Jason links an unlinked swimmer to an existing household (`POST /coach/swimmers/:id/link`), inside the same transaction we insert one `lesson_email_outbox` row per target recipient. Recipients: the household's `owner` and every `manager`. Viewers do **not** receive this email — they can't act on it and they already sit outside the swimmer-management permission (`accounts.md`).
+
+- New outbox event type: `coach_linked_swimmer`. Payload shape: `{ swimmerFirstName, coachFirstName, householdName }` — first names only, consistent with ADR 031's lock-screen rule. Last names, birth dates, and ids never cross the email transport.
+- Template copy (user-facing, so no em-dashes): "Coach [Coach first] added [Swimmer first] to your family. You can see them on your dashboard now."
+- Delivery uses the same `outbox.ts` retry and dedup plumbing as the parent-booking emails (ADR 028). If the outbox insert fails, the whole link transaction rolls back — the email guarantee rides on the same transaction as the link itself.
+- No email is sent on claim-link **accept**: the parent is physically clicking the accept button, so they already know. Still write the coach-scoped audit row.
+
 ### 5.1 Account deletion
 
 - **Parent account deletion.** The `hardDeleteHouseholdSwimmerData` path (`deletion.ts:714`) runs on the household's swimmers only; unlinked swimmers are untouched. If the deleting parent had a swimmer that was claim-linked in before deletion, that swimmer is treated normally by the current deletion flow — it's a household swimmer at that point.
-- **Coach account deletion.** Not supported today (ADR 034 covers parent deletion only). This plan does **not** add coach deletion, but it does say what *would* happen: all unlinked swimmers owned by that coach, plus their evaluations / notes / meet times, would need a destination — either reassigned to another coach, hard-deleted, or blocked ("you can't delete your account while N unlinked swimmers point to you"). Deferred; tracked as an open question.
+- **Coach account deletion.** Not supported today (ADR 034 covers parent deletion only). This plan does **not** add coach deletion, but it locks in the rule for when it is built: **coach deletion is blocked while any unlinked swimmer points to that coach** via `swimmers.coach_created_by`. The preview endpoint (whenever it exists) returns `blocked_by_unlinked_swimmers` with the count; the UI tells Jason to link, claim, or hard-delete each one first. Reassigning to another coach is a future call we do not design for now. Tracked in section 7 as a note for the future coach-deletion ADR.
 
 ### 5.2 Jason deletes an unlinked swimmer
 
-- Soft-delete: sets `archived_at = now()`. Same semantics as household swimmers — the row and history stay for audit, but the swimmer disappears from active views.
-- Hard-delete: not exposed in v1. If needed later, same path as `hardDeleteHouseholdSwimmerData` scoped to one swimmer id.
-- Writes `coach_swimmer_archived` with payload including the counts of attached rows at the moment of archive.
+Two paths, both coach-only, both scoped to unlinked swimmers:
 
-### 5.3 Jason unlinks a swimmer
+- **Archive** (soft-delete): sets `archived_at = now()`. Same semantics as household swimmers — the row and history stay for audit, but the swimmer disappears from active views. Writes `coach_swimmer_archived` with payload counts of attached rows at the moment of archive.
+- **Hard-delete** (permanent): see section 4.4. Writes `coach_swimmer_hard_deleted` with ids + counts only.
 
-Open question — see section 7. Default: **no unlink.** Once linked, the swimmer is a household swimmer, and separating them again requires the same care as merge (whose history, who the data belongs to). We punt and ask Jason.
+### 5.3 No unlink in v1
+
+Once a swimmer is linked (via direct link or claim), there is no coach-side unlink. If a wrong-family link happens, Jason's recovery is: the parent removes the swimmer through their normal household swimmer-archive flow and Jason re-creates the unlinked swimmer from the audit trail. This is a deliberate choice: unlink would mean separating history that now partly belongs to parents who may have added meet times or notes, which is a product question we are not ready to answer. Revisit post-launch.
 
 ## 6. Privacy and legal
 
@@ -333,28 +466,31 @@ Privacy review subagent must look at the final API before merge.
 
 ### Phases
 
-**Phase 1 — Data model.** Migrations (1.3), schema widening in `packages/shared`, types updated, no UI or routes changed. Lands behind a dead-flag.
+**Phase 1 — Data model.** Migrations 1–3 from 1.3 (nullable `household_id` + `coach_created_by`, `swimmer_claim_links`, trigger bypass). Schema widening in `packages/shared`, types updated, `CLAUDE.md` updated with the append-only exception, no UI or routes changed. Lands behind a dead flag.
 
-**Phase 2 — Coach can create unlinked swimmers + link to an existing household.**
-- `POST /coach/swimmers` (create, unlinked)
-- `POST /coach/swimmers/:id/link` (link to existing household)
+**Phase 2 — Coach can create unlinked swimmers + link to an existing household + hard-delete.**
+- `POST /coach/swimmers` (create, unlinked).
+- `POST /coach/swimmers/:id/link` (link to existing household). Emits one `lesson_email_outbox` row per owner + manager recipient (`coach_linked_swimmer`) in the same transaction.
+- `DELETE /coach/swimmers/:id` (hard-delete, unlinked only — section 4.4).
 - Roster "Add swimmer" + Unlinked badge + filter.
-- Swimmer detail: "Link to a family" button with household picker.
+- Swimmer detail: "Link to a family," "Delete permanently" buttons.
 - Evaluations, notes, meet times continue to work for unlinked swimmers (null-safe reads done in Phase 1).
+- Legal review (section 6) must complete before merge.
 
 **Phase 3 — Claim links.**
-- `POST /coach/swimmers/:id/claim-link` (generate)
-- `DELETE /coach/swimmers/:id/claim-link/:id` (revoke)
-- `GET /claim/:token` (parent preview)
-- `POST /claim/:token/accept` (parent accepts)
+- `POST /coach/swimmers/:id/claim-link` (generate).
+- `DELETE /coach/swimmers/:id/claim-link/:id` (revoke).
+- `GET /claim/:token` (parent preview).
+- `POST /claim/:token/accept` (parent accepts). Owner-only public checkbox, manager info-text, viewer rejection.
 - `/claim/[token]` web route.
 
 **Phase 4 — Merge.**
-- `POST /coach/swimmers/:sourceId/merge`
-- Merge UI with typed confirmation and live counts.
-- Audit + conflict tests (integration).
+- `GET /coach/swimmers/:sourceId/merge/preview?destinationId=...` returning the side-by-side payload (section 4.1 step 2).
+- `POST /coach/swimmers/:sourceId/merge` (section 4.2) under `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`.
+- Merge UI: picker → review page → typed-confirmation modal.
+- Audit + conflict + append-only-bypass tests (integration).
 
-**Phase 5 — Retention + legal cleanup.** Unlinked-swimmer auto-archive cron. Depends on legal answer from section 6.
+**Phase 5 — Retention + legal cleanup.** Unlinked-swimmer auto-archive cron (180 days). Depends on legal answer from section 6.
 
 Every phase ships with:
 - Zod schema in `packages/shared/src/schemas/coachSwimmers.ts`.
@@ -362,16 +498,26 @@ Every phase ships with:
 - `privacy-reviewer` subagent run before the PR.
 - Design-token classes only; no em-dashes in user copy; mobile-first Tailwind.
 
-### Open questions (for Jason)
+### Resolved (previously open) decisions
 
-1. **Route namespace.** Separate `/claim/[token]` route, or overload existing `/invite/[token]` with a `kind` discriminator in the DB? The plan prefers a separate route; cheaper to reason about.
-2. **Merge confirmation.** Typed first-name confirmation vs. a second-step re-confirm (like `/coach/bulk-cancel`)? Plan prefers typed input; faster for daily coach use.
-3. **Unlink.** Should Jason be able to unlink a linked swimmer back into an unlinked state (if a claim was accepted by the wrong parent, or the household disbands)? Plan default: no unlink. If yes, it's symmetric to merge (needs an owning-coach assignment).
-4. **Parent notification on link-to-existing.** When Jason links an unlinked swimmer to an existing household, do we send the parent an in-app notification (coach-alerts channel currently targets the coach, not parents — ADR 031). Plan default: no notification in v1; the swimmer just appears on their dashboard. Flag for product input.
-5. **Public-consent prompt at claim time.** Plan includes an optional "Make this swimmer public" checkbox on the claim page. Confirm the wording and the fallback when the accepting parent isn't the household owner (plan silently ignores the box; alternative: route them to "ask the owner").
-6. **Retention window.** Default 180 days of no activity → auto-archive. Legal-review dependent.
-7. **Coach deletion.** Out of scope for this plan. When we do add it, what's the unlinked-swimmer rule — block, reassign, or hard-delete?
-8. **Birth date precision in the parent preview.** The plan shows `YYYY-MM` (month and year). Confirm this is enough context for the parent to recognise the swimmer without being a privacy issue if the link leaks.
+All of these are now locked in by this revision and reflected in the plan + ADR 038:
+
+1. **Route namespace.** Separate `/claim/[token]` route. Not overloaded with `/invite/[token]`.
+2. **Merge confirmation.** Typed destination first-name input inside the Step 3 confirmation modal (section 4.1). No second-step re-confirm beyond the modal itself.
+3. **Unlink.** No unlink in v1 (section 5.3). Documented recovery path for wrong-family links.
+4. **Email on direct link.** The household's owner and every manager receive an email through the existing outbox (section 5.0). New outbox event `coach_linked_swimmer`, first-name-only payload, same transaction as the link.
+5. **Public-consent prompt at claim time.** Owner-only. Managers see "The household owner can turn this on later." Viewers cannot accept at all (section 3.2, 3.3 step 4).
+6. **Retention window.** 180 days of no activity → auto-archive. Pending legal review in section 6 (retention item 2).
+7. **Coach account deletion.** Deferred, but the rule is locked: blocked while any unlinked swimmer points to that coach (section 5.1). Future coach-deletion ADR inherits this rule.
+8. **Birth date precision on claim page.** Birth month and year (`YYYY-MM`) — same precision the coach-only meet-detail picker uses.
+
+### Open questions remaining
+
+Only legal / product items depend on review outside engineering:
+
+- **Legal.** The four items in section 6 (coach-collected guardian consent, retention, COPPA, right-to-access verification) gate Phase 2.
+- **Email copy.** Final wording for the `coach_linked_swimmer` email template — product review before Phase 2 ships.
+- **Future coach-deletion ADR.** Not for this plan; just noted.
 
 ### Decisions I will make without asking (unless you disagree)
 
@@ -380,4 +526,6 @@ Every phase ships with:
 - Coach-scoped audit uses the existing `coach_audit_log` table; household-scoped audit continues to use `household_audit_log`; writes are paired in one transaction with the mutation.
 - Unlinked swimmers can hold evaluations / ratings / notes / meet times / league regs / clubs. They cannot be booked, cannot be made public, and never surface to parents.
 - Merge is irreversible, coach-only, one direction (unlinked → linked). Personal bests resolve by "faster wins" purely as a side-effect of the per-event `MIN()` aggregate; no explicit duplicate-time check.
+- Hard-delete is coach-only, one-shot, unlinked swimmers only. Single transaction. Audit payload is ids + counts only.
+- Append-only trigger exception on `skill_ratings` and `evaluation_sessions` is gated by `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'`. Only the merge and hard-delete handlers may set it. Documented in `CLAUDE.md`.
 - Parent consent flow on the claim page requires an explicit "I am a parent or legal guardian" checkbox before accept.

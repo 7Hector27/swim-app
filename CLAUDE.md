@@ -98,6 +98,12 @@ After adding a migration, always state whether it was applied locally. Productio
 
 Audit log writes (`householdAuditLog` inserts) always go inside the same `db.transaction()` as the change they record. Never write the audit log as a separate call after the update — if the insert fails, the whole transaction rolls back and the data change is not committed.
 
+**Append-only rule and exceptions**
+
+`skill_ratings` and `evaluation_sessions` have BEFORE UPDATE triggers that lock their identity columns after insert (ADR 022, ADR 032; migrations 0020, 0062, 0092). Do not try to rewrite `swimmer_id`, `session_id`, `coach_id`, `category_id`, or `screen_slug` on those tables from a normal code path — the trigger rejects the UPDATE.
+
+The only exceptions are the **coach-created-swimmer merge** and **coach-created-swimmer hard-delete** handlers (ADR 038). Those handlers set `SET LOCAL swim_app.allow_coach_swimmer_rewrite = 'on'` as the first statement in their transaction, which relaxes the trigger for `swimmer_id` transitions on that transaction only. Any new caller of that session variable must land as a new ADR amending 038 and update this list — do not add a third caller silently.
+
 **Payments**
 
 The balance ledger (`householdBalanceLedger`) is append-only; a trigger rejects every `UPDATE` and `DELETE`. Writes always pair with an `householdAuditLog` entry in the same transaction. Amounts are always computed server-side from `packages/shared` pricing — never trust an amount sent by the browser.
