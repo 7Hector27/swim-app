@@ -14,6 +14,12 @@ const LEAGUE_LABELS: Record<League, string> = {
 
 type LinkFilter = "all" | "linked" | "unlinked";
 
+// The mobile roster shows a single horizontally scrollable row of filter
+// chips. "all" keeps every swimmer in view; the league ids filter by
+// swimmer.currentLeagues; "unlinked" matches householdName === null.
+// Exactly one chip is active at a time.
+type MobileFilter = "all" | League | "unlinked";
+
 function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
   return clubs
     .map((club) => club.clubName ?? club.otherClubName)
@@ -21,10 +27,40 @@ function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
     .join(", ");
 }
 
+function chipClassName(active: boolean): string {
+  return [
+    "shrink-0 rounded-button px-4 min-h-[44px] inline-flex items-center gap-1.5 text-sm font-semibold border transition-colors",
+    active
+      ? "bg-button-primary-background text-button-primary-text border-transparent"
+      : "bg-background text-text border-border hover:bg-surface-soft",
+  ].join(" ");
+}
+
 export default function CoachRosterContent({ swimmers }: CoachRosterContentProps) {
   const [search, setSearch] = useState("");
   const [leagueFilter, setLeagueFilter] = useState<League | "all">("all");
   const [linkFilter, setLinkFilter] = useState<LinkFilter>("all");
+
+  // Derive which mobile chip is active from the two underlying filters.
+  // "Unlinked" wins when linkFilter is unlinked (league is ignored and
+  // reset on click); otherwise the league chip is active when a league
+  // is picked; otherwise All.
+  const mobileFilter: MobileFilter =
+    linkFilter === "unlinked"
+      ? "unlinked"
+      : leagueFilter === "all"
+        ? "all"
+        : leagueFilter;
+
+  function selectMobileFilter(next: MobileFilter): void {
+    if (next === "unlinked") {
+      setLinkFilter("unlinked");
+      setLeagueFilter("all");
+      return;
+    }
+    setLinkFilter("all");
+    setLeagueFilter(next === "all" ? "all" : next);
+  }
 
   const filtered = swimmers.filter((swimmer) => {
     const fullName = `${swimmer.firstName} ${swimmer.lastName}`.toLowerCase();
@@ -54,7 +90,41 @@ export default function CoachRosterContent({ swimmers }: CoachRosterContentProps
           className="w-full tablet:max-w-xs rounded-button border border-border bg-background text-text px-4 min-h-[44px] text-sm focus:outline-none focus:ring-2 focus:ring-focus-ring"
         />
 
-        <fieldset className="flex gap-2 flex-wrap">
+        {/* Mobile: one horizontally-scrollable row combining league + unlinked. */}
+        <div
+          role="group"
+          aria-label="Filter swimmers"
+          className="flex gap-2 overflow-x-auto scrollbar-none tablet:hidden"
+        >
+          {(
+            [
+              { value: "all", label: "All" },
+              { value: "club", label: LEAGUE_LABELS.club },
+              { value: "summer_league", label: LEAGUE_LABELS.summer_league },
+            ] as const
+          ).map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => selectMobileFilter(value)}
+              className={chipClassName(mobileFilter === value)}
+              aria-pressed={mobileFilter === value}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => selectMobileFilter("unlinked")}
+            className={chipClassName(mobileFilter === "unlinked")}
+            aria-pressed={mobileFilter === "unlinked"}
+          >
+            Unlinked
+          </button>
+        </div>
+
+        {/* Desktop: original two fieldsets, unchanged. */}
+        <fieldset className="hidden tablet:flex gap-2 flex-wrap">
           <legend className="sr-only">Filter by league</legend>
           {(["all", "club", "summer_league"] as const).map((value) => {
             const label = value === "all" ? "All" : LEAGUE_LABELS[value];
@@ -77,7 +147,7 @@ export default function CoachRosterContent({ swimmers }: CoachRosterContentProps
           })}
         </fieldset>
 
-        <fieldset className="flex gap-2 flex-wrap">
+        <fieldset className="hidden tablet:flex gap-2 flex-wrap">
           <legend className="sr-only">Filter by link status</legend>
           {(
             [
