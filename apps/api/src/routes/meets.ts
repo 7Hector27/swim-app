@@ -64,6 +64,7 @@ import {
   cutsForQualifyingSet,
   focusEventsForSwimmer,
   isValidEvent,
+  todayLA,
 } from "@swim-app/shared";
 
 export const meetsRouter = Router();
@@ -606,7 +607,7 @@ meetsRouter.get(
   validate({ query: StandardSetsQuerySchema }),
   asyncHandler(async (req, res) => {
     const query = req.query as { onDate?: string };
-    const onDate = query.onDate ?? new Date().toISOString().slice(0, 10);
+    const onDate = query.onDate ?? todayLA();
 
     const rows = await db
       .select()
