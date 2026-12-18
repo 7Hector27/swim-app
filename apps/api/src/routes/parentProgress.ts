@@ -22,6 +22,7 @@ import { requireHouseholdSwimmer } from "../middleware/requireHouseholdSwimmer";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
+import { computeTimesView } from "../lib/timesView";
 import {
   formatSwimTime,
   IdParamsSchema,
@@ -348,6 +349,43 @@ parentProgressRouter.get(
       { swimmerId, pbCount: personalBests.length },
       "parent swimmer personal bests fetched",
     );
+    res.json(body);
+  }),
+);
+
+// GET /swimmers/:id/times-view: parent-facing swimmer Times tab + chart
+// payload. Same compute as /coach/swimmers/:id/times-view — delegated to
+// `lib/timesView.ts` — but gated on household membership. The response
+// shape is identical to the coach one, including meetId references; the
+// UI chooses not to link those because parents can't visit coach meet
+// pages. birthDate is never serialized on either side.
+parentProgressRouter.get(
+  "/:id/times-view",
+  requireUser,
+  requireParent,
+  validate({ params: IdParamsSchema }),
+  requireHouseholdMember,
+  requireHouseholdSwimmer,
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const swimmerRows = await db
+      .select({
+        id: swimmers.id,
+        firstName: swimmers.firstName,
+        lastName: swimmers.lastName,
+        birthDate: swimmers.birthDate,
+        sex: swimmers.sex,
+      })
+      .from(swimmers)
+      .where(and(isNull(swimmers.archivedAt), eq(swimmers.id, swimmerId)))
+      .limit(1);
+    const swimmer = swimmerRows[0];
+    if (!swimmer) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const body = await computeTimesView(swimmer);
+    req.log.info({ swimmerId, courseCount: body.courses.length }, "parent times view fetched");
     res.json(body);
   }),
 );

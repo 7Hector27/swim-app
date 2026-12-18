@@ -13,6 +13,8 @@ import {
   type ParentSwimmer,
   ParentSwimmerSummariesResponseSchema,
   type ParentSwimmerSummariesResponse,
+  TimesViewResponseSchema,
+  type TimesViewResponse,
 } from "@swim-app/shared";
 
 export type FetchParentSwimmerProgressResult =
@@ -147,6 +149,29 @@ export async function fetchParentPersonalBests(
     if (!response.ok) return { ok: false, status: response.status };
     const body: unknown = await response.json();
     const parsed = ParentPersonalBestsResponseSchema.safeParse(body);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchParentTimesViewResult =
+  | { ok: true; data: TimesViewResponse }
+  | { ok: false; status: number };
+
+export async function fetchParentSwimmerTimesView(
+  swimmerId: string,
+  accessToken: string,
+): Promise<FetchParentTimesViewResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/swimmers/${swimmerId}/times-view`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = TimesViewResponseSchema.safeParse(body);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

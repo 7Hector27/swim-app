@@ -390,6 +390,22 @@ export const TimesViewEventSetChipSchema = z.object({
   qualifiedCutHundredths: z.number().int().nullable(),
   qualifiedCutString: z.string().nullable(),
   secondsAwayToQualify: z.number().nullable(),
+
+  // Horizontal cut lines for the progress chart. Pre-computed on the
+  // server so the client renders without re-running cut logic:
+  //   levels set       → up to 3 lines (reached + next 1-2 above PB).
+  //                      If the swimmer hasn't reached any cut, up to the
+  //                      three slowest levels that exist for this event.
+  //   qualifying set   → the single cut (one line), when present.
+  // Empty array when hasCut === false. Ordered slowest-first so the
+  // client can lay them out top-to-bottom with the fastest cut on top.
+  chartCutLines: z.array(
+    z.object({
+      levelName: z.string().min(1),
+      cutHundredths: z.number().int().positive(),
+      cutString: z.string().min(1),
+    }),
+  ),
 });
 export type TimesViewEventSetChip = z.infer<typeof TimesViewEventSetChipSchema>;
 
