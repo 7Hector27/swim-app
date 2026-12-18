@@ -222,7 +222,7 @@ describe("GET /coach/swimmers/:id/times-view", () => {
         sex: "female",
       });
 
-      const { bbHundredths, aHundredths } = await seedUsaCuts50FreeGirls10Under();
+      await seedUsaCuts50FreeGirls10Under();
       // Pick a PB between BB (3400) and A (3200): 3412 (34.12). Expected
       // next=A, reached=BB, bar fills (3400-3412 = negative dropped? No,
       // dropped = 3400 - 3412 is negative! The PB is slower than BB. Wait
