@@ -1554,7 +1554,7 @@ meetsRouter.get(
         if (isPbAtThisMeet) pbCount += 1;
 
         // Timestring: server-built so DQ rows always say "DQ" / "DQ · 34.12".
-        const timeString = buildSwimTimeString(swim.timeHundredths, swim.isDq);
+        const timeString = swimTimeDisplay(swim.timeHundredths, swim.isDq);
 
         // Chip defaults. Overlaid per set kind below.
         let reachedLevelName: string | null = null;
@@ -1767,12 +1767,3 @@ meetsRouter.get(
   }),
 );
 
-// "DQ" for a disqualified swim with no measured time; "DQ · <time>" when a
-// time was recorded alongside the DQ; formatted time otherwise. Mirrors
-// the helper at the top of this file (kept private so both call sites use
-// the same wording).
-function buildSwimTimeString(timeHundredths: number | null, isDq: boolean): string {
-  if (timeHundredths === null) return "DQ";
-  if (isDq) return `DQ · ${formatSwimTime(timeHundredths)}`;
-  return formatSwimTime(timeHundredths);
-}
