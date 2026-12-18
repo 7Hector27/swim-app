@@ -546,7 +546,20 @@ Parent progress page gets the same section but read-only (no "Edit goal" button 
 
 ## Phase 1 progress (resume marker)
 
-Context-clear marker: Phase 1 is partially done on `feature/time-standards`. Use this section to pick up without re-reading the whole plan.
+**Status: Phase 1 complete.** All six resume-plan items done; `pnpm typecheck`, `pnpm lint`, `pnpm test` (1880 unit tests), `pnpm test:integration` (646 tests), and `pnpm --filter web build` all pass. Standards loaded into dev DB (54322) and test DB (54422) — both report 2,892 rows in `standard_cuts`.
+
+Later-phase work still ahead: cut logic + unit tests in `packages/shared` (Phase 2), new-meet / meet-detail / enter-times UI (Phase 3), swimmer Times tab rewrite (Phase 4), `/coach/times` board (Phase 5), `/coach/standards` admin (Phase 6), Hy-Tek import (Phase 7).
+
+### Phase 1 close-out commits (on top of `wip: phase 1 in progress`)
+
+- `chore: enforce LF line endings via .gitattributes`
+- `chore(api,web): finish meets rename and DQ shape through consumers`
+- `feat(api): filter DQ and non-meet swims from every PB and cut query`
+- `feat(api): enforce swum_on BETWEEN start_date AND end_date`
+- `feat(api): point Master board at standard_cuts via the usa-swimming set`
+- `test: update fixtures for start/end dates and meetStartDate rename`
+
+### Previous WIP context (preserved for history)
 
 ### Committed on this branch (on top of dev)
 
