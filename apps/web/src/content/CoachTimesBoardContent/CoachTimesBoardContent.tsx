@@ -80,6 +80,13 @@ function BoardBody({ data }: BoardBodyProps) {
 
   const { filters, set, summary, closestToCut, agingUpSoon, recentMeets } = data;
 
+  // Qualifying sets (ISL today) don't have ordered levels. "Cut" copy only
+  // reads right for levels sets like USA Swimming; swap in "qualifying"
+  // labels for the two surfaces where the distinction shows.
+  const isQualifying = set?.kind === "qualifying";
+  const closestHeading = isQualifying ? "Closest to qualifying" : "Closest to a cut";
+  const withinOneSecondLabel = isQualifying ? "within 1 s of qualifying" : "within 1 s of a cut";
+
   const closestShown = useMemo(() => {
     if (showAllClosest) return closestToCut;
     return closestToCut.slice(0, CLOSEST_INITIAL);
@@ -196,7 +203,7 @@ function BoardBody({ data }: BoardBodyProps) {
                 {summary.withinOneSecondCount}
               </span>
               <span className="text-xs text-text-secondary">
-                swimmer{summary.withinOneSecondCount === 1 ? "" : "s"} within 1 s of a cut
+                swimmer{summary.withinOneSecondCount === 1 ? "" : "s"} {withinOneSecondLabel}
               </span>
             </div>
             <div className="bg-surface-soft rounded-card p-4 flex flex-col gap-1">
@@ -216,14 +223,14 @@ function BoardBody({ data }: BoardBodyProps) {
 
           {/* Two-column grid on desktop; stacked on mobile. */}
           <div className="grid grid-cols-1 gap-8 desktop:grid-cols-2 desktop:gap-10">
-            {/* Closest to a cut */}
+            {/* Closest to a cut (or "qualifying" for qualifying sets). */}
             <section className="flex flex-col gap-3">
               <div className="flex flex-col gap-0.5">
                 <h2
                   className="font-heading font-semibold text-xl text-heading"
                   style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
                 >
-                  Closest to a cut
+                  {closestHeading}
                 </h2>
                 <p className="text-xs text-text-secondary">
                   Smallest gap first. Tap a swimmer for their times.
