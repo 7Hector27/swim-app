@@ -3,19 +3,23 @@
 // Two modes:
 //
 //   --parse --file <path> --set-key <key>
-//     Read a USA Swimming motivational-standards PDF, produce one CSV per
-//     course under data/time-standards/parsed/. Rows are validated:
-//      - girls and boys row counts per age-group block must match
-//      - cuts for each event must be strictly faster B → BB → A → AA → AAA → AAAA
-//     Relay rows (FR-R, MED-R) and missing events are skipped silently.
+//     For set-key=usa-swimming: read the USA Swimming motivational-standards
+//     PDF and emit one CSV per course under data/time-standards/parsed/.
+//     Rows are validated: girls and boys row counts per age-group block
+//     must match, and cuts for each event must be strictly faster
+//     B → BB → A → AA → AAA → AAAA. Relay rows and missing events are
+//     skipped silently.
+//     For set-key=isl: read the ISL qualifying-times CSV (a clean source,
+//     no PDF parsing) and emit the standard loader CSV to
+//     data/time-standards/isl-qualifying.csv.
 //
 //   --load --file <csv>
 //     Idempotent upsert into standard_cuts, resolving set_key / level_name /
 //     age_group_key to foreign keys. Fails loudly if any key is unknown.
 //
-// Requires `pdftotext` (poppler) for --parse. Only the raw PDF path uses it;
-// --load reads the committed CSV without external tooling, so prod seeding
-// never needs poppler.
+// Requires `pdftotext` (poppler) only for the USA PDF path; --load and the
+// ISL parse path read text with no external tooling, so prod seeding never
+// needs poppler.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,7 +87,6 @@ type Sex = "female" | "male";
 // B/BB/A/AA/AAA/AAAA — girls are read left-to-right (slow → fast), boys
 // right-to-left on the page. The parser normalizes both to slow → fast.
 const LEVELS_SLOW_TO_FAST = ["B", "BB", "A", "AA", "AAA", "AAAA"] as const;
-type LevelName = (typeof LEVELS_SLOW_TO_FAST)[number];
 
 // Age-group keys match the seeded standard_set_age_groups rows for
 // 'usa-swimming'. The PDF renders them with varied punctuation
@@ -98,7 +101,10 @@ const AGE_GROUP_KEY_BY_LABEL: ReadonlyMap<string, string> = new Map([
 
 interface ParsedCut {
   setKey: string;
-  levelName: LevelName;
+  // String not LevelName: USA uses B..AAAA, ISL uses "ISL Champs", future sets
+  // bring their own. Downstream helpers that need to sort by a known tier
+  // (USA only) narrow via LEVELS_SLOW_TO_FAST.indexOf().
+  levelName: string;
   ageGroupKey: string;
   eventDistance: number;
   eventStroke: Stroke;
@@ -374,7 +380,7 @@ function groupRowsForReview(cuts: ParsedCut[]): EventRow[] {
       };
       byKey.set(key, row);
     }
-    const lvl = LEVELS_SLOW_TO_FAST.indexOf(c.levelName);
+    const lvl = LEVELS_SLOW_TO_FAST.findIndex((name) => name === c.levelName);
     const raw = formatHundredthsForReview(c.cutTimeHundredths);
     if (c.sex === "female") {
       row.girls[lvl] = c.cutTimeHundredths;
@@ -421,8 +427,8 @@ function sortCuts(cuts: ParsedCut[]): ParsedCut[] {
     const strokeB = STROKE_ORDER.get(rowB.eventStroke) ?? 99;
     if (strokeA !== strokeB) return strokeA - strokeB;
     if (rowA.eventDistance !== rowB.eventDistance) return rowA.eventDistance - rowB.eventDistance;
-    const lvlA = LEVELS_SLOW_TO_FAST.indexOf(rowA.levelName);
-    const lvlB = LEVELS_SLOW_TO_FAST.indexOf(rowB.levelName);
+    const lvlA = LEVELS_SLOW_TO_FAST.findIndex((name) => name === rowA.levelName);
+    const lvlB = LEVELS_SLOW_TO_FAST.findIndex((name) => name === rowB.levelName);
     return lvlA - lvlB;
   });
 }
@@ -498,6 +504,178 @@ const AGE_GROUP_LABEL_BY_KEY: Record<(typeof AGE_ORDER)[number], string> = {
   "17-18": "17-18",
 };
 
+// ── ISL CSV parser ───────────────────────────────────────────────────────────
+
+const ISL_STROKE_BY_NAME: ReadonlyMap<string, Stroke> = new Map([
+  ["Butterfly", "fly"],
+  ["Backstroke", "back"],
+  ["Breaststroke", "breast"],
+  ["Freestyle", "free"],
+  ["Individual Medley", "im"],
+]);
+
+const ISL_SEX_BY_NAME: ReadonlyMap<string, Sex> = new Map([
+  ["Girls", "female"],
+  ["Boys", "male"],
+]);
+
+const ISL_AGE_GROUP_KEYS: ReadonlySet<string> = new Set([
+  "5-6",
+  "7-8",
+  "9-10",
+  "11-12",
+  "13-14",
+  "15-18",
+]);
+
+const ISL_LEVEL_NAME = "ISL Champs";
+const ISL_COURSE: Course = "scy";
+
+function parseIslCsv(path: string): ParsedCut[] {
+  const raw = readFileSync(path, "utf8");
+  const lines = raw.split(/\r?\n/).filter((line) => line.length > 0);
+  const [headerLine, ...dataLines] = lines;
+  const expected =
+    "event_number,gender,age_group,distance_yd,stroke,course,qualifying_time";
+  if (headerLine !== expected) {
+    throw new Error(
+      `Unexpected ISL source header.\n  Got:      ${headerLine}\n  Expected: ${expected}`,
+    );
+  }
+
+  const cuts: ParsedCut[] = [];
+  dataLines.forEach((line, index) => {
+    const lineNo = index + 2;
+    const cells = line.split(",");
+    if (cells.length !== 7) {
+      throw new Error(`Line ${lineNo}: expected 7 columns, got ${cells.length}`);
+    }
+    const [, genderStr, ageGroupStr, distanceStr, strokeStr, courseStr, timeStr] =
+      cells as [string, string, string, string, string, string, string];
+
+    const sex = ISL_SEX_BY_NAME.get(genderStr);
+    if (!sex) throw new Error(`Line ${lineNo}: bad gender '${genderStr}'`);
+    if (!ISL_AGE_GROUP_KEYS.has(ageGroupStr)) {
+      throw new Error(`Line ${lineNo}: bad age group '${ageGroupStr}'`);
+    }
+    const eventDistance = Number(distanceStr);
+    if (!Number.isFinite(eventDistance) || eventDistance <= 0) {
+      throw new Error(`Line ${lineNo}: bad distance '${distanceStr}'`);
+    }
+    const stroke = ISL_STROKE_BY_NAME.get(strokeStr);
+    if (!stroke) throw new Error(`Line ${lineNo}: bad stroke '${strokeStr}'`);
+    if (courseStr !== "SCY") {
+      throw new Error(`Line ${lineNo}: unexpected course '${courseStr}'`);
+    }
+    const hundredths = parseTime(timeStr);
+
+    cuts.push({
+      setKey: "isl",
+      levelName: ISL_LEVEL_NAME,
+      ageGroupKey: ageGroupStr,
+      eventDistance,
+      eventStroke: stroke,
+      course: ISL_COURSE,
+      sex,
+      cutTimeHundredths: hundredths,
+    });
+  });
+  return cuts;
+}
+
+function sortIslCuts(cuts: ParsedCut[]): ParsedCut[] {
+  const ageOrder = ["5-6", "7-8", "9-10", "11-12", "13-14", "15-18"];
+  return [...cuts].sort((rowA, rowB) => {
+    const aa = ageOrder.indexOf(rowA.ageGroupKey);
+    const ab = ageOrder.indexOf(rowB.ageGroupKey);
+    if (aa !== ab) return aa - ab;
+    if (rowA.sex !== rowB.sex) return rowA.sex.localeCompare(rowB.sex);
+    const strokeA = STROKE_ORDER.get(rowA.eventStroke) ?? 99;
+    const strokeB = STROKE_ORDER.get(rowB.eventStroke) ?? 99;
+    if (strokeA !== strokeB) return strokeA - strokeB;
+    return rowA.eventDistance - rowB.eventDistance;
+  });
+}
+
+function runParseIsl(args: Args): void {
+  console.log(`Parsing ${basename(args.file)} …`);
+  const cuts = sortIslCuts(parseIslCsv(args.file));
+
+  const outPath = resolve(REPO_ROOT, "data/time-standards/isl-qualifying.csv");
+  writeCsv(outPath, cuts);
+
+  console.log(`\nTotal cuts: ${cuts.length}`);
+  const byAge = new Map<string, number>();
+  for (const cut of cuts) {
+    byAge.set(cut.ageGroupKey, (byAge.get(cut.ageGroupKey) ?? 0) + 1);
+  }
+  console.log("By age group:");
+  for (const age of ["5-6", "7-8", "9-10", "11-12", "13-14", "15-18"]) {
+    const count = byAge.get(age) ?? 0;
+    if (count > 0) console.log(`  ${age}: ${count}`);
+  }
+
+  // Spot checks pulled from the ISL source.
+  const checks: Array<{
+    label: string;
+    expected: number;
+    where: (c: ParsedCut) => boolean;
+  }> = [
+    {
+      label: "5-6 girls 25 FL SCY",
+      expected: 3250,
+      where: (c) =>
+        c.ageGroupKey === "5-6" && c.sex === "female" &&
+        c.eventDistance === 25 && c.eventStroke === "fly",
+    },
+    {
+      label: "9-10 boys 100 IM SCY",
+      expected: 9800,
+      where: (c) =>
+        c.ageGroupKey === "9-10" && c.sex === "male" &&
+        c.eventDistance === 100 && c.eventStroke === "im",
+    },
+    {
+      label: "13-14 boys 50 FR SCY",
+      expected: 3050,
+      where: (c) =>
+        c.ageGroupKey === "13-14" && c.sex === "male" &&
+        c.eventDistance === 50 && c.eventStroke === "free",
+    },
+    {
+      label: "15-18 girls 50 BR SCY",
+      expected: 4000,
+      where: (c) =>
+        c.ageGroupKey === "15-18" && c.sex === "female" &&
+        c.eventDistance === 50 && c.eventStroke === "breast",
+    },
+  ];
+  console.log("\nSpot checks:");
+  let allOk = true;
+  for (const check of checks) {
+    const row = cuts.find(check.where);
+    if (!row) {
+      console.log(`  ✗ ${check.label}: NOT FOUND (expected ${check.expected})`);
+      allOk = false;
+      continue;
+    }
+    const ok = row.cutTimeHundredths === check.expected;
+    const display = formatHundredthsForReview(row.cutTimeHundredths);
+    const expectedDisplay = formatHundredthsForReview(check.expected);
+    console.log(
+      `  ${ok ? "✓" : "✗"} ${check.label}: ${display} (${row.cutTimeHundredths}h) — expected ${expectedDisplay} (${check.expected}h)`,
+    );
+    if (!ok) allOk = false;
+  }
+  if (!allOk) {
+    console.error("\nOne or more spot checks failed.");
+    process.exit(3);
+  }
+
+  console.log("\nWrote:");
+  console.log(`  ${outPath}`);
+}
+
 // ── Modes ────────────────────────────────────────────────────────────────────
 
 function runParse(args: Args): void {
@@ -506,6 +684,11 @@ function runParse(args: Args): void {
     process.exit(1);
   }
   const setKey = args.setKey!;
+
+  if (setKey === "isl") {
+    runParseIsl(args);
+    return;
+  }
 
   console.log(`Parsing ${basename(args.file)} …`);
   const raw = runPdfToText(args.file);

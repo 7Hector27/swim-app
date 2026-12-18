@@ -24,5 +24,9 @@ scripts/seed-*.sql
 # live only on developer machines. The parsed CSVs under
 # data/time-standards/parsed/ are the committed intermediate that prod seeds
 # from. See data/time-standards/source/README.md.
+#
+# ISL qualifying times are published as a small open CSV, so the source
+# file is tracked alongside the parsed loader CSV.
 data/time-standards/source/*
 !data/time-standards/source/README.md
+!data/time-standards/source/isl-qualifying.csv

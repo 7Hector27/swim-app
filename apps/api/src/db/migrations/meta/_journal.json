@@ -736,6 +736,13 @@
       "when": 1797546712988,
       "tag": "0104_meet_swims_is_dq",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797555466996,
+      "tag": "0105_seed_isl_qualifying_standard_set",
+      "breakpoints": true
     }
   ]
 }

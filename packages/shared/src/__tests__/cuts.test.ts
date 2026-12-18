@@ -618,3 +618,56 @@ describe("agingUpSoon", () => {
     expect(result.map((entry) => entry.swimmerId).sort()).toEqual(["a", "b"]);
   });
 });
+
+// ── ISL qualifying set (9-10 50 FR, real cut = 39.00) ────────────────────────
+
+describe("ISL qualifying set (9-10 50 FR = 39.00)", () => {
+  const ISL_LEVEL: Level = { id: "lvl-isl", name: "ISL Champs", displayOrder: 1 };
+  const AG_ISL_9_10: AgeGroup = {
+    id: "ag-isl-9-10",
+    key: "9-10",
+    label: "9-10",
+    minAge: 9,
+    maxAge: 10,
+  };
+  const ISL_SET: ResolvedSet = {
+    id: "set-isl",
+    key: "isl",
+    kind: "qualifying",
+    levels: [ISL_LEVEL],
+    ageGroups: [AG_ISL_9_10],
+  };
+  const cuts = makeLookup([
+    {
+      ageGroupId: AG_ISL_9_10.id,
+      eventDistance: 50,
+      eventStroke: "free",
+      course: "scy",
+      sex: "female",
+      levelId: ISL_LEVEL.id,
+      cutHundredths: 3900,
+    },
+  ]);
+  const baseInput = {
+    ageGroup: AG_ISL_9_10,
+    eventDistance: 50,
+    eventStroke: "free" as const,
+    course: "scy" as const,
+    sex: "female" as const,
+    set: ISL_SET,
+    cuts,
+  };
+
+  it("pb 38.90 → qualified for ISL 9-10 50 FR", () => {
+    const result = cutsForQualifyingSet({ ...baseInput, pbHundredths: 3890 });
+    expect(result.qualified).toBe(true);
+    expect(result.cut?.cutHundredths).toBe(3900);
+    expect(result.secondsAway).toBeNull();
+  });
+
+  it("pb 39.10 → not qualified, 0.10 s away", () => {
+    const result = cutsForQualifyingSet({ ...baseInput, pbHundredths: 3910 });
+    expect(result.qualified).toBe(false);
+    expect(result.secondsAway).toBeCloseTo(0.1, 5);
+  });
+});
