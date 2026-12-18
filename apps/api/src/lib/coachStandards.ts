@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type {
   Course,
   PatchStandardCutBody,
@@ -245,6 +245,7 @@ export async function getStandardsAdminGrid(
           changedAt: standardCutsAudit.changedAt,
         })
         .from(standardCutsAudit)
+        .where(inArray(standardCutsAudit.standardCutId, cutIds))
         .orderBy(asc(standardCutsAudit.changedAt))
     : [];
 
