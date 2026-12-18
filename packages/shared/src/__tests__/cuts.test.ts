@@ -451,6 +451,97 @@ describe("focusEventsForSwimmer", () => {
     expect(result[0]?.label).toBe("2.00 s to WAG");
   });
 
+  it("returns empty when the set has no cuts defined for any of the swimmer's events", () => {
+    const emptyLookup = makeLookup([]);
+    const result = focusEventsForSwimmer({
+      pbsByEvent: [
+        { eventDistance: 100, eventStroke: "back", course: "scy", pbHundredths: 7000 },
+        { eventDistance: 50, eventStroke: "free", course: "scy", pbHundredths: 3400 },
+      ],
+      swimmer,
+      meetStartDate,
+      sets: [USA_SET],
+      cutsBySet: new Map([[USA_SET.id, emptyLookup]]),
+    });
+    expect(result).toEqual([]);
+  });
+
+  it("returns empty when every pb-by-event has no matching cut for its stroke/course", () => {
+    // Lookup only knows about 100 back scy; swimmer's PBs are elsewhere.
+    const sparseLookup = makeLookup([
+      {
+        ageGroupId: AG_11_12.id,
+        eventDistance: 100,
+        eventStroke: "back",
+        course: "scy",
+        sex: "male",
+        levelId: LEVEL_B.id,
+        cutHundredths: 8000,
+      },
+    ]);
+    const result = focusEventsForSwimmer({
+      pbsByEvent: [
+        { eventDistance: 100, eventStroke: "free", course: "scy", pbHundredths: 7000 },
+        { eventDistance: 50, eventStroke: "fly", course: "lcm", pbHundredths: 4000 },
+      ],
+      swimmer,
+      meetStartDate,
+      sets: [USA_SET],
+      cutsBySet: new Map([[USA_SET.id, sparseLookup]]),
+    });
+    expect(result).toEqual([]);
+  });
+
+  it("pure qualifying set: returns only the not-yet-qualified events, ranked by gap", () => {
+    // Two qualifying cuts; swimmer qualifies the first, is close on the
+    // second, further on the third. Only the un-qualified ones come back.
+    const qualCuts = makeLookup([
+      {
+        ageGroupId: AG_11_12.id,
+        eventDistance: 100,
+        eventStroke: "back",
+        course: "scy",
+        sex: "male",
+        levelId: LEVEL_WAG.id,
+        cutHundredths: 7100, // swimmer pb 7000 → qualified
+      },
+      {
+        ageGroupId: AG_11_12.id,
+        eventDistance: 50,
+        eventStroke: "free",
+        course: "scy",
+        sex: "male",
+        levelId: LEVEL_WAG.id,
+        cutHundredths: 3200, // swimmer pb 3400 → 2.00 s away
+      },
+      {
+        ageGroupId: AG_11_12.id,
+        eventDistance: 100,
+        eventStroke: "free",
+        course: "scy",
+        sex: "male",
+        levelId: LEVEL_WAG.id,
+        cutHundredths: 6000, // swimmer pb 7200 → 12.00 s away
+      },
+    ]);
+    const result = focusEventsForSwimmer({
+      pbsByEvent: [
+        { eventDistance: 100, eventStroke: "back", course: "scy", pbHundredths: 7000 },
+        { eventDistance: 50, eventStroke: "free", course: "scy", pbHundredths: 3400 },
+        { eventDistance: 100, eventStroke: "free", course: "scy", pbHundredths: 7200 },
+      ],
+      swimmer,
+      meetStartDate,
+      sets: [QUAL_SET],
+      cutsBySet: new Map([[QUAL_SET.id, qualCuts]]),
+    });
+    // 100 back is skipped (qualified). 50 free (2.00/3400 = 0.059%) ranks
+    // ahead of 100 free (12.00/7200 = 0.167%).
+    expect(result.map((entry) => entry.eventDistance)).toEqual([50, 100]);
+    expect(result[0]?.label).toBe("2.00 s to WAG");
+    expect(result[1]?.label).toBe("12.00 s to WAG");
+  });
+
   it("caps result length at N (default 3)", () => {
     const cutsN = makeLookup([
       {
