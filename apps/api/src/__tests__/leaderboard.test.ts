@@ -74,9 +74,43 @@ function pbsSelect(rows: Array<{ swimmerId: string; eventDistance: number; event
   return { from: vi.fn().mockReturnValue({ where }) };
 }
 
-// Returns standards from a .from() call (no where).
-function standardsSelect(rows: Array<{ standardName: string; eventDistance: number; eventStroke: string; course: string; sex: string; ageGroup: string; cutTimeHundredths: number }>) {
-  const from = vi.fn().mockResolvedValue(rows);
+// Standards-for-set query returns one row per cut joined to its level and
+// age-group bounds. The Master-board loader fires exactly one `.select().from(standardCuts).innerJoin().innerJoin().innerJoin().where()` call; the chain
+// resolves at the final `.where()`.
+function standardsSelect(
+  rows: Array<{
+    standardName: string;
+    eventDistance: number;
+    eventStroke: string;
+    course: string;
+    sex: string;
+    ageGroup: string;
+    cutTimeHundredths: number;
+  }>,
+) {
+  const AGE_BOUNDS: Record<string, { minAge: number | null; maxAge: number | null }> = {
+    "10-under": { minAge: null, maxAge: 10 },
+    "11-12": { minAge: 11, maxAge: 12 },
+    "13-14": { minAge: 13, maxAge: 14 },
+    "15-16": { minAge: 15, maxAge: 16 },
+    "17-18": { minAge: 17, maxAge: 18 },
+  };
+  const loaderRows = rows.map((row) => ({
+    levelName: row.standardName,
+    ageGroupKey: row.ageGroup,
+    ageGroupMinAge: AGE_BOUNDS[row.ageGroup]?.minAge ?? null,
+    ageGroupMaxAge: AGE_BOUNDS[row.ageGroup]?.maxAge ?? null,
+    eventDistance: row.eventDistance,
+    eventStroke: row.eventStroke,
+    course: row.course,
+    sex: row.sex,
+    cutTimeHundredths: row.cutTimeHundredths,
+  }));
+  const where = vi.fn().mockResolvedValue(loaderRows);
+  const innerJoin3 = vi.fn().mockReturnValue({ where });
+  const innerJoin2 = vi.fn().mockReturnValue({ innerJoin: innerJoin3 });
+  const innerJoin1 = vi.fn().mockReturnValue({ innerJoin: innerJoin2 });
+  const from = vi.fn().mockReturnValue({ innerJoin: innerJoin1 });
   return { from };
 }
 

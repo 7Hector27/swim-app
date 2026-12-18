@@ -41,7 +41,7 @@ const app = createApp(logger);
 //
 //   1. club registrations          (where → empty → early return)
 //   2. isl registrations           (where → empty → early return)
-//   3. master standards            (from, no where)
+//   3. master standards            (3 innerJoins + where → empty cut rows)
 //   4. master eligibleSwimmers     (where → empty, skips fetchPbs)
 //
 // The order is fixed because Promise.all fires the loaders synchronously
@@ -49,12 +49,18 @@ const app = createApp(logger);
 // started in that order inside master's own Promise.all).
 function emptyLoaderSequence() {
   const emptyWhere = () => ({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) });
-  const emptyFrom = () => ({ from: vi.fn().mockResolvedValue([]) });
+  const emptyStandardsFrom = () => {
+    const where = vi.fn().mockResolvedValue([]);
+    const innerJoin3 = vi.fn().mockReturnValue({ where });
+    const innerJoin2 = vi.fn().mockReturnValue({ innerJoin: innerJoin3 });
+    const innerJoin1 = vi.fn().mockReturnValue({ innerJoin: innerJoin2 });
+    return { from: vi.fn().mockReturnValue({ innerJoin: innerJoin1 }) };
+  };
   mockDbSelect
-    .mockReturnValueOnce(emptyWhere())   // club registrations
-    .mockReturnValueOnce(emptyWhere())   // isl registrations
-    .mockReturnValueOnce(emptyFrom())    // master standards
-    .mockReturnValueOnce(emptyWhere());  // master eligibleSwimmers
+    .mockReturnValueOnce(emptyWhere())             // club registrations
+    .mockReturnValueOnce(emptyWhere())             // isl registrations
+    .mockReturnValueOnce(emptyStandardsFrom())     // master standards (new schema)
+    .mockReturnValueOnce(emptyWhere());            // master eligibleSwimmers
 }
 
 beforeEach(() => {

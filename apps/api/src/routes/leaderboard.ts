@@ -2,7 +2,7 @@ import { Router } from "express";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import rateLimit from "express-rate-limit";
 import { db } from "../db/client";
-import { leagueRegistrations, motivationalStandards, swimmers } from "../db/schema";
+import { leagueRegistrations, swimmers } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { isActiveSwimmer } from "../db/queries";
@@ -23,13 +23,14 @@ import {
   formatSwimTime,
 } from "@swim-app/shared";
 import {
-  type RawStandard,
+  ageGroupKeyFor,
   fetchPbs,
   applyFilters,
   assignRanks,
   assignMasterRanks,
   filterByEventListThreshold,
   highestStandard,
+  loadStandardsForSet,
 } from "../lib/leaderboard";
 
 export const leaderboardRouter = Router();
@@ -130,18 +131,8 @@ async function loadLeagueBoardRows(league: "club" | "summer_league"): Promise<Cl
 async function loadMasterBoardRows(): Promise<MasterRow[]> {
   const today = todayLA();
 
-  const [allStandardsRaw, eligibleSwimmers] = await Promise.all([
-    db
-      .select({
-        standardName: motivationalStandards.standardName,
-        eventDistance: motivationalStandards.eventDistance,
-        eventStroke: motivationalStandards.eventStroke,
-        course: motivationalStandards.course,
-        sex: motivationalStandards.sex,
-        ageGroup: motivationalStandards.ageGroup,
-        cutTimeHundredths: motivationalStandards.cutTimeHundredths,
-      })
-      .from(motivationalStandards),
+  const [{ ageGroups: usaAgeGroups, standards: allStandards }, eligibleSwimmers] = await Promise.all([
+    loadStandardsForSet("usa-swimming", today),
     db
       .select({
         id: swimmers.id,
@@ -153,23 +144,28 @@ async function loadMasterBoardRows(): Promise<MasterRow[]> {
       .from(swimmers)
       .where(and(isActiveSwimmer, eq(swimmers.isPublic, true))),
   ]);
-  const allStandards = allStandardsRaw as RawStandard[];
 
   const pbs = await fetchPbs(eligibleSwimmers.map((swimmer) => swimmer.id));
   const swimmerMap = new Map(eligibleSwimmers.map((swimmer) => [swimmer.id, swimmer]));
 
   // ADR 023 (decided): master board no longer requires standards. Every
   // eligible swimmer with a meet time appears. A standard is attached when
-  // one exists for the row's (event, stroke, course, sex, age) and the PB
-  // meets its cut; otherwise it's null and the row is ranked purely by time.
+  // one exists for the row's (event, stroke, course, sex, USA age bracket)
+  // and the PB meets its cut; otherwise it's null and the row is ranked
+  // purely by time. The row's displayed `ageGroup` is still the legacy
+  // 6-bucket enum so the public response schema is unchanged; the USA age
+  // bracket is used only to look up cuts.
   return pbs.flatMap((pb) => {
     const swimmer = swimmerMap.get(pb.swimmerId);
     if (!swimmer) return [];
     const ageGroup = ageToGroup(calculateAge(swimmer.birthDate, today));
     if (!ageGroup) return [];
-    const standard = allStandards.length === 0
-      ? null
-      : highestStandard(pb, swimmer.sex, ageGroup, allStandards);
+    const usaKey =
+      allStandards.length === 0 ? null : ageGroupKeyFor(swimmer.birthDate, today, usaAgeGroups);
+    const standard =
+      allStandards.length === 0 || usaKey === null
+        ? null
+        : highestStandard(pb, swimmer.sex, usaKey, allStandards);
     return [{
       firstName: swimmer.firstName,
       lastInitial: swimmer.lastName.charAt(0).toUpperCase(),
