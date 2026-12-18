@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef } from "react";
 import Link from "next/link";
-import type { Course, MeetResponse } from "@swim-app/shared";
+import { formatDateRange, type Course, type MeetResponse } from "@swim-app/shared";
 
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { createMeet, deleteMeet } from "./actions";
-import type { CreateMeetState, DeleteMeetState } from "./actions";
+import { deleteMeet } from "./actions";
+import type { DeleteMeetState } from "./actions";
 
 const COURSE_LABELS: Record<Course, string> = {
   scy: "SCY",
@@ -16,152 +16,6 @@ const COURSE_LABELS: Record<Course, string> = {
 
 interface CoachMeetsContentProps {
   meets: MeetResponse[];
-}
-
-// Inline create form. Every field is fully controlled by local state —
-// nothing uses `defaultValue`. The post-submit form-reset behavior of
-// `<form action={fn}>` in React 19 can only wipe uncontrolled fields,
-// so controlled state is what makes the "an error never clears a field"
-// rule hold.
-function CreateMeetForm() {
-  const [state, action, isPending] = useActionState<CreateMeetState, FormData>(createMeet, {
-    status: "idle",
-  });
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [meetDate, setMeetDate] = useState("");
-  const [course, setCourse] = useState<Course>("scy");
-  const errorRef = useRef<HTMLParagraphElement>(null);
-  const didOpenRef = useRef(false);
-
-  // Reset only when the user actually opens the form (false → true). Never
-  // triggered by an error state transition; state stays put on failure.
-  useEffect(() => {
-    if (!open) {
-      didOpenRef.current = false;
-      return;
-    }
-    if (didOpenRef.current) return;
-    didOpenRef.current = true;
-    setName("");
-    setMeetDate("");
-    setCourse("scy");
-  }, [open]);
-
-  useEffect(() => {
-    if (state.status === "success") setOpen(false);
-  }, [state.status]);
-
-  useEffect(() => {
-    if (state.status === "error") errorRef.current?.focus();
-  }, [state]);
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text"
-      >
-        Create meet
-      </button>
-    );
-  }
-
-  return (
-    <form
-      action={action}
-      className="flex flex-col gap-4 p-5 rounded-card border border-border bg-background w-full"
-    >
-      <h2
-        className="font-heading font-semibold text-lg text-heading"
-        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-      >
-        New meet
-      </h2>
-
-      <div className="flex flex-col gap-1">
-        <label htmlFor="meet-name" className="text-sm font-semibold text-text">
-          Name
-        </label>
-        <input
-          id="meet-name"
-          name="name"
-          type="text"
-          required
-          placeholder="e.g. Spring Invitational"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-        />
-      </div>
-
-      <div className="flex flex-col gap-3 tablet:flex-row">
-        <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-date" className="text-sm font-semibold text-text">
-            Date
-          </label>
-          <input
-            id="meet-date"
-            name="meetDate"
-            type="date"
-            required
-            value={meetDate}
-            onChange={(event) => setMeetDate(event.target.value)}
-            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-course" className="text-sm font-semibold text-text">
-            Course
-          </label>
-          <select
-            id="meet-course"
-            name="course"
-            required
-            value={course}
-            onChange={(event) => setCourse(event.target.value as Course)}
-            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-          >
-            <option value="scy">SCY (Short Course Yards)</option>
-            <option value="scm">SCM (Short Course Meters)</option>
-            <option value="lcm">LCM (Long Course Meters)</option>
-          </select>
-        </div>
-      </div>
-
-      {state.status === "error" && (
-        <p
-          ref={errorRef}
-          role="alert"
-          aria-live="assertive"
-          tabIndex={-1}
-          style={{ outline: "none" }}
-          className="text-sm text-danger"
-        >
-          {state.message}
-        </p>
-      )}
-
-      <div className="flex flex-col gap-2 tablet:flex-row tablet:gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button disabled:opacity-60 bg-button-primary-background text-button-primary-text w-full tablet:w-auto"
-        >
-          {isPending ? "Creating…" : "Create meet"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-semibold text-sm rounded-button border border-button-outline text-button-outline w-full tablet:w-auto"
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
 }
 
 function MeetRow({ meet }: { meet: MeetResponse }) {
@@ -188,7 +42,8 @@ function MeetRow({ meet }: { meet: MeetResponse }) {
           {meet.name}
         </Link>
         <p className="text-xs text-text-secondary">
-          {meet.meetDate} · {COURSE_LABELS[meet.course]}
+          {formatDateRange(meet.startDate, meet.endDate)}
+          {" · "}{COURSE_LABELS[meet.course]}
           {meet.swimCount > 0 && ` · ${meet.swimCount} result${meet.swimCount === 1 ? "" : "s"}`}
         </p>
       </div>
@@ -229,7 +84,7 @@ function MeetRow({ meet }: { meet: MeetResponse }) {
 
 export default function CoachMeetsContent({ meets }: CoachMeetsContentProps) {
   // Newest first.
-  const sorted = [...meets].sort((a, b) => b.meetDate.localeCompare(a.meetDate));
+  const sorted = [...meets].sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   return (
     <div className="flex flex-col flex-1">
@@ -242,7 +97,12 @@ export default function CoachMeetsContent({ meets }: CoachMeetsContentProps) {
             >
               Meets
             </h1>
-            <CreateMeetForm />
+            <Link
+              href="/coach/meets/new"
+              className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text"
+            >
+              Create meet
+            </Link>
           </div>
 
           {sorted.length === 0 ? (

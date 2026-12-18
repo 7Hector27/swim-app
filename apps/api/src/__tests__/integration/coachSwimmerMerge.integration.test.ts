@@ -426,6 +426,7 @@ describe("POST /coach/swimmers/:sourceId/merge", () => {
       .where(eq(meetSwims.swimmerId, destinationId));
     const times50 = dest50Rows
       .map((row) => row.timeHundredths)
+      .filter((value): value is number => value !== null)
       .sort((a, b) => a - b);
     expect(times50).toContain(3500);
     expect(times50).toContain(3600);

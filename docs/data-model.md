@@ -1102,14 +1102,16 @@ RLS is enabled.
 
 ### `meets`
 
-One row per swim meet. Coach-created. Meets with at least one associated swim cannot be deleted.
+One row per swim meet. Coach-created. Meets with at least one associated swim cannot be deleted. See ADR 039.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
 | `name` | `text` | no | — | e.g. "Summer Champs" |
-| `meet_date` | `date` | no | — | Date of the meet (YYYY-MM-DD) |
+| `start_date` | `date` | no | — | First day of the meet (YYYY-MM-DD). Also the anchor date for standards age-group matching. |
+| `end_date` | `date` | no | — | Last day of the meet. `CHECK (end_date >= start_date)`. For a one-day meet this equals `start_date`. |
 | `course` | `course` | no | — | Enum: `scy`, `scm`, `lcm` |
+| `standard_set_id` | `uuid` | no | — | FK → `standard_sets.id` (restrict on delete). The set used for chip rendering on results / entry screens. Defaults to the active `usa-swimming` set on create. Changing it on an existing meet re-renders chips without touching any `standard_cuts` rows or PBs. |
 | `created_by` | `uuid` | no | — | FK → `profiles.id` (restrict on delete). Coach who created the meet. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
@@ -1117,16 +1119,39 @@ One row per swim meet. Coach-created. Meets with at least one associated swim ca
 RLS is enabled. Policies TBD.
 
 **API behaviour:**
-- `GET /coach/meets` — list all meets ordered by `meet_date`.
-- `POST /coach/meets` — create a meet.
+- `GET /coach/meets` — list all meets ordered by `start_date`.
+- `POST /coach/meets` — create a meet. Accepts `endDate` (optional, defaults to `startDate`) and `standardSetId` (optional, defaults to the active USA Swimming set).
 - `GET /coach/meets/:id` — meet details including all swims for active swimmers, ordered by `swum_on` then event.
+- `GET /coach/meets/:id/results` — per-swimmer result cards with level / cut chips rendered against the meet's standard set.
+- `GET /coach/meets/:id/entries` + `PUT /coach/meets/:id/entries` — read / replace the roster of swimmers entered at this meet.
 - `DELETE /coach/meets/:id` — delete a meet. Returns 422 `meet_has_swims` if any swims are recorded for it.
+
+**Meet-day age for standards:** always the swimmer's age on `start_date`, not any mid-meet date. The shared `ageOnDate` helper in `packages/shared/src/lib/cuts.ts` is the single source of truth.
+
+---
+
+### `meet_entries`
+
+Who is swimming at a meet. Powers the "X of Y entered" progress on the results page and the swimmer order on the enter-times screen. Optional per meet: an empty entries list for a meet means "every active swimmer is potentially entered." See ADR 039.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `meet_id` | `uuid` | no | — | FK → `meets.id` (cascade on delete). |
+| `swimmer_id` | `uuid` | no | — | FK → `swimmers.id` (restrict on delete). |
+| `created_by` | `uuid` | no | — | FK → `profiles.id` (restrict on delete). |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
+
+Constraints: `UNIQUE (meet_id, swimmer_id)`. Indexed on `meet_id`.
+
+RLS is enabled.
 
 ---
 
 ### `meet_swims`
 
-One row per timed swim. A swim may be a meet swim (`swim_type = 'meet'`, requires `meet_id`) or a practice swim (`swim_type = 'practice'`, `meet_id` is null). Practice swims are excluded from personal bests.
+One row per timed swim. Always carries a `meet_id` (ADR 0045 removed the practice-swim path; `swim_type` is hardcoded `'meet'` on every insert). Disqualified swims are kept in the table with `is_dq = true`; a DQ is allowed to have no time. DQ swims are excluded from personal bests and from standards matching. See ADR 039.
 
 Times are stored as integer hundredths of a second (e.g. 6234 = 1:02.34). The `formatSwimTime` / `parseSwimTime` helpers in `packages/shared` convert between this integer and human-readable strings.
 
@@ -1134,13 +1159,14 @@ Times are stored as integer hundredths of a second (e.g. 6234 = 1:02.34). The `f
 |---|---|---|---|---|
 | `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
 | `swimmer_id` | `uuid` | no | — | FK → `swimmers.id` (restrict on delete) |
-| `meet_id` | `uuid` | yes | — | FK → `meets.id` (restrict on delete). Null for practice swims. |
-| `swim_type` | `swim_type` | no | `meet` | Enum: `meet`, `practice` |
+| `meet_id` | `uuid` | no | — | FK → `meets.id` (restrict on delete). |
+| `swim_type` | `swim_type` | no | `meet` | Enum: `meet`, `practice`. API inserts `meet` only (ADR 0045); historical `practice` rows remain in the enum for read compatibility. |
 | `event_distance` | `integer` | no | — | Distance in yards/meters (e.g. 50, 100, 200, 400) |
 | `event_stroke` | `swim_stroke` | no | — | Enum: `free`, `back`, `breast`, `fly`, `im` |
 | `course` | `course` | no | — | Enum: `scy`, `scm`, `lcm` |
-| `swum_on` | `date` | no | — | Date the swim was performed. Must be ≥ `meets.meet_date` for meet swims. |
-| `time_hundredths` | `integer` | no | — | Elapsed time in hundredths of a second |
+| `swum_on` | `date` | no | — | Date the swim was performed. Must be `BETWEEN meets.start_date AND meets.end_date`. |
+| `time_hundredths` | `integer` | yes | — | Elapsed time in hundredths of a second. Nullable only when `is_dq = true`. Table-level `CHECK (is_dq OR time_hundredths IS NOT NULL)`. |
+| `is_dq` | `boolean` | no | `false` | True = disqualified. DQ swims are excluded from PBs and standards matching everywhere. UI renders `"DQ"` when the time is also null, `"DQ · 34.12"` when the coach entered a time first and then tapped DQ. |
 | `created_by` | `uuid` | no | — | FK → `profiles.id` (restrict on delete). Coach who recorded the swim. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
@@ -1150,33 +1176,113 @@ RLS is enabled. Policies TBD.
 **Valid events:** Not all distance/stroke combinations are legal. The `isValidEvent` helper in `packages/shared` enforces the catalog. For example, 50 IM is not a valid event.
 
 **API behaviour:**
-- `GET /coach/swimmers/:id/meet-swims` — all swims for a swimmer (meet and practice), plus personal bests (fastest `time_hundredths` per `event_distance` / `event_stroke` / `course` across meet swims only).
-- `POST /coach/swimmers/:id/meet-swims` — record a swim. Validates event, time string, and (for meet swims) that `swum_on ≥ meet_date`.
-- `PATCH /coach/swimmers/:id/meet-swims/:swimId` — update time, date, or event. At least one field required. Re-validates event and time after merge.
+- `GET /coach/swimmers/:id/meet-swims` — all swims for a swimmer, plus personal bests (fastest `time_hundredths` per `event_distance` / `event_stroke` / `course` across non-DQ meet swims only).
+- `POST /coach/swimmers/:id/meet-swims` — record a swim. Validates event, time string (optional when `isDq=true`), and that `swum_on` lies within the meet's date range.
+- `PATCH /coach/swimmers/:id/meet-swims/:swimId` — update time, date, DQ flag, or event. At least one field required. Re-validates event, date, and time after merge.
 - `DELETE /coach/swimmers/:id/meet-swims/:swimId` — delete a swim. Swim must belong to the given swimmer.
 
 ---
 
-### `motivational_standards`
+### Standards: `standard_sets`, `standard_set_levels`, `standard_set_age_groups`, `standard_cuts`, `standard_cuts_audit`
 
-Reference data table for USA Swimming-style motivational time standards. Seeded empty; standards are loaded separately.
+Multi-set model for time standards. One `standard_sets` row per published cut set, each with its own levels and age-group brackets. Replaces the single-set `motivational_standards` table. See ADR 039.
+
+#### `standard_sets`
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
-| `standard_name` | `standard_name` | no | — | Enum: `B`, `BB`, `A`, `AA`, `AAA`, `AAAA` (ascending speed) |
-| `event_distance` | `integer` | no | — | Distance in yards/meters |
-| `event_stroke` | `swim_stroke` | no | — | Enum: `free`, `back`, `breast`, `fly`, `im` |
-| `course` | `course` | no | — | Enum: `scy`, `scm`, `lcm` |
-| `sex` | `sex` | no | — | Enum: `female`, `male` |
-| `age_group` | `text` | no | — | One of: `6-under`, `7-8`, `9-10`, `11-12`, `13-14`, `15-18` |
-| `cut_time_hundredths` | `integer` | no | — | Maximum qualifying time in hundredths of a second (≤ this value passes) |
+| `key` | `text` | no | — | Short slug (`usa-swimming`, `isl-standards`, `scs-8u`, `scs-championship`). |
+| `name` | `text` | no | — | Human label for pickers and chips. |
+| `kind` | `standard_set_kind` | no | — | Enum: `levels` (N ordered levels, e.g. B..AAAA) or `qualifying` (single cut per event, e.g. ISL Champs). Cut logic branches on this. |
+| `valid_from` | `date` | no | — | First day the set applies. Lookup picks the row whose `[valid_from, valid_to]` contains the meet date. |
+| `valid_to` | `date` | no | — | Last day the set applies. `CHECK (valid_to >= valid_from)`. |
+| `created_by` | `uuid` | yes | — | FK → `profiles.id` (restrict on delete). |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
 
-Constraints: `UNIQUE (standard_name, event_distance, event_stroke, course, sex, age_group)`.
+Constraints: `UNIQUE (key, valid_from)`. Lets a mid-period amendment land as an overlapping row (same key, later `valid_from`) that wins the lookup.
 
-RLS is enabled. Policies TBD.
+#### `standard_set_levels`
+
+Levels within a set. For USA Swimming: `B, BB, A, AA, AAA, AAAA` with `display_order 1..6` (slowest → fastest). For a qualifying set: a single row like `ISL Champs` with `display_order 1`.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `standard_set_id` | `uuid` | no | — | FK → `standard_sets.id` (cascade on delete). |
+| `name` | `text` | no | — | Short label. |
+| `display_order` | `integer` | no | — | Rank within the set. Higher = faster. Cut logic sorts on this (no hard-coded tier names). |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
+
+Constraints: `UNIQUE (standard_set_id, name)` and `UNIQUE (standard_set_id, display_order)`.
+
+#### `standard_set_age_groups`
+
+Age brackets within a set. Per-set because each publisher draws boundaries differently.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `standard_set_id` | `uuid` | no | — | FK → `standard_sets.id` (cascade on delete). |
+| `key` | `text` | no | — | Slug: `10-under`, `11-12`, `13-14`, etc. |
+| `label` | `text` | no | — | Human label: `10 & under`, `11-12`. |
+| `min_age` | `integer` | yes | — | Lower bound inclusive. Null means unbounded. |
+| `max_age` | `integer` | yes | — | Upper bound inclusive. Null means unbounded. |
+| `display_order` | `integer` | no | — | Rank for pickers. |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
+
+Constraints: `UNIQUE (standard_set_id, key)`.
+
+#### `standard_cuts`
+
+One cut time for a `(set, level, age_group, event, course, sex)` tuple. Replaces `motivational_standards`.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `standard_set_id` | `uuid` | no | — | FK → `standard_sets.id` (cascade on delete). |
+| `standard_level_id` | `uuid` | no | — | FK → `standard_set_levels.id` (restrict on delete). |
+| `age_group_id` | `uuid` | no | — | FK → `standard_set_age_groups.id` (restrict on delete). |
+| `event_distance` | `integer` | no | — | |
+| `event_stroke` | `swim_stroke` | no | — | |
+| `course` | `course` | no | — | |
+| `sex` | `sex` | no | — | |
+| `cut_time_hundredths` | `integer` | no | — | Maximum qualifying time. `CHECK (> 0)`. |
+| `created_by` | `uuid` | yes | — | FK → `profiles.id` (restrict on delete). |
+| `created_at` | `timestamptz` | no | `now()` | |
+| `updated_at` | `timestamptz` | no | `now()` | Auto-updated |
+
+Constraints: `UNIQUE (standard_set_id, standard_level_id, age_group_id, event_distance, event_stroke, course, sex)`.
+
+**Order invariant.** Within a `levels` set, the cuts for a `(set, age_group, event, course, sex)` slice must stay strictly faster from slow level to fast level. The `/coach/standards` admin surface enforces this inside a transaction that locks the full slice with `SELECT ... FOR UPDATE on standard_cuts`. See ADR 039.
+
+#### `standard_cuts_audit`
+
+One row per edit on a `standard_cuts` row. Written in the same `db.transaction()` as the cut UPDATE (CLAUDE.md audit-log rule).
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
+| `standard_cut_id` | `uuid` | no | — | FK → `standard_cuts.id` (cascade on delete). |
+| `previous_cut_hundredths` | `integer` | no | — | Value before this edit. The earliest row per cut is the "original" the reset action restores to. |
+| `new_cut_hundredths` | `integer` | no | — | Value after this edit. |
+| `changed_by` | `uuid` | yes | — | FK → `profiles.id` (**set null** on delete, migration 0107). Coach account deletion must not be blocked by audit rows. |
+| `changed_at` | `timestamptz` | no | `now()` | |
+| `reason` | `text` | yes | — | Free-text note. `reset_to_original` for reset rows. |
+
+RLS is enabled on all five tables.
+
+**API behaviour:**
+- `GET /coach/standards/sets` — list every set with its levels, age groups, and the courses that actually have cuts loaded.
+- `GET /coach/standards?setId=&course=&ageGroupId=&sex=` — grid for a slice: rows = events, columns = levels for `levels` sets (single column for `qualifying`).
+- `PATCH /coach/standards/:cutId` — edit one cut. Validates positive time + the strictly-faster invariant inside a transaction that locks the slice. Writes `standard_cuts_audit` in the same transaction.
+- `POST /coach/standards/:cutId/reset` — restore the earliest audit row's `previous_cut_hundredths`. Audited. Rejected with the same 422 shape as a normal edit if restoring would break order.
+- `GET /coach/standards/:cutId/audit` — audit history for the drawer.
+
+All endpoints are coach-only through the `/coach` mount.
 
 ---
 

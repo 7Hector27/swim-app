@@ -1,6 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 // mockUseActionState lets individual tests inject a specific action state.
 // All other tests get the idle default set in beforeEach.
@@ -29,7 +28,6 @@ vi.mock("@/content/CoachMeetsContent/actions", async () => {
 });
 
 import CoachMeetsContent from "../content/CoachMeetsContent/CoachMeetsContent";
-import CoachMeetDetailContent from "../content/CoachMeetDetailContent/CoachMeetDetailContent";
 import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
@@ -51,11 +49,15 @@ const SWIM_ID = "33333333-0000-0000-0000-000000000001";
 
 const now = "2025-01-01T00:00:00.000Z";
 
+const STANDARD_SET_ID = "cccccccc-0000-0000-0000-000000000001";
+
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
-  meetDate: "2025-03-15",
+  startDate: "2025-03-15",
+  endDate: "2025-03-15",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   swimCount: 1,
   createdAt: now,
   updatedAt: now,
@@ -69,12 +71,13 @@ const testSwim = {
   swimType: "meet" as const,
   meetId: MEET_ID,
   meetName: "Spring Invitational",
-  meetDate: "2025-03-15",
+  meetStartDate: "2025-03-15",
   eventDistance: 100,
   eventStroke: "free" as const,
   course: "scy" as const,
   timeHundredths: 5830,
   timeString: "58.30",
+  isDq: false,
   swumOn: "2025-03-15",
   createdAt: now,
 };
@@ -119,51 +122,24 @@ describe("CoachMeetsContent", () => {
     expect(screen.getByText(/no meets yet/i)).toBeInTheDocument();
   });
 
-  it("renders a meet row with name and date", () => {
+  it("renders a meet row with name and date range", () => {
     render(<CoachMeetsContent meets={[testMeet]} />);
     expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
-    expect(screen.getByText(/2025-03-15/)).toBeInTheDocument();
+    // Dates render via formatDateRange, never ISO.
+    expect(screen.getByText(/Mar 15/)).toBeInTheDocument();
+    expect(screen.queryByText(/2025-03-15/)).not.toBeInTheDocument();
   });
 
-  it("renders the Create meet button", () => {
+  it("renders a Create meet link pointing at /coach/meets/new", () => {
     render(<CoachMeetsContent meets={[]} />);
-    expect(screen.getByRole("button", { name: /create meet/i })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /create meet/i });
+    expect(link).toHaveAttribute("href", "/coach/meets/new");
   });
 
   it("links each meet to its detail page", () => {
     render(<CoachMeetsContent meets={[testMeet]} />);
     const link = screen.getByRole("link", { name: "Spring Invitational" });
     expect(link).toHaveAttribute("href", `/coach/meets/${MEET_ID}`);
-  });
-});
-
-// ── CoachMeetDetailContent ────────────────────────────────────────────────────
-
-describe("CoachMeetDetailContent", () => {
-  const meetWithSwims = { ...testMeet, swims: [testSwim] };
-  const emptyMeet = { ...testMeet, swims: [] };
-
-  it("renders meet name and date", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByRole("heading", { name: "Spring Invitational" })).toBeInTheDocument();
-    expect(screen.getByText(/2025-03-15/)).toBeInTheDocument();
-  });
-
-  it("renders empty-state copy when meet has no swims", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByText(/no results saved yet/i)).toBeInTheDocument();
-  });
-
-  it("renders saved result with event and formatted time", () => {
-    render(<CoachMeetDetailContent meet={meetWithSwims} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByText(/100 Free · SCY/i)).toBeInTheDocument();
-    expect(screen.getByText("58.30")).toBeInTheDocument();
-  });
-
-  it("renders back link to /coach/meets", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    const link = screen.getByRole("link", { name: /all meets/i });
-    expect(link).toHaveAttribute("href", "/coach/meets");
   });
 });
 
@@ -182,19 +158,20 @@ describe("CoachSwimmerDetailContent — times", () => {
     golfScoreTrends: [],
   };
 
-  // The times section lives inside the "Times" tab in the new layout. This
-  // helper opens that tab before each assertion so the tests are still
-  // scoped to visible content, not the entire DOM tree.
+  // The times section lives inside the "Times" tab in the new layout
+  // (the section heading inside is still "Best times"). This helper
+  // opens that tab before each assertion so the tests are still scoped
+  // to visible content, not the entire DOM tree.
   function openTimesTab() {
     fireEvent.click(screen.getByRole("tab", { name: /^times$/i }));
   }
 
-  it("renders Times heading", () => {
+  it("renders Best times heading", () => {
     render(
       <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
     );
     openTimesTab();
-    expect(screen.getByRole("heading", { name: "Times" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
   });
 
   it("renders 'No times recorded yet' when swims is empty", () => {
@@ -283,45 +260,7 @@ describe("CoachMeetsContent — swim count and delete dialog", () => {
   });
 });
 
-// ── Form close on success ─────────────────────────────────────────────────────
-
-// Helper to stage exactly N idle calls then one success, then fall back to default idle.
-// useActionState is called once per render per component that uses it.
-// meets=[] → only CreateMeetForm calls useActionState (1 call/render).
-// meets=[x] → CreateMeetForm + MeetRow each call it (2 calls/render).
-// emptyMeet/meetWithSwims → only AddSwimForm calls it (1 call/render).
-function mockIdleThenSuccess(idleCallCount: number) {
-  for (let index = 0; index < idleCallCount; index++) {
-    mockUseActionState.mockReturnValueOnce([{ status: "idle" as const }, vi.fn(), false]);
-  }
-  mockUseActionState.mockReturnValueOnce([{ status: "success" as const }, vi.fn(), false]);
-  // Remaining calls fall back to the beforeEach default (idle).
-}
-
-describe("CreateMeetForm — closes and shows list after successful save", () => {
-  it("collapses the form and shows the Create meet button again", async () => {
-    const user = userEvent.setup();
-    // meets=[] → 1 useActionState call on initial render, then 1 on click render.
-    mockIdleThenSuccess(1);
-
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    expect(screen.getByRole("button", { name: /create meet/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /new meet/i })).not.toBeInTheDocument();
-  });
-
-  it("still renders existing meets after form closes", async () => {
-    const user = userEvent.setup();
-    // meets=[testMeet] → CreateMeetForm + MeetRow = 2 calls on initial render, then 2 on click render.
-    mockIdleThenSuccess(3); // 2 initial + CreateMeetForm on click = 3rd call is success; MeetRow gets idle from default.
-
-    render(<CoachMeetsContent meets={[testMeet]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
-  });
-});
-
+// The inline create-meet form moved to its own /coach/meets/new page in
+// Phase 3a; its behavior is now covered by the new page's own tests.
 // The old inline Add-swim form has been replaced by the pending-list entry
-// row; those behavior tests now live in meetDetailPending.test.tsx.
+// row; those behavior tests live in meetDetailPending.test.tsx.

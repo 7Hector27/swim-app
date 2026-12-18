@@ -6,7 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import request from "supertest";
 import pino from "pino";
 import { createApp } from "../../app";
-import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer } from "./helpers";
+import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer, usaStandardSetIdForTests } from "./helpers";
 import type { TestUser } from "./helpers";
 import {
   evaluationSessions,
@@ -748,8 +748,10 @@ describe("GET /coach/swimmers/:id/score-history", () => {
         .insert(meets)
         .values({
           name: "Winter Classic",
-          meetDate: "2026-11-01",
+          startDate: "2026-11-01",
+          endDate: "2026-11-01",
           course: "scy",
+          standardSetId: await usaStandardSetIdForTests(),
           createdBy: coach.userId,
         })
         .returning({ id: meets.id });

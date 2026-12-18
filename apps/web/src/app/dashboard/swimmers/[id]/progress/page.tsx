@@ -9,6 +9,7 @@ import {
   fetchParentSkillCategories,
   fetchParentSwimmer,
   fetchParentSwimmerProgress,
+  fetchParentSwimmerTimesView,
 } from "@/lib/api/parentProgress";
 
 export const metadata: Metadata = {
@@ -28,14 +29,21 @@ export default async function ParentSwimmerProgressPage({ params }: Props) {
     redirect(`/coach/swimmers/${id}/progress`);
   }
 
-  const [swimmerResult, progressResult, categoriesResult, scoreHistoryResult, golfScoreResult] =
-    await Promise.all([
-      fetchParentSwimmer(id, auth.accessToken),
-      fetchParentSwimmerProgress(id, auth.accessToken),
-      fetchParentSkillCategories(auth.accessToken),
-      fetchParentScoreHistory(id, auth.accessToken),
-      fetchParentGolfScore(id, auth.accessToken),
-    ]);
+  const [
+    swimmerResult,
+    progressResult,
+    categoriesResult,
+    scoreHistoryResult,
+    golfScoreResult,
+    timesViewResult,
+  ] = await Promise.all([
+    fetchParentSwimmer(id, auth.accessToken),
+    fetchParentSwimmerProgress(id, auth.accessToken),
+    fetchParentSkillCategories(auth.accessToken),
+    fetchParentScoreHistory(id, auth.accessToken),
+    fetchParentGolfScore(id, auth.accessToken),
+    fetchParentSwimmerTimesView(id, auth.accessToken),
+  ]);
 
   if (!swimmerResult.ok) {
     if (swimmerResult.status === 404) notFound();
@@ -64,10 +72,12 @@ export default async function ParentSwimmerProgressPage({ params }: Props) {
       categories={categories}
       {...(scoreHistoryResult.ok && { scoreHistory: scoreHistoryResult.data })}
       {...(golfScoreResult.ok && { golfScore: golfScoreResult.data })}
+      timesView={timesViewResult.ok ? timesViewResult.data : null}
       sectionFailures={{
         categories: !categoriesResult.ok,
         scoreHistory: !scoreHistoryResult.ok,
         golfScore: !golfScoreResult.ok,
+        timesView: !timesViewResult.ok,
       }}
     />
   );

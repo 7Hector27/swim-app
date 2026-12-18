@@ -24,11 +24,15 @@ import AddSwimForm from "../content/CoachSwimmerDetailContent/AddSwimForm";
 const SWIMMER_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 const MEET_ID = "bbbbbbbb-0000-0000-0000-000000000002";
 
+const STANDARD_SET_ID = "cccccccc-0000-0000-0000-000000000003";
+
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
-  meetDate: "2025-06-15",
+  startDate: "2025-06-15",
+  endDate: "2025-06-15",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   swimCount: 0,
   createdAt: "2025-05-01T00:00:00Z",
   updatedAt: "2025-05-01T00:00:00Z",
@@ -136,6 +140,70 @@ describe("AddSwimForm — deviation warning", () => {
     // Distance is now a button-group (EventPicker); pick 100 by role.
     await user.click(screen.getByRole("radio", { name: "100" }));
     await fillTime(user, "1", "00", "00");
+    expect(screen.queryByTestId("deviation-warning")).not.toBeInTheDocument();
+  });
+});
+
+describe("AddSwimForm — DQ toggle", () => {
+  it("skips the 'Enter a time' check when DQ is on and submits isDq=true with no time", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddSwimForm
+        swimmerId={SWIMMER_ID}
+        swimmerName="Alex"
+        meets={[testMeet]}
+        personalBests={[]}
+        onSuccess={() => {}}
+      />,
+    );
+
+    // Toggle DQ on.
+    const dq = screen.getByRole("button", { name: /^dq$/i });
+    await user.click(dq);
+    expect(dq).toHaveAttribute("aria-pressed", "true");
+
+    // Fill the non-time required fields, leave time empty.
+    await user.selectOptions(screen.getByLabelText("Meet"), MEET_ID);
+    const date = screen.getByLabelText(/^date$/i) as HTMLInputElement;
+    fireEvent.change(date, { target: { value: "2025-06-15" } });
+
+    // Tap Save. "Enter a time" must not appear — DQ makes it optional.
+    const save = screen.getByRole("button", { name: /save time/i });
+    await user.click(save);
+    const alerts = screen.queryAllByRole("alert");
+    expect(alerts.some((el) => el.textContent?.includes("Enter a time"))).toBe(false);
+
+    // The isDq hidden input carries through to the submitted FormData.
+    const hidden = document.querySelector<HTMLInputElement>('input[name="isDq"]');
+    expect(hidden?.value).toBe("true");
+    // The time hidden input is empty, so the server action will treat it
+    // as "no measured time" and pair it with isDq=true.
+    const timeHidden = document.querySelector<HTMLInputElement>('input[name="timeString"]');
+    expect(timeHidden?.value).toBe("");
+  });
+
+  it("does not show the deviation warning for a DQ swim even when the typed time is far off the PB", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddSwimForm
+        swimmerId={SWIMMER_ID}
+        swimmerName="Alex"
+        meets={[testMeet]}
+        personalBests={[basePB]}
+        onSuccess={() => {}}
+      />,
+    );
+
+    // 100 Free so the PB matches. Then DQ, then type 1:30.00 (50% slower).
+    await user.click(screen.getByRole("radio", { name: "100" }));
+    await user.click(screen.getByRole("button", { name: /^dq$/i }));
+    await user.click(screen.getByLabelText("Minutes"));
+    await user.keyboard("1");
+    await user.click(screen.getByLabelText("Seconds"));
+    await user.keyboard("30");
+    await user.click(screen.getByLabelText("Hundredths"));
+    await user.keyboard("00");
+
     expect(screen.queryByTestId("deviation-warning")).not.toBeInTheDocument();
   });
 });

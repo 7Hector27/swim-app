@@ -13,6 +13,7 @@ import {
   createTestUserInHousehold,
   hardDeleteSwimmer,
   settleAndCleanupCoachNotificationsForHousehold,
+  usaStandardSetIdForTests,
 } from "./helpers";
 import type { TestUser } from "./helpers";
 import {
@@ -245,8 +246,10 @@ beforeAll(async () => {
   await adminDb().insert(meets).values({
     id: meetId,
     name: "Summary Test Invitational",
-    meetDate: "2026-09-15",
+    startDate: "2026-09-15",
+    endDate: "2026-09-15",
     course: "scy",
+    standardSetId: await usaStandardSetIdForTests(),
     createdBy: owner.userId,
   });
 

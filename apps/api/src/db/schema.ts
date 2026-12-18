@@ -986,31 +986,59 @@ export const courseEnum = pgEnum("course", ["scy", "scm", "lcm"]);
 
 export const swimTypeEnum = pgEnum("swim_type", ["meet", "practice"]);
 
-export const meets = pgTable("meets", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  meetDate: date("meet_date").notNull(),
-  course: courseEnum("course").notNull(),
-  createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
-}).enableRLS();
+export const meets = pgTable(
+  "meets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    course: courseEnum("course").notNull(),
+    standardSetId: uuid("standard_set_id")
+      .notNull()
+      .references(() => standardSets.id, { onDelete: "restrict" }),
+    createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check("meets_end_date_after_start", sql`${table.endDate} >= ${table.startDate}`),
+    index("meets_standard_set_idx").on(table.standardSetId),
+  ],
+).enableRLS();
 
-export const meetSwims = pgTable("meet_swims", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
-  // meetId is null for practice swims
-  meetId: uuid("meet_id").references(() => meets.id, { onDelete: "restrict" }),
-  swimType: swimTypeEnum("swim_type").notNull().default("meet"),
-  eventDistance: integer("event_distance").notNull(),
-  eventStroke: swimStrokeEnum("event_stroke").notNull(),
-  course: courseEnum("course").notNull(),
-  swumOn: date("swum_on").notNull(),
-  timeHundredths: integer("time_hundredths").notNull(),
-  createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
-}).enableRLS();
+export const meetSwims = pgTable(
+  "meet_swims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
+    // meetId is null for practice swims (legacy pre-ADR 0045 rows).
+    meetId: uuid("meet_id").references(() => meets.id, { onDelete: "restrict" }),
+    swimType: swimTypeEnum("swim_type").notNull().default("meet"),
+    eventDistance: integer("event_distance").notNull(),
+    eventStroke: swimStrokeEnum("event_stroke").notNull(),
+    course: courseEnum("course").notNull(),
+    swumOn: date("swum_on").notNull(),
+    // Nullable when the swim is a DQ (coach may record no measured time).
+    timeHundredths: integer("time_hundredths"),
+    isDq: boolean("is_dq").notNull().default(false),
+    createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check(
+      "meet_swims_dq_or_time_required",
+      sql`${table.isDq} = true OR ${table.timeHundredths} IS NOT NULL`,
+    ),
+  ],
+).enableRLS();
 
 // ── Motivational standards ────────────────────────────────────────────────────
 
@@ -1045,6 +1073,176 @@ export const motivationalStandards = pgTable(
       "age_group_valid",
       sql`${table.ageGroup} IN ('6-under', '7-8', '9-10', '11-12', '13-14', '15-18')`,
     ),
+  ],
+).enableRLS();
+
+// ── Standard sets (multi-set standards, see docs/plans/time-standards.md) ─────
+
+// A standard set groups together a collection of cuts (USA Swimming
+// motivational, SCS 8&U, SCS championship, ISL, etc). Each set has a `kind`
+// that determines UI behavior: `levels` sets have multiple ordered levels per
+// event (level reached + next cut + gap); `qualifying` sets have a single
+// level per event (qualified yes/no + gap to qualify). Validity is stored as
+// dates on the set — sets like SCS run Sep to Aug so integer years aren't
+// enough. Multiple rows with the same `key` and different `valid_from` are
+// allowed so mid-period amendments can supersede.
+export const standardSetKindEnum = pgEnum("standard_set_kind", ["levels", "qualifying"]);
+
+export const standardSets = pgTable(
+  "standard_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    kind: standardSetKindEnum("kind").notNull(),
+    validFrom: date("valid_from").notNull(),
+    validTo: date("valid_to").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("standard_sets_key_valid_from_uniq").on(table.key, table.validFrom),
+    check("standard_sets_valid_range", sql`${table.validTo} >= ${table.validFrom}`),
+  ],
+).enableRLS();
+
+// Levels within a set: B/BB/A/AA/AAA/AAAA for USA Swimming (display_order
+// 1..6, slow→fast); JAG/WAG/SumAG for SCS championship; a single "Qualified"
+// for SCS 8&U. The display_order defines "faster" so cut logic can sort
+// without hard-coding tier names.
+export const standardSetLevels = pgTable(
+  "standard_set_levels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    standardSetId: uuid("standard_set_id")
+      .notNull()
+      .references(() => standardSets.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    displayOrder: integer("display_order").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("standard_set_levels_name_uniq").on(table.standardSetId, table.name),
+    uniqueIndex("standard_set_levels_order_uniq").on(table.standardSetId, table.displayOrder),
+  ],
+).enableRLS();
+
+// Age brackets within a set. Matching: compute swimmer age on meet start date,
+// compare against (min_age, max_age). null bounds mean "no limit on that
+// side". Keys and labels are set-specific ("10-under" / "10 & under" for USA
+// Swimming; "8-under" / "8 & under" for SCS 8&U).
+export const standardSetAgeGroups = pgTable(
+  "standard_set_age_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    standardSetId: uuid("standard_set_id")
+      .notNull()
+      .references(() => standardSets.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    minAge: integer("min_age"),
+    maxAge: integer("max_age"),
+    displayOrder: integer("display_order").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [uniqueIndex("standard_set_age_groups_key_uniq").on(table.standardSetId, table.key)],
+).enableRLS();
+
+// A single cut time for (set, level, age_group, event, course, sex).
+// Keeps the three enums the rest of the schema already uses (swim_stroke,
+// course, sex). cut_time_hundredths is strictly positive.
+export const standardCuts = pgTable(
+  "standard_cuts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    standardSetId: uuid("standard_set_id")
+      .notNull()
+      .references(() => standardSets.id, { onDelete: "cascade" }),
+    standardLevelId: uuid("standard_level_id")
+      .notNull()
+      .references(() => standardSetLevels.id, { onDelete: "restrict" }),
+    ageGroupId: uuid("age_group_id")
+      .notNull()
+      .references(() => standardSetAgeGroups.id, { onDelete: "restrict" }),
+    eventDistance: integer("event_distance").notNull(),
+    eventStroke: swimStrokeEnum("event_stroke").notNull(),
+    course: courseEnum("course").notNull(),
+    sex: sexEnum("sex").notNull(),
+    cutTimeHundredths: integer("cut_time_hundredths").notNull(),
+    createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("standard_cuts_uniq").on(
+      table.standardSetId,
+      table.standardLevelId,
+      table.ageGroupId,
+      table.eventDistance,
+      table.eventStroke,
+      table.course,
+      table.sex,
+    ),
+    check("standard_cuts_time_positive", sql`${table.cutTimeHundredths} > 0`),
+  ],
+).enableRLS();
+
+// Audit trail for standards edits. One row per edit on a standard_cuts row.
+// The Phase 6 edit endpoint writes this inside the same transaction as the
+// cut update (per CLAUDE.md audit-log rule).
+export const standardCutsAudit = pgTable("standard_cuts_audit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  standardCutId: uuid("standard_cut_id")
+    .notNull()
+    .references(() => standardCuts.id, { onDelete: "cascade" }),
+  previousCutHundredths: integer("previous_cut_hundredths").notNull(),
+  newCutHundredths: integer("new_cut_hundredths").notNull(),
+  // ON DELETE SET NULL (not RESTRICT): a coach account deletion must not
+  // be blocked by audit rows they authored. Nulling `changed_by` keeps the
+  // historical edit visible with an "Unknown coach" label; the before/
+  // after values are the audit's reason for existing.
+  changedBy: uuid("changed_by").references(() => profiles.id, { onDelete: "set null" }),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  reason: text("reason"),
+}).enableRLS();
+
+// ── Meet entries ──────────────────────────────────────────────────────────────
+
+// Who's swimming at a meet. Powers the "X of Y entered" progress on the meet
+// detail page and the swimmer order on the entry screen. Optional per README;
+// if the list is empty for a meet, the UI treats every active swimmer as
+// potentially entered.
+export const meetEntries = pgTable(
+  "meet_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    meetId: uuid("meet_id").notNull().references(() => meets.id, { onDelete: "cascade" }),
+    swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
+    createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("meet_entries_meet_swimmer_uniq").on(table.meetId, table.swimmerId),
+    index("meet_entries_meet_idx").on(table.meetId),
   ],
 ).enableRLS();
 

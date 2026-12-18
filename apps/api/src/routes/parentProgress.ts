@@ -22,6 +22,7 @@ import { requireHouseholdSwimmer } from "../middleware/requireHouseholdSwimmer";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
+import { computeTimesView } from "../lib/timesView";
 import {
   formatSwimTime,
   IdParamsSchema,
@@ -286,7 +287,14 @@ parentProgressRouter.get(
         timeHundredths: sql<number>`MIN(${meetSwims.timeHundredths})`.as("time_hundredths"),
       })
       .from(meetSwims)
-      .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")))
+      .where(
+        and(
+          eq(meetSwims.swimmerId, swimmerId),
+          eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
+          isNotNull(meetSwims.timeHundredths),
+        ),
+      )
       .groupBy(meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);
 
     const swimRows = pbRows.length === 0
@@ -298,11 +306,18 @@ parentProgressRouter.get(
             course: meetSwims.course,
             timeHundredths: meetSwims.timeHundredths,
             meetName: meets.name,
-            meetDate: meets.meetDate,
+            meetStartDate: meets.startDate,
           })
           .from(meetSwims)
           .leftJoin(meets, eq(meets.id, meetSwims.meetId))
-          .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")));
+          .where(
+            and(
+              eq(meetSwims.swimmerId, swimmerId),
+              eq(meetSwims.swimType, "meet"),
+              eq(meetSwims.isDq, false),
+              isNotNull(meetSwims.timeHundredths),
+            ),
+          );
 
     const personalBests: ParentPersonalBest[] = pbRows.flatMap((pb) => {
       const match = swimRows.find(
@@ -320,7 +335,7 @@ parentProgressRouter.get(
           course: pb.course,
           timeHundredths: pb.timeHundredths,
           timeString: formatSwimTime(pb.timeHundredths),
-          meetDate: match.meetDate ?? null,
+          meetStartDate: match.meetStartDate ?? null,
           meetName: match.meetName ?? null,
         },
       ];
@@ -334,6 +349,43 @@ parentProgressRouter.get(
       { swimmerId, pbCount: personalBests.length },
       "parent swimmer personal bests fetched",
     );
+    res.json(body);
+  }),
+);
+
+// GET /swimmers/:id/times-view: parent-facing swimmer Times tab + chart
+// payload. Same compute as /coach/swimmers/:id/times-view — delegated to
+// `lib/timesView.ts` — but gated on household membership. The response
+// shape is identical to the coach one, including meetId references; the
+// UI chooses not to link those because parents can't visit coach meet
+// pages. birthDate is never serialized on either side.
+parentProgressRouter.get(
+  "/:id/times-view",
+  requireUser,
+  requireParent,
+  validate({ params: IdParamsSchema }),
+  requireHouseholdMember,
+  requireHouseholdSwimmer,
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as IdParams;
+    const swimmerRows = await db
+      .select({
+        id: swimmers.id,
+        firstName: swimmers.firstName,
+        lastName: swimmers.lastName,
+        birthDate: swimmers.birthDate,
+        sex: swimmers.sex,
+      })
+      .from(swimmers)
+      .where(and(isNull(swimmers.archivedAt), eq(swimmers.id, swimmerId)))
+      .limit(1);
+    const swimmer = swimmerRows[0];
+    if (!swimmer) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const body = await computeTimesView(swimmer);
+    req.log.info({ swimmerId, courseCount: body.courses.length }, "parent times view fetched");
     res.json(body);
   }),
 );
@@ -441,6 +493,8 @@ parentProgressRouter.get(
           and(
             inArray(meetSwims.swimmerId, swimmerIds),
             eq(meetSwims.swimType, "meet"),
+            eq(meetSwims.isDq, false),
+            isNotNull(meetSwims.timeHundredths),
           ),
         )
         .groupBy(

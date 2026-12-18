@@ -96,13 +96,19 @@ export async function addSwimForSwimmer(
     return { status: "error", message: "Pick a meet for this swim." };
   }
 
+  const isDqRaw = formData.get("isDq");
+  const isDq = isDqRaw === "true" || isDqRaw === "on";
+  const timeStringRaw = formData.get("timeString");
   const raw: Record<string, unknown> = {
     meetId,
     eventDistance: Number(formData.get("eventDistance")),
     eventStroke: formData.get("eventStroke"),
     course: formData.get("course"),
-    timeString: formData.get("timeString"),
+    ...(typeof timeStringRaw === "string" && timeStringRaw.length > 0
+      ? { timeString: timeStringRaw }
+      : {}),
     swumOn: formData.get("swumOn"),
+    isDq,
   };
 
   const parsed = CreateMeetSwimBodySchema.safeParse(raw);

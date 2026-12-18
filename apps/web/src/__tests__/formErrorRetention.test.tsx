@@ -1,6 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 // ── Hoist mockUseActionState so individual tests can inject state ─────────────
 const { mockUseActionState } = vi.hoisted(() => ({ mockUseActionState: vi.fn() }));
@@ -34,14 +33,13 @@ vi.mock("@/lib/actions/notes", () => ({
   createNoteAction: vi.fn(),
 }));
 vi.mock("../content/CoachMeetsContent/actions", () => ({
-  createMeet: vi.fn(),
   deleteMeet: vi.fn(),
+  createMeetInline: vi.fn(),
 }));
 // ── Imports (after mocks) ─────────────────────────────────────────────────────
 import LoginContent from "../content/LoginContent/LoginContent";
 import SignupContent from "../content/SignupContent/SignupContent";
 import AddNoteForm from "../components/AddNoteForm/AddNoteForm";
-import CoachMeetsContent from "../content/CoachMeetsContent/CoachMeetsContent";
 
 // The meet-detail Add-swim form is covered by meetDetailPending.test.tsx; this
 // file now tests the other controlled forms only.
@@ -183,55 +181,10 @@ describe("AddNoteForm — controlled textarea", () => {
   });
 });
 
-// ── CreateMeetForm (inside CoachMeetsContent) ─────────────────────────────────
-
-describe("CreateMeetForm — controlled inputs", () => {
-  it("opens the create form when Create meet is clicked", async () => {
-    const user = userEvent.setup();
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-    expect(screen.getByLabelText("Name")).toBeInTheDocument();
-  });
-
-  it("retains typed name value in the create form (controlled input)", async () => {
-    const user = userEvent.setup();
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    const nameInput = screen.getByLabelText("Name");
-    fireEvent.change(nameInput, { target: { value: "Spring Champs" } });
-    expect(nameInput).toHaveValue("Spring Champs");
-  });
-
-  it("retains typed date value in the create form (controlled input)", async () => {
-    const user = userEvent.setup();
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    const dateInput = screen.getByLabelText("Date");
-    fireEvent.change(dateInput, { target: { value: "2025-06-01" } });
-    expect(dateInput).toHaveValue("2025-06-01");
-  });
-
-  it("renders error paragraph with role=alert when error state", async () => {
-    const user = userEvent.setup();
-    // First call (initial render) idle, second call (after click) shows error
-    mockUseActionState
-      .mockReturnValueOnce([{ status: "idle" }, vi.fn(), false])
-      .mockReturnValueOnce([
-        { status: "error", message: "Could not create meet. Please try again." },
-        vi.fn(),
-        false,
-      ]);
-
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    const errorEl = screen.getByRole("alert");
-    expect(errorEl).toHaveAttribute("aria-live", "assertive");
-    expect(errorEl).toHaveTextContent("Could not create meet. Please try again.");
-  });
-});
+// The inline "Create meet" form that used to live in CoachMeetsContent has
+// moved to a dedicated /coach/meets/new page in Phase 3a; that page owns its
+// own controlled-input behavior via useState + a server action. The meets
+// list is now a static list of rows + a link to the new page.
 
 // The meet-detail Add-swim form has been replaced by the pending-list entry
 // row; the no-clear rule is covered end-to-end by meetDetailPending.test.tsx.

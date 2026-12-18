@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enter meet times</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;family=Fraunces:opsz,wght@9..144,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1F45F0}a:hover{color:#14267A}
+.h2{margin:0;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:20px}
+.sub{margin:0;font-size:13px;color:#4A5470}
+.lbl{font-size:12px;color:#4A5470}
+.big{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:26px}
+.pill{font-family:inherit;font-size:13px;padding:8px 14px;border-radius:999px;border:1px solid #D9DFEC;background:#FFFFFF;color:#4A5470;min-height:44px;white-space:nowrap;flex:none}
+.pill.on{background:#1F45F0;border-color:#1F45F0;color:#FFFFFF;font-weight:600}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;background:#E3E9FD;color:#14267A}
+.box{width:56px;height:48px;box-sizing:border-box;border:1px solid #C3CBDD;border-radius:10px;background:#FFFFFF;font-family:inherit;font-size:20px;font-weight:600;color:#141B2D;text-align:center}
+.box:focus{outline:2px solid #1F45F0;outline-offset:1px}
+.unit{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#4A5470}
+.sep{font-size:20px;font-weight:600;color:#4A5470;padding-bottom:18px}
+.ev{display:flex;flex-direction:column;gap:10px;padding:16px 0;border-top:1px solid #E6EAF3}
+</style>
+</helmet>
+<div style="width: 390px; height: 1300px; box-sizing: border-box; padding: 28px 20px 40px; background: #F5F7FB; color: #141B2D; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<a href="Main.dc.html" style="font-size: 13px">‹ Times &amp; cuts</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 34px">Winter Invite</h1>
+<p class="sub">Dec 6 · SCY · <a href="#">Edit meet</a></p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between" class="lbl"><span style="font-weight: 600; color: #141B2D">10 of 14 swimmers entered</span><span>4 left</span></div>
+<div style="position: relative; height: 8px; border-radius: 4px; background: #E3E9FD"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: 71%; border-radius: 4px; background: #1F45F0"></div></div>
+</div>
+</div>
+
+<div style="background: #1F45F0; color: #FFFFFF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">9 PBs · 3 new cuts</span><span style="font-size: 12px">so far at this meet</span></div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="lbl" style="font-weight: 600; color: #141B2D">Still to enter</span>
+<div style="display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none">
+<button class="pill on">Lily M.</button><button class="pill">Sofia P.</button><button class="pill">Ben H.</button><button class="pill">Zoe W.</button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="h2">Lily's swims</h2><span class="lbl">Girls 10 &amp; under</span></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 0 16px 8px">
+
+<div class="ev" style="border-top: none">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; font-weight: 600">50 Free</span><span class="lbl">PB going in 34.76</span></div>
+<div style="display: flex; align-items: flex-end; gap: 6px">
+<div class="unit"><input class="box" id="f50m" inputmode="numeric" defaultValue="0"><label for="f50m">min</label></div>
+<span class="sep">:</span>
+<div class="unit"><input class="box" id="f50s" inputmode="numeric" defaultValue="34"><label for="f50s">sec</label></div>
+<span class="sep">.</span>
+<div class="unit"><input class="box" id="f50h" inputmode="numeric" defaultValue="12"><label for="f50h">hundredths</label></div>
+<button style="margin-left: auto; font-family: inherit; font-size: 13px; color: #4A5470; background: none; border: none; min-height: 44px; padding: 0 4px; margin-bottom: 14px">DQ</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chip" style="font-weight: 600">New PB, down 0.64</span><span class="chip">0.83 s to A</span></div>
+</div>
+
+<div class="ev">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; font-weight: 600">100 Free</span><span class="lbl">PB going in 1:18.00</span></div>
+<div style="display: flex; align-items: flex-end; gap: 6px">
+<div class="unit"><input class="box" id="f100m" inputmode="numeric" defaultValue="1"><label for="f100m">min</label></div>
+<span class="sep">:</span>
+<div class="unit"><input class="box" id="f100s" inputmode="numeric" defaultValue="16"><label for="f100s">sec</label></div>
+<span class="sep">.</span>
+<div class="unit"><input class="box" id="f100h" inputmode="numeric" defaultValue="90"><label for="f100h">hundredths</label></div>
+<button style="margin-left: auto; font-family: inherit; font-size: 13px; color: #4A5470; background: none; border: none; min-height: 44px; padding: 0 4px; margin-bottom: 14px">DQ</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chip" style="background: #1F45F0; color: #FFFFFF; font-weight: 600">New BB cut</span><span class="chip" style="font-weight: 600">New PB, down 1.10</span></div>
+</div>
+
+<div class="ev">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; font-weight: 600">50 Back</span><span class="lbl">PB going in 40.55</span></div>
+<div style="display: flex; align-items: flex-end; gap: 6px">
+<div class="unit"><input class="box" id="b50m" inputmode="numeric" defaultValue="0"><label for="b50m">min</label></div>
+<span class="sep">:</span>
+<div class="unit"><input class="box" id="b50s" inputmode="numeric" defaultValue="40"><label for="b50s">sec</label></div>
+<span class="sep">.</span>
+<div class="unit"><input class="box" id="b50h" inputmode="numeric" defaultValue="75"><label for="b50h">hundredths</label></div>
+<button style="margin-left: auto; font-family: inherit; font-size: 13px; color: #4A5470; background: none; border: none; min-height: 44px; padding: 0 4px; margin-bottom: 14px">DQ</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chip" style="background: #F0F2F7; color: #4A5470">Up 0.20 · PB stays 40.55</span></div>
+</div>
+
+<button style="width: 100%; min-height: 48px; font-family: inherit; font-size: 14px; font-weight: 600; color: #1F45F0; background: #F5F7FB; border: 1px dashed #A9B4CC; border-radius: 12px">+ Add event</button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<button style="width: 100%; min-height: 48px; font-family: inherit; font-size: 15px; font-weight: 600; color: #FFFFFF; background: #1F45F0; border: none; border-radius: 12px">Save, next swimmer</button>
+<button style="width: 100%; min-height: 44px; font-family: inherit; font-size: 14px; font-weight: 600; color: #1F45F0; background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 12px">Import results file</button>
+<p class="lbl" style="margin: 0; text-align: center">If the meet sends a results file, import it instead of typing.</p>
+</div>
+
+<p class="sub">PBs and cuts update as you type. Sample data.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

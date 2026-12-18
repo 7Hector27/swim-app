@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createApp } from "../../app";
 import { leagueRegistrations, meetSwims, meets, profiles, swimmers } from "../../db/schema";
-import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer } from "./helpers";
+import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer, usaStandardSetIdForTests } from "./helpers";
 
 const logger = pino({ level: "silent" });
 const app = createApp(logger);
@@ -119,7 +119,15 @@ async function insertMeet(opts: {
   createdBy: string;
 }): Promise<void> {
   trackedMeetIds.add(opts.id);
-  await adminDb().insert(meets).values(opts);
+  await adminDb().insert(meets).values({
+    id: opts.id,
+    name: opts.name,
+    startDate: opts.meetDate,
+    endDate: opts.meetDate,
+    course: opts.course,
+    standardSetId: await usaStandardSetIdForTests(),
+    createdBy: opts.createdBy,
+  });
 }
 
 // Public endpoints enforce MIN_SWIMMERS_PER_EVENT_LIST (= 3). Every test that

@@ -1,983 +1,541 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type {
-  BatchRowError,
-  CoachSwimmer,
-  Course,
-  MeetDetailSwimResponse,
-  MeetWithSwimsResponse,
-  PersonalBest,
-  SwimStroke,
-  SwimmerBestsRow,
-} from "@swim-app/shared";
+
 import {
-  deviationFromBest,
-  formatSwimTime,
-  MAX_SWIM_HUNDREDTHS,
-  VALID_EVENTS,
-  isValidEvent,
+  formatDateRange,
+  type MeetResultsResponse,
 } from "@swim-app/shared";
 
-import EventPicker from "@/components/EventPicker";
-import SwimmerSelect from "@/components/SwimmerSelect";
-import TimeInput from "@/components/TimeInput";
-import {
-  deleteSavedSwim,
-  patchMeetHeader,
-  patchSavedSwim,
-  saveBatchForMeet,
-} from "./actions";
+import MeetEditPanel from "./MeetEditPanel";
+import type { EditMeetSwimmer, EditMeetStandardSet } from "./MeetEditPanel";
 
-const COURSE_LABELS: Record<Course, string> = { scy: "SCY", scm: "SCM", lcm: "LCM" };
-const STROKE_LABELS: Record<SwimStroke, string> = {
+const COURSE_LABELS: Record<MeetResultsResponse["meet"]["course"], string> = {
+  scy: "SCY",
+  scm: "SCM",
+  lcm: "LCM",
+};
+const STROKE_LABELS: Record<MeetResultsResponse["swimmers"][number]["events"][number]["eventStroke"], string> = {
   free: "Free",
   back: "Back",
   breast: "Breast",
   fly: "Fly",
   im: "IM",
 };
-const DEVIATION_THRESHOLD = 0.2;
-const STROKE_ORDER: SwimStroke[] = ["free", "back", "breast", "fly", "im"];
 
-// ── Pending row shape ────────────────────────────────────────────────────────
+type FilterKey = "all" | "new_cuts" | "pbs";
 
-interface PendingRow {
-  // Client-side id so React keys stay stable even if swimmerId/event changes
-  // during an edit.
-  id: string;
-  swimmerId: string;
-  eventDistance: number;
-  eventStroke: SwimStroke;
-  course: Course;
-  timeHundredths: number;
-  // Per-row server error returned by the batch endpoint. Cleared when the
-  // user edits or the whole batch is saved again.
-  serverError?: string;
-}
+const STILL_TO_ENTER_INITIAL = 8;
 
 interface CoachMeetDetailContentProps {
-  meet: MeetWithSwimsResponse;
-  swimmers: CoachSwimmer[];
-  swimmerBests: SwimmerBestsRow[];
+  results: MeetResultsResponse;
+  swimmers: EditMeetSwimmer[];
+  standardSets: EditMeetStandardSet[];
+  entrySwimmerIds: string[];
 }
-
-function storageKey(meetId: string): string {
-  return `axiom-aquatics:meet-pending:${meetId}`;
-}
-
-function newRowId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-// ── Main ─────────────────────────────────────────────────────────────────────
 
 export default function CoachMeetDetailContent({
-  meet,
+  results,
   swimmers,
-  swimmerBests,
+  standardSets,
+  entrySwimmerIds,
 }: CoachMeetDetailContentProps) {
-  // Pending rows: not yet saved. Persisted to localStorage keyed by meet.
-  const [pending, setPending] = useState<PendingRow[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const { meet, summary, swimmers: cards, stillToEnter } = results;
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [editing, setEditing] = useState(false);
+  const [showAllStillToEnter, setShowAllStillToEnter] = useState(false);
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(storageKey(meet.id));
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) setPending(parsed as PendingRow[]);
-      }
-    } catch {
-      // ignore malformed storage
-    }
-    setHydrated(true);
-  }, [meet.id]);
+  const filteredCards = useMemo(() => {
+    if (filter === "all") return cards;
+    if (filter === "new_cuts") return cards.filter((card) => card.hasNewCutAtThisMeet);
+    return cards.filter((card) => card.hasPbAtThisMeet);
+  }, [cards, filter]);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      if (pending.length === 0) window.localStorage.removeItem(storageKey(meet.id));
-      else window.localStorage.setItem(storageKey(meet.id), JSON.stringify(pending));
-    } catch {
-      // ignore quota / disabled storage
-    }
-  }, [pending, meet.id, hydrated]);
-
-  // Index bests by swimmerId for O(1) lookup during feedback.
-  const bestsBySwimmer = useMemo(() => {
-    const map = new Map<string, PersonalBest[]>();
-    for (const row of swimmerBests) map.set(row.swimmerId, row.personalBests);
-    return map;
-  }, [swimmerBests]);
-
-  function addPending(row: Omit<PendingRow, "id">): void {
-    setPending((prev) => [...prev, { id: newRowId(), ...row }]);
-  }
-  function removePending(id: string): void {
-    setPending((prev) => prev.filter((row) => row.id !== id));
-  }
-  function editPending(id: string, next: Partial<PendingRow>): void {
-    setPending((prev) =>
-      prev.map((row) => {
-        if (row.id !== id) return row;
-        // Any edit clears the server error for that row.
-        const { serverError: _unused, ...rest } = row;
-        void _unused;
-        return { ...rest, ...next };
-      }),
-    );
-  }
+  const visibleStillToEnter = showAllStillToEnter
+    ? stillToEnter
+    : stillToEnter.slice(0, STILL_TO_ENTER_INITIAL);
+  const hiddenStillToEnterCount = stillToEnter.length - visibleStillToEnter.length;
 
   return (
     <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-8 tablet:py-16">
-        <div className="mx-auto max-w-content flex flex-col gap-8">
+      <main className="flex-1 px-page py-8 tablet:py-14">
+        <div className="mx-auto max-w-content flex flex-col gap-6 desktop:gap-8">
           <Link
             href="/coach/meets"
-            className="text-sm text-link underline hover:text-link-hover inline-block"
+            className="text-sm text-link hover:text-link-hover inline-block"
           >
-            ← All meets
+            ‹ Meets
           </Link>
 
-          <MeetHeader meet={meet} />
+          {editing ? (
+            <MeetEditPanel
+              meet={meet}
+              swimmers={swimmers}
+              standardSets={standardSets}
+              initialEntryIds={entrySwimmerIds}
+              onClose={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <MeetHeader meet={meet} onEdit={() => setEditing(true)} />
 
-          <EntryRow
-            meet={meet}
-            swimmers={swimmers}
-            pending={pending}
-            savedSwims={meet.swims}
-            bestsBySwimmer={bestsBySwimmer}
-            onAdd={addPending}
-          />
+              <SummaryTiles
+                summary={summary}
+                standardSetKind={meet.standardSetKind}
+              />
 
-          <PendingList
-            rows={pending}
-            swimmers={swimmers}
-            meet={meet}
-            savedSwims={meet.swims}
-            bestsBySwimmer={bestsBySwimmer}
-            onEdit={editPending}
-            onRemove={removePending}
-            onSavedAll={() => setPending([])}
-            onRowErrors={(errors) => {
-              setPending((prev) =>
-                prev.map((row, index) => {
-                  const match = errors.find((error) => error.index === index);
-                  if (!match) return row;
-                  return { ...row, serverError: match.error };
-                }),
-              );
-            }}
-          />
+              <div className="flex flex-col gap-2 tablet:flex-row tablet:items-center tablet:justify-between">
+                <Link
+                  href={`/coach/meets/${meet.id}/enter`}
+                  className="inline-flex items-center justify-center w-full tablet:w-auto px-6 min-h-12 font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text"
+                >
+                  Enter times
+                </Link>
+                <p className="text-xs text-text-secondary tablet:text-right">
+                  Tap a swimmer or event to edit or delete it on the enter-times screen.
+                </p>
+              </div>
 
-          <SavedResults meet={meet} />
+              <section aria-label="Results by swimmer" className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <h2
+                    className="font-heading font-semibold text-xl text-heading"
+                    style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+                  >
+                    Results by swimmer
+                  </h2>
+                  <FilterPills filter={filter} onChange={setFilter} />
+                </div>
+
+                {filteredCards.length === 0 ? (
+                  <p className="text-sm text-text-secondary">
+                    {cards.length === 0
+                      ? "No times saved yet. Tap Enter times to start."
+                      : filter === "new_cuts"
+                        ? "No new cuts at this meet yet."
+                        : "No PBs at this meet yet."}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 desktop:grid-cols-2 gap-4">
+                    {filteredCards.map((card) => (
+                      <SwimmerCard
+                        key={card.swimmerId}
+                        meetId={meet.id}
+                        standardSetKind={meet.standardSetKind}
+                        standardSetName={meet.standardSetName}
+                        card={card}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {stillToEnter.length > 0 && (
+                <section aria-label="Still to enter" className="flex flex-col gap-3">
+                  <h2
+                    className="font-heading font-semibold text-xl text-heading"
+                    style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+                  >
+                    Still to enter
+                  </h2>
+                  <ul className="rounded-card border border-border bg-background divide-y divide-border">
+                    {visibleStillToEnter.map((entry) => (
+                      <li key={entry.swimmerId}>
+                        <Link
+                          href={`/coach/meets/${meet.id}/enter?swimmer=${entry.swimmerId}`}
+                          className="flex items-center justify-between gap-3 px-4 min-h-12 text-sm text-text"
+                        >
+                          <span>
+                            {entry.firstName} {entry.lastName}
+                          </span>
+                          <span className="text-xs text-text-secondary">Enter times</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {hiddenStillToEnterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllStillToEnter(true)}
+                      className="text-sm text-link hover:text-link-hover self-start"
+                    >
+                      Show {hiddenStillToEnterCount} more swimmers
+                    </button>
+                  )}
+                </section>
+              )}
+            </>
+          )}
         </div>
       </main>
     </div>
   );
 }
 
-// ── Header (editable) ────────────────────────────────────────────────────────
+// ── Header ──────────────────────────────────────────────────────────────────
 
-function MeetHeader({ meet }: { meet: MeetWithSwimsResponse }) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(meet.name);
-  const [meetDate, setMeetDate] = useState(meet.meetDate);
-  const [course, setCourse] = useState<Course>(meet.course);
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    if (!editing) {
-      // Keep displayed values in sync with props when not editing (revalidate).
-      setName(meet.name);
-      setMeetDate(meet.meetDate);
-      setCourse(meet.course);
-      setError(null);
-    }
-  }, [editing, meet.name, meet.meetDate, meet.course]);
-
-  function onSave(): void {
-    setError(null);
-    startTransition(async () => {
-      const result = await patchMeetHeader(meet.id, { name, meetDate, course });
-      if (result.status === "error") {
-        setError(result.message);
-        return;
-      }
-      setEditing(false);
-      router.refresh();
-    });
-  }
-
-  if (!editing) {
-    return (
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1 min-w-0">
-          <h1
-            className="text-heading font-heading font-semibold break-words"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            {meet.name}
-          </h1>
-          <p className="text-sm text-text-secondary">
-            {meet.meetDate} · {COURSE_LABELS[meet.course]}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="inline-flex items-center justify-center px-3 min-h-[44px] text-xs font-semibold rounded-button border border-border text-text shrink-0"
-        >
-          Edit
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3 rounded-card border border-border p-4 bg-surface-soft">
-      <div className="flex flex-col gap-1">
-        <label htmlFor="meet-name" className="text-xs font-semibold text-text-secondary">
-          Name
-        </label>
-        <input
-          id="meet-name"
-          type="text"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-        />
-      </div>
-      <div className="flex flex-col gap-3 tablet:flex-row">
-        <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-date" className="text-xs font-semibold text-text-secondary">
-            Date
-          </label>
-          <input
-            id="meet-date"
-            type="date"
-            value={meetDate}
-            onChange={(event) => setMeetDate(event.target.value)}
-            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-          />
-        </div>
-        <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="meet-course" className="text-xs font-semibold text-text-secondary">
-            Course
-          </label>
-          <select
-            id="meet-course"
-            value={course}
-            onChange={(event) => setCourse(event.target.value as Course)}
-            className="h-11 px-3 rounded-lg border border-border bg-background text-text text-base focus:outline focus:outline-2 focus:outline-focus-ring"
-          >
-            {(["scy", "scm", "lcm"] as Course[]).map((value) => (
-              <option key={value} value={value}>
-                {COURSE_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      {error !== null && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-col gap-2 tablet:flex-row tablet:gap-3">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={isPending}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text disabled:opacity-60 w-full tablet:w-auto"
-        >
-          {isPending ? "Saving…" : "Save changes"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setEditing(false)}
-          disabled={isPending}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-semibold text-sm rounded-button border border-button-outline text-button-outline w-full tablet:w-auto"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ── Entry row ────────────────────────────────────────────────────────────────
-
-interface EntryRowProps {
-  meet: MeetWithSwimsResponse;
-  swimmers: CoachSwimmer[];
-  pending: PendingRow[];
-  savedSwims: MeetDetailSwimResponse[];
-  bestsBySwimmer: Map<string, PersonalBest[]>;
-  onAdd: (row: Omit<PendingRow, "id">) => void;
-}
-
-function EntryRow({ meet, swimmers, pending, savedSwims, bestsBySwimmer, onAdd }: EntryRowProps) {
-  const [swimmerId, setSwimmerId] = useState<string>("");
-  const [stroke, setStroke] = useState<SwimStroke>("free");
-  const [distance, setDistance] = useState<number>(() => VALID_EVENTS.free[0] ?? 50);
-  const [time, setTime] = useState<number | null>(null);
-  const [swimmerError, setSwimmerError] = useState<string | null>(null);
-  const [timeError, setTimeError] = useState<string | null>(null);
-  // Bumping this value re-focuses the TimeInput's minutes box. Used to pull
-  // focus to the Time field when it's the first invalid input on submit.
-  const [timeFocusKey, setTimeFocusKey] = useState(0);
-
-  const swimmerSelectRef = useRef<HTMLSelectElement>(null);
-
-  const bestForEvent = useMemo(() => {
-    if (swimmerId === "") return null;
-    const list = bestsBySwimmer.get(swimmerId) ?? [];
-    return (
-      list.find(
-        (pb) =>
-          pb.eventDistance === distance &&
-          pb.eventStroke === stroke &&
-          pb.course === meet.course,
-      ) ?? null
-    );
-  }, [bestsBySwimmer, swimmerId, distance, stroke, meet.course]);
-
-  // Note what's already in the batch or saved so the coach spots duplicates
-  // sooner. PendingList also surfaces the formal flag per row.
-  const duplicate = useMemo(() => {
-    if (swimmerId === "" || time === null) return false;
-    const key = (row: {
-      swimmerId: string;
-      eventDistance: number;
-      eventStroke: SwimStroke;
-      course: Course;
-      timeHundredths: number;
-    }): string =>
-      `${row.swimmerId}|${row.eventDistance}|${row.eventStroke}|${row.course}|${row.timeHundredths}`;
-    const target = key({
-      swimmerId,
-      eventDistance: distance,
-      eventStroke: stroke,
-      course: meet.course,
-      timeHundredths: time,
-    });
-    if (pending.some((row) => key(row) === target)) return true;
-    if (
-      savedSwims.some(
-        (swim) =>
-          key({
-            swimmerId: swim.swimmerId,
-            eventDistance: swim.eventDistance,
-            eventStroke: swim.eventStroke,
-            course: swim.course,
-            timeHundredths: swim.timeHundredths,
-          }) === target,
-      )
-    ) {
-      return true;
-    }
-    return false;
-  }, [swimmerId, distance, stroke, time, meet.course, pending, savedSwims]);
-
-  function handleAdd(): void {
-    // Always-enabled Add button validates here. Errors are shown next to
-    // the field at fault and focus moves there. State is never cleared.
-    let firstErrorFocus: (() => void) | null = null;
-    if (swimmerId === "") {
-      setSwimmerError("Choose a swimmer");
-      if (firstErrorFocus === null) firstErrorFocus = () => swimmerSelectRef.current?.focus();
-    } else {
-      setSwimmerError(null);
-    }
-    if (time === null || time <= 0 || time > MAX_SWIM_HUNDREDTHS || !isValidEvent(distance, stroke)) {
-      const message = time === null || time <= 0 ? "Enter a time" : "That time is out of range";
-      setTimeError(message);
-      if (firstErrorFocus === null) firstErrorFocus = () => setTimeFocusKey((tick) => tick + 1);
-    } else {
-      setTimeError(null);
-    }
-
-    if (firstErrorFocus !== null) {
-      firstErrorFocus();
-      return;
-    }
-
-    if (time === null) return; // narrow for TypeScript
-    onAdd({
-      swimmerId,
-      eventDistance: distance,
-      eventStroke: stroke,
-      course: meet.course,
-      timeHundredths: time,
-    });
-
-    // After add: clear swimmer and time, keep stroke and distance, focus
-    // the swimmer select.
-    setSwimmerId("");
-    setTime(null);
-    setSwimmerError(null);
-    setTimeError(null);
-    // Imperatively focus — a useState tick + useEffect would also work but
-    // synchronous focus() avoids any re-render flicker between pending list
-    // updates and the focus call.
-    swimmerSelectRef.current?.focus();
-  }
-
-  return (
-    <section
-      aria-label="Add result"
-      className="flex flex-col gap-4 rounded-card border border-border p-4 tablet:p-5 bg-background"
-    >
-      <h2 className="text-sm font-semibold text-text">Add result</h2>
-
-      <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:gap-5">
-        <div className="flex flex-col gap-2 tablet:flex-1 tablet:min-w-[220px]">
-          <SwimmerSelect
-            ref={swimmerSelectRef}
-            swimmers={swimmers}
-            value={swimmerId}
-            onChange={(next) => {
-              setSwimmerId(next);
-              setSwimmerError(null);
-            }}
-            error={swimmerError}
-          />
-          {swimmerId !== "" && swimmerError === null && (
-            <p className="text-xs text-text-secondary">
-              {bestForEvent !== null ? (
-                <>
-                  Best: <span className="font-semibold text-text tabular-nums">{bestForEvent.timeString}</span>
-                </>
-              ) : (
-                "No time in this event yet"
-              )}
-            </p>
-          )}
-        </div>
-
-        <div className="tablet:flex-1 tablet:min-w-[240px]">
-          <EventPicker
-            stroke={stroke}
-            distance={distance}
-            onStrokeChange={setStroke}
-            onDistanceChange={setDistance}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <TimeInput
-            size="lg"
-            value={time}
-            focusKey={timeFocusKey}
-            onChange={(next) => {
-              setTime(next);
-              setTimeError(null);
-            }}
-          />
-          {timeError !== null && (
-            <p role="alert" className="text-xs text-danger">
-              {timeError}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {duplicate && (
-        <p role="alert" className="text-xs text-warning">
-          This exact result is already in the batch or saved to the meet.
-        </p>
-      )}
-
-      <div className="tablet:flex tablet:justify-end">
-        <button
-          type="button"
-          onClick={handleAdd}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text w-full tablet:w-auto"
-        >
-          Add result
-        </button>
-      </div>
-    </section>
-  );
-}
-
-// ── Pending list ─────────────────────────────────────────────────────────────
-
-interface PendingListProps {
-  rows: PendingRow[];
-  swimmers: CoachSwimmer[];
-  meet: MeetWithSwimsResponse;
-  savedSwims: MeetDetailSwimResponse[];
-  bestsBySwimmer: Map<string, PersonalBest[]>;
-  onEdit: (id: string, next: Partial<PendingRow>) => void;
-  onRemove: (id: string) => void;
-  onSavedAll: () => void;
-  onRowErrors: (errors: BatchRowError[]) => void;
-}
-
-interface Feedback {
-  tone: "info" | "success" | "warning" | "danger";
-  message: string;
-}
-
-function feedbackFor(
-  row: PendingRow,
-  bestsBySwimmer: Map<string, PersonalBest[]>,
-  pendingBefore: PendingRow[],
-  savedSwims: MeetDetailSwimResponse[],
-): Feedback {
-  const sameKey = (
-    event: number,
-    stroke: SwimStroke,
-    course: Course,
-    swimmerId: string,
-  ): boolean =>
-    row.eventDistance === event &&
-    row.eventStroke === stroke &&
-    row.course === course &&
-    row.swimmerId === swimmerId;
-
-  // Duplicate: identical (swimmer, event, course, time) already in pending or saved.
-  const exactKey = (
-    swimmerId: string,
-    eventDistance: number,
-    eventStroke: SwimStroke,
-    course: Course,
-    timeHundredths: number,
-  ): string => `${swimmerId}|${eventDistance}|${eventStroke}|${course}|${timeHundredths}`;
-  const target = exactKey(
-    row.swimmerId,
-    row.eventDistance,
-    row.eventStroke,
-    row.course,
-    row.timeHundredths,
-  );
-  if (
-    pendingBefore.some(
-      (other) =>
-        exactKey(
-          other.swimmerId,
-          other.eventDistance,
-          other.eventStroke,
-          other.course,
-          other.timeHundredths,
-        ) === target,
-    ) ||
-    savedSwims.some(
-      (swim) =>
-        exactKey(
-          swim.swimmerId,
-          swim.eventDistance,
-          swim.eventStroke,
-          swim.course,
-          swim.timeHundredths,
-        ) === target,
-    )
-  ) {
-    return { tone: "danger", message: "Duplicate. Already in this meet." };
-  }
-
-  // Find current best for (event, stroke, course). Consider all-time PBs and
-  // any pending rows that come earlier for the same event.
-  const allTimeBests = bestsBySwimmer.get(row.swimmerId) ?? [];
-  const prior = allTimeBests.find(
-    (pb) => sameKey(pb.eventDistance, pb.eventStroke, pb.course, row.swimmerId),
-  );
-  const earlierPending = pendingBefore
-    .filter(
-      (other) =>
-        other.swimmerId === row.swimmerId &&
-        sameKey(other.eventDistance, other.eventStroke, other.course, row.swimmerId),
-    )
-    .reduce<number | null>((min, other) => (min === null || other.timeHundredths < min ? other.timeHundredths : min), null);
-  const earlierSaved = savedSwims
-    .filter(
-      (swim) =>
-        swim.swimmerId === row.swimmerId &&
-        sameKey(swim.eventDistance, swim.eventStroke, swim.course, row.swimmerId),
-    )
-    .reduce<number | null>((min, swim) => (min === null || swim.timeHundredths < min ? swim.timeHundredths : min), null);
-  const bestCandidates = [prior?.timeHundredths, earlierPending, earlierSaved].filter(
-    (value): value is number => typeof value === "number",
-  );
-  if (bestCandidates.length === 0) {
-    return { tone: "info", message: "First time in this event." };
-  }
-  const bestHundredths = Math.min(...bestCandidates);
-  if (row.timeHundredths < bestHundredths) {
-    const diff = formatSwimTime(bestHundredths - row.timeHundredths);
-    return { tone: "success", message: `New best, ${diff} faster.` };
-  }
-  const dev = deviationFromBest(row.timeHundredths, bestHundredths);
-  if (Math.abs(dev) > DEVIATION_THRESHOLD) {
-    const pct = Math.round(Math.abs(dev) * 100);
-    const direction = dev > 0 ? "slower" : "faster";
-    return {
-      tone: "warning",
-      message: `${pct}% ${direction} than best (${formatSwimTime(bestHundredths)}). Double-check.`,
-    };
-  }
-  return { tone: "info", message: `Off best by ${formatSwimTime(row.timeHundredths - bestHundredths)}.` };
-}
-
-function PendingList({
-  rows,
-  swimmers,
+function MeetHeader({
   meet,
-  savedSwims,
-  bestsBySwimmer,
   onEdit,
-  onRemove,
-  onSavedAll,
-  onRowErrors,
-}: PendingListProps) {
-  const router = useRouter();
-  const [isSaving, startSaving] = useTransition();
-  const [bannerError, setBannerError] = useState<string | null>(null);
-
-  const swimmerById = useMemo(() => {
-    const map = new Map<string, CoachSwimmer>();
-    for (const swimmer of swimmers) map.set(swimmer.id, swimmer);
-    return map;
-  }, [swimmers]);
-
-  const onSave = useCallback((): void => {
-    setBannerError(null);
-    const payload = rows.map((row) => ({
-      swimmerId: row.swimmerId,
-      eventDistance: row.eventDistance,
-      eventStroke: row.eventStroke,
-      course: row.course,
-      timeString: formatSwimTime(row.timeHundredths),
-      swumOn: meet.meetDate,
-    }));
-    startSaving(async () => {
-      const result = await saveBatchForMeet(meet.id, payload);
-      if (result.status === "success") {
-        onSavedAll();
-        router.refresh();
-        return;
-      }
-      if (result.status === "row_errors") {
-        onRowErrors(result.rowErrors);
-        setBannerError(
-          "Some results couldn't be saved. Fix the flagged rows and try again. Nothing was saved.",
-        );
-        return;
-      }
-      setBannerError(result.message);
-    });
-  }, [rows, meet.id, meet.meetDate, onSavedAll, onRowErrors, router]);
-
-  if (rows.length === 0) return null;
-
-  return (
-    <section aria-label="Pending results" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-text">
-          Pending ({rows.length})
-        </h2>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={isSaving}
-          className="inline-flex items-center justify-center px-5 min-h-[44px] font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text disabled:opacity-60"
-        >
-          {isSaving ? "Saving…" : "Save results"}
-        </button>
-      </div>
-
-      {bannerError !== null && (
-        <p role="alert" className="text-sm text-danger">
-          {bannerError}
-        </p>
-      )}
-
-      <ul className="flex flex-col gap-2">
-        {rows.map((row, index) => {
-          const swimmer = swimmerById.get(row.swimmerId);
-          const pendingBefore = rows.slice(0, index);
-          const fb = feedbackFor(row, bestsBySwimmer, pendingBefore, savedSwims);
-          return (
-            <li
-              key={row.id}
-              data-testid="pending-row"
-              className="flex flex-col gap-2 rounded-card border border-border p-3 bg-background"
-            >
-              <div className="flex flex-col gap-1 tablet:flex-row tablet:items-center tablet:justify-between">
-                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                  <p className="font-semibold text-text text-sm">
-                    {swimmer ? `${swimmer.firstName} ${swimmer.lastName}` : "(unknown swimmer)"}
-                  </p>
-                  <p className="text-xs text-text-secondary">
-                    {row.eventDistance} {STROKE_LABELS[row.eventStroke]} · {COURSE_LABELS[row.course]} ·{" "}
-                    <span className="tabular-nums">{formatSwimTime(row.timeHundredths)}</span>
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <PendingRowEditor row={row} onChange={(next) => onEdit(row.id, next)} />
-                  <button
-                    type="button"
-                    onClick={() => onRemove(row.id)}
-                    className="text-xs font-semibold text-danger hover:opacity-80 min-h-[44px] px-2"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-              <p
-                data-testid="pending-row-feedback"
-                className={
-                  fb.tone === "success"
-                    ? "text-xs font-semibold text-success"
-                    : fb.tone === "warning"
-                      ? "text-xs font-semibold text-warning"
-                      : fb.tone === "danger"
-                        ? "text-xs font-semibold text-danger"
-                        : "text-xs text-text-secondary"
-                }
-              >
-                {fb.message}
-              </p>
-              {row.serverError !== undefined && (
-                <p role="alert" className="text-xs text-danger">
-                  Server: {row.serverError}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-// Per-row edit: pop-over with the time editor so the coach can fix a typo
-// without re-entering everything.
-function PendingRowEditor({
-  row,
-  onChange,
 }: {
-  row: PendingRow;
-  onChange: (next: Partial<PendingRow>) => void;
+  meet: MeetResultsResponse["meet"];
+  onEdit: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [time, setTime] = useState<number | null>(row.timeHundredths);
-
-  useEffect(() => {
-    if (!open) setTime(row.timeHundredths);
-  }, [open, row.timeHundredths]);
-
-  if (!open) {
-    return (
+  const dateRange = formatDateRange(meet.startDate, meet.endDate);
+  const ageAsOf = formatDateRange(meet.startDate, meet.startDate);
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-1 min-w-0">
+        <h1
+          className="text-heading font-heading font-semibold text-3xl tablet:text-4xl break-words"
+          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+        >
+          {meet.name}
+        </h1>
+        <p className="text-sm text-text-secondary">
+          {dateRange} · {COURSE_LABELS[meet.course]} · {meet.standardSetName} · Ages as of {ageAsOf}
+        </p>
+      </div>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="text-xs font-semibold text-link hover:text-link-hover min-h-[44px] px-2"
+        onClick={onEdit}
+        className="text-sm text-link hover:text-link-hover min-h-11 px-1 shrink-0"
       >
-        Edit
+        Edit meet
       </button>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-soft p-2">
-      <TimeInput value={time} onChange={setTime} />
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (time !== null) onChange({ timeHundredths: time });
-            setOpen(false);
-          }}
-          className="inline-flex items-center justify-center px-3 min-h-[36px] text-xs font-semibold rounded-button bg-button-primary-background text-button-primary-text"
-        >
-          Apply
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="inline-flex items-center justify-center px-3 min-h-[36px] text-xs font-semibold rounded-button border border-border text-text"
-        >
-          Cancel
-        </button>
-      </div>
     </div>
   );
 }
 
-// ── Saved results ────────────────────────────────────────────────────────────
+// ── Summary tiles ───────────────────────────────────────────────────────────
 
-function SavedResults({ meet }: { meet: MeetWithSwimsResponse }) {
-  if (meet.swims.length === 0) {
-    return <p className="text-sm text-text-secondary">No results saved yet.</p>;
-  }
-
-  // Group by (distance, stroke) and sort each group by time ascending.
-  const groups = new Map<string, MeetDetailSwimResponse[]>();
-  for (const swim of meet.swims) {
-    const key = `${swim.eventDistance}|${swim.eventStroke}`;
-    const list = groups.get(key) ?? [];
-    list.push(swim);
-    groups.set(key, list);
-  }
-  for (const list of groups.values()) list.sort((a, b) => a.timeHundredths - b.timeHundredths);
-
-  // Order groups by distance then stroke.
-  const orderedKeys = Array.from(groups.keys()).sort((a, b) => {
-    const [da, sa] = a.split("|");
-    const [db, sb] = b.split("|");
-    const d = Number(da) - Number(db);
-    if (d !== 0) return d;
-    return STROKE_ORDER.indexOf(sa as SwimStroke) - STROKE_ORDER.indexOf(sb as SwimStroke);
-  });
+function SummaryTiles({
+  summary,
+  standardSetKind,
+}: {
+  summary: MeetResultsResponse["summary"];
+  standardSetKind: MeetResultsResponse["meet"]["standardSetKind"];
+}) {
+  const cutLabel = standardSetKind === "levels" ? "new cuts" : "newly qualified";
+  const highlight = `${summary.pbCount} ${summary.pbCount === 1 ? "PB" : "PBs"} · ${summary.newCutCount} ${cutLabel}`;
+  const swimmersNote =
+    summary.swimmersWithResults === 1
+      ? "across 1 swimmer at this meet"
+      : `across ${summary.swimmersWithResults} swimmers at this meet`;
 
   return (
-    <section aria-label="Saved results" className="flex flex-col gap-4">
-      <h2 className="text-sm font-semibold text-text">Saved results</h2>
-      <div className="flex flex-col gap-4">
-        {orderedKeys.map((key) => {
-          const swims = groups.get(key)!;
-          const first = swims[0]!;
-          const bestTime = first.timeHundredths;
-          return (
-            <div key={key} className="flex flex-col gap-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                {first.eventDistance} {STROKE_LABELS[first.eventStroke]} · {COURSE_LABELS[first.course]}
-              </p>
-              <ul className="flex flex-col">
-                {swims.map((swim) => (
-                  <SavedSwimRow
-                    key={swim.id}
-                    swim={swim}
-                    meetId={meet.id}
-                    isPb={swim.timeHundredths === bestTime}
-                  />
-                ))}
-              </ul>
-            </div>
-          );
-        })}
+    <div className="grid grid-cols-2 gap-3 desktop:gap-4">
+      <div className="col-span-2 rounded-card bg-button-primary-background text-button-primary-text p-4 tablet:p-5 flex flex-col gap-1">
+        <span
+          className="font-heading font-semibold text-2xl tablet:text-3xl"
+          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+        >
+          {highlight}
+        </span>
+        <span className="text-xs tablet:text-sm opacity-90">{swimmersNote}</span>
       </div>
-    </section>
+      {standardSetKind === "levels" && (
+        <Tile value={summary.swimmersMovedUp} label="moved up a level" />
+      )}
+      <Tile
+        value={summary.swimmersStillToEnter}
+        label={summary.swimmersStillToEnter === 1 ? "swimmer still to enter" : "swimmers still to enter"}
+      />
+    </div>
   );
 }
 
-function SavedSwimRow({
-  swim,
-  meetId,
-  isPb,
-}: {
-  swim: MeetDetailSwimResponse;
-  meetId: string;
-  isPb: boolean;
-}) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [time, setTime] = useState<number | null>(swim.timeHundredths);
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-
-  function apply(): void {
-    if (time === null || time === swim.timeHundredths) {
-      setEditing(false);
-      return;
-    }
-    startTransition(async () => {
-      const result = await patchSavedSwim(swim.swimmerId, swim.id, meetId, {
-        timeString: formatSwimTime(time),
-      });
-      if (result.status === "error") {
-        setError(result.message);
-        return;
-      }
-      setEditing(false);
-      setError(null);
-      router.refresh();
-    });
-  }
-
-  function remove(): void {
-    startTransition(async () => {
-      const result = await deleteSavedSwim(swim.swimmerId, swim.id, meetId);
-      if (result.status === "error") {
-        setError(result.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
-
+function Tile({ value, label }: { value: number; label: string }) {
   return (
-    <li className="flex flex-col gap-1 border-t border-border py-3 first:border-t-0">
-      <div className="flex flex-col gap-1 tablet:flex-row tablet:items-center tablet:justify-between">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <p className="font-semibold text-text text-sm truncate">
-            {swim.swimmerFirstName} {swim.swimmerLastName}
-          </p>
-          {isPb && (
-            <span className="text-xs font-bold text-accent border border-accent rounded px-2 py-0.5">
-              PB
-            </span>
+    <div className="rounded-card border border-border bg-background p-4 flex flex-col gap-1">
+      <span
+        className="font-heading font-semibold text-2xl tablet:text-3xl text-text"
+        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+      >
+        {value}
+      </span>
+      <span className="text-xs text-text-secondary">{label}</span>
+    </div>
+  );
+}
+
+// ── Filter pills ────────────────────────────────────────────────────────────
+
+function FilterPills({
+  filter,
+  onChange,
+}: {
+  filter: FilterKey;
+  onChange: (next: FilterKey) => void;
+}) {
+  const options: Array<{ value: FilterKey; label: string }> = [
+    { value: "all", label: "All" },
+    { value: "new_cuts", label: "New cuts" },
+    { value: "pbs", label: "PBs" },
+  ];
+  return (
+    <div className="flex gap-2 flex-wrap">
+      {options.map((option) => {
+        const active = filter === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={`inline-flex items-center px-3.5 min-h-11 text-xs font-semibold rounded-full border whitespace-nowrap ${
+              active
+                ? "bg-button-primary-background border-button-primary-background text-button-primary-text"
+                : "bg-background border-border text-text-secondary"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Swimmer card ────────────────────────────────────────────────────────────
+
+function SwimmerCard({
+  meetId,
+  standardSetKind,
+  standardSetName,
+  card,
+}: {
+  meetId: string;
+  standardSetKind: MeetResultsResponse["meet"]["standardSetKind"];
+  standardSetName: string;
+  card: MeetResultsResponse["swimmers"][number];
+}) {
+  const enterHref = `/coach/meets/${meetId}/enter?swimmer=${card.swimmerId}&mode=edit`;
+  return (
+    <article className="rounded-card border border-border bg-background flex flex-col">
+      <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-2">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <Link
+            href={`/coach/swimmers/${card.swimmerId}`}
+            className="text-base font-semibold text-text hover:text-link truncate"
+          >
+            {card.firstName} {card.lastName}
+          </Link>
+          {card.ageGroupLabel && (
+            <span className="text-xs text-text-secondary">{card.ageGroupLabel}</span>
           )}
         </div>
-
-        {!editing ? (
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-text tabular-nums">{swim.timeString}</span>
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="text-xs font-semibold text-link hover:text-link-hover min-h-[44px] px-2"
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={isPending}
-              className="text-xs font-semibold text-danger hover:opacity-80 min-h-[44px] px-2 disabled:opacity-50"
-            >
-              Delete
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-end gap-2">
-            <TimeInput value={time} onChange={setTime} />
-            <button
-              type="button"
-              onClick={apply}
-              disabled={isPending}
-              className="inline-flex items-center justify-center px-3 min-h-[44px] text-xs font-semibold rounded-button bg-button-primary-background text-button-primary-text disabled:opacity-60"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(false);
-                setTime(swim.timeHundredths);
-                setError(null);
-              }}
-              disabled={isPending}
-              className="inline-flex items-center justify-center px-3 min-h-[44px] text-xs font-semibold rounded-button border border-border text-text"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
+        <Link
+          href={enterHref}
+          className="inline-flex items-center justify-center px-3 min-h-9 text-xs font-semibold rounded-button border border-border text-text hover:text-link shrink-0"
+        >
+          Edit
+        </Link>
       </div>
-      {error !== null && (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
+      <ul className="flex flex-col divide-y divide-border px-4">
+        {card.events.map((event) => (
+          <li key={event.swimId}>
+            <Link
+              href={enterHref}
+              className="flex flex-col gap-1.5 py-3 group"
+              aria-label={`Edit ${event.eventDistance} ${STROKE_LABELS[event.eventStroke]} for ${card.firstName}`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-text group-hover:text-link">
+                  {event.eventDistance} {STROKE_LABELS[event.eventStroke]} · {event.timeString}
+                </span>
+                <LevelBadge event={event} standardSetKind={standardSetKind} />
+              </div>
+              <EventChips
+                event={event}
+                standardSetKind={standardSetKind}
+                standardSetName={standardSetName}
+                ageGroupLabel={card.ageGroupLabel}
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {card.focusEvents.length > 0 && (
+        <div className="flex flex-col gap-1.5 px-4 py-3 border-t border-border">
+          <span className="text-xs font-semibold text-text">Focus before the next meet</span>
+          <span className="text-xs text-text-secondary">
+            {card.focusEvents
+              .map(
+                (focus) =>
+                  `${focus.eventDistance} ${STROKE_LABELS[focus.eventStroke]}: ${focus.secondsAway.toFixed(2)} s to ${focus.levelName} (${focus.percentAway.toFixed(1)}%)`,
+              )
+              .join(" · ")}
+          </span>
+        </div>
       )}
-    </li>
+    </article>
   );
+}
+
+// Right-aligned badge on an event row. Levels sets get their reached level
+// (or "No cut yet" when a cut exists but hasn't been made). Qualifying sets
+// don't get a badge — the chip below ("ISL Champs qualified") is the
+// signal, and showing both reads as redundant. DQs always show "DQ".
+function LevelBadge({
+  event,
+  standardSetKind,
+}: {
+  event: MeetResultsResponse["swimmers"][number]["events"][number];
+  standardSetKind: MeetResultsResponse["meet"]["standardSetKind"];
+}) {
+  if (event.isDq) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-surface-soft text-text-secondary">
+        DQ
+      </span>
+    );
+  }
+  if (standardSetKind !== "levels") return null;
+  if (event.reachedLevelName) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-semibold rounded-full bg-button-primary-background text-button-primary-text">
+        {event.reachedLevelName}
+      </span>
+    );
+  }
+  if (!event.hasCutForEvent) return null;
+  return (
+    <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-surface-soft text-text-secondary">
+      No cut yet
+    </span>
+  );
+}
+
+function EventChips({
+  event,
+  standardSetKind,
+  standardSetName,
+  ageGroupLabel,
+}: {
+  event: MeetResultsResponse["swimmers"][number]["events"][number];
+  standardSetKind: MeetResultsResponse["meet"]["standardSetKind"];
+  standardSetName: string;
+  ageGroupLabel: string | null;
+}) {
+  const chips: Array<{ tone: "info" | "accent" | "muted" | "warning"; label: string; bold?: boolean }> = [];
+  if (event.isDq) {
+    chips.push({
+      tone: "muted",
+      label: "Disqualified · doesn't count toward PBs or cuts",
+    });
+  } else {
+    if (event.isNewLevelAtThisMeet && event.reachedLevelName) {
+      chips.push({ tone: "accent", bold: true, label: `New ${event.reachedLevelName} cut` });
+    }
+    // Qualifying-set signal: show the chip whenever the swim qualifies — bold
+    // when newly qualified at this meet, muted when they were already there.
+    if (standardSetKind === "qualifying" && event.qualifiedLevelName) {
+      if (event.isNewlyQualifiedAtThisMeet) {
+        chips.push({
+          tone: "accent",
+          bold: true,
+          label: `${event.qualifiedLevelName} qualified`,
+        });
+      } else {
+        chips.push({ tone: "muted", label: `${event.qualifiedLevelName} qualified` });
+      }
+    }
+    if (event.isPbAtThisMeet) {
+      const delta =
+        event.pbBeforeTimeHundredths !== null && event.timeHundredths !== null
+          ? formatHundredthsDelta(event.pbBeforeTimeHundredths - event.timeHundredths)
+          : null;
+      chips.push({
+        tone: "info",
+        bold: true,
+        label: delta ? `PB, down ${delta}` : "First time swum",
+      });
+    } else if (event.pbBeforeTimeHundredths !== null && event.timeHundredths !== null) {
+      const diff = event.timeHundredths - event.pbBeforeTimeHundredths;
+      if (diff > 0 && event.pbBeforeTimeString !== null) {
+        chips.push({
+          tone: "muted",
+          label: `Up ${formatHundredthsDelta(diff)} · PB stays ${event.pbBeforeTimeString}`,
+        });
+      }
+    } else if (event.pbBeforeTimeHundredths === null && event.timeHundredths !== null) {
+      chips.push({ tone: "info", label: "First time swum" });
+    }
+    if (event.nextLevelName && event.nextLevelSecondsAway !== null) {
+      chips.push({
+        tone: "info",
+        label: `${event.nextLevelSecondsAway.toFixed(2)} s to ${event.nextLevelName}`,
+      });
+    } else if (
+      standardSetKind === "qualifying" &&
+      event.secondsAwayToQualify !== null &&
+      event.qualifiedLevelName === null
+    ) {
+      // Qualifying sets have exactly one cut per bracket; the shared helper
+      // doesn't surface the level name when not qualified, so we fall back
+      // to the set name for the chip (e.g. "0.40 s to ISL Champs").
+      chips.push({
+        tone: "info",
+        label: `${event.secondsAwayToQualify.toFixed(2)} s to ${standardSetName}`,
+      });
+    }
+    // Set doesn't define a cut for this (age group, event) — distinct from
+    // "below B" / "not qualified". Show a muted note so it's obvious that
+    // chips are missing on purpose. Strip the "Girls "/"Boys " prefix from
+    // the age-group label since the swimmer's sex is already on the card
+    // header, which keeps the chip tight.
+    if (
+      !event.hasCutForEvent &&
+      event.timeHundredths !== null &&
+      ageGroupLabel !== null
+    ) {
+      const bracket = ageGroupLabel.replace(/^(Girls|Boys)\s+/, "");
+      chips.push({
+        tone: "muted",
+        label: `No ${standardSetName} cut for ${bracket}`,
+      });
+    }
+  }
+  if (chips.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {chips.map((chip, index) => (
+        <span key={`${chip.label}-${index}`} className={chipClass(chip.tone, chip.bold)}>
+          {chip.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function chipClass(
+  tone: "info" | "accent" | "muted" | "warning",
+  bold?: boolean,
+): string {
+  const weight = bold === true ? "font-semibold" : "";
+  switch (tone) {
+    case "accent":
+      return `inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-button-primary-background text-button-primary-text ${weight}`;
+    case "warning":
+      return `inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-warning/15 text-warning ${weight}`;
+    case "muted":
+      return `inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-surface-soft text-text-secondary ${weight}`;
+    case "info":
+    default:
+      return `inline-flex items-center px-2.5 py-1 rounded-full text-xs bg-surface-soft text-text ${weight}`;
+  }
+}
+
+// Format a non-negative hundredths delta as "X.YY" (seconds + hundredths)
+// or "M:SS.HH" when it spills over a minute.
+function formatHundredthsDelta(hundredths: number): string {
+  const abs = Math.abs(hundredths);
+  if (abs < 6000) return (abs / 100).toFixed(2);
+  const minutes = Math.floor(abs / 6000);
+  const remainder = abs % 6000;
+  const seconds = Math.floor(remainder / 100);
+  const hun = remainder % 100;
+  return `${minutes}:${String(seconds).padStart(2, "0")}.${String(hun).padStart(2, "0")}`;
 }

@@ -1,7 +1,13 @@
-import { and, eq, inArray, min } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lte, min } from "drizzle-orm";
 import { db } from "../db/client";
-import { meetSwims } from "../db/schema";
-import { type AgeGroup, type LeaderboardQuery, type MotivationalStandardName } from "@swim-app/shared";
+import {
+  meetSwims,
+  standardCuts,
+  standardSetAgeGroups,
+  standardSetLevels,
+  standardSets,
+} from "../db/schema";
+import { calculateAge, type AgeGroup, type LeaderboardQuery, type MotivationalStandardName } from "@swim-app/shared";
 
 export type RawSwimmer = {
   id: string;
@@ -49,7 +55,14 @@ export async function fetchPbs(swimmerIds: string[]): Promise<RawPb[]> {
       timeHundredths: min(meetSwims.timeHundredths).as("time_hundredths"),
     })
     .from(meetSwims)
-    .where(and(eq(meetSwims.swimType, "meet"), inArray(meetSwims.swimmerId, swimmerIds)))
+    .where(
+      and(
+        eq(meetSwims.swimType, "meet"),
+        eq(meetSwims.isDq, false),
+        isNotNull(meetSwims.timeHundredths),
+        inArray(meetSwims.swimmerId, swimmerIds),
+      ),
+    )
     .groupBy(meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course) as Promise<RawPb[]>;
 }
 
@@ -176,12 +189,98 @@ export function filterByEventListThreshold<
   });
 }
 
+// A resolved age group from standard_set_age_groups, used to match swimmers
+// to cuts within a specific standard set. Age bounds are inclusive and null
+// means no limit on that side.
+export type StandardAgeGroup = {
+  id: string;
+  key: string;
+  minAge: number | null;
+  maxAge: number | null;
+};
+
+// Loads the currently-valid cuts for a standard set (by key) with each cut
+// joined to its level, age group, and the set's validity window. One query;
+// the caller derives the distinct age-group list from the result. If no set
+// row's validity window contains `today`, both lists are empty.
+export async function loadStandardsForSet(
+  setKey: string,
+  today: string,
+): Promise<{ ageGroups: StandardAgeGroup[]; standards: RawStandard[] }> {
+  const cutRows = await db
+    .select({
+      levelName: standardSetLevels.name,
+      ageGroupId: standardSetAgeGroups.id,
+      ageGroupKey: standardSetAgeGroups.key,
+      ageGroupMinAge: standardSetAgeGroups.minAge,
+      ageGroupMaxAge: standardSetAgeGroups.maxAge,
+      eventDistance: standardCuts.eventDistance,
+      eventStroke: standardCuts.eventStroke,
+      course: standardCuts.course,
+      sex: standardCuts.sex,
+      cutTimeHundredths: standardCuts.cutTimeHundredths,
+    })
+    .from(standardCuts)
+    .innerJoin(standardSets, eq(standardSets.id, standardCuts.standardSetId))
+    .innerJoin(standardSetLevels, eq(standardSetLevels.id, standardCuts.standardLevelId))
+    .innerJoin(standardSetAgeGroups, eq(standardSetAgeGroups.id, standardCuts.ageGroupId))
+    .where(
+      and(
+        eq(standardSets.key, setKey),
+        lte(standardSets.validFrom, today),
+        gte(standardSets.validTo, today),
+      ),
+    );
+
+  const ageGroupById = new Map<string, StandardAgeGroup>();
+  for (const row of cutRows) {
+    if (!ageGroupById.has(row.ageGroupId)) {
+      ageGroupById.set(row.ageGroupId, {
+        id: row.ageGroupId,
+        key: row.ageGroupKey,
+        minAge: row.ageGroupMinAge,
+        maxAge: row.ageGroupMaxAge,
+      });
+    }
+  }
+  const standards: RawStandard[] = cutRows.map((row) => ({
+    // Level names in the usa-swimming set are B/BB/A/AA/AAA/AAAA by design;
+    // the cast is sound for any levels set reusing those tier names.
+    standardName: row.levelName as MotivationalStandardName,
+    eventDistance: row.eventDistance,
+    eventStroke: row.eventStroke,
+    course: row.course,
+    sex: row.sex,
+    ageGroup: row.ageGroupKey,
+    cutTimeHundredths: row.cutTimeHundredths,
+  }));
+  return { ageGroups: Array.from(ageGroupById.values()), standards };
+}
+
+// Picks the age group whose (minAge, maxAge) brackets contain the swimmer's
+// age on `onDate`. Returns null if the swimmer falls outside every bracket.
+export function ageGroupKeyFor(
+  birthDate: string,
+  onDate: string,
+  ageGroups: StandardAgeGroup[],
+): string | null {
+  const age = calculateAge(birthDate, onDate);
+  for (const group of ageGroups) {
+    if (group.minAge !== null && age < group.minAge) continue;
+    if (group.maxAge !== null && age > group.maxAge) continue;
+    return group.key;
+  }
+  return null;
+}
+
 // Returns the highest motivational standard whose cut time the PB meets,
-// or null if no standard applies.
+// or null if no standard applies. The `ageGroup` argument is a string so
+// callers can pass either the legacy AgeGroup enum (ISL/club boards) or a
+// per-set age-group key (Master board driven by standard_cuts).
 export function highestStandard(
   pb: RawPb,
   sex: "female" | "male",
-  ageGroup: AgeGroup,
+  ageGroup: AgeGroup | string,
   allStandards: RawStandard[],
 ): MotivationalStandardName | null {
   let best: MotivationalStandardName | null = null;

@@ -89,7 +89,8 @@ function swimmerExistsSelect(found: boolean) {
 function meetSelect(row: {
   id: string;
   name: string;
-  meetDate: string;
+  startDate: string;
+  endDate: string;
   course: "scy" | "scm" | "lcm";
   createdAt: Date;
   updatedAt: Date;
@@ -100,11 +101,15 @@ function meetSelect(row: {
 }
 
 
+const STANDARD_SET_ID = "ffffffff-0000-0000-0000-000000000006";
+
 const baseMeetRow = {
   id: MEET_ID,
   name: "Summer Champs",
-  meetDate: "2025-06-01",
+  startDate: "2025-06-01",
+  endDate: "2025-06-01",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   createdAt: now,
   updatedAt: now,
 };
@@ -118,6 +123,7 @@ const baseSwimRow = {
   eventStroke: "free" as const,
   course: "scy" as const,
   timeHundredths: 5830,
+  isDq: false,
   swumOn: "2025-06-01",
   createdAt: now,
   updatedAt: now,
@@ -185,19 +191,30 @@ describe("GET /coach/meets", () => {
 describe("POST /coach/meets", () => {
   it("creates a meet and returns 201", async () => {
     authAs(profileCoach);
+    // standardSets default-resolution query when the body omits standardSetId.
+    const standardSetsLimit = vi.fn().mockResolvedValue([{ id: STANDARD_SET_ID }]);
+    const standardSetsWhere = vi.fn().mockReturnValue({ limit: standardSetsLimit });
+    const standardSetsFrom = vi.fn().mockReturnValue({ where: standardSetsWhere });
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(profileCoach)) // coachRouter requireUser
+      .mockReturnValueOnce({ from: standardSetsFrom });     // standard set default lookup
+
+    // db.transaction invokes the callback with a tx that routes insert(meets)
+    // through the mocked returning([baseMeetRow]). No entries → no second insert.
     const returning = vi.fn().mockResolvedValue([baseMeetRow]);
     const values = vi.fn().mockReturnValue({ returning });
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(profileCoach)); // coachRouter requireUser (once)
-    mockDbInsert.mockReturnValue({ values });
+    const txInsert = vi.fn().mockReturnValue({ values });
+    mockDbTransaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
+      return callback({ insert: txInsert });
+    });
 
     const res = await request(app)
       .post("/coach/meets")
       .set("Authorization", "Bearer token")
-      .send({ name: "Summer Champs", meetDate: "2025-06-01", course: "scy" });
+      .send({ name: "Summer Champs", startDate: "2025-06-01", endDate: "2025-06-01", course: "scy" });
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ name: "Summer Champs", course: "scy" });
+    expect(res.body).toMatchObject({ name: "Summer Champs", course: "scy", standardSetId: STANDARD_SET_ID });
   });
 
   it("returns 422 for missing required fields", async () => {
@@ -428,7 +445,7 @@ describe("POST /coach/meets/:id/swims (batch)", () => {
     authAs(profileCoach);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(profileCoach))
-      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, meetDate: "2025-06-10" }))
+      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, startDate: "2025-06-10", endDate: "2025-06-10" }))
       .mockReturnValueOnce(activeSwimmersSelect([SWIMMER_ID]))
       .mockReturnValueOnce(existingSwimsSelect([]));
 
@@ -438,7 +455,7 @@ describe("POST /coach/meets/:id/swims (batch)", () => {
       .send({ rows: [{ ...baseRow, swumOn: "2025-06-01" }] });
 
     expect(res.status).toBe(422);
-    expect(res.body.rowErrors).toEqual([{ index: 0, error: "swum_on_before_meet" }]);
+    expect(res.body.rowErrors).toEqual([{ index: 0, error: "swum_on_out_of_range" }]);
   });
 });
 
@@ -570,12 +587,12 @@ describe("POST /coach/swimmers/:id/meet-swims", () => {
     expect(res.status).toBe(404);
   });
 
-  it("returns 422 when swumOn is before meetDate", async () => {
+  it("returns 422 when swumOn is outside meet date range", async () => {
     authAs(profileCoach);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(profileCoach))
       .mockReturnValueOnce(swimmerExistsSelect(true))
-      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, meetDate: "2025-06-10" }));
+      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, startDate: "2025-06-10", endDate: "2025-06-10" }));
 
     const res = await request(app)
       .post(`/coach/swimmers/${SWIMMER_ID}/meet-swims`)
@@ -583,7 +600,7 @@ describe("POST /coach/swimmers/:id/meet-swims", () => {
       .send({ ...validBody, swumOn: "2025-06-01" });
 
     expect(res.status).toBe(422);
-    expect(res.body.error).toBe("swum_on_before_meet");
+    expect(res.body.error).toBe("swum_on_out_of_range");
   });
 
   it("returns 422 duplicate_swim when the same (swimmer+event+course+time) exists", async () => {
@@ -616,12 +633,12 @@ describe("GET /coach/swimmers/:id/meet-swims", () => {
       meetId: null,
       timeHundredths: 6000,
       meetName: null,
-      meetDate: null,
+      meetStartDate: null,
     };
     const meetSwimRow = {
       ...baseSwimRow,
       meetName: "Summer Champs",
-      meetDate: "2025-06-01",
+      meetStartDate: "2025-06-01",
     };
     const orderBy = vi.fn().mockResolvedValue([meetSwimRow, practiceSwimRow]);
     const leftJoin = vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ orderBy }) });
@@ -722,13 +739,13 @@ describe("PATCH /coach/swimmers/:id/meet-swims/:swimId", () => {
     expect(res.status).toBe(404);
   });
 
-  it("returns 422 when patching swumOn before meetDate", async () => {
+  it("returns 422 when patching swumOn outside meet date range", async () => {
     authAs(profileCoach);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(profileCoach)) // coachRouter requireUser (once)
       .mockReturnValueOnce(swimmerExistsSelect(true))
       .mockReturnValueOnce(existingSwimSelect(baseSwimRow))
-      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, meetDate: "2025-06-10" }));
+      .mockReturnValueOnce(meetSelect({ ...baseMeetRow, startDate: "2025-06-10", endDate: "2025-06-10" }));
 
     const res = await request(app)
       .patch(`/coach/swimmers/${SWIMMER_ID}/meet-swims/${SWIM_ID}`)
@@ -736,7 +753,7 @@ describe("PATCH /coach/swimmers/:id/meet-swims/:swimId", () => {
       .send({ swumOn: "2025-05-01" });
 
     expect(res.status).toBe(422);
-    expect(res.body.error).toBe("swum_on_before_meet");
+    expect(res.body.error).toBe("swum_on_out_of_range");
   });
 
   it("returns 422 for empty body", async () => {

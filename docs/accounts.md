@@ -97,6 +97,8 @@ All write actions produce an audit log entry.
 
 **Coach identity on the latest coaching priority:** The parent progress response (`GET /swimmers/:id/progress`) includes the authoring coach's **first name only** on `latestCoachingPriority.coachFirstName`, so the parent UI can render "From Coach Jason · Nov 17" above the priority text. The first name is derived server-side from `profiles.full_name` (first whitespace-separated token) in `apps/api/src/routes/parentProgress.ts`. The last name and any other coach profile fields (email, phone, role) are never shipped on this payload. The field is `null` when no `full_name` is on record, and the client falls back to "From your coach".
 
+**Swimmer last name on the parent times-view:** The parent mirror of the Times tab (`GET /swimmers/:id/times-view`) reuses the coach `TimesViewResponse` shape and returns the swimmer's full `lastName`. This is intentional: the route is gated by `requireHouseholdMember` + `requireHouseholdSwimmer`, so the only name a parent ever sees through it is their own swimmer's. Keeping one shared response shape avoids forking the computed payload in `lib/timesView.ts`. The coach-only response fields that *are* restricted (meet-results `MeetResultSwimmerCard.lastName`, `MeetResultStillToEnter.lastName`) stay coach-only because those shapes list other families' swimmers too.
+
 The following fields remain coach-only:
 - **Rating notes** (per-skill free-text): never shown to parents.
 - **Fault tags**: never shown to parents.

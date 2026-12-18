@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db/client";
-import { leagueRegistrations, motivationalStandards, swimmers } from "../db/schema";
+import { leagueRegistrations, swimmers } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { isActiveSwimmer } from "../db/queries";
@@ -20,12 +20,13 @@ import {
   formatSwimTime,
 } from "@swim-app/shared";
 import {
-  type RawStandard,
+  ageGroupKeyFor,
   fetchPbs,
   applyFilters,
   assignRanks,
   assignMasterRanks,
   highestStandard,
+  loadStandardsForSet,
 } from "../lib/leaderboard";
 
 export const coachLeaderboardRouter = Router();
@@ -206,17 +207,10 @@ coachLeaderboardRouter.get(
     const query = req.query as LeaderboardQuery;
     const today = todayLA();
 
-    const allStandards = await db
-      .select({
-        standardName: motivationalStandards.standardName,
-        eventDistance: motivationalStandards.eventDistance,
-        eventStroke: motivationalStandards.eventStroke,
-        course: motivationalStandards.course,
-        sex: motivationalStandards.sex,
-        ageGroup: motivationalStandards.ageGroup,
-        cutTimeHundredths: motivationalStandards.cutTimeHundredths,
-      })
-      .from(motivationalStandards);
+    const { ageGroups: usaAgeGroups, standards: allStandards } = await loadStandardsForSet(
+      "usa-swimming",
+      today,
+    );
 
     if (allStandards.length === 0) {
       const body: CoachMasterResponse = { standardsAvailable: false, rows: [] };
@@ -240,13 +234,16 @@ coachLeaderboardRouter.get(
     const swimmerMap = new Map(eligibleSwimmers.map((swimmer) => [swimmer.id, swimmer]));
 
     // Age group and standard are resolved here; birthDate and id never travel
-    // past this point.
+    // past this point. Display uses the legacy 6-bucket age group; standards
+    // match against the USA Swimming age bracket.
     const rawRows = pbs.flatMap((pb) => {
       const swimmer = swimmerMap.get(pb.swimmerId);
       if (!swimmer) return [];
       const ageGroup = ageToGroup(calculateAge(swimmer.birthDate, today));
       if (!ageGroup) return [];
-      const standard = highestStandard(pb, swimmer.sex, ageGroup, allStandards as RawStandard[]);
+      const usaKey = ageGroupKeyFor(swimmer.birthDate, today, usaAgeGroups);
+      if (usaKey === null) return [];
+      const standard = highestStandard(pb, swimmer.sex, usaKey, allStandards);
       if (!standard) return [];
       return [{
         firstName: swimmer.firstName,

@@ -16,24 +16,42 @@ export type SwimType = z.infer<typeof SwimTypeSchema>;
 // typos and negative overflow out of the ledger.
 export const MAX_SWIM_HUNDREDTHS = 99 * 6000 + 59 * 100 + 99;
 
+const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 // ── Meets ─────────────────────────────────────────────────────────────────────
 
 export const MeetResponseSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
-  meetDate: z.string(),
+  startDate: z.string(),
+  endDate: z.string(),
   course: CourseSchema,
+  standardSetId: z.string().uuid(),
   swimCount: z.number().int().nonnegative(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type MeetResponse = z.infer<typeof MeetResponseSchema>;
 
-export const CreateMeetBodySchema = z.object({
-  name: z.string().min(1),
-  meetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  course: CourseSchema,
-});
+// `endDate` is optional on create; server defaults to `startDate` so a
+// single-day meet needs only one date from the client. `entries` is the
+// initial who's-swimming list (deduped server-side); empty or omitted leaves
+// the meet with no entries. `standardSetId` picks which standards set the
+// meet renders chips against; omitted → server defaults to the active
+// 'usa-swimming' set on `startDate`, so inline-create flows keep working.
+export const CreateMeetBodySchema = z
+  .object({
+    name: z.string().min(1),
+    startDate: IsoDate,
+    endDate: IsoDate.optional(),
+    course: CourseSchema,
+    standardSetId: z.string().uuid().optional(),
+    entries: z.array(z.string().uuid()).optional(),
+  })
+  .refine(
+    (body) => body.endDate === undefined || body.endDate >= body.startDate,
+    { message: "end_date_before_start", path: ["endDate"] },
+  );
 export type CreateMeetBody = z.infer<typeof CreateMeetBodySchema>;
 
 // ── Meet swims ────────────────────────────────────────────────────────────────
@@ -44,40 +62,56 @@ export const MeetSwimResponseSchema = z.object({
   swimType: SwimTypeSchema,
   meetId: z.string().uuid().nullable().optional(),
   meetName: z.string().nullable().optional(),
-  meetDate: z.string().nullable().optional(),
+  meetStartDate: z.string().nullable().optional(),
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
   course: CourseSchema,
-  timeHundredths: z.number().int(),
+  // Null when the swim is a DQ (coach may record no measured time).
+  timeHundredths: z.number().int().nullable(),
+  // "DQ" when disqualified without a time, otherwise "M:SS.HH" or "SS.HH".
   timeString: z.string(),
+  isDq: z.boolean(),
   swumOn: z.string(),
   createdAt: z.string(),
 });
 export type MeetSwimResponse = z.infer<typeof MeetSwimResponseSchema>;
 
 // All new swims belong to a meet. `swimType` is implicit (`"meet"`) and no
-// longer part of the request body — see ADR 0045.
-export const CreateMeetSwimBodySchema = z.object({
-  meetId: z.string().uuid(),
-  eventDistance: z.number().int().positive(),
-  eventStroke: SwimStrokeSchema,
-  course: CourseSchema,
-  timeString: z.string().min(1),
-  swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
+// longer part of the request body — see ADR 0045. `timeString` is required
+// unless `isDq` is true.
+export const CreateMeetSwimBodySchema = z
+  .object({
+    meetId: z.string().uuid(),
+    eventDistance: z.number().int().positive(),
+    eventStroke: SwimStrokeSchema,
+    course: CourseSchema,
+    timeString: z.string().min(1).optional(),
+    isDq: z.boolean().optional(),
+    swumOn: IsoDate,
+  })
+  .refine(
+    (body) => body.isDq === true || (body.timeString !== undefined && body.timeString.length > 0),
+    { message: "time_required_unless_dq", path: ["timeString"] },
+  );
 export type CreateMeetSwimBody = z.infer<typeof CreateMeetSwimBodySchema>;
 
 // Batch create — POST /coach/meets/:id/swims. Every row is validated and
 // inserted in one transaction; a single failing row rolls the whole batch
 // back.
-export const CreateMeetSwimsBatchRowSchema = z.object({
-  swimmerId: z.string().uuid(),
-  eventDistance: z.number().int().positive(),
-  eventStroke: SwimStrokeSchema,
-  course: CourseSchema,
-  timeString: z.string().min(1),
-  swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
+export const CreateMeetSwimsBatchRowSchema = z
+  .object({
+    swimmerId: z.string().uuid(),
+    eventDistance: z.number().int().positive(),
+    eventStroke: SwimStrokeSchema,
+    course: CourseSchema,
+    timeString: z.string().min(1).optional(),
+    isDq: z.boolean().optional(),
+    swumOn: IsoDate,
+  })
+  .refine(
+    (row) => row.isDq === true || (row.timeString !== undefined && row.timeString.length > 0),
+    { message: "time_required_unless_dq", path: ["timeString"] },
+  );
 export type CreateMeetSwimsBatchRow = z.infer<typeof CreateMeetSwimsBatchRowSchema>;
 
 export const CreateMeetSwimsBatchBodySchema = z.object({
@@ -102,9 +136,10 @@ export type CreateMeetSwimsBatchError = z.infer<typeof CreateMeetSwimsBatchError
 export const PatchMeetSwimBodySchema = z
   .object({
     timeString: z.string().min(1).optional(),
-    swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    swumOn: IsoDate.optional(),
     eventDistance: z.number().int().positive().optional(),
     eventStroke: SwimStrokeSchema.optional(),
+    isDq: z.boolean().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "at least one field required",
@@ -123,12 +158,13 @@ export const MeetDetailSwimResponseSchema = z.object({
   swimType: SwimTypeSchema,
   meetId: z.string().uuid().nullable().optional(),
   meetName: z.string().nullable().optional(),
-  meetDate: z.string().nullable().optional(),
+  meetStartDate: z.string().nullable().optional(),
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
   course: CourseSchema,
-  timeHundredths: z.number().int(),
+  timeHundredths: z.number().int().nullable(),
   timeString: z.string(),
+  isDq: z.boolean(),
   swumOn: z.string(),
   createdAt: z.string(),
 });
@@ -137,20 +173,27 @@ export type MeetDetailSwimResponse = z.infer<typeof MeetDetailSwimResponseSchema
 export const MeetWithSwimsResponseSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
-  meetDate: z.string(),
+  startDate: z.string(),
+  endDate: z.string(),
   course: CourseSchema,
+  standardSetId: z.string().uuid(),
   createdAt: z.string(),
   updatedAt: z.string(),
   swims: z.array(MeetDetailSwimResponseSchema),
 });
 export type MeetWithSwimsResponse = z.infer<typeof MeetWithSwimsResponseSchema>;
 
-// PATCH /coach/meets/:id — edit header fields.
+// PATCH /coach/meets/:id — edit header fields. The end-after-start check
+// lives on the server, which can compare against the stored dates when only
+// one bound is in the patch. A client-side refinement here would miss the
+// single-field case and give a false sense of coverage.
 export const PatchMeetBodySchema = z
   .object({
     name: z.string().min(1).optional(),
-    meetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: IsoDate.optional(),
+    endDate: IsoDate.optional(),
     course: CourseSchema.optional(),
+    standardSetId: z.string().uuid().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "at least one field required",
@@ -159,6 +202,8 @@ export type PatchMeetBody = z.infer<typeof PatchMeetBodySchema>;
 
 // ── Personal best ─────────────────────────────────────────────────────────────
 
+// PBs are always non-DQ by construction (DQs can't set a best time), so the
+// time is never null.
 export const PersonalBestSchema = z.object({
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
@@ -194,14 +239,14 @@ export type SwimmerBestsResponse = z.infer<typeof SwimmerBestsResponseSchema>;
 
 // Parent-facing personal best: same best-time logic as the coach side, with
 // the meet date and name joined on so parents can see where a PB was swum.
-// Practice swims are excluded, matching the coach PB computation.
+// Practice swims and DQs are excluded, so time is always non-null.
 export const ParentPersonalBestSchema = z.object({
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
   course: CourseSchema,
   timeHundredths: z.number().int(),
   timeString: z.string(),
-  meetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  meetStartDate: IsoDate.nullable(),
   meetName: z.string().nullable(),
 });
 export type ParentPersonalBest = z.infer<typeof ParentPersonalBestSchema>;

@@ -18,7 +18,7 @@ import {
 } from "@/lib/api/evaluations";
 import { fetchCoachClaimLink } from "@/lib/api/claimLinks";
 import { fetchCoachFamilyBalance } from "@/lib/api/coachHouseholds";
-import { fetchSwimmerMeetSwims, fetchMeets } from "@/lib/api/meets";
+import { fetchSwimmerMeetSwims, fetchSwimmerTimesView, fetchMeets } from "@/lib/api/meets";
 
 export const metadata: Metadata = {
   title: "Swimmer · Axiom Aquatics",
@@ -26,7 +26,16 @@ export const metadata: Metadata = {
 
 interface CoachSwimmerPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string | string[] }>;
+  searchParams: Promise<{ added?: string | string[]; tab?: string | string[] }>;
+}
+
+type TabId = "evaluations" | "notes" | "times";
+const TAB_IDS = new Set<TabId>(["evaluations", "notes", "times"]);
+
+function pickTab(value: string | string[] | undefined): TabId | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw !== undefined && TAB_IDS.has(raw as TabId)) return raw as TabId;
+  return undefined;
 }
 
 export default async function CoachSwimmerPage({ params, searchParams }: CoachSwimmerPageProps) {
@@ -44,6 +53,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
     ? resolvedSearchParams.added[0]
     : resolvedSearchParams.added;
   const showAddedConfirmation = addedRaw === "1";
+  const initialTab = pickTab(resolvedSearchParams.tab);
 
   const [
     swimmerResult,
@@ -54,6 +64,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
     meetsResult,
     draftsRes,
     evaluationsResult,
+    timesViewResult,
   ] = await Promise.all([
     fetchCoachSwimmerDetail(id, auth.accessToken),
     fetchSwimmerSkills(id, auth.accessToken),
@@ -67,6 +78,10 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
     }),
     // Only need the top 5 for the detail page's Evaluations section.
     fetchSwimmerEvaluations(id, auth.accessToken, { limit: 5 }),
+    // Times tab payload. Server composes every level/qualify/focus chip so
+    // the Times tab client component only has to render. Soft-fails to
+    // null so a transient 500 doesn't take down the whole swimmer page.
+    fetchSwimmerTimesView(id, auth.accessToken),
   ]);
 
   if (!swimmerResult.ok) {
@@ -106,6 +121,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
   const swims = swimsResult.ok ? swimsResult.data.swims : [];
   const personalBests = swimsResult.ok ? swimsResult.data.personalBests : [];
   const meets = meetsResult.ok ? meetsResult.meets : [];
+  const timesView = timesViewResult.ok ? timesViewResult.data : null;
   // Drafts is a raw fetch (not a helper). Consider both transport failure
   // (!draftsRes.ok) and schema mismatch as a load failure — Jason must NOT
   // see "no drafts" if the fetch actually broke.
@@ -127,6 +143,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
     swims: !swimsResult.ok,
     meets: !meetsResult.ok,
     drafts: draftsFailed,
+    timesView: !timesViewResult.ok,
   };
 
   return (
@@ -138,12 +155,14 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
       swims={swims}
       personalBests={personalBests}
       meets={meets}
+      timesView={timesView}
       drafts={swimmerDrafts}
       evaluationsResult={evaluationsSection}
       sectionFailures={sectionFailures}
       familyBalanceCents={familyBalanceCents}
       initialClaimLink={initialClaimLink}
       showAddedConfirmation={showAddedConfirmation}
+      {...(initialTab !== undefined && { initialTab })}
     />
   );
 }

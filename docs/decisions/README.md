@@ -36,3 +36,6 @@
 | [034](034-parent-account-deletion.md) | Parent account deletion |
 | [035](035-test-database-isolation.md) | Dedicated test Supabase stack |
 | [036](036-payments-stripe-prepaid-balance.md) | Payments and prepaid household balance via Stripe (draft) |
+| [037](037-parent-progress-data-surfaces.md) | Parent progress data surfaces |
+| [038](038-coach-created-swimmers.md) | Coach-created (unlinked) swimmers and family claim |
+| [039](039-multi-set-time-standards.md) | Multi-set time standards, meets reshape, and DQ flag |

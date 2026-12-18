@@ -4,8 +4,13 @@ import { notFound } from "next/navigation";
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import CoachMeetDetailContent from "@/content/CoachMeetDetailContent";
 import { requireAuth } from "@/lib/requireAuth";
-import { fetchMeetDetail, fetchAllSwimmerBests } from "@/lib/api/meets";
 import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
+import {
+  fetchMeetEntries,
+  fetchMeetResults,
+  fetchStandardSets,
+} from "@/lib/api/meets";
+import { todayLA } from "@swim-app/shared";
 
 export const metadata: Metadata = {
   title: "Meet · Axiom Aquatics",
@@ -19,32 +24,66 @@ export default async function CoachMeetPage({ params }: CoachMeetPageProps) {
   const [auth, { id }] = await Promise.all([requireAuth(), params]);
   if (!auth) return <AccountInactiveScreen />;
 
-  const [meetResult, swimmersResult, bestsResult] = await Promise.all([
-    fetchMeetDetail(id, auth.accessToken),
+  // The results payload is the page's primary surface — a failure here is
+  // a hard error. Roster + swimmer list + active standards sets power the
+  // edit panel; they're secondary (the main page still renders without
+  // them), but they do need to resolve before we hand the content to a
+  // client component that assumes the edit panel is always available.
+  const [resultsRes, swimmersRes, entriesRes, setsRes] = await Promise.all([
+    fetchMeetResults(id, auth.accessToken),
     fetchCoachSwimmers(auth.accessToken),
-    fetchAllSwimmerBests(auth.accessToken),
+    fetchMeetEntries(id, auth.accessToken),
+    fetchStandardSets(auth.accessToken, todayLA()),
   ]);
 
-  if (!meetResult.ok) {
-    if (meetResult.status === 404) notFound();
-    throw new Error(`Failed to load meet (status ${meetResult.status})`);
+  if (!resultsRes.ok) {
+    if (resultsRes.status === 404) notFound();
+    throw new Error(`Failed to load meet results (status ${resultsRes.status})`);
+  }
+  if (!swimmersRes.ok) {
+    throw new Error(`Failed to load swimmers (${swimmersRes.reason})`);
+  }
+  if (!entriesRes.ok) {
+    throw new Error(`Failed to load meet entries (${entriesRes.status})`);
+  }
+  if (!setsRes.ok) {
+    throw new Error(`Failed to load standard sets (${setsRes.status})`);
   }
 
-  // Write surface — the meet page includes the entry form whose swimmer
-  // picker comes from this fetch. Treat the whole page as primary so we
-  // never render the form without the picker's options.
-  if (!swimmersResult.ok) {
-    throw new Error(`Failed to load swimmers (${swimmersResult.reason})`);
-  }
+  // Keep the meet's current set in the picker even if `today` is outside
+  // its validity window — otherwise the dropdown would show an empty value
+  // for an older meet.
+  const activeSets = setsRes.sets;
+  const hasCurrentSet = activeSets.some((set) => set.id === resultsRes.data.meet.standardSetId);
+  const standardSets = hasCurrentSet
+    ? activeSets
+    : [
+        ...activeSets,
+        {
+          id: resultsRes.data.meet.standardSetId,
+          key: "",
+          name: resultsRes.data.meet.standardSetName,
+          kind: resultsRes.data.meet.standardSetKind,
+          validFrom: resultsRes.data.meet.startDate,
+          validTo: resultsRes.data.meet.endDate,
+          ageGroups: [],
+        },
+      ];
 
-  // PBs are advisory: fall back to no feedback rather than failing the page.
-  const bestsRows = bestsResult.ok ? bestsResult.data.rows : [];
+  const editSwimmers = swimmersRes.data.map((swimmer) => ({
+    id: swimmer.id,
+    firstName: swimmer.firstName,
+    lastName: swimmer.lastName,
+    sex: swimmer.sex,
+    birthMonthYear: swimmer.birthMonthYear,
+  }));
 
   return (
     <CoachMeetDetailContent
-      meet={meetResult.meet}
-      swimmers={swimmersResult.data}
-      swimmerBests={bestsRows}
+      results={resultsRes.data}
+      swimmers={editSwimmers}
+      standardSets={standardSets}
+      entrySwimmerIds={entriesRes.data.entries.map((entry) => entry.swimmerId)}
     />
   );
 }

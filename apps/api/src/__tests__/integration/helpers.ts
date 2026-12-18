@@ -15,6 +15,7 @@ import {
   lessons,
   meetSwims,
   profiles,
+  standardSets,
   swimmerClubs,
   swimmers,
   userPolicyAcceptances,
@@ -147,6 +148,25 @@ export async function hardDeleteSwimmer(swimmerId: string): Promise<void> {
   await adminDb().delete(householdAuditLog).where(eq(householdAuditLog.targetSwimmerId, swimmerId));
   await adminDb().delete(swimmerClubs).where(eq(swimmerClubs.swimmerId, swimmerId));
   await adminDb().delete(swimmers).where(eq(swimmers.id, swimmerId));
+}
+
+// USA Swimming set id for test meet fixtures. Seeded by migration 0102, so
+// every integration test's DB has exactly one row with key 'usa-swimming'
+// whose validity covers 2024-09-01 → 2028-08-31. Cached per process.
+let usaStandardSetIdCache: string | null = null;
+export async function usaStandardSetIdForTests(): Promise<string> {
+  if (usaStandardSetIdCache) return usaStandardSetIdCache;
+  const rows = await adminDb()
+    .select({ id: standardSets.id })
+    .from(standardSets)
+    .where(eq(standardSets.key, "usa-swimming"))
+    .limit(1);
+  const id = rows[0]?.id;
+  if (!id) {
+    throw new Error("usa-swimming standard set not seeded — run db migrations before tests");
+  }
+  usaStandardSetIdCache = id;
+  return id;
 }
 
 export type TestUser = {

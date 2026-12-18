@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New meet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;family=Fraunces:opsz,wght@9..144,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1F45F0}a:hover{color:#14267A}
+.h2{margin:0;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:20px}
+.sub{margin:0;font-size:13px;color:#4A5470}
+.lbl{font-size:12px;color:#4A5470}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#141B2D}
+.inp{min-height:48px;box-sizing:border-box;font-family:inherit;font-size:15px;color:#141B2D;background:#FFFFFF;border:1px solid #C3CBDD;border-radius:12px;padding:0 14px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #D9DFEC;border-radius:12px;background:#FFFFFF;padding:3px;gap:3px}
+.seg button{min-height:44px;font-family:inherit;font-size:14px;font-weight:600;color:#4A5470;background:transparent;border:none;border-radius:9px}
+.seg button.on{background:#1F45F0;color:#FFFFFF}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;background:#E3E9FD;color:#14267A}
+.sw{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid #E6EAF3;font-size:14px}
+.sw input{width:20px;height:20px;accent-color:#1F45F0;margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1280px; box-sizing: border-box; padding: 28px 20px 40px; background: #F5F7FB; color: #141B2D; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<a href="Main.dc.html" style="font-size: 13px">‹ Meets</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 34px">New meet</h1>
+<p class="sub">Set it up once, then enter times swimmer by swimmer.</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<label class="field">Meet name<input class="inp" value="Winter Invite"></label>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<label class="field">First day<input class="inp" value="Dec 6, 2026"></label>
+<label class="field">Last day<input class="inp" value="Dec 7, 2026"></label>
+</div>
+<p class="lbl" style="margin: -6px 0 0">One-day meet? Use the same date. Cuts use each swimmer's age on the first day.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 600">Course</span>
+<div class="seg" role="group" aria-label="Course">
+<button class="on">SCY yards</button><button>SCM meters</button><button>LCM meters</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="lbl">Distances you'll be able to enter</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="chip">25</span><span class="chip">50</span><span class="chip">100</span><span class="chip">200</span><span class="chip">400 IM</span><span class="chip">500</span><span class="chip">1000</span><span class="chip">1650</span></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="h2">Who's swimming</h2><span class="lbl">12 selected</span></div>
+<p class="sub">Optional. It tracks who still needs times entered.</p>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 4px 16px">
+<label class="sw" style="border-top: none"><input type="checkbox" checked>Lily M.<span class="lbl" style="margin-left: auto">Girls 10 &amp; under</span></label>
+<label class="sw"><input type="checkbox" checked>Noah K.<span class="lbl" style="margin-left: auto">Boys 10 &amp; under</span></label>
+<label class="sw"><input type="checkbox" checked>Ava T.<span class="lbl" style="margin-left: auto">Girls 11-12</span></label>
+<label class="sw"><input type="checkbox">Mateo R.<span class="lbl" style="margin-left: auto">Boys 10 &amp; under</span></label>
+<a href="#" style="display: block; font-size: 13px; padding: 12px 0; border-top: 1px solid #E6EAF3">Show all 24 swimmers</a>
+</div>
+</div>
+
+<button style="width: 100%; min-height: 48px; font-family: inherit; font-size: 15px; font-weight: 600; color: #FFFFFF; background: #1F45F0; border: none; border-radius: 12px">Create meet and enter times</button>
+
+<p class="sub">Coach only. Sample data.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1280}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

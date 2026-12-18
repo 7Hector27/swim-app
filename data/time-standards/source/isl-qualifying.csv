@@ -1,0 +1,57 @@
+event_number,gender,age_group,distance_yd,stroke,course,qualifying_time
+7,Girls,5-6,25,Butterfly,SCY,32.50
+8,Boys,5-6,25,Butterfly,SCY,32.50
+19,Girls,5-6,25,Backstroke,SCY,33.50
+20,Boys,5-6,25,Backstroke,SCY,33.50
+39,Girls,5-6,25,Breaststroke,SCY,35.50
+40,Boys,5-6,25,Breaststroke,SCY,35.50
+51,Girls,5-6,25,Freestyle,SCY,26.50
+52,Boys,5-6,25,Freestyle,SCY,26.50
+9,Girls,7-8,25,Butterfly,SCY,23.50
+10,Boys,7-8,25,Butterfly,SCY,23.50
+21,Girls,7-8,25,Backstroke,SCY,24.50
+22,Boys,7-8,25,Backstroke,SCY,24.50
+41,Girls,7-8,25,Breaststroke,SCY,26.50
+42,Boys,7-8,25,Breaststroke,SCY,26.50
+53,Girls,7-8,25,Freestyle,SCY,19.50
+54,Boys,7-8,25,Freestyle,SCY,19.50
+11,Girls,9-10,50,Butterfly,SCY,46.50
+12,Boys,9-10,50,Butterfly,SCY,46.50
+23,Girls,9-10,50,Backstroke,SCY,47.00
+24,Boys,9-10,50,Backstroke,SCY,47.00
+31,Girls,9-10,100,Individual Medley,SCY,1:38.00
+32,Boys,9-10,100,Individual Medley,SCY,1:38.00
+43,Girls,9-10,50,Breaststroke,SCY,50.50
+44,Boys,9-10,50,Breaststroke,SCY,50.50
+55,Girls,9-10,50,Freestyle,SCY,39.00
+56,Boys,9-10,50,Freestyle,SCY,39.00
+13,Girls,11-12,50,Butterfly,SCY,42.00
+14,Boys,11-12,50,Butterfly,SCY,42.00
+25,Girls,11-12,50,Backstroke,SCY,43.00
+26,Boys,11-12,50,Backstroke,SCY,43.00
+33,Girls,11-12,100,Individual Medley,SCY,1:30.00
+34,Boys,11-12,100,Individual Medley,SCY,1:30.00
+45,Girls,11-12,50,Breaststroke,SCY,45.00
+46,Boys,11-12,50,Breaststroke,SCY,45.00
+57,Girls,11-12,50,Freestyle,SCY,35.00
+58,Boys,11-12,50,Freestyle,SCY,35.00
+15,Girls,13-14,50,Butterfly,SCY,37.50
+16,Boys,13-14,50,Butterfly,SCY,36.00
+27,Girls,13-14,50,Backstroke,SCY,39.00
+28,Boys,13-14,50,Backstroke,SCY,39.00
+35,Girls,13-14,100,Individual Medley,SCY,1:24.00
+36,Boys,13-14,100,Individual Medley,SCY,1:22.00
+47,Girls,13-14,50,Breaststroke,SCY,42.00
+48,Boys,13-14,50,Breaststroke,SCY,42.00
+59,Girls,13-14,50,Freestyle,SCY,32.00
+60,Boys,13-14,50,Freestyle,SCY,30.50
+17,Girls,15-18,50,Butterfly,SCY,35.50
+18,Boys,15-18,50,Butterfly,SCY,32.00
+29,Girls,15-18,50,Backstroke,SCY,38.50
+30,Boys,15-18,50,Backstroke,SCY,36.00
+37,Girls,15-18,100,Individual Medley,SCY,1:19.00
+38,Boys,15-18,100,Individual Medley,SCY,1:10.00
+49,Girls,15-18,50,Breaststroke,SCY,40.00
+50,Boys,15-18,50,Breaststroke,SCY,37.00
+61,Girls,15-18,50,Freestyle,SCY,31.00
+62,Boys,15-18,50,Freestyle,SCY,28.50

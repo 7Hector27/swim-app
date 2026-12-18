@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Times and cuts board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;family=Fraunces:opsz,wght@9..144,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1F45F0}a:hover{color:#14267A}
+.h2{margin:0;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:20px}
+.sub{margin:0;font-size:13px;color:#4A5470}
+.lbl{font-size:12px;color:#4A5470}
+.big{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:26px}
+.pill{font-family:inherit;font-size:13px;padding:8px 14px;border-radius:999px;border:1px solid #D9DFEC;background:#FFFFFF;color:#4A5470;min-height:44px}
+.pill.on{background:#1F45F0;border-color:#1F45F0;color:#FFFFFF;font-weight:600}
+.track{position:relative;height:8px;border-radius:4px;background:#E3E9FD}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#1F45F0}
+.swim{display:flex;flex-direction:column;gap:6px;padding:14px 0;border-top:1px solid #E6EAF3;text-decoration:none;color:#141B2D}
+.swim:hover{color:#141B2D;background:#F9FAFD}
+</style>
+</helmet>
+<div style="width: 390px; height: 1500px; box-sizing: border-box; padding: 28px 20px 40px; background: #F5F7FB; color: #141B2D; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<a href="#" style="font-size: 13px">‹ Dashboard</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 34px">Times &amp; cuts</h1>
+<p class="sub">Who's closest to their next cut, from every meet you've entered.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="pill on">All swimmers</button><button class="pill">Club Swim</button><button class="pill">Seahawks</button>
+</div>
+<p class="lbl" style="margin: 0">SCY · USA Swimming age group cuts · <a href="Standards.dc.html">Edit standards</a></p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="grid-column: 1 / -1; background: #1F45F0; color: #FFFFFF; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">7 new cuts</span><span style="font-size: 12px">hit since September, across 4 swimmers</span></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">11</span><span class="lbl">swimmers within 1 s of a cut</span></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span class="big">9</span><span class="lbl">PBs at Winter Invite</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="h2">Closest to a cut</h2><p class="sub">Smallest gap first. Tap a swimmer for their times.</p></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 2px 16px 6px">
+
+<a class="swim" href="#" style="border-top: none">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">Mateo R. · 10</span><span style="font-size: 14px; font-weight: 600; color: #1F45F0">0.42 s to BB</span></div>
+<span class="lbl">50 Back · best 38.41 · Fall Classic</span>
+<div class="track" style="margin-top: 4px"><div class="fill" style="width: 72%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>B 39.49</span><span>BB 37.99</span></div>
+</a>
+
+<a class="swim" href="#">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">Noah K. · 9</span><span style="font-size: 14px; font-weight: 600; color: #1F45F0">0.61 s to B</span></div>
+<span class="lbl">50 Breast · best 49.10 · first cut</span>
+<div class="track" style="margin-top: 4px"><div class="fill" style="width: 77%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>Season start 51.20</span><span>B 48.49</span></div>
+</a>
+
+<a class="swim" href="SwimmerTimes.dc.html">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">Lily M. · 10</span><span style="font-size: 14px; font-weight: 600; color: #1F45F0">0.83 s to A</span></div>
+<span class="lbl">50 Free · best 34.12 · Winter Invite</span>
+<div class="track" style="margin-top: 4px"><div class="fill" style="width: 58%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>BB 35.29</span><span>A 33.29</span></div>
+</a>
+
+<a class="swim" href="#">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 600">Ava T. · 12</span><span style="font-size: 14px; font-weight: 600; color: #1F45F0">0.91 s to A</span></div>
+<span class="lbl">100 Free · best 1:08.50 · Winter Invite</span>
+<div class="track" style="margin-top: 4px"><div class="fill" style="width: 66%"></div></div>
+<div style="display: flex; justify-content: space-between" class="lbl"><span>BB 1:10.29</span><span>A 1:07.59</span></div>
+</a>
+
+<a href="#" style="font-size: 13px; display: block; padding: 12px 0 8px; border-top: 1px solid #E6EAF3">Show 7 more swimmers within 1 s</a>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="h2">Aging up soon</h2><p class="sub">Their cuts get faster on their birthday.</p></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 4px 16px; display: flex; flex-direction: column">
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid #E6EAF3">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #E3E9FD; color: #14267A; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; font-size: 11px; font-weight: 600; line-height: 1.2"><span>MAR</span><span style="font-size: 15px">4</span></span>
+<div style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px; font-weight: 600">Lily M. turns 11</span><span class="lbl">50 Free A cut moves from 33.29 to 32.19</span></div>
+</div>
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px 0">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #E3E9FD; color: #14267A; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; font-size: 11px; font-weight: 600; line-height: 1.2"><span>APR</span><span style="font-size: 15px">12</span></span>
+<div style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px; font-weight: 600">Mateo R. turns 11</span><span class="lbl">Get his BB in 50 Back before then</span></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 class="h2">Meets</h2><a href="EnterTimes.dc.html" style="font-size: 13px; font-weight: 600">+ New meet</a></div>
+<div style="background: #FFFFFF; border: 1px solid #D9DFEC; border-radius: 16px; padding: 4px 16px; display: flex; flex-direction: column">
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid #E6EAF3">
+<div style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px; font-weight: 600">Winter Invite</span><span class="lbl">Dec 6 · SCY · 10 of 14 swimmers entered</span></div>
+<a href="EnterTimes.dc.html" style="font-size: 13px; font-weight: 600; padding: 12px 0">Finish</a>
+</div>
+<div style="display: flex; gap: 12px; align-items: center; padding: 12px 0">
+<div style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px; font-weight: 600">Fall Classic</span><span class="lbl">Nov 15 · SCY · all 12 swimmers entered</span></div>
+<span class="lbl">Done</span>
+</div>
+</div>
+</div>
+
+<p class="sub">Sample swimmers and sample cut times. Coach only.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
