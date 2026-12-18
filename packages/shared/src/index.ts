@@ -580,6 +580,13 @@ export type {
   MeetResultStillToEnter,
   MeetResultSummary,
   MeetResultsResponse,
+  TimesViewSetSummary,
+  TimesViewEventSetChip,
+  TimesViewHistoryRow,
+  TimesViewEventCard,
+  TimesViewFocusEvent,
+  TimesViewCourseBlock,
+  TimesViewResponse,
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
@@ -608,6 +615,13 @@ export {
   MeetResultStillToEnterSchema,
   MeetResultSummarySchema,
   MeetResultsResponseSchema,
+  TimesViewSetSummarySchema,
+  TimesViewEventSetChipSchema,
+  TimesViewHistoryRowSchema,
+  TimesViewEventCardSchema,
+  TimesViewFocusEventSchema,
+  TimesViewCourseBlockSchema,
+  TimesViewResponseSchema,
 } from "./schemas/standards";
 
 export type {

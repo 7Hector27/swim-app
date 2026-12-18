@@ -319,3 +319,150 @@ export const MeetResultsResponseSchema = z.object({
   stillToEnter: z.array(MeetResultStillToEnterSchema),
 });
 export type MeetResultsResponse = z.infer<typeof MeetResultsResponseSchema>;
+
+// ── Swimmer times-view (GET /coach/swimmers/:id/times-view) ──────────────────
+//
+// Per-swimmer standards view: all courses they've swum in, with per-event
+// best times and side-by-side chips for every standard set that's currently
+// valid and whose age brackets contain the swimmer today. Age groups are
+// resolved on the server using the swimmer's birthDate, which is NOT
+// returned in the payload — `ageGroupLabel` / `ageTodayLabel` are the only
+// derived strings that leave the server.
+
+// One applicable set within a course block, per the swimmer's age today.
+// `kind` + `ageGroupLabel` come up in the header strip; the per-event chips
+// embed the set reference so we don't repeat the whole structure in each
+// EventCard entry.
+export const TimesViewSetSummarySchema = z.object({
+  id: z.string().uuid(),
+  key: z.string().min(1),
+  name: z.string().min(1),
+  kind: StandardSetKindSchema,
+  ageGroupKey: z.string().min(1).nullable(),
+  // Rendered label for the chip strip: "Girls 10 & under" or "Boys 11-12";
+  // null when the swimmer's age today falls outside every bracket in the
+  // set (the UI still lists the set, just without a bracket label).
+  ageGroupLabel: z.string().nullable(),
+  // When set, the swimmer moves into a new age bracket within the 60-day
+  // window. The UI renders "Ages up to <nextAgeGroupLabel> on <birthdayFormatted>".
+  // `birthday` is ISO yyyy-mm-dd so the client formats it in the LA zone,
+  // same as the rest of the app.
+  agingUp: z
+    .object({
+      nextAgeGroupLabel: z.string().min(1),
+      birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    .nullable(),
+});
+export type TimesViewSetSummary = z.infer<typeof TimesViewSetSummarySchema>;
+
+// Per-set chip for an event card. Every "what does the coach see here?"
+// branch is pre-decided on the server:
+//   hasCut = false                → "No <set name> cut for <ageGroupLabel>"
+//   kind === "levels"             → `reachedLevelName` (badge) + next-cut + bar
+//   kind === "qualifying"         → `qualifiedLevelName` XOR `secondsAwayToQualify`
+// `progressPercent` already clamps 0..100 so the client can style the bar
+// without computing anything.
+export const TimesViewEventSetChipSchema = z.object({
+  setId: z.string().uuid(),
+  setKind: StandardSetKindSchema,
+  // False when no cut row exists for (ageGroup, event, stroke, course, sex)
+  // in this set. Distinct from "below B": the cut doesn't exist at all.
+  hasCut: z.boolean(),
+
+  // Levels sets only (null for qualifying or no-cut).
+  reachedLevelName: z.string().nullable(),
+  nextLevelName: z.string().nullable(),
+  nextLevelCutHundredths: z.number().int().nullable(),
+  nextLevelCutString: z.string().nullable(),
+  // Previous cut (the one the swimmer already passed) for the progress bar's
+  // lower bound. Null when the swimmer hasn't yet reached any cut — the bar
+  // is then omitted and only the "X.XX s to <level>" chip renders.
+  previousLevelCutHundredths: z.number().int().nullable(),
+  previousLevelCutString: z.string().nullable(),
+  secondsAwayToNext: z.number().nullable(),
+  // 0..100 clamped. Null when either endpoint is missing (no reached, or
+  // reached everything). Computed as (prevCut - pb) / (prevCut - nextCut).
+  progressPercent: z.number().nullable(),
+
+  // Qualifying sets only.
+  qualifiedLevelName: z.string().nullable(),
+  qualifiedCutHundredths: z.number().int().nullable(),
+  qualifiedCutString: z.string().nullable(),
+  secondsAwayToQualify: z.number().nullable(),
+});
+export type TimesViewEventSetChip = z.infer<typeof TimesViewEventSetChipSchema>;
+
+// One row on a swimmer's meet history under an event card.
+export const TimesViewHistoryRowSchema = z.object({
+  swimId: z.string().uuid(),
+  meetId: z.string().uuid().nullable(),
+  meetName: z.string().nullable(),
+  swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  timeHundredths: z.number().int().nullable(),
+  timeString: z.string(),
+  isDq: z.boolean(),
+  // True when this swim was the swimmer's best for this (event, course) up
+  // to AND including this swim (DQs excluded, obviously). Older rows stop
+  // being a PB once a faster swim lands; the server recomputes every time.
+  isPb: z.boolean(),
+  // "BB", "A", etc. — a single new-cut label earned on this swim relative
+  // to the swimmer's prior swims in the primary levels set. Null if none.
+  newCutLabel: z.string().nullable(),
+});
+export type TimesViewHistoryRow = z.infer<typeof TimesViewHistoryRowSchema>;
+
+export const TimesViewEventCardSchema = z.object({
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  course: CourseSchema,
+  bestTimeHundredths: z.number().int(),
+  bestTimeString: z.string(),
+  bestMeetId: z.string().uuid().nullable(),
+  bestMeetName: z.string().nullable(),
+  bestSwumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  perSet: z.array(TimesViewEventSetChipSchema),
+  history: z.array(TimesViewHistoryRowSchema),
+});
+export type TimesViewEventCard = z.infer<typeof TimesViewEventCardSchema>;
+
+// Focus-cut line under the course block: "0.83 s to A" for 50 Free.
+// `label` is pre-rendered by the shared helper so the UI can show it as-is.
+export const TimesViewFocusEventSchema = z.object({
+  setId: z.string().uuid(),
+  setName: z.string(),
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  label: z.string(),
+  secondsAway: z.number(),
+  percentAway: z.number(),
+});
+export type TimesViewFocusEvent = z.infer<typeof TimesViewFocusEventSchema>;
+
+export const TimesViewCourseBlockSchema = z.object({
+  course: CourseSchema,
+  swimCount: z.number().int().nonnegative(),
+  sets: z.array(TimesViewSetSummarySchema),
+  events: z.array(TimesViewEventCardSchema),
+  focusEvents: z.array(TimesViewFocusEventSchema),
+});
+export type TimesViewCourseBlock = z.infer<typeof TimesViewCourseBlockSchema>;
+
+export const TimesViewResponseSchema = z.object({
+  swimmer: z.object({
+    id: z.string().uuid(),
+    firstName: z.string(),
+    // Coach-only endpoint: full last name is permitted. See accounts.md.
+    lastName: z.string(),
+    sex: SexSchema,
+    // "10 & under" / "11-12": labelled against the primary (USA Swimming)
+    // set using the swimmer's age TODAY, not on any meet date. The UI's
+    // header strip shows "Girls 10 & under" by combining with `sex`.
+    ageTodayLabel: z.string().nullable(),
+  }),
+  // Default course the toggle lands on — the course with the most non-DQ
+  // meet swims. Tie-break: SCY > SCM > LCM (US-biased; matches the roster).
+  defaultCourse: CourseSchema,
+  courses: z.array(TimesViewCourseBlockSchema),
+});
+export type TimesViewResponse = z.infer<typeof TimesViewResponseSchema>;
