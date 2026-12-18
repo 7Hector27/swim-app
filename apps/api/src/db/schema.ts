@@ -1212,7 +1212,11 @@ export const standardCutsAudit = pgTable("standard_cuts_audit", {
     .references(() => standardCuts.id, { onDelete: "cascade" }),
   previousCutHundredths: integer("previous_cut_hundredths").notNull(),
   newCutHundredths: integer("new_cut_hundredths").notNull(),
-  changedBy: uuid("changed_by").references(() => profiles.id, { onDelete: "restrict" }),
+  // ON DELETE SET NULL (not RESTRICT): a coach account deletion must not
+  // be blocked by audit rows they authored. Nulling `changed_by` keeps the
+  // historical edit visible with an "Unknown coach" label; the before/
+  // after values are the audit's reason for existing.
+  changedBy: uuid("changed_by").references(() => profiles.id, { onDelete: "set null" }),
   changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
   reason: text("reason"),
 }).enableRLS();
