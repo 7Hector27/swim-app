@@ -235,6 +235,10 @@ export const MeetResultFocusEventSchema = z.object({
 });
 export type MeetResultFocusEvent = z.infer<typeof MeetResultFocusEventSchema>;
 
+// Coach-only: the results endpoint is mounted under requireCoach, so the
+// full last name is permitted per docs/accounts.md. Do not reuse this
+// shape in a public-facing payload — strip lastName to a last initial
+// first, the way the public leaderboard does it.
 export const MeetResultSwimmerCardSchema = z.object({
   swimmerId: z.string().uuid(),
   firstName: z.string(),
@@ -253,6 +257,8 @@ export type MeetResultSwimmerCard = z.infer<typeof MeetResultSwimmerCardSchema>;
 
 // Entrants with no swim at this meet yet — rendered as a "Still to enter"
 // strip at the bottom, each linking straight into the enter-times screen.
+// Same coach-only caveat as MeetResultSwimmerCardSchema: do not re-use for
+// a public payload.
 export const MeetResultStillToEnterSchema = z.object({
   swimmerId: z.string().uuid(),
   firstName: z.string(),

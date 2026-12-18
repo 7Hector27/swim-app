@@ -1513,6 +1513,11 @@ meetsRouter.get(
     }
 
     // Group swims by swimmer so we can render one card per swimmer.
+    // `birthDate` lives here only so the age-group lookup can run against
+    // the meet's first day. It must never be serialized into the response:
+    // the card loop below destructures the fields it needs by name, not by
+    // spread, so a future refactor that `...bag`s into `cards.push()` would
+    // widen the response surface.
     interface SwimmerBag {
       swimmerId: string;
       firstName: string;
@@ -1545,10 +1550,14 @@ meetsRouter.get(
     let swimmersMovedUp = 0;
 
     for (const bag of bySwimmer.values()) {
-      const ageGroup = ageGroupForSwimmer(bag.birthDate, meet.startDate, resolvedSet);
+      // Pull birthDate out explicitly and keep it local to this loop.
+      // Everything placed on the card below must come from an explicit
+      // field above, not from a `...bag` spread, so birthDate can't leak.
+      const { swimmerId, firstName, lastName, sex, birthDate, swims } = bag;
+      const ageGroup = ageGroupForSwimmer(birthDate, meet.startDate, resolvedSet);
       const ageGroupLabel =
         ageGroup !== null
-          ? `${bag.sex === "female" ? "Girls" : "Boys"} ${ageGroup.label}`
+          ? `${sex === "female" ? "Girls" : "Boys"} ${ageGroup.label}`
           : null;
 
       let hasPbAtThisMeet = false;
@@ -1556,9 +1565,9 @@ meetsRouter.get(
       let highestPrevOrder = 0;
       let highestCurrentOrder = 0;
 
-      const events: MeetResultEventRow[] = bag.swims.map((swim) => {
+      const events: MeetResultEventRow[] = swims.map((swim) => {
         const pbBefore = pbByKey.get(
-          `${bag.swimmerId}|${swim.eventDistance}|${swim.eventStroke}|${swim.course}`,
+          `${swimmerId}|${swim.eventDistance}|${swim.eventStroke}|${swim.course}`,
         );
         const pbBeforeTimeHundredths = pbBefore?.timeHundredths ?? null;
         const pbBeforeTimeString =
@@ -1588,7 +1597,7 @@ meetsRouter.get(
             eventDistance: swim.eventDistance,
             eventStroke: swim.eventStroke,
             course: swim.course,
-            sex: bag.sex,
+            sex,
             set: resolvedSet,
             cuts: cutLookup,
           };
@@ -1635,7 +1644,7 @@ meetsRouter.get(
         const hasCutForEvent =
           ageGroup !== null &&
           hasCutByEvent.has(
-            makeEventKey(ageGroup.id, swim.eventDistance, swim.eventStroke, swim.course, bag.sex),
+            makeEventKey(ageGroup.id, swim.eventDistance, swim.eventStroke, swim.course, sex),
           );
 
         return {
@@ -1670,7 +1679,7 @@ meetsRouter.get(
       // best). We feed those into the shared helper and take the top 3.
       const bestByEvent = new Map<string, { eventDistance: number; eventStroke: SwimStroke; course: Course; pbHundredths: number }>();
       for (const [key, value] of pbByKey.entries()) {
-        if (!key.startsWith(`${bag.swimmerId}|`)) continue;
+        if (!key.startsWith(`${swimmerId}|`)) continue;
         const parts = key.split("|");
         const eventDistance = Number(parts[1]);
         const eventStroke = parts[2] as SwimStroke;
@@ -1682,7 +1691,7 @@ meetsRouter.get(
           pbHundredths: value.timeHundredths,
         });
       }
-      for (const swim of bag.swims) {
+      for (const swim of swims) {
         if (swim.isDq || swim.timeHundredths === null) continue;
         const key = `${swim.eventDistance}|${swim.eventStroke}|${swim.course}`;
         const existing = bestByEvent.get(key);
@@ -1697,7 +1706,7 @@ meetsRouter.get(
       }
       const focus = focusEventsForSwimmer({
         pbsByEvent: Array.from(bestByEvent.values()),
-        swimmer: { sex: bag.sex, birthDate: bag.birthDate },
+        swimmer: { sex, birthDate },
         meetStartDate: meet.startDate,
         sets: [resolvedSet],
         cutsBySet,
@@ -1718,10 +1727,12 @@ meetsRouter.get(
         };
       });
 
+      // Explicit field list. Do not switch to `...bag`: birthDate belongs
+      // to the in-memory SwimmerBag and must not reach the response.
       cards.push({
-        swimmerId: bag.swimmerId,
-        firstName: bag.firstName,
-        lastName: bag.lastName,
+        swimmerId,
+        firstName,
+        lastName,
         ageGroupLabel,
         events,
         focusEvents,
