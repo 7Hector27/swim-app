@@ -572,6 +572,12 @@ export type {
   SaveSwimmerMeetResponse,
   SaveSwimmerMeetRowError,
   SaveSwimmerMeetErrorResponse,
+  MeetResultEventRow,
+  MeetResultFocusEvent,
+  MeetResultSwimmerCard,
+  MeetResultStillToEnter,
+  MeetResultSummary,
+  MeetResultsResponse,
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
@@ -592,6 +598,12 @@ export {
   SaveSwimmerMeetResponseSchema,
   SaveSwimmerMeetRowErrorSchema,
   SaveSwimmerMeetErrorResponseSchema,
+  MeetResultEventRowSchema,
+  MeetResultFocusEventSchema,
+  MeetResultSwimmerCardSchema,
+  MeetResultStillToEnterSchema,
+  MeetResultSummarySchema,
+  MeetResultsResponseSchema,
 } from "./schemas/standards";
 
 export type {

@@ -174,3 +174,109 @@ export const SaveSwimmerMeetErrorResponseSchema = z.object({
   rowErrors: z.array(SaveSwimmerMeetRowErrorSchema),
 });
 export type SaveSwimmerMeetErrorResponse = z.infer<typeof SaveSwimmerMeetErrorResponseSchema>;
+
+// ── Meet results page (GET /coach/meets/:id/results) ─────────────────────────
+
+// One event row on a swimmer's results card. Every "would the coach see
+// this?" decision is pre-computed on the server: the UI just renders.
+export const MeetResultEventRowSchema = z.object({
+  swimId: z.string().uuid(),
+  eventDistance: z.number().int().positive(),
+  eventStroke: z.enum(["free", "back", "breast", "fly", "im"]),
+  course: z.enum(["scy", "scm", "lcm"]),
+  timeHundredths: z.number().int().nullable(),
+  // "34.12", "1:02.34", "DQ", or "DQ · 34.12"
+  timeString: z.string(),
+  isDq: z.boolean(),
+  // PB going in: the swimmer's best for this (event, stroke, course) across
+  // meet swims BEFORE this meet, DQs excluded. Null = first time swum.
+  pbBeforeTimeHundredths: z.number().int().nullable(),
+  pbBeforeTimeString: z.string().nullable(),
+  // True when this swim beat the PB going in — the UI shows a "PB, down X"
+  // chip. False for DQs and slower/equal swims.
+  isPbAtThisMeet: z.boolean(),
+  // Levels-set chips. `reachedLevelName` is the current level after this
+  // swim; `isNewLevelAtThisMeet` is true when the PB-going-in level was
+  // lower (or absent) — the mock's "New BB cut" accent chip.
+  reachedLevelName: z.string().nullable(),
+  isNewLevelAtThisMeet: z.boolean(),
+  nextLevelName: z.string().nullable(),
+  nextLevelSecondsAway: z.number().nullable(),
+  // Qualifying-set chips. `qualifiedLevelName` is non-null when this swim
+  // (or the PB going in) meets the cut. `secondsAwayToQualify` is the gap
+  // when not yet qualified.
+  qualifiedLevelName: z.string().nullable(),
+  isNewlyQualifiedAtThisMeet: z.boolean(),
+  secondsAwayToQualify: z.number().nullable(),
+});
+export type MeetResultEventRow = z.infer<typeof MeetResultEventRowSchema>;
+
+// One focus-cut line under a swimmer's card: "50 Back: 0.86 s to BB (2.2%)".
+export const MeetResultFocusEventSchema = z.object({
+  eventDistance: z.number().int().positive(),
+  eventStroke: z.enum(["free", "back", "breast", "fly", "im"]),
+  course: z.enum(["scy", "scm", "lcm"]),
+  levelName: z.string(),
+  secondsAway: z.number(),
+  percentAway: z.number(),
+});
+export type MeetResultFocusEvent = z.infer<typeof MeetResultFocusEventSchema>;
+
+export const MeetResultSwimmerCardSchema = z.object({
+  swimmerId: z.string().uuid(),
+  firstName: z.string(),
+  lastName: z.string(),
+  // "Girls 10 & under" when the swimmer falls inside an age bracket for the
+  // meet's set; null if outside every bracket (shown as "No age group").
+  ageGroupLabel: z.string().nullable(),
+  events: z.array(MeetResultEventRowSchema),
+  focusEvents: z.array(MeetResultFocusEventSchema),
+  // Pre-computed so the client filter pills ("All / New cuts / PBs") can
+  // match on the card without recomputing per-event flags.
+  hasPbAtThisMeet: z.boolean(),
+  hasNewCutAtThisMeet: z.boolean(),
+});
+export type MeetResultSwimmerCard = z.infer<typeof MeetResultSwimmerCardSchema>;
+
+// Entrants with no swim at this meet yet — rendered as a "Still to enter"
+// strip at the bottom, each linking straight into the enter-times screen.
+export const MeetResultStillToEnterSchema = z.object({
+  swimmerId: z.string().uuid(),
+  firstName: z.string(),
+  lastName: z.string(),
+});
+export type MeetResultStillToEnter = z.infer<typeof MeetResultStillToEnterSchema>;
+
+export const MeetResultSummarySchema = z.object({
+  pbCount: z.number().int().nonnegative(),
+  newCutCount: z.number().int().nonnegative(),
+  // Swimmers whose best level after this meet is higher than it was going
+  // in. Levels sets only; always 0 for qualifying sets.
+  swimmersMovedUp: z.number().int().nonnegative(),
+  swimmersStillToEnter: z.number().int().nonnegative(),
+  // Denominator for "across N swimmers at this meet" — swimmers with ≥1
+  // saved swim here.
+  swimmersWithResults: z.number().int().nonnegative(),
+});
+export type MeetResultSummary = z.infer<typeof MeetResultSummarySchema>;
+
+export const MeetResultsResponseSchema = z.object({
+  meet: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    course: z.enum(["scy", "scm", "lcm"]),
+    standardSetId: z.string().uuid(),
+    standardSetName: z.string(),
+    standardSetKind: StandardSetKindSchema,
+    // False when the meet has at least one saved swim — the UI uses this to
+    // lock the course field in the edit view.
+    canChangeCourse: z.boolean(),
+    hasSwims: z.boolean(),
+  }),
+  summary: MeetResultSummarySchema,
+  swimmers: z.array(MeetResultSwimmerCardSchema),
+  stillToEnter: z.array(MeetResultStillToEnterSchema),
+});
+export type MeetResultsResponse = z.infer<typeof MeetResultsResponseSchema>;

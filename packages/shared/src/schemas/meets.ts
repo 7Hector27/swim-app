@@ -190,6 +190,7 @@ export const PatchMeetBodySchema = z
     startDate: IsoDate.optional(),
     endDate: IsoDate.optional(),
     course: CourseSchema.optional(),
+    standardSetId: z.string().uuid().optional(),
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "at least one field required",
