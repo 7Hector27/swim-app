@@ -146,7 +146,11 @@ async function pickActiveSet(
     })
     .from(standardSets)
     .where(sql`${today} between ${standardSets.validFrom} and ${standardSets.validTo}`)
-    .orderBy(asc(standardSets.name));
+    // Name is the primary sort; `validFrom` disambiguates two sets that
+    // share a display label (e.g. two overlapping ISL windows during a
+    // mid-period amendment), and `id` is a final tie-breaker so the order
+    // never depends on Postgres row order.
+    .orderBy(asc(standardSets.name), asc(standardSets.validFrom), asc(standardSets.id));
   if (rows.length === 0) return null;
   const summary =
     rows.find((row) => row.key === preferredKey) ??

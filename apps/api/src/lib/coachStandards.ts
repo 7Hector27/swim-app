@@ -84,7 +84,11 @@ export async function listStandardsAdminSets(): Promise<StandardsAdminSetsRespon
       validTo: standardSets.validTo,
     })
     .from(standardSets)
-    .orderBy(asc(standardSets.name));
+    // Deterministic ordering: name first, then valid_from so two sets
+    // sharing a display label (an amended set with overlapping validity)
+    // come out oldest-first, then id as a final tie-breaker so the result
+    // never depends on Postgres row order.
+    .orderBy(asc(standardSets.name), asc(standardSets.validFrom), asc(standardSets.id));
 
   if (setRows.length === 0) return { sets: [] };
 

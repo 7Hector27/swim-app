@@ -220,21 +220,24 @@ async function seedUsaCutsFor(
 }
 
 // Seeds a qualifying standard set for the Irvine Swim League with one
-// cut for 50 Free / female / 10 & under. Returns the set id. The ISL
-// set is not loaded by any migration today (Phase 1 shipped only
-// usa-swimming), so each test that needs it seeds and cleans up its
-// own copy.
+// cut for 50 Free / female / 10 & under. Returns the set id AND its
+// unique key, because the test DB also carries a migration-seeded ISL
+// set (0105_seed_isl_qualifying_standard_set.sql) with the same display
+// name — callers that need to pick "the ISL set I just seeded" must
+// resolve by key, not by display name. The set id is registered for
+// afterEach cleanup; levels / age groups / cuts cascade off the set.
 async function seedIslQualifyingSet(
   cutHundredths: number,
-): Promise<{ setId: string; cutId: string }> {
+): Promise<{ setId: string; setKey: string; cutId: string }> {
   // Use the authed coach's profile for created_by. The function requires
   // an existing coach profile; the test passes the id it already has.
   const rows = await adminDb().select({ id: profiles.id }).from(profiles).limit(1);
   const createdBy = rows[0]!.id;
+  const setKey = `isl-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const setInsert = await adminDb()
     .insert(standardSets)
     .values({
-      key: `isl-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      key: setKey,
       name: "Irvine Swim League",
       kind: "qualifying",
       validFrom: "2024-09-01",
@@ -276,7 +279,7 @@ async function seedIslQualifyingSet(
     .returning({ id: standardCuts.id });
   // No need to track insertedCutIds; the set delete cascades. But adding
   // it keeps the row count tidy if someone widens this helper later.
-  return { setId, cutId: cutInsert[0]!.id };
+  return { setId, setKey, cutId: cutInsert[0]!.id };
 }
 
 async function registerLeague(
@@ -573,7 +576,7 @@ describe("GET /coach/times-board", () => {
       });
       // ISL Champs cut at 34.00. Swimmer's PB will be 34.12 — not yet
       // qualified, 0.12 s away.
-      const { setId } = await seedIslQualifyingSet(3400);
+      const { setId, setKey: islKey } = await seedIslQualifyingSet(3400);
       // Also seed USA-Swimming 50 Free cuts so the default (USA) response
       // produces a different ranking for this swimmer — then the filter
       // swap below demonstrably changes the row's level name.
@@ -608,14 +611,14 @@ describe("GET /coach/times-board", () => {
       expect(usaStandardSets.find((option) => option.key === "usa-swimming")?.isSelected).toBe(
         true,
       );
-      expect(usaStandardSets.find((option) => option.name === "Irvine Swim League")).toBeDefined();
+      // Resolve by key, not by display name: the test DB also carries a
+      // migration-seeded ISL set (0105) with the same name, so a by-name
+      // lookup can pick the wrong row.
+      expect(usaStandardSets.find((option) => option.key === islKey)).toBeDefined();
 
       // ?set=<isl key> should pick the ISL set and recompute everything
       // against it: swimmer's next-level is now "ISL Champs", gap 0.12 s,
       // setKind is qualifying, and the new-cuts tile is scoped to ISL.
-      const islKey = (usaStandardSets.find((option) => option.name === "Irvine Swim League") as {
-        key: string;
-      }).key;
       const islRes = await request(app)
         .get(`/coach/times-board?set=${encodeURIComponent(islKey)}`)
         .set("Authorization", `Bearer ${coach.accessToken}`);
