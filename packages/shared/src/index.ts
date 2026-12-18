@@ -587,6 +587,16 @@ export type {
   TimesViewFocusEvent,
   TimesViewCourseBlock,
   TimesViewResponse,
+  TimesBoardLeagueFilter,
+  TimesBoardLeagueOption,
+  TimesBoardSetOption,
+  TimesBoardNewCutsTile,
+  TimesBoardMostRecentMeetPbsTile,
+  TimesBoardClosestRow,
+  TimesBoardAgingUpRow,
+  TimesBoardRecentMeet,
+  CoachTimesBoardResponse,
+  CoachTimesBoardQuery,
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
@@ -622,6 +632,16 @@ export {
   TimesViewFocusEventSchema,
   TimesViewCourseBlockSchema,
   TimesViewResponseSchema,
+  TimesBoardLeagueFilterSchema,
+  TimesBoardLeagueOptionSchema,
+  TimesBoardSetOptionSchema,
+  TimesBoardNewCutsTileSchema,
+  TimesBoardMostRecentMeetPbsTileSchema,
+  TimesBoardClosestRowSchema,
+  TimesBoardAgingUpRowSchema,
+  TimesBoardRecentMeetSchema,
+  CoachTimesBoardResponseSchema,
+  CoachTimesBoardQuerySchema,
 } from "./schemas/standards";
 
 export type {

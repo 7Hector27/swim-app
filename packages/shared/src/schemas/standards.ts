@@ -486,3 +486,156 @@ export const TimesViewResponseSchema = z.object({
   courses: z.array(TimesViewCourseBlockSchema),
 });
 export type TimesViewResponse = z.infer<typeof TimesViewResponseSchema>;
+
+// ── Coach times board (GET /coach/times-board) ───────────────────────────────
+//
+// Dashboard-style one-shot payload (mock 1). Birthdate is never surfaced —
+// labels like `ageTodayLabel` / `nextAgeGroupLabel` are the only derived
+// strings that leave the server. Coach-only endpoint (mounted under
+// requireCoach), so full last names are permitted but the mock renders
+// "Lily M." style so the client takes `firstName` + `lastInitial`.
+
+export const TimesBoardLeagueFilterSchema = z.enum(["all", "club", "summer_league"]);
+export type TimesBoardLeagueFilter = z.infer<typeof TimesBoardLeagueFilterSchema>;
+
+// Filter pill: the server pre-counts each option so the client can disable
+// a pill when there are zero matching swimmers today.
+export const TimesBoardLeagueOptionSchema = z.object({
+  key: TimesBoardLeagueFilterSchema,
+  label: z.string().min(1),
+  swimmerCount: z.number().int().nonnegative(),
+});
+export type TimesBoardLeagueOption = z.infer<typeof TimesBoardLeagueOptionSchema>;
+
+// Standards set in the filter pill bar. Only currently-valid sets are
+// listed; `isSelected` highlights the active pill.
+export const TimesBoardSetOptionSchema = z.object({
+  id: z.string().uuid(),
+  key: z.string().min(1),
+  name: z.string().min(1),
+  kind: StandardSetKindSchema,
+  isSelected: z.boolean(),
+});
+export type TimesBoardSetOption = z.infer<typeof TimesBoardSetOptionSchema>;
+
+// New-cuts tile: "7 new cuts hit since September, across 4 swimmers".
+// `seasonLabel` is formatted server-side as "September 2026" style so the
+// client never has to re-derive the season start.
+export const TimesBoardNewCutsTileSchema = z.object({
+  cutCount: z.number().int().nonnegative(),
+  swimmerCount: z.number().int().nonnegative(),
+  seasonStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  seasonLabel: z.string().min(1),
+});
+export type TimesBoardNewCutsTile = z.infer<typeof TimesBoardNewCutsTileSchema>;
+
+export const TimesBoardMostRecentMeetPbsTileSchema = z.object({
+  meetId: z.string().uuid(),
+  meetName: z.string().min(1),
+  pbCount: z.number().int().nonnegative(),
+});
+export type TimesBoardMostRecentMeetPbsTile = z.infer<
+  typeof TimesBoardMostRecentMeetPbsTileSchema
+>;
+
+// One row in the "Closest to a cut" list. Every text the UI renders is
+// pre-formatted here; the client just lays it out.
+export const TimesBoardClosestRowSchema = z.object({
+  swimmerId: z.string().uuid(),
+  firstName: z.string().min(1),
+  // "M." — the mock renders "Lily M." even though this endpoint is coach-
+  // only. We send only the initial so the coach board matches the mock and
+  // a leaked screenshot doesn't expose a full last name.
+  lastInitial: z.string().min(1),
+  age: z.number().int().nonnegative(),
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  course: CourseSchema,
+  bestTimeHundredths: z.number().int().positive(),
+  bestTimeString: z.string().min(1),
+  bestMeetName: z.string().nullable(),
+  // Levels set: the level already reached and the next one to chase. The
+  // row only appears when `nextLevelName` is non-null (otherwise the
+  // swimmer has maxed out that event in this set).
+  reachedLevelName: z.string().nullable(),
+  nextLevelName: z.string().min(1),
+  nextLevelCutHundredths: z.number().int().positive(),
+  nextLevelCutString: z.string().min(1),
+  previousLevelCutHundredths: z.number().int().nullable(),
+  previousLevelCutString: z.string().nullable(),
+  secondsAway: z.number(),
+  percentAway: z.number(),
+  // 0..100 clamped. Null if `previousLevelCutHundredths` is missing — the
+  // UI then renders "first cut" instead of a two-anchor bar.
+  progressPercent: z.number().nullable(),
+});
+export type TimesBoardClosestRow = z.infer<typeof TimesBoardClosestRowSchema>;
+
+// One row in "Aging up soon".
+export const TimesBoardAgingUpRowSchema = z.object({
+  swimmerId: z.string().uuid(),
+  firstName: z.string().min(1),
+  lastInitial: z.string().min(1),
+  birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // "Girls 11-12" — sex-prefixed so the client renders it as-is.
+  nextAgeGroupLabel: z.string().min(1),
+  // Pre-rendered one-liner describing the cut impact, or null when nothing
+  // meaningful to say (no PBs, or no cut change). Examples:
+  //   "50 Free A cut moves from 33.29 to 32.19"
+  //   "Get BB in 50 Back before then"
+  note: z.string().nullable(),
+});
+export type TimesBoardAgingUpRow = z.infer<typeof TimesBoardAgingUpRowSchema>;
+
+// One row in "Recent meets". `dateRangeLabel` and `courseLabel` are pre-
+// rendered — the client never touches dates or course codes directly.
+export const TimesBoardRecentMeetSchema = z.object({
+  meetId: z.string().uuid(),
+  name: z.string().min(1),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dateRangeLabel: z.string().min(1),
+  course: CourseSchema,
+  courseLabel: z.string().min(1),
+  standardSetName: z.string().min(1),
+  entryCount: z.number().int().nonnegative(),
+  swimmersEnteredCount: z.number().int().nonnegative(),
+});
+export type TimesBoardRecentMeet = z.infer<typeof TimesBoardRecentMeetSchema>;
+
+export const CoachTimesBoardResponseSchema = z.object({
+  // Reflects the resolved filter state back to the client. When the client
+  // passes `?setKey=foo` and `foo` does not exist (or its window has
+  // passed), the server falls back to `usa-swimming` and this field shows
+  // the fallback the response was computed against.
+  filters: z.object({
+    standardSets: z.array(TimesBoardSetOptionSchema),
+    leagues: z.array(TimesBoardLeagueOptionSchema),
+    selectedLeague: TimesBoardLeagueFilterSchema,
+  }),
+  // The set the response was computed against, so the UI subtitle can show
+  // "SCY · USA Swimming age group cuts" without a second fetch.
+  set: z.object({
+    id: z.string().uuid(),
+    key: z.string().min(1),
+    name: z.string().min(1),
+    kind: StandardSetKindSchema,
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  }).nullable(),
+  summary: z.object({
+    newCuts: TimesBoardNewCutsTileSchema,
+    withinOneSecondCount: z.number().int().nonnegative(),
+    mostRecentMeetPbs: TimesBoardMostRecentMeetPbsTileSchema.nullable(),
+  }),
+  closestToCut: z.array(TimesBoardClosestRowSchema),
+  agingUpSoon: z.array(TimesBoardAgingUpRowSchema),
+  recentMeets: z.array(TimesBoardRecentMeetSchema),
+});
+export type CoachTimesBoardResponse = z.infer<typeof CoachTimesBoardResponseSchema>;
+
+export const CoachTimesBoardQuerySchema = z.object({
+  league: TimesBoardLeagueFilterSchema.optional(),
+  setKey: z.string().min(1).optional(),
+});
+export type CoachTimesBoardQuery = z.infer<typeof CoachTimesBoardQuerySchema>;

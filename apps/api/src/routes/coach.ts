@@ -15,6 +15,7 @@ import { evaluationsRouter, ratingsRouter, coachCategoriesRouter, coachScreensRo
 import { coachDraftsRouter, draftsRouter } from "./drafts";
 import { meetsRouter } from "./meets";
 import { coachLeaderboardRouter } from "./coachLeaderboard";
+import { coachTimesBoardRouter } from "./coachTimesBoard";
 import { validate } from "../middleware/validate";
 
 export const coachRouter = Router();
@@ -45,6 +46,7 @@ coachRouter.use(coachScreensRouter);
 // meetsRouter and coachLeaderboardRouter have no inline auth guards; they rely on the requireCoach applied above.
 coachRouter.use(meetsRouter);
 coachRouter.use(coachLeaderboardRouter);
+coachRouter.use(coachTimesBoardRouter);
 coachRouter.use("/swimmers", coachSwimmersRouter);
 coachRouter.use("/swimmers", evaluationsRouter);
 coachRouter.use("/swimmers", coachDraftsRouter);
