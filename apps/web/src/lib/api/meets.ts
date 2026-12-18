@@ -2,10 +2,12 @@ import {
   MeetResponseSchema,
   MeetWithSwimsResponseSchema,
   MeetSwimsResponseSchema,
+  StandardSetListResponseSchema,
   SwimmerBestsResponseSchema,
   type MeetResponse,
   type MeetWithSwimsResponse,
   type MeetSwimsResponse,
+  type StandardSetSummary,
   type SwimmerBestsResponse,
 } from "@swim-app/shared";
 
@@ -75,6 +77,33 @@ export async function fetchSwimmerMeetSwims(
       return { ok: false, status: 500 };
     }
     return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchStandardSetsResult =
+  | { ok: true; sets: StandardSetSummary[] }
+  | { ok: false; status: number };
+
+export async function fetchStandardSets(
+  accessToken: string,
+  onDate?: string,
+): Promise<FetchStandardSetsResult> {
+  try {
+    const url = new URL(`${process.env.NEXT_PUBLIC_API_URL}/coach/standards/sets`);
+    if (onDate) url.searchParams.set("onDate", onDate);
+    const response = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = StandardSetListResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchStandardSets: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, sets: parsed.data.sets };
   } catch {
     return { ok: false, status: 500 };
   }

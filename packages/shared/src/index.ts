@@ -555,6 +555,7 @@ export { formatDateRange } from "./lib/formatDateRange";
 
 export type {
   StandardSetKind,
+  StandardSetAgeGroupSummary,
   StandardSetSummary,
   StandardSetListResponse,
   MeetEntryResponse,
@@ -563,6 +564,7 @@ export type {
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
+  StandardSetAgeGroupSummarySchema,
   StandardSetSummarySchema,
   StandardSetListResponseSchema,
   MeetEntryResponseSchema,

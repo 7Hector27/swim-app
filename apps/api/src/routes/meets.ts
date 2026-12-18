@@ -1,7 +1,14 @@
 import { Router } from "express";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
-import { meetEntries, meetSwims, meets, standardSets, swimmers } from "../db/schema";
+import {
+  meetEntries,
+  meetSwims,
+  meets,
+  standardSetAgeGroups,
+  standardSets,
+  swimmers,
+} from "../db/schema";
 import { isActiveSwimmer } from "../db/queries";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -544,6 +551,43 @@ meetsRouter.get(
       .where(sql`${onDate} between ${standardSets.validFrom} and ${standardSets.validTo}`)
       .orderBy(asc(standardSets.name));
 
+    if (rows.length === 0) {
+      const response: StandardSetListResponse = { sets: [] };
+      res.json(response);
+      return;
+    }
+
+    const ageGroupRows = await db
+      .select({
+        id: standardSetAgeGroups.id,
+        standardSetId: standardSetAgeGroups.standardSetId,
+        key: standardSetAgeGroups.key,
+        label: standardSetAgeGroups.label,
+        minAge: standardSetAgeGroups.minAge,
+        maxAge: standardSetAgeGroups.maxAge,
+        displayOrder: standardSetAgeGroups.displayOrder,
+      })
+      .from(standardSetAgeGroups)
+      .where(inArray(standardSetAgeGroups.standardSetId, rows.map((row) => row.id)))
+      .orderBy(asc(standardSetAgeGroups.standardSetId), asc(standardSetAgeGroups.displayOrder));
+
+    const ageGroupsBySet = new Map<string, StandardSetSummary["ageGroups"]>();
+    for (const row of ageGroupRows) {
+      let list = ageGroupsBySet.get(row.standardSetId);
+      if (!list) {
+        list = [];
+        ageGroupsBySet.set(row.standardSetId, list);
+      }
+      list.push({
+        id: row.id,
+        key: row.key,
+        label: row.label,
+        minAge: row.minAge,
+        maxAge: row.maxAge,
+        displayOrder: row.displayOrder,
+      });
+    }
+
     const sets: StandardSetSummary[] = rows.map((row) => ({
       id: row.id,
       key: row.key,
@@ -551,6 +595,7 @@ meetsRouter.get(
       kind: row.kind,
       validFrom: row.validFrom,
       validTo: row.validTo,
+      ageGroups: ageGroupsBySet.get(row.id) ?? [],
     }));
     const response: StandardSetListResponse = { sets };
     res.json(response);

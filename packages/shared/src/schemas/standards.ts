@@ -3,6 +3,20 @@ import { z } from "zod";
 export const StandardSetKindSchema = z.enum(["levels", "qualifying"]);
 export type StandardSetKind = z.infer<typeof StandardSetKindSchema>;
 
+// Age group inside a set, as returned by the standards-sets listing. The
+// new-meet form uses `label` on the who's-swimming checklist chips and
+// `minAge`/`maxAge` to place a swimmer in the right bracket on the meet's
+// first day without a second roundtrip.
+export const StandardSetAgeGroupSummarySchema = z.object({
+  id: z.string().uuid(),
+  key: z.string().min(1),
+  label: z.string().min(1),
+  minAge: z.number().int().nullable(),
+  maxAge: z.number().int().nullable(),
+  displayOrder: z.number().int(),
+});
+export type StandardSetAgeGroupSummary = z.infer<typeof StandardSetAgeGroupSummarySchema>;
+
 // Public-facing summary of a standard set for pickers and chip rendering.
 // `validFrom` / `validTo` are ISO dates; the server filters the picker list
 // to sets whose validity window contains the meet's first day.
@@ -13,6 +27,7 @@ export const StandardSetSummarySchema = z.object({
   kind: StandardSetKindSchema,
   validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ageGroups: z.array(StandardSetAgeGroupSummarySchema),
 });
 export type StandardSetSummary = z.infer<typeof StandardSetSummarySchema>;
 
