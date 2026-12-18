@@ -472,7 +472,11 @@ export const TimesViewResponseSchema = z.object({
   swimmer: z.object({
     id: z.string().uuid(),
     firstName: z.string(),
-    // Coach-only endpoint: full last name is permitted. See accounts.md.
+    // Shared by the coach route (/coach/swimmers/:id/times-view) and the
+    // parent mirror (/swimmers/:id/times-view). Full last name is OK on
+    // both: the coach view is role-gated and the parent view is
+    // household-gated, so a parent only ever sees their own swimmer's
+    // name here. See docs/accounts.md.
     lastName: z.string(),
     sex: SexSchema,
     // "10 & under" / "11-12": labelled against the primary (USA Swimming)
