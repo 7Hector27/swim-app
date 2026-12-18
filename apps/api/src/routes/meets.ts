@@ -1,11 +1,13 @@
 import { Router } from "express";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, min, ne, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import {
   meetEntries,
   meetSwims,
   meets,
+  standardCuts,
   standardSetAgeGroups,
+  standardSetLevels,
   standardSets,
   swimmers,
 } from "../db/schema";
@@ -24,7 +26,13 @@ import type {
   MeetResponse,
   MeetWithSwimsResponse,
   PatchMeetBody,
+  PbsBeforeMeetResponse,
+  PbsBeforeMeetRow,
+  PersonalBest,
   ReplaceMeetEntriesBody,
+  StandardCutRow,
+  StandardSetDetail,
+  StandardSetLevelDetail,
   StandardSetListResponse,
   StandardSetSummary,
 } from "@swim-app/shared";
@@ -698,6 +706,235 @@ meetsRouter.put(
       createdAt: row.createdAt.toISOString(),
     }));
     const response: MeetEntriesResponse = { entries };
+    res.json(response);
+  }),
+);
+
+// ── GET /standards/sets/:id ──────────────────────────────────────────────────
+// Returns the full set: levels + age groups + every cut row. The enter-times
+// screen loads this once and runs the shared cut logic on the client as the
+// coach types.
+
+const StandardSetIdParamsSchema = z.object({ id: z.string().uuid() });
+
+meetsRouter.get(
+  "/standards/sets/:id",
+  validate({ params: StandardSetIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: setId } = req.params as { id: string };
+
+    const setRows = await db
+      .select()
+      .from(standardSets)
+      .where(eq(standardSets.id, setId))
+      .limit(1);
+    const setRow = setRows[0];
+    if (!setRow) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const [levelRows, ageGroupRows, cutRows] = await Promise.all([
+      db
+        .select({
+          id: standardSetLevels.id,
+          name: standardSetLevels.name,
+          displayOrder: standardSetLevels.displayOrder,
+        })
+        .from(standardSetLevels)
+        .where(eq(standardSetLevels.standardSetId, setId))
+        .orderBy(asc(standardSetLevels.displayOrder)),
+      db
+        .select({
+          id: standardSetAgeGroups.id,
+          key: standardSetAgeGroups.key,
+          label: standardSetAgeGroups.label,
+          minAge: standardSetAgeGroups.minAge,
+          maxAge: standardSetAgeGroups.maxAge,
+          displayOrder: standardSetAgeGroups.displayOrder,
+        })
+        .from(standardSetAgeGroups)
+        .where(eq(standardSetAgeGroups.standardSetId, setId))
+        .orderBy(asc(standardSetAgeGroups.displayOrder)),
+      db
+        .select({
+          id: standardCuts.id,
+          levelId: standardCuts.standardLevelId,
+          ageGroupId: standardCuts.ageGroupId,
+          eventDistance: standardCuts.eventDistance,
+          eventStroke: standardCuts.eventStroke,
+          course: standardCuts.course,
+          sex: standardCuts.sex,
+          cutTimeHundredths: standardCuts.cutTimeHundredths,
+        })
+        .from(standardCuts)
+        .where(eq(standardCuts.standardSetId, setId)),
+    ]);
+
+    const levels: StandardSetLevelDetail[] = levelRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      displayOrder: row.displayOrder,
+    }));
+    const ageGroups = ageGroupRows.map((row) => ({
+      id: row.id,
+      key: row.key,
+      label: row.label,
+      minAge: row.minAge,
+      maxAge: row.maxAge,
+      displayOrder: row.displayOrder,
+    }));
+    const cuts: StandardCutRow[] = cutRows.map((row) => ({
+      id: row.id,
+      levelId: row.levelId,
+      ageGroupId: row.ageGroupId,
+      eventDistance: row.eventDistance,
+      eventStroke: row.eventStroke,
+      course: row.course,
+      sex: row.sex,
+      cutTimeHundredths: row.cutTimeHundredths,
+    }));
+    const response: StandardSetDetail = {
+      id: setRow.id,
+      key: setRow.key,
+      name: setRow.name,
+      kind: setRow.kind,
+      validFrom: setRow.validFrom,
+      validTo: setRow.validTo,
+      levels,
+      ageGroups,
+      cuts,
+    };
+    res.json(response);
+  }),
+);
+
+// ── GET /meets/:id/pbs-before ────────────────────────────────────────────────
+// For every entered swimmer, the best non-DQ time per (event, stroke, course)
+// across swims BEFORE this meet (meet-day swims at this meet excluded). Used
+// by the enter-times screen to render the "PB going in" label and the live
+// level / next-cut chips.
+
+meetsRouter.get(
+  "/meets/:id/pbs-before",
+  validate({ params: MeetIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: meetId } = req.params as { id: string };
+
+    const meetRow = await db
+      .select({ id: meets.id })
+      .from(meets)
+      .where(eq(meets.id, meetId))
+      .limit(1);
+    if (!meetRow[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    // Swimmer scope: everyone on the meet's entries list, plus anyone who
+    // already has a swim at this meet (they were added ad-hoc). Only active
+    // swimmers participate.
+    const entryRows = await db
+      .select({ swimmerId: meetEntries.swimmerId })
+      .from(meetEntries)
+      .innerJoin(swimmers, eq(swimmers.id, meetEntries.swimmerId))
+      .where(and(eq(meetEntries.meetId, meetId), isNull(swimmers.archivedAt)));
+    const swimmerWithSwimRows = await db
+      .selectDistinct({ swimmerId: meetSwims.swimmerId })
+      .from(meetSwims)
+      .innerJoin(swimmers, eq(swimmers.id, meetSwims.swimmerId))
+      .where(and(eq(meetSwims.meetId, meetId), isNull(swimmers.archivedAt)));
+    const swimmerIds = Array.from(
+      new Set<string>([
+        ...entryRows.map((row) => row.swimmerId),
+        ...swimmerWithSwimRows.map((row) => row.swimmerId),
+      ]),
+    );
+
+    if (swimmerIds.length === 0) {
+      const response: PbsBeforeMeetResponse = { rows: [] };
+      res.json(response);
+      return;
+    }
+
+    // Best non-DQ time per (swimmer, event, stroke, course) across swims not
+    // at this meet. Keeping the best-swim join (for swim id + time string)
+    // means a second fetch over the same shortlist.
+    const bestRows = await db
+      .select({
+        swimmerId: meetSwims.swimmerId,
+        eventDistance: meetSwims.eventDistance,
+        eventStroke: meetSwims.eventStroke,
+        course: meetSwims.course,
+        timeHundredths: min(meetSwims.timeHundredths).as("time_hundredths"),
+      })
+      .from(meetSwims)
+      .where(
+        and(
+          inArray(meetSwims.swimmerId, swimmerIds),
+          eq(meetSwims.swimType, "meet"),
+          eq(meetSwims.isDq, false),
+          isNotNull(meetSwims.timeHundredths),
+          ne(meetSwims.meetId, meetId),
+        ),
+      )
+      .groupBy(meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);
+
+    // Grab one swim id per (swimmer, event, stroke, course, time) so the UI
+    // can link the PB back to its source swim if needed.
+    const swimIdRows = bestRows.length === 0
+      ? []
+      : await db
+          .select({
+            id: meetSwims.id,
+            swimmerId: meetSwims.swimmerId,
+            eventDistance: meetSwims.eventDistance,
+            eventStroke: meetSwims.eventStroke,
+            course: meetSwims.course,
+            timeHundredths: meetSwims.timeHundredths,
+          })
+          .from(meetSwims)
+          .where(
+            and(
+              inArray(meetSwims.swimmerId, swimmerIds),
+              eq(meetSwims.swimType, "meet"),
+              eq(meetSwims.isDq, false),
+              isNotNull(meetSwims.timeHundredths),
+              ne(meetSwims.meetId, meetId),
+            ),
+          );
+
+    const swimIdByKey = new Map<string, string>();
+    for (const row of swimIdRows) {
+      if (row.timeHundredths === null) continue;
+      const key = `${row.swimmerId}|${row.eventDistance}|${row.eventStroke}|${row.course}|${row.timeHundredths}`;
+      // First match wins; which specific swim id doesn't matter for the UI.
+      if (!swimIdByKey.has(key)) swimIdByKey.set(key, row.id);
+    }
+
+    const bySwimmer = new Map<string, PersonalBest[]>();
+    for (const row of bestRows) {
+      if (row.timeHundredths === null) continue;
+      const key = `${row.swimmerId}|${row.eventDistance}|${row.eventStroke}|${row.course}|${row.timeHundredths}`;
+      const swimId = swimIdByKey.get(key);
+      if (!swimId) continue;
+      const list = bySwimmer.get(row.swimmerId) ?? [];
+      list.push({
+        eventDistance: row.eventDistance,
+        eventStroke: row.eventStroke,
+        course: row.course,
+        timeHundredths: row.timeHundredths,
+        timeString: formatSwimTime(row.timeHundredths),
+        swimId,
+      });
+      bySwimmer.set(row.swimmerId, list);
+    }
+
+    const rows: PbsBeforeMeetRow[] = swimmerIds.map((swimmerId) => ({
+      swimmerId,
+      personalBests: bySwimmer.get(swimmerId) ?? [],
+    }));
+    const response: PbsBeforeMeetResponse = { rows };
     res.json(response);
   }),
 );
