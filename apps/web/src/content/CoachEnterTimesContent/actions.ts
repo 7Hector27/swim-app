@@ -33,6 +33,8 @@ export type SaveSwimmerBatchInput = {
     swimId: string;
     timeString: string | undefined;
     isDq: boolean;
+    eventDistance?: number;
+    eventStroke?: SwimStroke;
   }>;
   deletes: string[];
 };
@@ -63,6 +65,8 @@ export async function saveSwimmerBatch(
       swimId: patch.swimId,
       ...(patch.timeString !== undefined && { timeString: patch.timeString }),
       isDq: patch.isDq,
+      ...(patch.eventDistance !== undefined && { eventDistance: patch.eventDistance }),
+      ...(patch.eventStroke !== undefined && { eventStroke: patch.eventStroke }),
     })),
     creates: input.creates.map((row) => ({
       eventDistance: row.eventDistance,
