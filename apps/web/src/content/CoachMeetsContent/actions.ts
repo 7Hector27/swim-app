@@ -15,53 +15,10 @@ async function getToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-export type CreateMeetState =
-  | { status: "idle" }
-  | { status: "error"; message: string }
-  | { status: "success" };
-
-export async function createMeet(
-  _prev: CreateMeetState,
-  formData: FormData,
-): Promise<CreateMeetState> {
-  const token = await getToken();
-  if (!token) redirect("/login");
-
-  const rawStart = formData.get("startDate");
-  const rawEnd = formData.get("endDate");
-  const raw = {
-    name: formData.get("name"),
-    startDate: rawStart,
-    ...(typeof rawEnd === "string" && rawEnd !== "" && { endDate: rawEnd }),
-    course: formData.get("course"),
-  };
-
-  const parsed = CreateMeetBodySchema.safeParse(raw);
-  if (!parsed.success) {
-    return { status: "error", message: "Please fill in all required fields." };
-  }
-
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/meets`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(parsed.data),
-  });
-
-  if (response.status === 401) redirect("/api/signout");
-  if (!response.ok) {
-    return { status: "error", message: "Could not create meet. Please try again." };
-  }
-
-  revalidatePath("/coach/meets");
-  return { status: "success" };
-}
-
-// Transactional variant used by inline "+ Create a new meet" flows (e.g. the
-// swimmer-detail Add-time form). Returns the created meet so the caller can
-// snap it into the picker without a full refetch.
+// Inline "+ Create a new meet" flow used by the swimmer-detail Add-time
+// form. Returns the created meet so the caller can snap it into the picker
+// without a full refetch. The standalone new-meet page lives at
+// /coach/meets/new and uses its own server action in that folder.
 export type CreateMeetInlineResult =
   | { status: "success"; meet: MeetResponse }
   | { status: "error"; message: string };

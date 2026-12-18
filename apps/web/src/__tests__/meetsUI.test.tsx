@@ -1,6 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 // mockUseActionState lets individual tests inject a specific action state.
 // All other tests get the idle default set in beforeEach.
@@ -124,15 +123,18 @@ describe("CoachMeetsContent", () => {
     expect(screen.getByText(/no meets yet/i)).toBeInTheDocument();
   });
 
-  it("renders a meet row with name and date", () => {
+  it("renders a meet row with name and date range", () => {
     render(<CoachMeetsContent meets={[testMeet]} />);
     expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
-    expect(screen.getByText(/2025-03-15/)).toBeInTheDocument();
+    // Dates render via formatDateRange, never ISO.
+    expect(screen.getByText(/Mar 15/)).toBeInTheDocument();
+    expect(screen.queryByText(/2025-03-15/)).not.toBeInTheDocument();
   });
 
-  it("renders the Create meet button", () => {
+  it("renders a Create meet link pointing at /coach/meets/new", () => {
     render(<CoachMeetsContent meets={[]} />);
-    expect(screen.getByRole("button", { name: /create meet/i })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /create meet/i });
+    expect(link).toHaveAttribute("href", "/coach/meets/new");
   });
 
   it("links each meet to its detail page", () => {
@@ -288,45 +290,7 @@ describe("CoachMeetsContent — swim count and delete dialog", () => {
   });
 });
 
-// ── Form close on success ─────────────────────────────────────────────────────
-
-// Helper to stage exactly N idle calls then one success, then fall back to default idle.
-// useActionState is called once per render per component that uses it.
-// meets=[] → only CreateMeetForm calls useActionState (1 call/render).
-// meets=[x] → CreateMeetForm + MeetRow each call it (2 calls/render).
-// emptyMeet/meetWithSwims → only AddSwimForm calls it (1 call/render).
-function mockIdleThenSuccess(idleCallCount: number) {
-  for (let index = 0; index < idleCallCount; index++) {
-    mockUseActionState.mockReturnValueOnce([{ status: "idle" as const }, vi.fn(), false]);
-  }
-  mockUseActionState.mockReturnValueOnce([{ status: "success" as const }, vi.fn(), false]);
-  // Remaining calls fall back to the beforeEach default (idle).
-}
-
-describe("CreateMeetForm — closes and shows list after successful save", () => {
-  it("collapses the form and shows the Create meet button again", async () => {
-    const user = userEvent.setup();
-    // meets=[] → 1 useActionState call on initial render, then 1 on click render.
-    mockIdleThenSuccess(1);
-
-    render(<CoachMeetsContent meets={[]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    expect(screen.getByRole("button", { name: /create meet/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /new meet/i })).not.toBeInTheDocument();
-  });
-
-  it("still renders existing meets after form closes", async () => {
-    const user = userEvent.setup();
-    // meets=[testMeet] → CreateMeetForm + MeetRow = 2 calls on initial render, then 2 on click render.
-    mockIdleThenSuccess(3); // 2 initial + CreateMeetForm on click = 3rd call is success; MeetRow gets idle from default.
-
-    render(<CoachMeetsContent meets={[testMeet]} />);
-    await user.click(screen.getByRole("button", { name: /create meet/i }));
-
-    expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
-  });
-});
-
+// The inline create-meet form moved to its own /coach/meets/new page in
+// Phase 3a; its behavior is now covered by the new page's own tests.
 // The old inline Add-swim form has been replaced by the pending-list entry
-// row; those behavior tests now live in meetDetailPending.test.tsx.
+// row; those behavior tests live in meetDetailPending.test.tsx.
