@@ -144,6 +144,13 @@ export default function CoachMeetDetailContent({
 
           <MeetHeader meet={meet} />
 
+          <Link
+            href={`/coach/meets/${meet.id}/enter`}
+            className="inline-flex items-center justify-center w-full min-h-12 font-bold text-sm rounded-button bg-button-primary-background text-button-primary-text"
+          >
+            Enter times
+          </Link>
+
           <EntryRow
             meet={meet}
             swimmers={swimmers}

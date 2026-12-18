@@ -1,12 +1,18 @@
 import {
+  MeetEntriesResponseSchema,
   MeetResponseSchema,
   MeetWithSwimsResponseSchema,
   MeetSwimsResponseSchema,
+  PbsBeforeMeetResponseSchema,
+  StandardSetDetailSchema,
   StandardSetListResponseSchema,
   SwimmerBestsResponseSchema,
+  type MeetEntriesResponse,
   type MeetResponse,
   type MeetWithSwimsResponse,
   type MeetSwimsResponse,
+  type PbsBeforeMeetResponse,
+  type StandardSetDetail,
   type StandardSetSummary,
   type SwimmerBestsResponse,
 } from "@swim-app/shared";
@@ -104,6 +110,84 @@ export async function fetchStandardSets(
       return { ok: false, status: 500 };
     }
     return { ok: true, sets: parsed.data.sets };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchStandardSetDetailResult =
+  | { ok: true; set: StandardSetDetail }
+  | { ok: false; status: number };
+
+export async function fetchStandardSetDetail(
+  setId: string,
+  accessToken: string,
+): Promise<FetchStandardSetDetailResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/standards/sets/${setId}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = StandardSetDetailSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchStandardSetDetail: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, set: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchMeetEntriesResult =
+  | { ok: true; data: MeetEntriesResponse }
+  | { ok: false; status: number };
+
+export async function fetchMeetEntries(
+  meetId: string,
+  accessToken: string,
+): Promise<FetchMeetEntriesResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/entries`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = MeetEntriesResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchMeetEntries: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchPbsBeforeMeetResult =
+  | { ok: true; data: PbsBeforeMeetResponse }
+  | { ok: false; status: number };
+
+export async function fetchPbsBeforeMeet(
+  meetId: string,
+  accessToken: string,
+): Promise<FetchPbsBeforeMeetResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/pbs-before`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = PbsBeforeMeetResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchPbsBeforeMeet: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, data: parsed.data };
   } catch {
     return { ok: false, status: 500 };
   }
