@@ -50,7 +50,7 @@ export const CreateMeetBodySchema = z
   })
   .refine(
     (body) => body.endDate === undefined || body.endDate >= body.startDate,
-    { message: "end_date_before_start_date", path: ["endDate"] },
+    { message: "end_date_before_start", path: ["endDate"] },
   );
 export type CreateMeetBody = z.infer<typeof CreateMeetBodySchema>;
 
@@ -183,7 +183,10 @@ export const MeetWithSwimsResponseSchema = z.object({
 });
 export type MeetWithSwimsResponse = z.infer<typeof MeetWithSwimsResponseSchema>;
 
-// PATCH /coach/meets/:id — edit header fields.
+// PATCH /coach/meets/:id — edit header fields. The end-after-start check
+// lives on the server, which can compare against the stored dates when only
+// one bound is in the patch. A client-side refinement here would miss the
+// single-field case and give a false sense of coverage.
 export const PatchMeetBodySchema = z
   .object({
     name: z.string().min(1).optional(),
@@ -194,16 +197,7 @@ export const PatchMeetBodySchema = z
   })
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "at least one field required",
-  })
-  .refine(
-    (body) => {
-      if (body.startDate !== undefined && body.endDate !== undefined) {
-        return body.endDate >= body.startDate;
-      }
-      return true;
-    },
-    { message: "end_date_before_start_date", path: ["endDate"] },
-  );
+  });
 export type PatchMeetBody = z.infer<typeof PatchMeetBodySchema>;
 
 // ── Personal best ─────────────────────────────────────────────────────────────

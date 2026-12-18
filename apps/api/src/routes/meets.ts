@@ -312,8 +312,14 @@ meetsRouter.patch(
     }
 
     // If start_date or end_date change, ensure no existing swum_on falls outside
-    // the proposed range. Compare both the earliest and the latest swum_on.
+    // the proposed range and that the merged range itself is well-formed.
     if (body.startDate !== undefined || body.endDate !== undefined) {
+      const nextStart = body.startDate ?? meet.startDate;
+      const nextEnd = body.endDate ?? meet.endDate;
+      if (nextEnd < nextStart) {
+        res.status(422).json({ error: "end_date_before_start" });
+        return;
+      }
       const bounds = await db
         .select({
           earliest: sql<string | null>`min(${meetSwims.swumOn})`,
@@ -323,8 +329,6 @@ meetsRouter.patch(
         .where(eq(meetSwims.meetId, meetId));
       const earliest = bounds[0]?.earliest ?? null;
       const latest = bounds[0]?.latest ?? null;
-      const nextStart = body.startDate ?? meet.startDate;
-      const nextEnd = body.endDate ?? meet.endDate;
       if (earliest !== null && earliest < nextStart) {
         res.status(422).json({ error: "meet_date_after_existing_swim" });
         return;
