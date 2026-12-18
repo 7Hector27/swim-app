@@ -63,7 +63,7 @@ export async function patchMeetHeader(
       return {
         status: "error",
         message:
-          "The course can't change once the meet has times — each saved swim is tagged with the meet's course.",
+          "The course can't change once the meet has times. Each saved swim is tagged with the meet's course.",
       };
     }
     if (errBody.error === "invalid_standard_set") {
