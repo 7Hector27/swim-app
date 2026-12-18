@@ -26,6 +26,7 @@ const BOTTOM_NAV_TABS = [
 const MORE_SHEET_BASE = [
   { label: "Times & cuts", href: "/coach/times" },
   { label: "Meets", href: "/coach/meets" },
+  { label: "Standards", href: "/coach/standards" },
   { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
   { label: "Availability", href: "/coach/availability" },
@@ -220,9 +221,22 @@ function TimesCutsIcon() {
   );
 }
 
+function StandardsIcon() {
+  // A simple tiered-bars glyph for the standards admin — reads as "levels"
+  // without reusing another sheet item's shape.
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="12" width="3" height="5" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="8.5" y="8" width="3" height="9" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="14" y="4" width="3" height="13" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
 const SHEET_ICONS: Record<string, () => React.ReactElement> = {
   "Times & cuts": TimesCutsIcon,
   Meets: MeetsIcon,
+  Standards: StandardsIcon,
   Families: FamiliesIcon,
   Availability: AvailabilityIcon,
   "Account settings": AccountIcon,

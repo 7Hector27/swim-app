@@ -155,11 +155,22 @@ function BoardBody({ data }: BoardBodyProps) {
               </div>
             )}
 
-            <p className="text-xs text-text-secondary">
-              {set !== null
-                ? `${set.name} age group cuts`
-                : "No standards loaded for today"}
-            </p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-xs text-text-secondary">
+                {set !== null
+                  ? `${set.name} age group cuts`
+                  : "No standards loaded for today"}
+              </p>
+              {/* Once-a-season admin — the pill bar above picks a set to view
+                  against; this link is where coaches go to edit the cuts
+                  themselves. Kept out of the top nav on purpose. */}
+              <Link
+                href="/coach/standards"
+                className="text-xs font-semibold text-link hover:text-link-hover"
+              >
+                Edit time standards &rsaquo;
+              </Link>
+            </div>
           </div>
 
           {/* Summary tiles */}
