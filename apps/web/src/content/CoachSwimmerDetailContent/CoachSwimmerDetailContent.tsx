@@ -348,7 +348,7 @@ function TimesPane({
   return (
     <section className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-bold text-text">Times</h2>
+        <h2 className="font-bold text-text">Best times</h2>
         {formMode === "closed" && canAddMeet && (
           <button
             type="button"
@@ -818,7 +818,7 @@ export default function CoachSwimmerDetailContent({
                     Notes
                   </Tab>
                   <Tab active={activeTab === "times"} onClick={() => setActiveTab("times")}>
-                    Times
+                    Best times
                   </Tab>
                 </div>
 

@@ -5,17 +5,20 @@ import type {
   ParentSkillProgress,
   ParentSwimmer,
   ParentSwimmerProgressResponse,
+  TimesViewResponse,
 } from "@swim-app/shared";
 import InlineError from "@/components/InlineError";
 import StartsSection from "@/components/StartsSection";
 import GroupStandings, { buildLanes } from "@/components/GroupStandings";
 import CategoryRadar from "@/content/SwimmerProgressContent/charts/CategoryRadar";
+import TimesProgressChart from "@/content/SwimmerProgressContent/charts/TimesProgressChart";
 import { firstScreenGroupSnapshot, latestScreenGroupSnapshot } from "@/lib/progressCharts";
 import { buildCatalogIndex } from "@/lib/screenGroups";
 import ParentStrokeGroupsPanel from "./ParentStrokeGroupsPanel";
 import CoachFocusList from "./sections/CoachFocusList";
 import CoachNoteCard from "./sections/CoachNoteCard";
 import GolfScoreList from "./sections/GolfScoreList";
+import ParentTimesSection from "./sections/ParentTimesSection";
 import RecentWins from "./sections/RecentWins";
 import SummaryCard from "./sections/SummaryCard";
 import { buildRecentWins, buildSummaryCard } from "./helpers";
@@ -27,6 +30,7 @@ export interface ParentSwimmerProgressSectionFailures {
   categories?: boolean;
   scoreHistory?: boolean;
   golfScore?: boolean;
+  timesView?: boolean;
 }
 
 interface ParentSwimmerProgressContentProps {
@@ -35,6 +39,10 @@ interface ParentSwimmerProgressContentProps {
   categories: ParentCategoriesResponse;
   scoreHistory?: ParentScoreHistoryResponse;
   golfScore?: ParentGolfScoreTrendsResponse;
+  // Parent-facing times-view payload (same shape as coach). Null when
+  // the fetch failed; the Best times + Progress sections then render an
+  // inline error. Optional so pre-existing tests still render.
+  timesView?: TimesViewResponse | null;
   sectionFailures?: ParentSwimmerProgressSectionFailures;
 }
 
@@ -67,6 +75,7 @@ export default function ParentSwimmerProgressContent({
   categories,
   scoreHistory = EMPTY_SCORE_HISTORY,
   golfScore = EMPTY_GOLF,
+  timesView = null,
   sectionFailures = {},
 }: ParentSwimmerProgressContentProps) {
   const categorySnapshot = latestScreenGroupSnapshot(scoreHistory);
@@ -280,6 +289,60 @@ export default function ParentSwimmerProgressContent({
                   </p>
                 </section>
               )}
+
+              {/* Row 8 — Best times (read-only mirror of the coach Best times tab). */}
+              {sectionFailures.timesView ? (
+                <section
+                  className="flex flex-col gap-3"
+                  aria-labelledby="parent-times-heading"
+                  data-testid="parent-progress-times"
+                >
+                  <h2 id="parent-times-heading" className="text-lg font-heading text-text">
+                    Best times
+                  </h2>
+                  <InlineError
+                    message="Couldn't load meet times. The rest of the page is current."
+                    reloadOnRetry
+                  />
+                </section>
+              ) : (
+                timesView !== null &&
+                timesView.courses.length > 0 && (
+                  <section
+                    className="flex flex-col gap-3"
+                    aria-labelledby="parent-times-heading"
+                    data-testid="parent-progress-times"
+                  >
+                    <h2 id="parent-times-heading" className="text-lg font-heading text-text">
+                      Times
+                    </h2>
+                    <ParentTimesSection view={timesView} />
+                  </section>
+                )
+              )}
+
+              {/* Row 9 — Progress chart. Shares the TimesProgressChart
+                  component with the coach progress page. */}
+              {!sectionFailures.timesView &&
+                timesView !== null &&
+                timesView.courses.length > 0 && (
+                  <section
+                    className="flex flex-col gap-3"
+                    aria-labelledby="parent-times-chart-heading"
+                    data-testid="parent-progress-times-chart"
+                  >
+                    <h2
+                      id="parent-times-chart-heading"
+                      className="text-lg font-heading text-text"
+                    >
+                      Progress
+                    </h2>
+                    <TimesProgressChart
+                      view={timesView}
+                      swimmerFirstName={swimmer.firstName}
+                    />
+                  </section>
+                )}
             </>
           )}
         </div>

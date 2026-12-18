@@ -11,6 +11,7 @@ import {
   fetchSkillCategories,
   fetchSwimmerProgress,
 } from "@/lib/api/evaluations";
+import { fetchSwimmerTimesView } from "@/lib/api/meets";
 
 export const metadata: Metadata = {
   title: "Progress · Axiom Aquatics",
@@ -24,14 +25,21 @@ export default async function SwimmerProgressPage({ params }: ProgressPageProps)
   const [auth, { id }] = await Promise.all([requireAuth(), params]);
   if (!auth) return <AccountInactiveScreen />;
 
-  const [swimmerResult, progressResult, categoriesResult, scoreHistoryResult, golfScoreResult] =
-    await Promise.all([
-      fetchCoachSwimmerDetail(id, auth.accessToken),
-      fetchSwimmerProgress(id, auth.accessToken),
-      fetchSkillCategories(auth.accessToken),
-      fetchScoreHistory(id, auth.accessToken),
-      fetchGolfScoreTrends(id, auth.accessToken),
-    ]);
+  const [
+    swimmerResult,
+    progressResult,
+    categoriesResult,
+    scoreHistoryResult,
+    golfScoreResult,
+    timesViewResult,
+  ] = await Promise.all([
+    fetchCoachSwimmerDetail(id, auth.accessToken),
+    fetchSwimmerProgress(id, auth.accessToken),
+    fetchSkillCategories(auth.accessToken),
+    fetchScoreHistory(id, auth.accessToken),
+    fetchGolfScoreTrends(id, auth.accessToken),
+    fetchSwimmerTimesView(id, auth.accessToken),
+  ]);
 
   if (!swimmerResult.ok) {
     if (swimmerResult.status === 404) notFound();
@@ -59,6 +67,7 @@ export default async function SwimmerProgressPage({ params }: ProgressPageProps)
         measurements: [],
       };
   const golfScore = golfScoreResult.ok ? golfScoreResult.data : { trends: [] };
+  const timesView = timesViewResult.ok ? timesViewResult.data : null;
 
   // Pin "now" on the server so recency text ("Rated 3 days ago") renders
   // identically during SSR and client hydration — without this, the server
@@ -73,11 +82,13 @@ export default async function SwimmerProgressPage({ params }: ProgressPageProps)
       categories={categories}
       scoreHistory={scoreHistory}
       golfScore={golfScore}
+      timesView={timesView}
       nowIso={nowIso}
       sectionFailures={{
         categories: !categoriesResult.ok,
         scoreHistory: !scoreHistoryResult.ok,
         golfScore: !golfScoreResult.ok,
+        timesView: !timesViewResult.ok,
       }}
     />
   );

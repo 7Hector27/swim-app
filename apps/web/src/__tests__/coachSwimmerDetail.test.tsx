@@ -198,10 +198,10 @@ describe("CoachSwimmerDetailContent — drafts failure", () => {
   });
 });
 
-describe("CoachSwimmerDetailContent — Times tab DQ display", () => {
+describe("CoachSwimmerDetailContent — Best times tab DQ display", () => {
   // Server sets `timeString` to "DQ" or "DQ · 34.12" for DQ swims; the tab
   // must render it verbatim so coaches don't confuse DQ with an outlier time.
-  it("renders DQ swims as 'DQ' or 'DQ · 34.12' in the Times tab list", () => {
+  it("renders DQ swims as 'DQ' or 'DQ · 34.12' in the Best times tab list", () => {
     const dqNoTime = {
       id: "swim-dq-1",
       swimmerId: SWIMMER_ID,
@@ -239,8 +239,8 @@ describe("CoachSwimmerDetailContent — Times tab DQ display", () => {
       />,
     );
 
-    // Switch to the Times tab.
-    const timesTab = screen.getByRole("tab", { name: /^times$/i });
+    // Switch to the Best times tab.
+    const timesTab = screen.getByRole("tab", { name: /^best times$/i });
     fireEvent.click(timesTab);
 
     expect(screen.getByText("DQ")).toBeInTheDocument();

@@ -4,6 +4,7 @@ import type {
   GolfScoreTrendsResponse,
   ScoreHistoryResponse,
   SwimmerProgressResponse,
+  TimesViewResponse,
 } from "@swim-app/shared";
 import CategoryTrendsGrid from "@/components/CategoryTrendsGrid";
 import GroupStandings, { buildLanes } from "@/components/GroupStandings";
@@ -18,6 +19,7 @@ import CategoryRadar from "./charts/CategoryRadar";
 import GolfScoreCard from "./charts/GolfScoreCard";
 import FaultTagBars from "./charts/FaultTagBars";
 import SessionCadence from "./charts/SessionCadence";
+import TimesProgressChart from "./charts/TimesProgressChart";
 import StrokeGroupsPanel from "./StrokeGroupsPanel";
 import WhatToWorkOn from "./WhatToWorkOn";
 import {
@@ -32,6 +34,7 @@ export interface SwimmerProgressSectionFailures {
   categories?: boolean;
   scoreHistory?: boolean;
   golfScore?: boolean;
+  timesView?: boolean;
 }
 
 interface SwimmerProgressContentProps {
@@ -40,6 +43,10 @@ interface SwimmerProgressContentProps {
   categories: CategoriesResponse;
   scoreHistory: ScoreHistoryResponse;
   golfScore: GolfScoreTrendsResponse;
+  // Times tab payload, used for the meet-time progress chart. Optional
+  // so older tests that don't thread it still render; null means the
+  // server fetch failed (the chart section renders an inline error).
+  timesView?: TimesViewResponse | null;
   // ISO string captured on the server at request time. Pinning the "now"
   // moment server-side keeps the "Rated N days ago" text identical during
   // SSR and client hydration — without this, the server and the client would
@@ -61,6 +68,7 @@ export default function SwimmerProgressContent({
   categories,
   scoreHistory,
   golfScore,
+  timesView = null,
   nowIso,
   sectionFailures = {},
 }: SwimmerProgressContentProps) {
@@ -274,6 +282,29 @@ export default function SwimmerProgressContent({
               swimmerFirstName={swimmer.firstName}
             />
           </section>
+
+          {/* Progress chart (meet times over time). Rendered below
+              Starts since this page's primary job is skills — the
+              chart is a useful but secondary look at meet-time trends.
+              The section only appears when the times-view fetch
+              succeeded and the swimmer has at least one chartable
+              course block. */}
+          {sectionFailures.timesView ? (
+            <section className="flex flex-col gap-3" data-testid="coach-progress-times-chart">
+              <h2 className="text-lg font-heading text-text">Progress</h2>
+              <InlineError
+                message="Couldn't load meet times. The rest of the page is current."
+                reloadOnRetry
+              />
+            </section>
+          ) : (
+            timesView !== null && timesView.courses.length > 0 && (
+              <section className="flex flex-col gap-3" data-testid="coach-progress-times-chart">
+                <h2 className="text-lg font-heading text-text">Progress</h2>
+                <TimesProgressChart view={timesView} swimmerFirstName={swimmer.firstName} />
+              </section>
+            )
+          )}
         </div>
       </main>
     </div>

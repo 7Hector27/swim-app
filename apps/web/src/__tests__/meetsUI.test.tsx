@@ -158,19 +158,19 @@ describe("CoachSwimmerDetailContent — times", () => {
     golfScoreTrends: [],
   };
 
-  // The times section lives inside the "Times" tab in the new layout. This
-  // helper opens that tab before each assertion so the tests are still
-  // scoped to visible content, not the entire DOM tree.
+  // The times section lives inside the "Best times" tab in the new
+  // layout. This helper opens that tab before each assertion so the
+  // tests are still scoped to visible content, not the entire DOM tree.
   function openTimesTab() {
-    fireEvent.click(screen.getByRole("tab", { name: /^times$/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^best times$/i }));
   }
 
-  it("renders Times heading", () => {
+  it("renders Best times heading", () => {
     render(
       <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
     );
     openTimesTab();
-    expect(screen.getByRole("heading", { name: "Times" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
   });
 
   it("renders 'No times recorded yet' when swims is empty", () => {
@@ -213,7 +213,7 @@ describe("CoachSwimmerDetailContent — times", () => {
     expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
   });
 
-  it("renders the Add meet time button inside the Times tab", () => {
+  it("renders the Add meet time button inside the Best times tab", () => {
     render(
       <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
     );
@@ -221,7 +221,7 @@ describe("CoachSwimmerDetailContent — times", () => {
     expect(screen.getByRole("button", { name: /add meet time/i })).toBeInTheDocument();
   });
 
-  it("header 'Add time' button jumps to the Times tab and opens the meet form", () => {
+  it("header 'Add time' button jumps to the Best times tab and opens the meet form", () => {
     render(
       <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
     );
@@ -230,7 +230,7 @@ describe("CoachSwimmerDetailContent — times", () => {
     fireEvent.click(screen.getByRole("button", { name: /^add time$/i }));
 
     expect(
-      screen.getByRole("tab", { name: /^times$/i }),
+      screen.getByRole("tab", { name: /^best times$/i }),
     ).toHaveAttribute("aria-selected", "true");
     // New AddSwimForm uses "Save time" as its submit action (no review step).
     expect(screen.getByRole("button", { name: /save time/i })).toBeInTheDocument();
