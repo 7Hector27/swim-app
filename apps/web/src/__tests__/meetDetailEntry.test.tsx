@@ -29,6 +29,7 @@ const testMeet = {
   startDate: "2025-03-15",
   endDate: "2025-03-15",
   course: "scy" as const,
+  standardSetId: "00000000-0000-0000-0000-000000000099",
   createdAt: now,
   updatedAt: now,
   swims: [],

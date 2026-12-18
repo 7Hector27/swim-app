@@ -566,6 +566,12 @@ export type {
   MeetEntryResponse,
   MeetEntriesResponse,
   ReplaceMeetEntriesBody,
+  SaveSwimmerMeetBody,
+  SaveSwimmerMeetCreateRow,
+  SaveSwimmerMeetPatchRow,
+  SaveSwimmerMeetResponse,
+  SaveSwimmerMeetRowError,
+  SaveSwimmerMeetErrorResponse,
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
@@ -580,6 +586,12 @@ export {
   MeetEntryResponseSchema,
   MeetEntriesResponseSchema,
   ReplaceMeetEntriesBodySchema,
+  SaveSwimmerMeetBodySchema,
+  SaveSwimmerMeetCreateRowSchema,
+  SaveSwimmerMeetPatchRowSchema,
+  SaveSwimmerMeetResponseSchema,
+  SaveSwimmerMeetRowErrorSchema,
+  SaveSwimmerMeetErrorResponseSchema,
 } from "./schemas/standards";
 
 export type {

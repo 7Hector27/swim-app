@@ -112,3 +112,65 @@ export const PbsBeforeMeetResponseSchema = z.object({
   rows: z.array(PbsBeforeMeetRowSchema),
 });
 export type PbsBeforeMeetResponse = z.infer<typeof PbsBeforeMeetResponseSchema>;
+
+// ── Per-swimmer meet save (atomic creates + patches + deletes) ───────────────
+
+// A new row the coach is saving for the first time at this meet. Shape
+// mirrors `CreateMeetSwimsBatchRowSchema` but omits swimmerId / swumOn —
+// both are fixed by the endpoint's params and the meet's start date.
+export const SaveSwimmerMeetCreateRowSchema = z
+  .object({
+    eventDistance: z.number().int().positive(),
+    eventStroke: SwimStrokeSchema,
+    course: CourseSchema,
+    timeString: z.string().min(1).optional(),
+    isDq: z.boolean().optional(),
+  })
+  .refine(
+    (row) => row.isDq === true || (row.timeString !== undefined && row.timeString.length > 0),
+    { message: "time_required_unless_dq", path: ["timeString"] },
+  );
+export type SaveSwimmerMeetCreateRow = z.infer<typeof SaveSwimmerMeetCreateRowSchema>;
+
+// An already-saved swim being edited. `swimId` must point at a swim
+// belonging to this (meet, swimmer).
+export const SaveSwimmerMeetPatchRowSchema = z
+  .object({
+    swimId: z.string().uuid(),
+    timeString: z.string().min(1).optional(),
+    isDq: z.boolean().optional(),
+  })
+  .refine((row) => row.timeString !== undefined || row.isDq !== undefined, {
+    message: "patch_requires_field",
+  });
+export type SaveSwimmerMeetPatchRow = z.infer<typeof SaveSwimmerMeetPatchRowSchema>;
+
+// Full-screen save body. Server applies deletes, then patches, then creates
+// inside one DB transaction; any failure rolls back the whole request and
+// returns the per-row error so the UI can flag it.
+export const SaveSwimmerMeetBodySchema = z.object({
+  deleteSwimIds: z.array(z.string().uuid()),
+  patches: z.array(SaveSwimmerMeetPatchRowSchema),
+  creates: z.array(SaveSwimmerMeetCreateRowSchema),
+});
+export type SaveSwimmerMeetBody = z.infer<typeof SaveSwimmerMeetBodySchema>;
+
+export const SaveSwimmerMeetRowErrorSchema = z.object({
+  phase: z.enum(["delete", "patch", "create"]),
+  index: z.number().int().nonnegative(),
+  error: z.string(),
+});
+export type SaveSwimmerMeetRowError = z.infer<typeof SaveSwimmerMeetRowErrorSchema>;
+
+export const SaveSwimmerMeetResponseSchema = z.object({
+  deleted: z.number().int().nonnegative(),
+  patched: z.number().int().nonnegative(),
+  created: z.number().int().nonnegative(),
+});
+export type SaveSwimmerMeetResponse = z.infer<typeof SaveSwimmerMeetResponseSchema>;
+
+export const SaveSwimmerMeetErrorResponseSchema = z.object({
+  error: z.literal("save_validation_failed"),
+  rowErrors: z.array(SaveSwimmerMeetRowErrorSchema),
+});
+export type SaveSwimmerMeetErrorResponse = z.infer<typeof SaveSwimmerMeetErrorResponseSchema>;

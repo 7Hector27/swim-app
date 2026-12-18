@@ -30,6 +30,10 @@ import type {
   PbsBeforeMeetRow,
   PersonalBest,
   ReplaceMeetEntriesBody,
+  SaveSwimmerMeetBody,
+  SaveSwimmerMeetErrorResponse,
+  SaveSwimmerMeetResponse,
+  SaveSwimmerMeetRowError,
   StandardCutRow,
   StandardSetDetail,
   StandardSetLevelDetail,
@@ -42,6 +46,7 @@ import {
   MAX_SWIM_HUNDREDTHS,
   PatchMeetBodySchema,
   ReplaceMeetEntriesBodySchema,
+  SaveSwimmerMeetBodySchema,
   isValidEvent,
 } from "@swim-app/shared";
 
@@ -243,6 +248,7 @@ meetsRouter.get(
       startDate: meet.startDate,
       endDate: meet.endDate,
       course: meet.course,
+      standardSetId: meet.standardSetId,
       createdAt: meet.createdAt.toISOString(),
       updatedAt: meet.updatedAt.toISOString(),
       swims: swimRows.map((swim): MeetDetailSwimResponse => ({
@@ -936,5 +942,281 @@ meetsRouter.get(
     }));
     const response: PbsBeforeMeetResponse = { rows };
     res.json(response);
+  }),
+);
+
+// ── POST /meets/:id/swimmers/:swimmerId/save ─────────────────────────────────
+// Atomic save for one swimmer's edits at one meet. Applies deletes, patches,
+// and creates inside a single DB transaction so any failure rolls back the
+// whole request. The enter-times screen uses this so "Save, next swimmer" is
+// never partial — a bad row leaves saved data exactly as it was.
+
+const SaveSwimmerMeetParamsSchema = z.object({
+  id: z.string().uuid(),
+  swimmerId: z.string().uuid(),
+});
+
+meetsRouter.post(
+  "/meets/:id/swimmers/:swimmerId/save",
+  validate({ params: SaveSwimmerMeetParamsSchema, body: SaveSwimmerMeetBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: meetId, swimmerId } = req.params as { id: string; swimmerId: string };
+    const body = req.body as SaveSwimmerMeetBody;
+
+    const meetRow = await db
+      .select({
+        id: meets.id,
+        startDate: meets.startDate,
+        endDate: meets.endDate,
+        course: meets.course,
+      })
+      .from(meets)
+      .where(eq(meets.id, meetId))
+      .limit(1);
+    const meet = meetRow[0];
+    if (!meet) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const swimmerRow = await db
+      .select({ id: swimmers.id })
+      .from(swimmers)
+      .where(and(isActiveSwimmer, eq(swimmers.id, swimmerId)))
+      .limit(1);
+    if (!swimmerRow[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    // Pre-validate every row BEFORE opening the transaction. A single bad row
+    // returns 422 with the whole list; no DB work happens until all rows pass.
+    const rowErrors: SaveSwimmerMeetRowError[] = [];
+
+    body.deleteSwimIds.forEach((swimId, index) => {
+      if (typeof swimId !== "string" || swimId.length === 0) {
+        rowErrors.push({ phase: "delete", index, error: "invalid_swim_id" });
+      }
+    });
+
+    interface PreparedPatch {
+      swimId: string;
+      timeHundredths: number | null | undefined;
+      isDq: boolean | undefined;
+    }
+    const preparedPatches: PreparedPatch[] = [];
+    body.patches.forEach((patch, index) => {
+      let timeHundredths: number | null | undefined = undefined;
+      if (patch.timeString !== undefined) {
+        const parsed = parseSwimTime(patch.timeString);
+        if (parsed === null) {
+          rowErrors.push({ phase: "patch", index, error: "invalid_time" });
+          return;
+        }
+        if (parsed <= 0 || parsed > MAX_SWIM_HUNDREDTHS) {
+          rowErrors.push({ phase: "patch", index, error: "time_out_of_range" });
+          return;
+        }
+        timeHundredths = parsed;
+      }
+      preparedPatches.push({
+        swimId: patch.swimId,
+        timeHundredths,
+        isDq: patch.isDq,
+      });
+    });
+
+    interface PreparedCreate {
+      eventDistance: number;
+      eventStroke: "free" | "back" | "breast" | "fly" | "im";
+      course: "scy" | "scm" | "lcm";
+      timeHundredths: number | null;
+      isDq: boolean;
+    }
+    const preparedCreates: PreparedCreate[] = [];
+    body.creates.forEach((row, index) => {
+      if (!isValidEvent(row.eventDistance, row.eventStroke)) {
+        rowErrors.push({ phase: "create", index, error: "invalid_event" });
+        return;
+      }
+      const isDq = row.isDq === true;
+      let timeHundredths: number | null = null;
+      if (row.timeString !== undefined) {
+        const parsed = parseSwimTime(row.timeString);
+        if (parsed === null) {
+          rowErrors.push({ phase: "create", index, error: "invalid_time" });
+          return;
+        }
+        if (parsed <= 0 || parsed > MAX_SWIM_HUNDREDTHS) {
+          rowErrors.push({ phase: "create", index, error: "time_out_of_range" });
+          return;
+        }
+        timeHundredths = parsed;
+      }
+      if (!isDq && timeHundredths === null) {
+        rowErrors.push({ phase: "create", index, error: "time_required_unless_dq" });
+        return;
+      }
+      preparedCreates.push({
+        eventDistance: row.eventDistance,
+        eventStroke: row.eventStroke,
+        course: row.course,
+        timeHundredths,
+        isDq,
+      });
+    });
+
+    if (rowErrors.length > 0) {
+      const errorResponse: SaveSwimmerMeetErrorResponse = {
+        error: "save_validation_failed",
+        rowErrors,
+      };
+      res.status(422).json(errorResponse);
+      return;
+    }
+
+    // Transactional apply. Any thrown error rolls the whole thing back.
+    // DB-level errors (e.g. a delete id that doesn't belong to this swimmer,
+    // or a patch id that doesn't match) are caught here and converted into
+    // a 422 with a per-row error — nothing is left persisted.
+    const result = await db
+      .transaction(async (tx) => {
+        const txRowErrors: SaveSwimmerMeetRowError[] = [];
+
+        // Deletes. Each must reference a swim at this meet that belongs to
+        // this swimmer — otherwise we return an error and roll back.
+        let deleted = 0;
+        for (let index = 0; index < body.deleteSwimIds.length; index++) {
+          const swimId = body.deleteSwimIds[index]!;
+          const rows = await tx
+            .delete(meetSwims)
+            .where(
+              and(
+                eq(meetSwims.id, swimId),
+                eq(meetSwims.meetId, meetId),
+                eq(meetSwims.swimmerId, swimmerId),
+              ),
+            )
+            .returning({ id: meetSwims.id });
+          if (rows.length === 0) {
+            txRowErrors.push({ phase: "delete", index, error: "swim_not_found" });
+          } else {
+            deleted += 1;
+          }
+        }
+
+        // Patches. Each must reference a swim at this meet that belongs to
+        // this swimmer. If the new state leaves `is_dq = false` with a null
+        // time, the CHECK constraint on the table fires and we convert it
+        // into a 422 for the caller.
+        let patched = 0;
+        for (let index = 0; index < preparedPatches.length; index++) {
+          const patch = preparedPatches[index]!;
+          const existing = await tx
+            .select({
+              id: meetSwims.id,
+              timeHundredths: meetSwims.timeHundredths,
+              isDq: meetSwims.isDq,
+            })
+            .from(meetSwims)
+            .where(
+              and(
+                eq(meetSwims.id, patch.swimId),
+                eq(meetSwims.meetId, meetId),
+                eq(meetSwims.swimmerId, swimmerId),
+              ),
+            )
+            .limit(1);
+          const current = existing[0];
+          if (!current) {
+            txRowErrors.push({ phase: "patch", index, error: "swim_not_found" });
+            continue;
+          }
+          const nextIsDq = patch.isDq ?? current.isDq;
+          const nextTime =
+            patch.timeHundredths === undefined ? current.timeHundredths : patch.timeHundredths;
+          if (!nextIsDq && nextTime === null) {
+            txRowErrors.push({ phase: "patch", index, error: "time_required_unless_dq" });
+            continue;
+          }
+          const updates: Partial<typeof meetSwims.$inferInsert> = {};
+          if (patch.timeHundredths !== undefined) updates.timeHundredths = patch.timeHundredths;
+          if (patch.isDq !== undefined) updates.isDq = patch.isDq;
+          const rows = await tx
+            .update(meetSwims)
+            .set(updates)
+            .where(
+              and(
+                eq(meetSwims.id, patch.swimId),
+                eq(meetSwims.meetId, meetId),
+                eq(meetSwims.swimmerId, swimmerId),
+              ),
+            )
+            .returning({ id: meetSwims.id });
+          if (rows.length === 0) {
+            txRowErrors.push({ phase: "patch", index, error: "swim_not_found" });
+          } else {
+            patched += 1;
+          }
+        }
+
+        // Creates. One batched insert if any rows survived prepare. Use the
+        // meet's start date for swum_on so the created row lands cleanly
+        // inside [startDate, endDate].
+        let created = 0;
+        if (preparedCreates.length > 0) {
+          const inserted = await tx
+            .insert(meetSwims)
+            .values(
+              preparedCreates.map((row) => ({
+                swimmerId,
+                swimType: "meet" as const,
+                meetId,
+                eventDistance: row.eventDistance,
+                eventStroke: row.eventStroke,
+                course: row.course,
+                timeHundredths: row.timeHundredths,
+                isDq: row.isDq,
+                swumOn: meet.startDate,
+                createdBy: req.profile.id,
+              })),
+            )
+            .returning({ id: meetSwims.id });
+          created = inserted.length;
+        }
+
+        if (txRowErrors.length > 0) {
+          // Throw to roll back. The catch below converts this into a 422.
+          const err = new Error("save_validation_failed");
+          (err as Error & { rowErrors?: SaveSwimmerMeetRowError[] }).rowErrors = txRowErrors;
+          throw err;
+        }
+
+        return { kind: "ok" as const, deleted, patched, created };
+      })
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.message === "save_validation_failed") {
+          const rowErrors =
+            (err as Error & { rowErrors?: SaveSwimmerMeetRowError[] }).rowErrors ?? [];
+          return { kind: "errors" as const, rowErrors };
+        }
+        throw err;
+      });
+
+    if (result.kind === "errors") {
+      const errorResponse: SaveSwimmerMeetErrorResponse = {
+        error: "save_validation_failed",
+        rowErrors: result.rowErrors,
+      };
+      res.status(422).json(errorResponse);
+      return;
+    }
+
+    const responseBody: SaveSwimmerMeetResponse = {
+      deleted: result.deleted,
+      patched: result.patched,
+      created: result.created,
+    };
+    res.status(200).json(responseBody);
   }),
 );

@@ -176,6 +176,7 @@ export const MeetWithSwimsResponseSchema = z.object({
   startDate: z.string(),
   endDate: z.string(),
   course: CourseSchema,
+  standardSetId: z.string().uuid(),
   createdAt: z.string(),
   updatedAt: z.string(),
   swims: z.array(MeetDetailSwimResponseSchema),
