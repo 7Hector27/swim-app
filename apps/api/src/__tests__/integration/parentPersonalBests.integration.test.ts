@@ -12,6 +12,7 @@ import {
   createTestUser,
   createTestUserInHousehold,
   hardDeleteSwimmer,
+  usaStandardSetIdForTests,
 } from "./helpers";
 import type { TestUser } from "./helpers";
 import { meetSwims, meets, profiles, swimmers } from "../../db/schema";
@@ -63,6 +64,7 @@ beforeAll(async () => {
     startDate: "2026-09-15",
     endDate: "2026-09-15",
     course: "scy",
+    standardSetId: await usaStandardSetIdForTests(),
     createdBy: owner.userId,
   });
 

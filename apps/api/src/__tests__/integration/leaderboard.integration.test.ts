@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createApp } from "../../app";
 import { leagueRegistrations, meetSwims, meets, profiles, swimmers } from "../../db/schema";
-import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer } from "./helpers";
+import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer, usaStandardSetIdForTests } from "./helpers";
 
 const logger = pino({ level: "silent" });
 const app = createApp(logger);
@@ -125,6 +125,7 @@ async function insertMeet(opts: {
     startDate: opts.meetDate,
     endDate: opts.meetDate,
     course: opts.course,
+    standardSetId: await usaStandardSetIdForTests(),
     createdBy: opts.createdBy,
   });
 }

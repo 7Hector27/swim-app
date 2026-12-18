@@ -101,12 +101,15 @@ function meetSelect(row: {
 }
 
 
+const STANDARD_SET_ID = "ffffffff-0000-0000-0000-000000000006";
+
 const baseMeetRow = {
   id: MEET_ID,
   name: "Summer Champs",
   startDate: "2025-06-01",
   endDate: "2025-06-01",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   createdAt: now,
   updatedAt: now,
 };
@@ -188,11 +191,22 @@ describe("GET /coach/meets", () => {
 describe("POST /coach/meets", () => {
   it("creates a meet and returns 201", async () => {
     authAs(profileCoach);
+    // standardSets default-resolution query when the body omits standardSetId.
+    const standardSetsLimit = vi.fn().mockResolvedValue([{ id: STANDARD_SET_ID }]);
+    const standardSetsWhere = vi.fn().mockReturnValue({ limit: standardSetsLimit });
+    const standardSetsFrom = vi.fn().mockReturnValue({ where: standardSetsWhere });
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(profileCoach)) // coachRouter requireUser
+      .mockReturnValueOnce({ from: standardSetsFrom });     // standard set default lookup
+
+    // db.transaction invokes the callback with a tx that routes insert(meets)
+    // through the mocked returning([baseMeetRow]). No entries → no second insert.
     const returning = vi.fn().mockResolvedValue([baseMeetRow]);
     const values = vi.fn().mockReturnValue({ returning });
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(profileCoach)); // coachRouter requireUser (once)
-    mockDbInsert.mockReturnValue({ values });
+    const txInsert = vi.fn().mockReturnValue({ values });
+    mockDbTransaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
+      return callback({ insert: txInsert });
+    });
 
     const res = await request(app)
       .post("/coach/meets")
@@ -200,7 +214,7 @@ describe("POST /coach/meets", () => {
       .send({ name: "Summer Champs", startDate: "2025-06-01", endDate: "2025-06-01", course: "scy" });
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ name: "Summer Champs", course: "scy" });
+    expect(res.body).toMatchObject({ name: "Summer Champs", course: "scy", standardSetId: STANDARD_SET_ID });
   });
 
   it("returns 422 for missing required fields", async () => {

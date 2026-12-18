@@ -994,6 +994,9 @@ export const meets = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
     course: courseEnum("course").notNull(),
+    standardSetId: uuid("standard_set_id")
+      .notNull()
+      .references(() => standardSets.id, { onDelete: "restrict" }),
     createdBy: uuid("created_by").notNull().references(() => profiles.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -1001,7 +1004,10 @@ export const meets = pgTable(
       .defaultNow()
       .$onUpdateFn(() => new Date()),
   },
-  (table) => [check("meets_end_date_after_start", sql`${table.endDate} >= ${table.startDate}`)],
+  (table) => [
+    check("meets_end_date_after_start", sql`${table.endDate} >= ${table.startDate}`),
+    index("meets_standard_set_idx").on(table.standardSetId),
+  ],
 ).enableRLS();
 
 export const meetSwims = pgTable(

@@ -88,6 +88,7 @@ import {
   createTestUser,
   createTestUserInHousehold,
   seedHouseholdBalanceForTest,
+  usaStandardSetIdForTests,
   type TestUser,
 } from "./helpers";
 
@@ -506,6 +507,7 @@ async function recordMeetSwim(opts: { coach: TestUser; swimmerId: string }): Pro
       startDate: toLaDate(TEST_NOW),
       endDate: toLaDate(TEST_NOW),
       course: "scy",
+      standardSetId: await usaStandardSetIdForTests(),
       createdBy: opts.coach.userId,
     })
     .returning({ id: meets.id });
