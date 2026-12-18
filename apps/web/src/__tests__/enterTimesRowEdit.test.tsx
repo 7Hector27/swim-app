@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type {
   CoachSwimmer,
   MeetEntryResponse,
+  MeetSwimmerAgeGroupRow,
   MeetWithSwimsResponse,
   PbsBeforeMeetRow,
   StandardSetDetail,
@@ -113,6 +114,9 @@ const ENTRIES: MeetEntryResponse[] = [
   },
 ];
 const PBS: PbsBeforeMeetRow[] = [{ swimmerId: SWIMMER_ID, personalBests: [] }];
+const AGE_GROUPS: MeetSwimmerAgeGroupRow[] = [
+  { swimmerId: SWIMMER_ID, ageGroupKey: null },
+];
 
 // Second swimmer so we can deep-link to a non-default one.
 const SWIMMER_B_ID = "22222222-0000-0000-0000-000000000002";
@@ -130,6 +134,10 @@ const ENTRIES_TWO: MeetEntryResponse[] = [
     swimmerId: SWIMMER_B_ID,
     createdAt: "2025-11-01T00:00:00Z",
   },
+];
+const AGE_GROUPS_TWO: MeetSwimmerAgeGroupRow[] = [
+  { swimmerId: SWIMMER_ID, ageGroupKey: null },
+  { swimmerId: SWIMMER_B_ID, ageGroupKey: null },
 ];
 
 beforeEach(() => {
@@ -149,6 +157,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS}
       />,
     );
     // The event picker is a native combobox grouped by stroke, not a
@@ -168,6 +177,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS}
       />,
     );
 
@@ -209,6 +219,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS}
       />,
     );
 
@@ -254,6 +265,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES_TWO}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
       />,
     );
 
@@ -293,6 +305,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES_TWO}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
       />,
     );
 
@@ -327,6 +340,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
         entries={ENTRIES_TWO}
         standardSet={STANDARD_SET}
         pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
       />,
     );
     // Avery is the first entry with no swims — she's the default when the

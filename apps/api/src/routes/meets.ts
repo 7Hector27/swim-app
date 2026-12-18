@@ -33,6 +33,7 @@ import type {
   MeetResultSummary,
   MeetResultSwimmerCard,
   MeetResultsResponse,
+  MeetSwimmerAgeGroupsResponse,
   MeetWithSwimsResponse,
   PatchMeetBody,
   PbsBeforeMeetResponse,
@@ -861,6 +862,72 @@ meetsRouter.get(
       ageGroups,
       cuts,
     };
+    res.json(response);
+  }),
+);
+
+// ── GET /meets/:id/swimmer-age-groups ────────────────────────────────────────
+// Per active coach swimmer, the age-group key in the meet's standard set on
+// the meet's first day, computed from the real birthDate. The enter-times
+// screen uses this instead of approximating from birthMonthYear (which
+// flips the wrong way during the birth month itself). `ageGroupKey` is
+// null when the swimmer's age on that day sits outside every bracket.
+
+meetsRouter.get(
+  "/meets/:id/swimmer-age-groups",
+  validate({ params: MeetIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: meetId } = req.params as { id: string };
+
+    const meetRow = await db
+      .select({
+        id: meets.id,
+        startDate: meets.startDate,
+        standardSetId: meets.standardSetId,
+      })
+      .from(meets)
+      .where(eq(meets.id, meetId))
+      .limit(1);
+    const meet = meetRow[0];
+    if (!meet) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const ageGroupRows = await db
+      .select({
+        id: standardSetAgeGroups.id,
+        key: standardSetAgeGroups.key,
+        label: standardSetAgeGroups.label,
+        minAge: standardSetAgeGroups.minAge,
+        maxAge: standardSetAgeGroups.maxAge,
+      })
+      .from(standardSetAgeGroups)
+      .where(eq(standardSetAgeGroups.standardSetId, meet.standardSetId));
+    const resolvedSet: ResolvedSet = {
+      id: meet.standardSetId,
+      key: "",
+      kind: "levels",
+      levels: [],
+      ageGroups: ageGroupRows.map((row) => ({
+        id: row.id,
+        key: row.key,
+        label: row.label,
+        minAge: row.minAge,
+        maxAge: row.maxAge,
+      })),
+    };
+
+    const swimmerRows = await db
+      .select({ id: swimmers.id, birthDate: swimmers.birthDate })
+      .from(swimmers)
+      .where(isActiveSwimmer);
+
+    const rows = swimmerRows.map((row) => {
+      const ageGroup = ageGroupForSwimmer(row.birthDate, meet.startDate, resolvedSet);
+      return { swimmerId: row.id, ageGroupKey: ageGroup?.key ?? null };
+    });
+    const response: MeetSwimmerAgeGroupsResponse = { rows };
     res.json(response);
   }),
 );

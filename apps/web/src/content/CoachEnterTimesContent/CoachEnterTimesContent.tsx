@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   DISTANCES_BY_COURSE,
-  ageGroupForSwimmer,
   cutsForLevelsSet,
   cutsForQualifyingSet,
   formatDateRange,
@@ -16,10 +15,12 @@ import {
   type CutLookup,
   type CutLookupKey,
   type MeetEntryResponse,
+  type MeetSwimmerAgeGroupRow,
   type MeetWithSwimsResponse,
   type PbsBeforeMeetRow,
   type PersonalBest,
   type ResolvedSet,
+  type StandardAgeGroup,
   type StandardSetDetail,
   type SwimStroke,
 } from "@swim-app/shared";
@@ -38,11 +39,16 @@ const STROKE_LABELS: Record<SwimStroke, string> = {
 };
 const STROKE_ORDER: readonly SwimStroke[] = ["free", "back", "breast", "fly", "im"];
 
-// Birthday-month approximation: whole-year age brackets flip only on the
-// exact birthday, so a mid-month date is accurate everywhere except the
-// birth month itself. Matches CoachNewMeetContent's approach.
-function midMonthDate(birthMonthYear: string): string {
-  return `${birthMonthYear}-15`;
+// Look up a swimmer's age-group inside a set by the server-provided key.
+// The server computes the key from the real birthDate against the meet's
+// first day, so the client doesn't need to re-derive it from the coarser
+// birthMonthYear.
+function ageGroupFromKey(
+  ageGroups: StandardAgeGroup[],
+  key: string | null,
+): StandardAgeGroup | null {
+  if (key === null) return null;
+  return ageGroups.find((group) => group.key === key) ?? null;
 }
 
 function newClientId(): string {
@@ -84,6 +90,7 @@ interface CoachEnterTimesContentProps {
   entries: MeetEntryResponse[];
   standardSet: StandardSetDetail;
   pbsBefore: PbsBeforeMeetRow[];
+  swimmerAgeGroups: MeetSwimmerAgeGroupRow[];
 }
 
 // ── Pure helpers (also exported for testing in the future) ──────────────────
@@ -144,11 +151,21 @@ export default function CoachEnterTimesContent({
   entries,
   standardSet,
   pbsBefore,
+  swimmerAgeGroups,
 }: CoachEnterTimesContentProps) {
   const router = useRouter();
 
   const resolvedSet = useMemo(() => resolveSet(standardSet), [standardSet]);
   const cutLookup = useMemo(() => buildCutLookup(standardSet), [standardSet]);
+
+  // Server-computed age-group key per swimmer, scoped to this meet's set and
+  // startDate. Null for swimmers whose age on the meet's first day lands
+  // outside every bracket.
+  const ageGroupKeyBySwimmer = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const row of swimmerAgeGroups) map.set(row.swimmerId, row.ageGroupKey);
+    return map;
+  }, [swimmerAgeGroups]);
 
   // Swimmer lookup by id (full CoachSwimmer, so we have first/last/sex/dob).
   const swimmerById = useMemo(() => {
@@ -585,7 +602,7 @@ export default function CoachEnterTimesContent({
               swimmer={activeSwimmer}
               rows={activeState.rows}
               meetCourse={meet.course}
-              meetStartDate={meet.startDate}
+              ageGroupKey={ageGroupKeyBySwimmer.get(activeId) ?? null}
               resolvedSet={resolvedSet}
               cutLookup={cutLookup}
               pbForEvent={pbsBySwimmer.get(activeId) ?? new Map()}
@@ -766,7 +783,7 @@ interface SwimmerPanelProps {
   swimmer: CoachSwimmer;
   rows: EventRow[];
   meetCourse: Course;
-  meetStartDate: string;
+  ageGroupKey: string | null;
   resolvedSet: ResolvedSet;
   cutLookup: CutLookup;
   pbForEvent: Map<string, PersonalBest>;
@@ -779,7 +796,7 @@ function SwimmerPanel({
   swimmer,
   rows,
   meetCourse,
-  meetStartDate,
+  ageGroupKey,
   resolvedSet,
   cutLookup,
   pbForEvent,
@@ -788,8 +805,8 @@ function SwimmerPanel({
   onAddEvent,
 }: SwimmerPanelProps) {
   const ageGroup = useMemo(
-    () => ageGroupForSwimmer(midMonthDate(swimmer.birthMonthYear), meetStartDate, resolvedSet),
-    [swimmer.birthMonthYear, meetStartDate, resolvedSet],
+    () => ageGroupFromKey(resolvedSet.ageGroups, ageGroupKey),
+    [resolvedSet.ageGroups, ageGroupKey],
   );
 
   const ageGroupLabel =
@@ -824,7 +841,7 @@ function SwimmerPanel({
                   rows={rows}
                   swimmer={swimmer}
                   meetCourse={meetCourse}
-                  meetStartDate={meetStartDate}
+                  ageGroup={ageGroup}
                   resolvedSet={resolvedSet}
                   cutLookup={cutLookup}
                   pbForEvent={pbForEvent}
@@ -857,7 +874,7 @@ interface EventRowViewProps {
   rows: EventRow[];
   swimmer: CoachSwimmer;
   meetCourse: Course;
-  meetStartDate: string;
+  ageGroup: StandardAgeGroup | null;
   resolvedSet: ResolvedSet;
   cutLookup: CutLookup;
   pbForEvent: Map<string, PersonalBest>;
@@ -893,7 +910,7 @@ function EventRowView({
   rows,
   swimmer,
   meetCourse,
-  meetStartDate,
+  ageGroup,
   resolvedSet,
   cutLookup,
   pbForEvent,
@@ -955,13 +972,8 @@ function EventRowView({
     }
 
     // Standards: levels vs. qualifying, using the meet's set only. Age group
-    // lookup uses the swimmer's birth-month-year midpoint as an approximation
-    // for whole-year brackets.
-    const ageGroup = ageGroupForSwimmer(
-      midMonthDate(swimmer.birthMonthYear),
-      meetStartDate,
-      resolvedSet,
-    );
+    // is server-computed from the real birthDate against the meet's first
+    // day, passed in by the parent panel.
     if (ageGroup !== null) {
       const common = {
         pbHundredths: row.timeHundredths,

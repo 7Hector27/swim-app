@@ -4,6 +4,7 @@ import {
   MeetResultsResponseSchema,
   MeetWithSwimsResponseSchema,
   MeetSwimsResponseSchema,
+  MeetSwimmerAgeGroupsResponseSchema,
   PbsBeforeMeetResponseSchema,
   StandardSetDetailSchema,
   StandardSetListResponseSchema,
@@ -13,6 +14,7 @@ import {
   type MeetResultsResponse,
   type MeetWithSwimsResponse,
   type MeetSwimsResponse,
+  type MeetSwimmerAgeGroupsResponse,
   type PbsBeforeMeetResponse,
   type StandardSetDetail,
   type StandardSetSummary,
@@ -213,6 +215,32 @@ export async function fetchPbsBeforeMeet(
     const parsed = PbsBeforeMeetResponseSchema.safeParse(body);
     if (!parsed.success) {
       console.warn("fetchPbsBeforeMeet: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchMeetSwimmerAgeGroupsResult =
+  | { ok: true; data: MeetSwimmerAgeGroupsResponse }
+  | { ok: false; status: number };
+
+export async function fetchMeetSwimmerAgeGroups(
+  meetId: string,
+  accessToken: string,
+): Promise<FetchMeetSwimmerAgeGroupsResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/swimmer-age-groups`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = MeetSwimmerAgeGroupsResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchMeetSwimmerAgeGroups: 200 response did not match schema");
       return { ok: false, status: 500 };
     }
     return { ok: true, data: parsed.data };

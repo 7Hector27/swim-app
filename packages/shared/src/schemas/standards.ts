@@ -98,6 +98,26 @@ export const StandardSetDetailSchema = z.object({
 });
 export type StandardSetDetail = z.infer<typeof StandardSetDetailSchema>;
 
+// ── Per-swimmer age group for a meet ─────────────────────────────────────────
+
+// Server computes the age group each swimmer falls into for the meet's set,
+// using the real birthDate against the meet's first day. `ageGroupKey` is
+// null when the swimmer's age on that day is outside every bracket in the
+// set (the client still shows the swimmer, just without a bracket label).
+// This exists so the enter-times screen doesn't have to approximate a
+// birthdate from birthMonthYear, which flips the wrong way during the
+// birth month itself.
+export const MeetSwimmerAgeGroupRowSchema = z.object({
+  swimmerId: z.string().uuid(),
+  ageGroupKey: z.string().min(1).nullable(),
+});
+export type MeetSwimmerAgeGroupRow = z.infer<typeof MeetSwimmerAgeGroupRowSchema>;
+
+export const MeetSwimmerAgeGroupsResponseSchema = z.object({
+  rows: z.array(MeetSwimmerAgeGroupRowSchema),
+});
+export type MeetSwimmerAgeGroupsResponse = z.infer<typeof MeetSwimmerAgeGroupsResponseSchema>;
+
 // ── PBs before a meet ────────────────────────────────────────────────────────
 
 // Per-swimmer PBs excluding swims at a given meet. Powers the "PB going in"

@@ -8,6 +8,7 @@ import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
 import {
   fetchMeetDetail,
   fetchMeetEntries,
+  fetchMeetSwimmerAgeGroups,
   fetchPbsBeforeMeet,
   fetchStandardSetDetail,
 } from "@/lib/api/meets";
@@ -24,12 +25,14 @@ export default async function CoachEnterTimesPage({ params }: CoachEnterTimesPag
   const [auth, { id }] = await Promise.all([requireAuth(), params]);
   if (!auth) return <AccountInactiveScreen />;
 
-  const [meetResult, swimmersResult, entriesResult, pbsResult] = await Promise.all([
-    fetchMeetDetail(id, auth.accessToken),
-    fetchCoachSwimmers(auth.accessToken),
-    fetchMeetEntries(id, auth.accessToken),
-    fetchPbsBeforeMeet(id, auth.accessToken),
-  ]);
+  const [meetResult, swimmersResult, entriesResult, pbsResult, ageGroupsResult] =
+    await Promise.all([
+      fetchMeetDetail(id, auth.accessToken),
+      fetchCoachSwimmers(auth.accessToken),
+      fetchMeetEntries(id, auth.accessToken),
+      fetchPbsBeforeMeet(id, auth.accessToken),
+      fetchMeetSwimmerAgeGroups(id, auth.accessToken),
+    ]);
 
   if (!meetResult.ok) {
     if (meetResult.status === 404) notFound();
@@ -44,6 +47,9 @@ export default async function CoachEnterTimesPage({ params }: CoachEnterTimesPag
   if (!pbsResult.ok) {
     throw new Error(`Failed to load PBs (${pbsResult.status})`);
   }
+  if (!ageGroupsResult.ok) {
+    throw new Error(`Failed to load age groups (${ageGroupsResult.status})`);
+  }
 
   const setResult = await fetchStandardSetDetail(meetResult.meet.standardSetId, auth.accessToken);
   if (!setResult.ok) {
@@ -57,6 +63,7 @@ export default async function CoachEnterTimesPage({ params }: CoachEnterTimesPag
       entries={entriesResult.data.entries}
       standardSet={setResult.set}
       pbsBefore={pbsResult.data.rows}
+      swimmerAgeGroups={ageGroupsResult.data.rows}
     />
   );
 }
