@@ -460,9 +460,9 @@ function Grid({
                     return (
                       <td
                         key={level.id}
-                        className="text-right text-text-secondary text-sm px-3 py-3 tabular-nums"
+                        className="text-right text-text-secondary text-xs px-3 py-3"
                       >
-                        &mdash;
+                        No cut
                       </td>
                     );
                   }
@@ -502,7 +502,7 @@ function Grid({
 
       <p className="text-xs text-text-secondary">
         Cuts must stay strictly faster from left to right. Changed cells show
-        a marker &mdash; tap it for the original value and history.
+        a marker. Tap it for the original value and history.
       </p>
     </section>
   );
