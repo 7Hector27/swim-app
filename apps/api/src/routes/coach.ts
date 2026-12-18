@@ -15,6 +15,7 @@ import { evaluationsRouter, ratingsRouter, coachCategoriesRouter, coachScreensRo
 import { coachDraftsRouter, draftsRouter } from "./drafts";
 import { meetsRouter } from "./meets";
 import { coachLeaderboardRouter } from "./coachLeaderboard";
+import { coachStandardsRouter } from "./coachStandards";
 import { coachTimesBoardRouter } from "./coachTimesBoard";
 import { validate } from "../middleware/validate";
 
@@ -47,6 +48,7 @@ coachRouter.use(coachScreensRouter);
 coachRouter.use(meetsRouter);
 coachRouter.use(coachLeaderboardRouter);
 coachRouter.use(coachTimesBoardRouter);
+coachRouter.use(coachStandardsRouter);
 coachRouter.use("/swimmers", coachSwimmersRouter);
 coachRouter.use("/swimmers", evaluationsRouter);
 coachRouter.use("/swimmers", coachDraftsRouter);

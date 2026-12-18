@@ -647,3 +647,135 @@ export const CoachTimesBoardQuerySchema = z.object({
   set: z.string().min(1).optional(),
 });
 export type CoachTimesBoardQuery = z.infer<typeof CoachTimesBoardQuerySchema>;
+
+// ── /coach/standards admin (mock 4) ──────────────────────────────────────────
+//
+// Coach-only page: pick a standards set + course + age group + sex, see the
+// grid of cuts (rows = events, columns = levels for `levels` sets; single
+// column for `qualifying` sets), tap a cell to edit with a reason. Every
+// edit writes an audit row in the same transaction as the cut update. The
+// "has edits" marker reads from whether any audit rows exist for the cut.
+
+// Available courses the set has any cut for. Paired with the set in the
+// `/coach/standards/sets` list so the UI can lock out courses with zero
+// cuts (e.g., ISL may only publish SCY cuts for now).
+export const StandardsAdminSetSummarySchema = z.object({
+  id: z.string().uuid(),
+  key: z.string().min(1),
+  name: z.string().min(1),
+  kind: StandardSetKindSchema,
+  validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  availableCourses: z.array(CourseSchema),
+  ageGroups: z.array(StandardSetAgeGroupSummarySchema),
+  levels: z.array(StandardSetLevelDetailSchema),
+});
+export type StandardsAdminSetSummary = z.infer<typeof StandardsAdminSetSummarySchema>;
+
+export const StandardsAdminSetsResponseSchema = z.object({
+  sets: z.array(StandardsAdminSetSummarySchema),
+});
+export type StandardsAdminSetsResponse = z.infer<typeof StandardsAdminSetsResponseSchema>;
+
+// One cut cell on the grid. `cutTimeString` is pre-rendered server-side
+// using the shared formatter so the client never repeats that logic.
+// `hasEdits` is derived from the existence of any audit row for this cut;
+// `originalCutHundredths` is the first audit row's `previousCutHundredths`
+// (i.e., the cut's value before any human edit). Null when `hasEdits` is
+// false — there's nothing to "reset to".
+export const StandardsAdminCutCellSchema = z.object({
+  id: z.string().uuid(),
+  levelId: z.string().uuid(),
+  levelName: z.string().min(1),
+  cutTimeHundredths: z.number().int().positive(),
+  cutTimeString: z.string().min(1),
+  hasEdits: z.boolean(),
+  originalCutHundredths: z.number().int().positive().nullable(),
+  originalCutString: z.string().min(1).nullable(),
+});
+export type StandardsAdminCutCell = z.infer<typeof StandardsAdminCutCellSchema>;
+
+// One row of the grid: an event + its cells keyed by levelId. Only levels
+// that have a cut row for this (event, course, age group, sex) appear — a
+// missing cell is a hole in the published standards, not an editable blank.
+export const StandardsAdminGridRowSchema = z.object({
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  eventLabel: z.string().min(1),
+  cellsByLevelId: z.record(z.string().uuid(), StandardsAdminCutCellSchema),
+});
+export type StandardsAdminGridRow = z.infer<typeof StandardsAdminGridRowSchema>;
+
+export const StandardsAdminGridResponseSchema = z.object({
+  set: StandardsAdminSetSummarySchema,
+  ageGroup: StandardSetAgeGroupSummarySchema,
+  course: CourseSchema,
+  sex: SexSchema,
+  // Sorted slow→fast by `displayOrder` so the table header reads B/BB/A/AA/
+  // AAA/AAAA left to right. For a `qualifying` set this is a one-element
+  // array and the table collapses to a single column.
+  levels: z.array(StandardSetLevelDetailSchema),
+  rows: z.array(StandardsAdminGridRowSchema),
+});
+export type StandardsAdminGridResponse = z.infer<typeof StandardsAdminGridResponseSchema>;
+
+export const StandardsAdminGridQuerySchema = z.object({
+  setId: z.string().uuid(),
+  course: CourseSchema,
+  ageGroupId: z.string().uuid(),
+  sex: SexSchema,
+});
+export type StandardsAdminGridQuery = z.infer<typeof StandardsAdminGridQuerySchema>;
+
+export const PatchStandardCutBodySchema = z.object({
+  cutTimeHundredths: z.number().int().positive(),
+  reason: z.string().min(1).max(500).optional(),
+});
+export type PatchStandardCutBody = z.infer<typeof PatchStandardCutBodySchema>;
+
+export const PatchStandardCutResponseSchema = z.object({
+  cut: StandardsAdminCutCellSchema,
+});
+export type PatchStandardCutResponse = z.infer<typeof PatchStandardCutResponseSchema>;
+
+// Order violation: trying to set a `levels`-set cut to a value that would
+// break the strictly-faster invariant (B > BB > A > AA > AAA > AAAA in
+// hundredths). `conflictLevelName` is the neighbour the proposed value
+// collides with; the UI uses it to render a message like "Must be faster
+// than BB (35.29)".
+export const StandardsAdminOrderConflictSchema = z.object({
+  error: z.literal("order_violation"),
+  conflictLevelName: z.string().min(1),
+  conflictCutHundredths: z.number().int().positive(),
+  conflictCutString: z.string().min(1),
+  direction: z.enum(["slower-than-neighbour", "faster-than-neighbour"]),
+});
+export type StandardsAdminOrderConflict = z.infer<typeof StandardsAdminOrderConflictSchema>;
+
+// One audit row for the cell. `actorName` is the coach's `full_name` at
+// the time we fetch the history (not frozen at edit time; good enough for
+// Jason's scale). Null when the actor profile was anonymised (ADR 034).
+export const StandardsAdminAuditEntrySchema = z.object({
+  id: z.string().uuid(),
+  previousCutHundredths: z.number().int().positive(),
+  previousCutString: z.string().min(1),
+  newCutHundredths: z.number().int().positive(),
+  newCutString: z.string().min(1),
+  changedAt: z.string(),
+  reason: z.string().nullable(),
+  actorName: z.string().nullable(),
+});
+export type StandardsAdminAuditEntry = z.infer<typeof StandardsAdminAuditEntrySchema>;
+
+export const StandardsAdminAuditResponseSchema = z.object({
+  cut: StandardsAdminCutCellSchema,
+  // Newest first. Clients render "<actor> · <relative date> — <old> → <new>
+  // · <reason>" top to bottom.
+  entries: z.array(StandardsAdminAuditEntrySchema),
+});
+export type StandardsAdminAuditResponse = z.infer<typeof StandardsAdminAuditResponseSchema>;
+
+export const StandardsAdminCutIdParamsSchema = z.object({
+  cutId: z.string().uuid(),
+});
+export type StandardsAdminCutIdParams = z.infer<typeof StandardsAdminCutIdParamsSchema>;
