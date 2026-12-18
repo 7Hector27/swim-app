@@ -4,7 +4,6 @@ import {
   ageOnDate,
   agingUpSoon,
   cutsForLevelsSet,
-  cutsForQualifyingSet,
   todayLA,
   type CoachTimesBoardQuery,
   type CoachTimesBoardResponse,
