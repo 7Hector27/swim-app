@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type {
   Course,
   PatchStandardCutBody,
@@ -344,25 +344,39 @@ export type PatchStandardCutResult =
   | { kind: "not_found" }
   | { kind: "order_violation"; body: StandardsAdminOrderConflict };
 
-// Checks the strictly-faster invariant for a `levels` set: within the same
-// (set, age group, event, course, sex), rows ordered by displayOrder
-// (slowest first) must have strictly decreasing cut times. Returns the
-// first neighbour that breaks the invariant, or null if the proposed value
-// fits.
-async function findOrderConflict(args: {
-  cutId: string;
-  standardSetId: string;
-  standardLevelId: string;
-  ageGroupId: string;
-  eventDistance: number;
-  eventStroke: SwimStroke;
-  course: Course;
-  sex: Sex;
-  newCutHundredths: number;
-}): Promise<StandardsAdminOrderConflict | null> {
-  const neighbours = await db
+// Transaction alias so helpers can accept either the global db client or a
+// running transaction without widening the public surface.
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Fetches the slice (current row + all siblings in the same set / age
+// group / event / course / sex) with a row-level write lock. Called at the
+// top of every edit transaction so two concurrent PATCHes on the same slice
+// serialize at the DB — the second one blocks until the first commits and
+// then re-reads the updated values, which stops an order-violating pair
+// from both passing their individual checks.
+async function lockSliceCuts(
+  tx: Tx,
+  args: {
+    standardSetId: string;
+    ageGroupId: string;
+    eventDistance: number;
+    eventStroke: SwimStroke;
+    course: Course;
+    sex: Sex;
+  },
+): Promise<
+  Array<{
+    id: string;
+    standardLevelId: string;
+    cutTimeHundredths: number;
+    levelName: string;
+    levelOrder: number;
+  }>
+> {
+  return await tx
     .select({
       id: standardCuts.id,
+      standardLevelId: standardCuts.standardLevelId,
       cutTimeHundredths: standardCuts.cutTimeHundredths,
       levelName: standardSetLevels.name,
       levelOrder: standardSetLevels.displayOrder,
@@ -377,23 +391,37 @@ async function findOrderConflict(args: {
         eq(standardCuts.eventStroke, args.eventStroke),
         eq(standardCuts.course, args.course),
         eq(standardCuts.sex, args.sex),
-        ne(standardCuts.id, args.cutId),
       ),
-    );
+    )
+    // FOR UPDATE on standardCuts only — the join is on standardSetLevels,
+    // which drizzle's `.for("update")` with `.of()` skips so we don't lock
+    // the levels catalogue rows (they're immutable once seeded).
+    .for("update", { of: standardCuts });
+}
 
-  const thisLevel = await db
-    .select({ displayOrder: standardSetLevels.displayOrder })
-    .from(standardSetLevels)
-    .where(eq(standardSetLevels.id, args.standardLevelId))
-    .limit(1);
-  const thisOrder = thisLevel[0]?.displayOrder;
-  if (thisOrder === undefined) return null;
+// Checks the strictly-faster invariant for a `levels` set given an already-
+// locked slice. Returns the closest neighbour that breaks the invariant, or
+// null if the proposed value fits.
+function findOrderConflictInSlice(args: {
+  cutId: string;
+  standardLevelId: string;
+  newCutHundredths: number;
+  slice: Awaited<ReturnType<typeof lockSliceCuts>>;
+}): StandardsAdminOrderConflict | null {
+  const thisRow = args.slice.find((row) => row.id === args.cutId);
+  if (!thisRow) return null;
+  const thisOrder = thisRow.levelOrder;
 
   // Slower neighbour (lower displayOrder): their time must be > newValue.
   // Pick the closest slower neighbour (the max displayOrder below ours).
   let slowerNeighbour: { levelName: string; cutTimeHundredths: number; order: number } | null =
     null;
-  for (const row of neighbours) {
+  // Faster neighbour (higher displayOrder): their time must be < newValue.
+  let fasterNeighbour: { levelName: string; cutTimeHundredths: number; order: number } | null =
+    null;
+
+  for (const row of args.slice) {
+    if (row.id === args.cutId) continue;
     if (row.levelOrder < thisOrder) {
       if (!slowerNeighbour || row.levelOrder > slowerNeighbour.order) {
         slowerNeighbour = {
@@ -402,14 +430,7 @@ async function findOrderConflict(args: {
           order: row.levelOrder,
         };
       }
-    }
-  }
-
-  // Faster neighbour (higher displayOrder): their time must be < newValue.
-  let fasterNeighbour: { levelName: string; cutTimeHundredths: number; order: number } | null =
-    null;
-  for (const row of neighbours) {
-    if (row.levelOrder > thisOrder) {
+    } else if (row.levelOrder > thisOrder) {
       if (!fasterNeighbour || row.levelOrder < fasterNeighbour.order) {
         fasterNeighbour = {
           levelName: row.levelName,
@@ -444,14 +465,20 @@ async function findOrderConflict(args: {
   return null;
 }
 
-// Writes the cut update + audit row atomically. Order check runs inside
-// the same transaction so a concurrent edit to a neighbour can't sneak in
-// between the check and the write (CLAUDE.md audit-log rule).
+// Writes the cut update + audit row atomically. The slice (the current
+// row + every sibling in the same set/age-group/event/course/sex bucket)
+// is locked with SELECT ... FOR UPDATE inside the transaction before the
+// order check runs, so two concurrent PATCHes on the same slice serialize
+// and the second one re-checks against the first's committed values. Audit
+// row is written in the same transaction (CLAUDE.md audit-log rule).
 export async function patchStandardCut(args: {
   cutId: string;
   body: PatchStandardCutBody;
   changedBy: string;
 }): Promise<PatchStandardCutResult> {
+  // Catalogue lookups outside the tx are safe: setKind and level identity
+  // are immutable once seeded, and the heavy lifting (slice lock, order
+  // check, update, audit) runs inside.
   const existing = await db
     .select({
       id: standardCuts.id,
@@ -462,7 +489,6 @@ export async function patchStandardCut(args: {
       eventStroke: standardCuts.eventStroke,
       course: standardCuts.course,
       sex: standardCuts.sex,
-      cutTimeHundredths: standardCuts.cutTimeHundredths,
       setKind: standardSets.kind,
       levelId: standardSetLevels.id,
       levelName: standardSetLevels.name,
@@ -476,50 +502,36 @@ export async function patchStandardCut(args: {
   const row = existing[0];
   if (!row) return { kind: "not_found" };
 
-  // No-op: body equals current value. Skip the write + audit row — the
-  // audit log should reflect actual changes, not identity edits.
-  if (row.cutTimeHundredths === args.body.cutTimeHundredths) {
-    const firstAudit = await db
-      .select({ previousCutHundredths: standardCutsAudit.previousCutHundredths })
-      .from(standardCutsAudit)
-      .where(eq(standardCutsAudit.standardCutId, row.id))
-      .orderBy(asc(standardCutsAudit.changedAt))
-      .limit(1);
-    const originalCutHundredths = firstAudit[0]?.previousCutHundredths ?? null;
-    return {
-      kind: "ok",
-      body: {
-        cut: toCell({
-          id: row.id,
-          levelId: row.levelId,
-          levelName: row.levelName,
-          cutTimeHundredths: row.cutTimeHundredths,
-          hasEdits: originalCutHundredths !== null,
-          originalCutHundredths,
-        }),
-      },
-    };
-  }
-
-  // Only `levels` sets enforce the strictly-faster order constraint. A
-  // `qualifying` set has exactly one level per slice, so there's no order
-  // to break.
-  if (row.setKind === "levels") {
-    const conflict = await findOrderConflict({
-      cutId: row.id,
+  const result = await db.transaction(async (tx) => {
+    const slice = await lockSliceCuts(tx, {
       standardSetId: row.standardSetId,
-      standardLevelId: row.standardLevelId,
       ageGroupId: row.ageGroupId,
       eventDistance: row.eventDistance,
       eventStroke: row.eventStroke,
       course: row.course,
       sex: row.sex,
-      newCutHundredths: args.body.cutTimeHundredths,
     });
-    if (conflict) return { kind: "order_violation", body: conflict };
-  }
+    const current = slice.find((entry) => entry.id === row.id);
+    if (!current) return { kind: "not_found" as const };
 
-  const updatedRow = await db.transaction(async (tx) => {
+    // No-op: locked value already equals the body. Skip the write + audit
+    // row (audit should reflect actual changes).
+    if (current.cutTimeHundredths === args.body.cutTimeHundredths) {
+      return { kind: "noop" as const };
+    }
+
+    // `levels` sets enforce the strictly-faster invariant. `qualifying`
+    // sets have one level per slice, so there's no order to break.
+    if (row.setKind === "levels") {
+      const conflict = findOrderConflictInSlice({
+        cutId: row.id,
+        standardLevelId: row.standardLevelId,
+        newCutHundredths: args.body.cutTimeHundredths,
+        slice,
+      });
+      if (conflict) return { kind: "order_violation" as const, body: conflict };
+    }
+
     const updated = await tx
       .update(standardCuts)
       .set({ cutTimeHundredths: args.body.cutTimeHundredths })
@@ -531,18 +543,23 @@ export async function patchStandardCut(args: {
 
     await tx.insert(standardCutsAudit).values({
       standardCutId: row.id,
-      previousCutHundredths: row.cutTimeHundredths,
+      previousCutHundredths: current.cutTimeHundredths,
       newCutHundredths: args.body.cutTimeHundredths,
       changedBy: args.changedBy,
       reason: args.body.reason ?? null,
     });
 
-    return updated[0]!;
+    return { kind: "updated" as const, row: updated[0]! };
   });
 
-  // After the write, the earliest audit row is the "original" (a cut
-  // edited for the first time just now has exactly one audit row; its
-  // previousCutHundredths is the pre-edit value).
+  if (result.kind === "not_found") return { kind: "not_found" };
+  if (result.kind === "order_violation") {
+    return { kind: "order_violation", body: result.body };
+  }
+
+  // Recompute `originalCutHundredths` (the earliest audit row's previous
+  // value) for the response. This is cheap and runs after the transaction
+  // commits; the returned cell is still the one we just wrote.
   const firstAudit = await db
     .select({ previousCutHundredths: standardCutsAudit.previousCutHundredths })
     .from(standardCutsAudit)
@@ -551,14 +568,17 @@ export async function patchStandardCut(args: {
     .limit(1);
   const originalCutHundredths = firstAudit[0]?.previousCutHundredths ?? null;
 
+  const cutTimeHundredths =
+    result.kind === "updated" ? result.row.cutTimeHundredths : args.body.cutTimeHundredths;
+
   return {
     kind: "ok",
     body: {
       cut: toCell({
-        id: updatedRow.id,
+        id: row.id,
         levelId: row.levelId,
         levelName: row.levelName,
-        cutTimeHundredths: updatedRow.cutTimeHundredths,
+        cutTimeHundredths,
         hasEdits: originalCutHundredths !== null,
         originalCutHundredths,
       }),
@@ -637,9 +657,10 @@ export type ResetStandardCutResult =
 
 // Reset to the "original" value — the earliest audit row's previous value.
 // This is itself audited (it's a user action with a before/after on the
-// cut). If restoring the original would break order (e.g., a neighbour
-// has been edited since), the reset is rejected with the same shape as a
-// normal edit.
+// cut). Runs inside a transaction that locks the full slice so a concurrent
+// edit to a neighbour can't sneak a value past the order check. If
+// restoring the original would break order, the reset is rejected with
+// the same shape as a normal edit.
 export async function resetStandardCut(args: {
   cutId: string;
   changedBy: string;
@@ -654,7 +675,6 @@ export async function resetStandardCut(args: {
       eventStroke: standardCuts.eventStroke,
       course: standardCuts.course,
       sex: standardCuts.sex,
-      cutTimeHundredths: standardCuts.cutTimeHundredths,
       setKind: standardSets.kind,
       levelId: standardSetLevels.id,
       levelName: standardSetLevels.name,
@@ -667,47 +687,43 @@ export async function resetStandardCut(args: {
   const row = existing[0];
   if (!row) return { kind: "not_found" };
 
-  const firstAudit = await db
+  const firstAuditPre = await db
     .select({ previousCutHundredths: standardCutsAudit.previousCutHundredths })
     .from(standardCutsAudit)
     .where(eq(standardCutsAudit.standardCutId, row.id))
     .orderBy(asc(standardCutsAudit.changedAt))
     .limit(1);
-  const originalCutHundredths = firstAudit[0]?.previousCutHundredths;
+  const originalCutHundredths = firstAuditPre[0]?.previousCutHundredths;
   if (originalCutHundredths === undefined) return { kind: "no_edits" };
 
-  if (originalCutHundredths === row.cutTimeHundredths) {
-    return {
-      kind: "ok",
-      body: {
-        cut: toCell({
-          id: row.id,
-          levelId: row.levelId,
-          levelName: row.levelName,
-          cutTimeHundredths: row.cutTimeHundredths,
-          hasEdits: true,
-          originalCutHundredths,
-        }),
-      },
-    };
-  }
-
-  if (row.setKind === "levels") {
-    const conflict = await findOrderConflict({
-      cutId: row.id,
+  const result = await db.transaction(async (tx) => {
+    const slice = await lockSliceCuts(tx, {
       standardSetId: row.standardSetId,
-      standardLevelId: row.standardLevelId,
       ageGroupId: row.ageGroupId,
       eventDistance: row.eventDistance,
       eventStroke: row.eventStroke,
       course: row.course,
       sex: row.sex,
-      newCutHundredths: originalCutHundredths,
     });
-    if (conflict) return { kind: "order_violation", body: conflict };
-  }
+    const current = slice.find((entry) => entry.id === row.id);
+    if (!current) return { kind: "not_found" as const };
 
-  const updatedRow = await db.transaction(async (tx) => {
+    // Already at the original (concurrent reset, or never diverged after
+    // the first commit landed). Nothing to do; no audit row.
+    if (current.cutTimeHundredths === originalCutHundredths) {
+      return { kind: "noop" as const, currentValue: current.cutTimeHundredths };
+    }
+
+    if (row.setKind === "levels") {
+      const conflict = findOrderConflictInSlice({
+        cutId: row.id,
+        standardLevelId: row.standardLevelId,
+        newCutHundredths: originalCutHundredths,
+        slice,
+      });
+      if (conflict) return { kind: "order_violation" as const, body: conflict };
+    }
+
     const updated = await tx
       .update(standardCuts)
       .set({ cutTimeHundredths: originalCutHundredths })
@@ -719,23 +735,31 @@ export async function resetStandardCut(args: {
 
     await tx.insert(standardCutsAudit).values({
       standardCutId: row.id,
-      previousCutHundredths: row.cutTimeHundredths,
+      previousCutHundredths: current.cutTimeHundredths,
       newCutHundredths: originalCutHundredths,
       changedBy: args.changedBy,
       reason: "reset_to_original",
     });
 
-    return updated[0]!;
+    return { kind: "updated" as const, row: updated[0]! };
   });
+
+  if (result.kind === "not_found") return { kind: "not_found" };
+  if (result.kind === "order_violation") {
+    return { kind: "order_violation", body: result.body };
+  }
+
+  const cutTimeHundredths =
+    result.kind === "updated" ? result.row.cutTimeHundredths : result.currentValue;
 
   return {
     kind: "ok",
     body: {
       cut: toCell({
-        id: updatedRow.id,
+        id: row.id,
         levelId: row.levelId,
         levelName: row.levelName,
-        cutTimeHundredths: updatedRow.cutTimeHundredths,
+        cutTimeHundredths,
         hasEdits: true,
         originalCutHundredths,
       }),

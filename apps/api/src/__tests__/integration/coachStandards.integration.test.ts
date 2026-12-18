@@ -460,4 +460,70 @@ describe("/coach/standards", () => {
       await coach.cleanup();
     }
   });
+
+  // Regression guard for the SELECT ... FOR UPDATE lock on the slice.
+  // Without the lock, two concurrent PATCHes against neighbouring levels
+  // can each individually pass the order check (reading a stale snapshot
+  // of the other) and together commit values that violate the strictly-
+  // faster invariant. The lock makes the second transaction wait for the
+  // first to commit, then re-check against the updated slice.
+  //
+  // Scenario: B=37.00, BB=35.00. Request A narrows B down to 35.50;
+  // request B raises BB up to 35.50. Both individually fit their
+  // neighbour against the pre-race state (A: 35.50 > 35.00 pass; B: 35.50
+  // < 37.00 pass). Together they would produce B == BB — a violation.
+  // Assertion is on the invariant, not on which request won, so the test
+  // is deterministic with the lock and a hard failure without it.
+  it("serializes concurrent edits to adjacent levels in the same slice", async () => {
+    const coach = await createTestUser("coach-standards-race");
+    try {
+      await makeCoach(coach.userId);
+
+      const slice = await replaceUsaSliceWithKnownCuts({
+        eventDistance: 100,
+        eventStroke: "back",
+        sex: "female",
+        cuts: { B: 3700, BB: 3500, A: 3300, AA: 3100, AAA: 2900, AAAA: 2700 },
+      });
+      const bCutId = slice.cutsByLevelName.B!.id;
+      const bbCutId = slice.cutsByLevelName.BB!.id;
+
+      const [patchB, patchBB] = await Promise.all([
+        request(app)
+          .patch(`/coach/standards/${bCutId}`)
+          .set("Authorization", `Bearer ${coach.accessToken}`)
+          .send({ cutTimeHundredths: 3550 }),
+        request(app)
+          .patch(`/coach/standards/${bbCutId}`)
+          .set("Authorization", `Bearer ${coach.accessToken}`)
+          .send({ cutTimeHundredths: 3550 }),
+      ]);
+
+      // Exactly one of the two must have been rejected with an order
+      // violation (the one that lost the race against the other's commit).
+      const statuses = [patchB.status, patchBB.status].sort();
+      expect(statuses).toEqual([200, 422]);
+      const loser = patchB.status === 422 ? patchB : patchBB;
+      expect(loser.body).toMatchObject({ error: "order_violation" });
+
+      const [bRow, bbRow] = await Promise.all([
+        adminDb()
+          .select({ cutTimeHundredths: standardCuts.cutTimeHundredths })
+          .from(standardCuts)
+          .where(eq(standardCuts.id, bCutId)),
+        adminDb()
+          .select({ cutTimeHundredths: standardCuts.cutTimeHundredths })
+          .from(standardCuts)
+          .where(eq(standardCuts.id, bbCutId)),
+      ]);
+      const bCut = bRow[0]!.cutTimeHundredths;
+      const bbCut = bbRow[0]!.cutTimeHundredths;
+
+      // The invariant that matters: B must stay strictly slower than BB.
+      expect(bCut).toBeGreaterThan(bbCut);
+    } finally {
+      await deleteAuditByUser(coach.userId);
+      await coach.cleanup();
+    }
+  });
 });
