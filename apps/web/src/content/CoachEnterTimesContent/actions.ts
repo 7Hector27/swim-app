@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 
 import {
   type Course,
-  ReplaceMeetEntriesBodySchema,
   SaveSwimmerMeetBodySchema,
   type SaveSwimmerMeetRowError,
   type SwimStroke,
@@ -46,18 +45,15 @@ export type SaveSwimmerBatchResult =
 // Persist one swimmer's edits at a meet atomically. The backing endpoint
 // applies creates / patches / deletes inside a single DB transaction so any
 // validation failure leaves saved data exactly as it was before the request.
-// If the swimmer isn't on the meet's entries list yet, we add them first in
-// a separate call — that's idempotent and won't be rolled back by the save
-// (acceptable: the roster edit is independent of the per-swim save).
+// The server also adds the swimmer to the meet's entries roster inside the
+// same transaction (idempotent via the unique index), so a per-swimmer save
+// never has to touch the full-roster PUT — the two stopped racing each
+// other that way.
 export async function saveSwimmerBatch(
   input: SaveSwimmerBatchInput,
 ): Promise<SaveSwimmerBatchResult> {
   const token = await getToken();
   if (!token) redirect("/login");
-
-  if (input.creates.length > 0) {
-    await ensureEntered(input.meetId, input.swimmerId, token);
-  }
 
   const parsed = SaveSwimmerMeetBodySchema.safeParse({
     deleteSwimIds: input.deletes,
@@ -113,30 +109,4 @@ export async function saveSwimmerBatch(
   revalidatePath(`/coach/meets/${input.meetId}/enter`);
   revalidatePath(`/coach/meets/${input.meetId}`);
   return { status: "success" };
-}
-
-// Idempotent: adds `swimmerId` to the meet's entries list if not already
-// there. Uses the full-replacement PUT endpoint. A failure here is not
-// fatal — the UI's save flow still succeeds; the swimmer just won't appear
-// on the "who's swimming" progress count until a subsequent request syncs.
-async function ensureEntered(meetId: string, swimmerId: string, token: string): Promise<void> {
-  const current = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/entries`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!current.ok) return;
-  const body = (await current.json().catch(() => ({ entries: [] }))) as {
-    entries?: Array<{ swimmerId: string }>;
-  };
-  const existingIds = (body.entries ?? []).map((row) => row.swimmerId);
-  if (existingIds.includes(swimmerId)) return;
-
-  const nextIds = [...existingIds, swimmerId];
-  const parsed = ReplaceMeetEntriesBodySchema.safeParse({ swimmerIds: nextIds });
-  if (!parsed.success) return;
-  await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/entries`, {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(parsed.data),
-  });
 }

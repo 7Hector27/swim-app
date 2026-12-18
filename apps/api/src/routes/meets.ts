@@ -1145,6 +1145,18 @@ meetsRouter.post(
       .transaction(async (tx) => {
         const txRowErrors: SaveSwimmerMeetRowError[] = [];
 
+        // Ensure the swimmer is on the meet's entries roster. One row per
+        // (meet, swimmer) is enforced by a unique index; the insert is a
+        // no-op when the row already exists. Doing this inside the save
+        // transaction means concurrent saves for different swimmers can't
+        // wipe each other the way a full-roster PUT from the client would.
+        if (preparedCreates.length > 0) {
+          await tx
+            .insert(meetEntries)
+            .values({ meetId, swimmerId, createdBy: req.profile.id })
+            .onConflictDoNothing({ target: [meetEntries.meetId, meetEntries.swimmerId] });
+        }
+
         // Deletes. Each must reference a swim at this meet that belongs to
         // this swimmer — otherwise we return an error and roll back.
         let deleted = 0;
