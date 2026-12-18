@@ -54,11 +54,16 @@ async function createParentSwimmer(accessToken: string): Promise<string> {
   return swimmerId;
 }
 
-async function createMeet(coachToken: string, name: string, meetDate: string): Promise<string> {
+async function createMeet(
+  coachToken: string,
+  name: string,
+  meetDate: string,
+  endDate?: string,
+): Promise<string> {
   const res = await request(app)
     .post("/coach/meets")
     .set("Authorization", `Bearer ${coachToken}`)
-    .send({ name, meetDate, course: "scy" });
+    .send({ name, startDate: meetDate, endDate: endDate ?? meetDate, course: "scy" });
   expect(res.status).toBe(201);
   const meetId = res.body.id as string;
   createdMeetIds.add(meetId);
@@ -105,7 +110,7 @@ describe("meet swim PB recalculation after edit/delete", () => {
 
     try {
       const swimmerId = await createParentSwimmer(parent.accessToken);
-      const meetId = await createMeet(coach.accessToken, "Edit Meet", "2025-06-01");
+      const meetId = await createMeet(coach.accessToken, "Edit Meet", "2025-06-01", "2025-06-02");
 
       await recordSwim(coach.accessToken, swimmerId, meetId, "1:00.00", "2025-06-02");
       const fastSwimId = await recordSwim(coach.accessToken, swimmerId, meetId, "58.00", "2025-06-02");
@@ -140,7 +145,7 @@ describe("meet swim PB recalculation after edit/delete", () => {
 
     try {
       const swimmerId = await createParentSwimmer(parent.accessToken);
-      const meetId = await createMeet(coach.accessToken, "Delete Meet", "2025-06-01");
+      const meetId = await createMeet(coach.accessToken, "Delete Meet", "2025-06-01", "2025-06-02");
 
       await recordSwim(coach.accessToken, swimmerId, meetId, "1:05.50", "2025-06-02");
       const bestSwimId = await recordSwim(coach.accessToken, swimmerId, meetId, "59.50", "2025-06-02");
@@ -172,7 +177,7 @@ describe("meet swim PB recalculation after edit/delete", () => {
 
     try {
       const swimmerId = await createParentSwimmer(parent.accessToken);
-      const meetId = await createMeet(coach.accessToken, "Only Meet", "2025-06-01");
+      const meetId = await createMeet(coach.accessToken, "Only Meet", "2025-06-01", "2025-06-02");
 
       const swimId = await recordSwim(coach.accessToken, swimmerId, meetId, "1:10.00", "2025-06-02");
 

@@ -208,7 +208,7 @@ describe("CreateMeetForm — controlled inputs", () => {
     render(<CoachMeetsContent meets={[]} />);
     await user.click(screen.getByRole("button", { name: /create meet/i }));
 
-    const dateInput = screen.getByLabelText("Date");
+    const dateInput = screen.getByLabelText("First day");
     fireEvent.change(dateInput, { target: { value: "2025-06-01" } });
     expect(dateInput).toHaveValue("2025-06-01");
   });

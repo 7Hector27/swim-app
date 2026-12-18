@@ -142,7 +142,7 @@ describe("GET /swimmers/:id/personal-bests", () => {
       course: string;
       timeHundredths: number;
       timeString: string;
-      meetDate: string | null;
+      meetStartDate: string | null;
       meetName: string | null;
     }>;
     expect(personalBests).toHaveLength(2);
@@ -154,7 +154,7 @@ describe("GET /swimmers/:id/personal-bests", () => {
     // PB is the slower-of-the-two meet times, not the 29.00 practice.
     expect(free50!.timeHundredths).toBe(3214);
     expect(free50!.timeString).toBe("32.14");
-    expect(free50!.meetDate).toBe("2026-09-15");
+    expect(free50!.meetStartDate).toBe("2026-09-15");
     expect(free50!.meetName).toBe("PB Test Invitational");
 
     const back100 = personalBests.find(
