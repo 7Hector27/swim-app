@@ -604,6 +604,28 @@ export type { AgeGroup } from "./lib/ageGroup";
 export { AgeGroupSchema, ageToGroup } from "./lib/ageGroup";
 
 export type {
+  SetKind,
+  Level,
+  AgeGroup as StandardAgeGroup,
+  ResolvedSet,
+  CutLookup,
+  CutLookupKey,
+  LevelsNext,
+  LevelsResult,
+  QualifyingResult,
+  FocusEvent,
+  AgingUpEntry,
+} from "./lib/cuts";
+export {
+  ageOnDate,
+  ageGroupForSwimmer,
+  cutsForLevelsSet,
+  cutsForQualifyingSet,
+  focusEventsForSwimmer,
+  agingUpSoon,
+} from "./lib/cuts";
+
+export type {
   MotivationalStandardName,
   LeaderboardQuery,
   LeaderboardBoardId,
