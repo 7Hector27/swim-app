@@ -24,6 +24,7 @@ const BOTTOM_NAV_TABS = [
 // Leaderboards sits next to Meets; `buildCoachLinks` filters it out when no
 // board qualifies so coaches don't jump to an empty page.
 const MORE_SHEET_BASE = [
+  { label: "Times & cuts", href: "/coach/times" },
   { label: "Meets", href: "/coach/meets" },
   { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
@@ -36,6 +37,7 @@ const DESKTOP_NAV_BASE = [
   { label: "Schedule", href: "/coach/schedule" },
   { label: "Availability", href: "/coach/availability" },
   { label: "Swimmers", href: "/coach/swimmers" },
+  { label: "Times & cuts", href: "/coach/times" },
   { label: "Meets", href: "/coach/meets" },
   { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
@@ -206,7 +208,20 @@ function MeetsIcon() {
   );
 }
 
+function TimesCutsIcon() {
+  // A stopwatch-ish glyph: clock face + top stem. Matches the "times & cuts"
+  // theme without duplicating the schedule-clock shape used for Availability.
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <circle cx="10" cy="11" r="6" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10 8v3l2 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M8 3h4M10 3v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const SHEET_ICONS: Record<string, () => React.ReactElement> = {
+  "Times & cuts": TimesCutsIcon,
   Meets: MeetsIcon,
   Families: FamiliesIcon,
   Availability: AvailabilityIcon,

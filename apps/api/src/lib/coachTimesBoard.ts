@@ -4,6 +4,7 @@ import {
   ageOnDate,
   agingUpSoon,
   cutsForLevelsSet,
+  cutsForQualifyingSet,
   todayLA,
   type CoachTimesBoardQuery,
   type CoachTimesBoardResponse,
@@ -360,38 +361,63 @@ function scanSwimHistories(
         }
         bucket.add(`${swimmerId}|${key}`);
       }
-      // Level crossings only count for levels sets. Qualifying sets have
-      // one level; the "qualified yes/no" transition is handled by the
-      // meet-detail screen, not this tile.
-      if (set.kind !== "levels") continue;
       // Age group on meet start date (fallback to swum_on if we have no
       // meet date — shouldn't happen for ADR 0045 rows, but keeps the
       // function defensive).
       const ageDate = swim.meetStartDate ?? swim.swumOn;
       const ageGroup = ageGroupForSwimmer(swimmer.birthDate, ageDate, set);
       if (!ageGroup) continue;
-      const result = cutsForLevelsSet({
-        pbHundredths: swim.timeHundredths,
-        ageGroup,
-        eventDistance: swim.eventDistance,
-        eventStroke: swim.eventStroke,
-        course: swim.course,
-        sex: swimmer.sex,
-        set,
-        cuts: lookup,
-      });
-      const reachedOrder = result.reached?.displayOrder ?? 0;
-      const prevOrder = runningTopLevel.get(key) ?? 0;
-      if (reachedOrder > prevOrder) {
-        runningTopLevel.set(key, reachedOrder);
-        if (swim.swumOn >= seasonStart && result.reached !== null) {
-          newCutsThisSeason.push({
-            swimmerId,
-            eventDistance: swim.eventDistance,
-            eventStroke: swim.eventStroke,
-            course: swim.course,
-            levelName: result.reached.name,
-          });
+      if (set.kind === "levels") {
+        const result = cutsForLevelsSet({
+          pbHundredths: swim.timeHundredths,
+          ageGroup,
+          eventDistance: swim.eventDistance,
+          eventStroke: swim.eventStroke,
+          course: swim.course,
+          sex: swimmer.sex,
+          set,
+          cuts: lookup,
+        });
+        const reachedOrder = result.reached?.displayOrder ?? 0;
+        const prevOrder = runningTopLevel.get(key) ?? 0;
+        if (reachedOrder > prevOrder) {
+          runningTopLevel.set(key, reachedOrder);
+          if (swim.swumOn >= seasonStart && result.reached !== null) {
+            newCutsThisSeason.push({
+              swimmerId,
+              eventDistance: swim.eventDistance,
+              eventStroke: swim.eventStroke,
+              course: swim.course,
+              levelName: result.reached.name,
+            });
+          }
+        }
+      } else {
+        // Qualifying: "new cut" = first time the running-best for this
+        // event clears the single cut. `runningTopLevel` key is reused
+        // as a boolean (0 = not yet qualified, 1 = qualified).
+        const result = cutsForQualifyingSet({
+          pbHundredths: swim.timeHundredths,
+          ageGroup,
+          eventDistance: swim.eventDistance,
+          eventStroke: swim.eventStroke,
+          course: swim.course,
+          sex: swimmer.sex,
+          set,
+          cuts: lookup,
+        });
+        const prevOrder = runningTopLevel.get(key) ?? 0;
+        if (result.qualified && prevOrder === 0) {
+          runningTopLevel.set(key, 1);
+          if (swim.swumOn >= seasonStart && result.cut !== null) {
+            newCutsThisSeason.push({
+              swimmerId,
+              eventDistance: swim.eventDistance,
+              eventStroke: swim.eventStroke,
+              course: swim.course,
+              levelName: result.cut.level.name,
+            });
+          }
         }
       }
     }
@@ -400,8 +426,11 @@ function scanSwimHistories(
 }
 
 // Pick the "closest to cut" row for one swimmer across every event they
-// have a PB in. Qualifying sets skip the closest-to-cut panel (no "next
-// level" to chase); return null in that case.
+// have a PB in. Handles both set kinds:
+//   levels     → highest unreached level; progress bar between previous
+//                and next cut.
+//   qualifying → the single cut when the swimmer hasn't qualified yet;
+//                no progress bar (only one anchor).
 function closestRowForSwimmer(
   swimmer: SwimmerRow,
   swimmerPbs: Array<MeetSwimRow>,
@@ -410,7 +439,6 @@ function closestRowForSwimmer(
   lookup: CutLookup,
   today: string,
 ): TimesBoardClosestRow | null {
-  if (set.kind !== "levels") return null;
   const ageGroup = ageGroupForSwimmer(swimmer.birthDate, today, set);
   if (!ageGroup) return null;
   // Distinct events the swimmer has swum. Keyed by (distance, stroke, course).
@@ -437,68 +465,122 @@ function closestRowForSwimmer(
       }),
     );
     if (!pbEntry) continue;
-    const result = cutsForLevelsSet({
-      pbHundredths: pbEntry.pbHundredths,
-      ageGroup,
-      eventDistance,
-      eventStroke: stroke,
-      course,
-      sex: swimmer.sex,
-      set,
-      cuts: lookup,
-    });
-    if (result.next === null) continue;
-    const previousCutHundredths = result.reached
-      ? lookup.get({
-          ageGroupId: ageGroup.id,
-          eventDistance,
-          eventStroke: stroke,
-          course,
-          sex: swimmer.sex,
-          levelId: result.reached.id,
-        }) ?? null
-      : null;
-    const progressPercent =
-      previousCutHundredths !== null && previousCutHundredths > result.next.cutHundredths
-        ? Math.max(
-            0,
-            Math.min(
-              100,
-              ((previousCutHundredths - pbEntry.pbHundredths) /
-                (previousCutHundredths - result.next.cutHundredths)) *
-                100,
-            ),
-          )
+
+    let row: TimesBoardClosestRow | null = null;
+    let rowPercent = 0;
+    let rowSeconds = 0;
+
+    if (set.kind === "levels") {
+      const result = cutsForLevelsSet({
+        pbHundredths: pbEntry.pbHundredths,
+        ageGroup,
+        eventDistance,
+        eventStroke: stroke,
+        course,
+        sex: swimmer.sex,
+        set,
+        cuts: lookup,
+      });
+      if (result.next === null) continue;
+      const previousCutHundredths = result.reached
+        ? lookup.get({
+            ageGroupId: ageGroup.id,
+            eventDistance,
+            eventStroke: stroke,
+            course,
+            sex: swimmer.sex,
+            levelId: result.reached.id,
+          }) ?? null
         : null;
-    const row: TimesBoardClosestRow = {
-      swimmerId: swimmer.id,
-      firstName: swimmer.firstName,
-      lastInitial: lastInitialOf(swimmer.lastName),
-      age: ageOnDate(swimmer.birthDate, today),
-      eventDistance,
-      eventStroke: stroke,
-      course,
-      bestTimeHundredths: pbEntry.pbHundredths,
-      bestTimeString: formatSwimTime(pbEntry.pbHundredths),
-      bestMeetName: pbEntry.meetName,
-      reachedLevelName: result.reached?.name ?? null,
-      nextLevelName: result.next.level.name,
-      nextLevelCutHundredths: result.next.cutHundredths,
-      nextLevelCutString: formatSwimTime(result.next.cutHundredths),
-      previousLevelCutHundredths: previousCutHundredths,
-      previousLevelCutString:
-        previousCutHundredths !== null ? formatSwimTime(previousCutHundredths) : null,
-      secondsAway: result.next.secondsAway,
-      percentAway: result.next.percentAway,
-      progressPercent,
-    };
-    if (best === null || result.next.percentAway < best.percentAway) {
-      best = { percentAway: result.next.percentAway, secondsAway: result.next.secondsAway, row };
-    } else if (
-      result.next.percentAway === best.percentAway &&
-      result.next.secondsAway < best.secondsAway
-    ) {
-      best = { percentAway: result.next.percentAway, secondsAway: result.next.secondsAway, row };
+      const progressPercent =
+        previousCutHundredths !== null && previousCutHundredths > result.next.cutHundredths
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                ((previousCutHundredths - pbEntry.pbHundredths) /
+                  (previousCutHundredths - result.next.cutHundredths)) *
+                  100,
+              ),
+            )
+          : null;
+      row = {
+        swimmerId: swimmer.id,
+        firstName: swimmer.firstName,
+        lastInitial: lastInitialOf(swimmer.lastName),
+        age: ageOnDate(swimmer.birthDate, today),
+        eventDistance,
+        eventStroke: stroke,
+        course,
+        bestTimeHundredths: pbEntry.pbHundredths,
+        bestTimeString: formatSwimTime(pbEntry.pbHundredths),
+        bestMeetName: pbEntry.meetName,
+        setKind: "levels",
+        reachedLevelName: result.reached?.name ?? null,
+        nextLevelName: result.next.level.name,
+        nextLevelCutHundredths: result.next.cutHundredths,
+        nextLevelCutString: formatSwimTime(result.next.cutHundredths),
+        previousLevelCutHundredths: previousCutHundredths,
+        previousLevelCutString:
+          previousCutHundredths !== null ? formatSwimTime(previousCutHundredths) : null,
+        secondsAway: result.next.secondsAway,
+        percentAway: result.next.percentAway,
+        progressPercent,
+      };
+      rowPercent = result.next.percentAway;
+      rowSeconds = result.next.secondsAway;
+    } else {
+      // Qualifying set: single cut per event. Skip the row if the swimmer
+      // has already qualified — they're done chasing in that event.
+      const result = cutsForQualifyingSet({
+        pbHundredths: pbEntry.pbHundredths,
+        ageGroup,
+        eventDistance,
+        eventStroke: stroke,
+        course,
+        sex: swimmer.sex,
+        set,
+        cuts: lookup,
+      });
+      if (
+        result.cut === null ||
+        result.qualified ||
+        result.secondsAway === null ||
+        result.percentAway === null
+      ) {
+        continue;
+      }
+      row = {
+        swimmerId: swimmer.id,
+        firstName: swimmer.firstName,
+        lastInitial: lastInitialOf(swimmer.lastName),
+        age: ageOnDate(swimmer.birthDate, today),
+        eventDistance,
+        eventStroke: stroke,
+        course,
+        bestTimeHundredths: pbEntry.pbHundredths,
+        bestTimeString: formatSwimTime(pbEntry.pbHundredths),
+        bestMeetName: pbEntry.meetName,
+        setKind: "qualifying",
+        reachedLevelName: null,
+        nextLevelName: result.cut.level.name,
+        nextLevelCutHundredths: result.cut.cutHundredths,
+        nextLevelCutString: formatSwimTime(result.cut.cutHundredths),
+        previousLevelCutHundredths: null,
+        previousLevelCutString: null,
+        secondsAway: result.secondsAway,
+        percentAway: result.percentAway,
+        progressPercent: null,
+      };
+      rowPercent = result.percentAway;
+      rowSeconds = result.secondsAway;
+    }
+
+    if (row === null) continue;
+    if (best === null || rowPercent < best.percentAway) {
+      best = { percentAway: rowPercent, secondsAway: rowSeconds, row };
+    } else if (rowPercent === best.percentAway && rowSeconds < best.secondsAway) {
+      best = { percentAway: rowPercent, secondsAway: rowSeconds, row };
     }
   }
   return best?.row ?? null;
@@ -557,7 +639,7 @@ export async function computeCoachTimesBoard(
 ): Promise<CoachTimesBoardResponse> {
   const today = todayLA();
   const league: TimesBoardLeagueFilter = query.league ?? "all";
-  const preferredSetKey = query.setKey ?? "usa-swimming";
+  const preferredSetKey = query.set ?? "usa-swimming";
 
   const picked = await pickActiveSet(today, preferredSetKey);
 

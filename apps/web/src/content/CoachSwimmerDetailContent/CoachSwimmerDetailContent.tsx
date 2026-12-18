@@ -86,6 +86,9 @@ interface CoachSwimmerDetailContentProps {
   // renders a one-shot confirmation banner. The flag disappears on
   // the next navigation.
   showAddedConfirmation?: boolean;
+  // Deep link: ?tab=times from the /coach/times board opens the Times
+  // tab directly. Falls back to the Evaluations default when absent.
+  initialTab?: TabId;
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -495,8 +498,9 @@ export default function CoachSwimmerDetailContent({
   familyBalanceCents = null,
   initialClaimLink = null,
   showAddedConfirmation = false,
+  initialTab = "evaluations",
 }: CoachSwimmerDetailContentProps) {
-  const [activeTab, setActiveTab] = useState<TabId>("evaluations");
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [timesFormMode, setTimesFormMode] = useState<"closed" | "meet">("closed");
 
   // ── Derived "at a glance" values ─────────────────────────────────────────
@@ -818,7 +822,7 @@ export default function CoachSwimmerDetailContent({
                     Notes
                   </Tab>
                   <Tab active={activeTab === "times"} onClick={() => setActiveTab("times")}>
-                    Best times
+                    Times
                   </Tab>
                 </div>
 

@@ -11,6 +11,7 @@ import {
   standardCuts,
   standardSetAgeGroups,
   standardSetLevels,
+  standardSets,
 } from "../../db/schema";
 import {
   adminDb,
@@ -32,6 +33,7 @@ const createdSwimmerIds = new Set<string>();
 const createdMeetIds = new Set<string>();
 const insertedCutIds = new Set<string>();
 const insertedRegIds = new Set<string>();
+const insertedSetIds = new Set<string>();
 
 interface SavedCutRow {
   standardSetId: string;
@@ -70,6 +72,13 @@ afterEach(async () => {
     await hardDeleteSwimmer(swimmerId).catch(() => {});
   }
   createdSwimmerIds.clear();
+  // Standard sets are deleted last — levels/age-groups/cuts cascade so
+  // the row-count counters in the shared DB return to the baseline for
+  // the next suite.
+  if (insertedSetIds.size > 0) {
+    await adminDb().delete(standardSets).where(inArray(standardSets.id, [...insertedSetIds]));
+    insertedSetIds.clear();
+  }
 });
 
 afterAll(async () => {
@@ -208,6 +217,66 @@ async function seedUsaCutsFor(
       .returning({ id: standardCuts.id });
     if (inserted[0]) insertedCutIds.add(inserted[0].id);
   }
+}
+
+// Seeds a qualifying standard set for the Irvine Swim League with one
+// cut for 50 Free / female / 10 & under. Returns the set id. The ISL
+// set is not loaded by any migration today (Phase 1 shipped only
+// usa-swimming), so each test that needs it seeds and cleans up its
+// own copy.
+async function seedIslQualifyingSet(
+  cutHundredths: number,
+): Promise<{ setId: string; cutId: string }> {
+  // Use the authed coach's profile for created_by. The function requires
+  // an existing coach profile; the test passes the id it already has.
+  const rows = await adminDb().select({ id: profiles.id }).from(profiles).limit(1);
+  const createdBy = rows[0]!.id;
+  const setInsert = await adminDb()
+    .insert(standardSets)
+    .values({
+      key: `isl-test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: "Irvine Swim League",
+      kind: "qualifying",
+      validFrom: "2024-09-01",
+      validTo: "2030-08-31",
+      createdBy,
+    })
+    .returning({ id: standardSets.id });
+  const setId = setInsert[0]!.id;
+  insertedSetIds.add(setId);
+  const levelInsert = await adminDb()
+    .insert(standardSetLevels)
+    .values({ standardSetId: setId, name: "ISL Champs", displayOrder: 1 })
+    .returning({ id: standardSetLevels.id });
+  const levelId = levelInsert[0]!.id;
+  const groupInsert = await adminDb()
+    .insert(standardSetAgeGroups)
+    .values({
+      standardSetId: setId,
+      key: "10-under",
+      label: "10 & under",
+      minAge: null,
+      maxAge: 10,
+      displayOrder: 1,
+    })
+    .returning({ id: standardSetAgeGroups.id });
+  const ageGroupId = groupInsert[0]!.id;
+  const cutInsert = await adminDb()
+    .insert(standardCuts)
+    .values({
+      standardSetId: setId,
+      standardLevelId: levelId,
+      ageGroupId,
+      eventDistance: 50,
+      eventStroke: "free",
+      course: "scy",
+      sex: "female",
+      cutTimeHundredths: cutHundredths,
+    })
+    .returning({ id: standardCuts.id });
+  // No need to track insertedCutIds; the set delete cascades. But adding
+  // it keeps the row count tidy if someone widens this helper later.
+  return { setId, cutId: cutInsert[0]!.id };
 }
 
 async function registerLeague(
@@ -479,6 +548,96 @@ describe("GET /coach/times-board", () => {
           (row: { swimmerId: string }) => row.swimmerId === noLeague,
         ),
       ).toBeUndefined();
+    } finally {
+      if (createdMeetIds.size > 0) {
+        const meetIds = [...createdMeetIds];
+        await adminDb().delete(meetSwims).where(inArray(meetSwims.meetId, meetIds));
+        await adminDb().delete(meets).where(inArray(meets.id, meetIds));
+        createdMeetIds.clear();
+      }
+      await parent.cleanup();
+      await coach.cleanup();
+    }
+  });
+
+  it("set filter switches to a qualifying set, ranks by that set's cut, and lists the set in filters.standardSets", async () => {
+    const parent = await createTestUser("times-board-isl-parent");
+    const coach = await createTestUser("times-board-isl-coach");
+    await makeCoach(coach.userId);
+    try {
+      const swimmer = await createParentSwimmer(parent.accessToken, {
+        firstName: "Qual",
+        lastName: "Chaser",
+        birthDate: "2016-07-15",
+        sex: "female",
+      });
+      // ISL Champs cut at 34.00. Swimmer's PB will be 34.12 — not yet
+      // qualified, 0.12 s away.
+      const { setId } = await seedIslQualifyingSet(3400);
+      // Also seed USA-Swimming 50 Free cuts so the default (USA) response
+      // produces a different ranking for this swimmer — then the filter
+      // swap below demonstrably changes the row's level name.
+      await seedUsaCutsFor(50, "free", "female", "10-under", {
+        B: 3699,
+        BB: 3529,
+        A: 3329,
+      });
+
+      const meetId = await createMeet(coach.accessToken, "Quali Test", "2027-01-04");
+      await createSwim(coach.accessToken, swimmer, meetId, 50, "free", "34.12", "2027-01-04");
+
+      // Default (USA Swimming): swimmer is between BB (35.29) and A (33.29).
+      // Next level = A, gap 0.83 s. setKind = levels.
+      const usaRes = await request(app)
+        .get("/coach/times-board")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(usaRes.status).toBe(200);
+      const usaRow = usaRes.body.closestToCut.find(
+        (row: { swimmerId: string }) => row.swimmerId === swimmer,
+      );
+      expect(usaRow).toBeDefined();
+      expect(usaRow.nextLevelName).toBe("A");
+      expect(usaRow.setKind).toBe("levels");
+      // filters.standardSets lists both pills, with the ISL pill present
+      // and the USA pill selected.
+      const usaStandardSets = usaRes.body.filters.standardSets as Array<{
+        key: string;
+        name: string;
+        isSelected: boolean;
+      }>;
+      expect(usaStandardSets.find((option) => option.key === "usa-swimming")?.isSelected).toBe(
+        true,
+      );
+      expect(usaStandardSets.find((option) => option.name === "Irvine Swim League")).toBeDefined();
+
+      // ?set=<isl key> should pick the ISL set and recompute everything
+      // against it: swimmer's next-level is now "ISL Champs", gap 0.12 s,
+      // setKind is qualifying, and the new-cuts tile is scoped to ISL.
+      const islKey = (usaStandardSets.find((option) => option.name === "Irvine Swim League") as {
+        key: string;
+      }).key;
+      const islRes = await request(app)
+        .get(`/coach/times-board?set=${encodeURIComponent(islKey)}`)
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(islRes.status).toBe(200);
+      expect(islRes.body.set.id).toBe(setId);
+      expect(islRes.body.set.kind).toBe("qualifying");
+      const islRow = islRes.body.closestToCut.find(
+        (row: { swimmerId: string }) => row.swimmerId === swimmer,
+      );
+      expect(islRow).toBeDefined();
+      expect(islRow.setKind).toBe("qualifying");
+      expect(islRow.nextLevelName).toBe("ISL Champs");
+      expect(islRow.secondsAway).toBeCloseTo(0.12, 2);
+      // Qualifying rows have no previous anchor and no progress bar.
+      expect(islRow.previousLevelCutHundredths).toBeNull();
+      expect(islRow.progressPercent).toBeNull();
+      // filters.standardSets flags the ISL pill as selected on this response.
+      const islStandardSets = islRes.body.filters.standardSets as Array<{
+        key: string;
+        isSelected: boolean;
+      }>;
+      expect(islStandardSets.find((option) => option.key === islKey)?.isSelected).toBe(true);
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];

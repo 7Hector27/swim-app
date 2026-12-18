@@ -239,8 +239,9 @@ describe("CoachSwimmerDetailContent — Best times tab DQ display", () => {
       />,
     );
 
-    // Switch to the Best times tab.
-    const timesTab = screen.getByRole("tab", { name: /^best times$/i });
+    // Switch to the Times tab (tab label; the section heading inside is
+    // still "Best times").
+    const timesTab = screen.getByRole("tab", { name: /^times$/i });
     fireEvent.click(timesTab);
 
     expect(screen.getByText("DQ")).toBeInTheDocument();
@@ -248,5 +249,50 @@ describe("CoachSwimmerDetailContent — Best times tab DQ display", () => {
     // Neither DQ row should carry a PB badge — the server excludes DQs from
     // personalBests, and nothing else here should synthesize one.
     expect(screen.queryByText(/^PB$/)).toBeNull();
+  });
+});
+
+describe("CoachSwimmerDetailContent — initialTab deep link", () => {
+  // Driven by ?tab=times from /coach/times. The default lands on
+  // Evaluations; the Times & cuts board should open the Times tab
+  // directly so the coach sees the thing they tapped on.
+  it("renders with the Times tab selected when initialTab=times", () => {
+    render(
+      <CoachSwimmerDetailContent
+        swimmer={TEST_SWIMMER}
+        coachingPriorities={[]}
+        categories={[]}
+        timelineItems={[]}
+        swims={[]}
+        personalBests={[]}
+        meets={[]}
+        drafts={[]}
+        initialTab="times"
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /^times$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
+  });
+
+  it("falls back to the Evaluations tab when no initialTab is provided", () => {
+    render(
+      <CoachSwimmerDetailContent
+        swimmer={TEST_SWIMMER}
+        coachingPriorities={[]}
+        categories={[]}
+        timelineItems={[]}
+        swims={[]}
+        personalBests={[]}
+        meets={[]}
+        drafts={[]}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /^evaluations$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });

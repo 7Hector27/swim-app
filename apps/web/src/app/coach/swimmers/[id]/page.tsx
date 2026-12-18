@@ -26,7 +26,16 @@ export const metadata: Metadata = {
 
 interface CoachSwimmerPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string | string[] }>;
+  searchParams: Promise<{ added?: string | string[]; tab?: string | string[] }>;
+}
+
+type TabId = "evaluations" | "notes" | "times";
+const TAB_IDS = new Set<TabId>(["evaluations", "notes", "times"]);
+
+function pickTab(value: string | string[] | undefined): TabId | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw !== undefined && TAB_IDS.has(raw as TabId)) return raw as TabId;
+  return undefined;
 }
 
 export default async function CoachSwimmerPage({ params, searchParams }: CoachSwimmerPageProps) {
@@ -44,6 +53,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
     ? resolvedSearchParams.added[0]
     : resolvedSearchParams.added;
   const showAddedConfirmation = addedRaw === "1";
+  const initialTab = pickTab(resolvedSearchParams.tab);
 
   const [
     swimmerResult,
@@ -152,6 +162,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
       familyBalanceCents={familyBalanceCents}
       initialClaimLink={initialClaimLink}
       showAddedConfirmation={showAddedConfirmation}
+      {...(initialTab !== undefined && { initialTab })}
     />
   );
 }

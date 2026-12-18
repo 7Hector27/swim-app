@@ -554,10 +554,15 @@ export const TimesBoardClosestRowSchema = z.object({
   bestTimeHundredths: z.number().int().positive(),
   bestTimeString: z.string().min(1),
   bestMeetName: z.string().nullable(),
-  // Levels set: the level already reached and the next one to chase. The
-  // row only appears when `nextLevelName` is non-null (otherwise the
-  // swimmer has maxed out that event in this set).
+  // "levels" for a USA-Swimming-style set with B/BB/A/AA/AAA/AAAA; the row
+  // uses `reachedLevelName` + the progress bar between previous and next.
+  // "qualifying" for a single-cut set like ISL Champs or SCS JAG; the row
+  // omits `reachedLevelName` / `previousLevelCut*` and the progress bar.
+  setKind: StandardSetKindSchema,
   reachedLevelName: z.string().nullable(),
+  // For levels sets: the next level up ("A"). For qualifying sets: the
+  // single cut level ("Champs"). The row only appears when the swimmer
+  // has NOT yet reached / qualified — no row means they maxed out.
   nextLevelName: z.string().min(1),
   nextLevelCutHundredths: z.number().int().positive(),
   nextLevelCutString: z.string().min(1),
@@ -565,8 +570,9 @@ export const TimesBoardClosestRowSchema = z.object({
   previousLevelCutString: z.string().nullable(),
   secondsAway: z.number(),
   percentAway: z.number(),
-  // 0..100 clamped. Null if `previousLevelCutHundredths` is missing — the
-  // UI then renders "first cut" instead of a two-anchor bar.
+  // 0..100 clamped. Null for qualifying-set rows (no previous anchor) and
+  // for levels-set rows where the swimmer hasn't reached any cut yet. The
+  // UI falls back to a "first cut" / "to <level>" label in that case.
   progressPercent: z.number().nullable(),
 });
 export type TimesBoardClosestRow = z.infer<typeof TimesBoardClosestRowSchema>;
@@ -636,6 +642,8 @@ export type CoachTimesBoardResponse = z.infer<typeof CoachTimesBoardResponseSche
 
 export const CoachTimesBoardQuerySchema = z.object({
   league: TimesBoardLeagueFilterSchema.optional(),
-  setKey: z.string().min(1).optional(),
+  // Short name (`?set=usa-swimming` / `?set=isl`) matches the URL in the
+  // mock — not the longer `standardSetKey` the schema layer uses for FKs.
+  set: z.string().min(1).optional(),
 });
 export type CoachTimesBoardQuery = z.infer<typeof CoachTimesBoardQuerySchema>;
