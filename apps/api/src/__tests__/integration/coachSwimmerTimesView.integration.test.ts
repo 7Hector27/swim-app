@@ -274,8 +274,11 @@ describe("GET /coach/swimmers/:id/times-view", () => {
             eventDistance: number;
             eventStroke: string;
             course: string;
-            bestTimeHundredths: number;
-            bestTimeString: string;
+            bestTimeHundredths: number | null;
+            bestTimeString: string | null;
+            bestMeetId: string | null;
+            bestMeetName: string | null;
+            bestSwumOn: string | null;
             perSet: Array<{
               setId: string;
               setKind: "levels" | "qualifying";
@@ -357,12 +360,23 @@ describe("GET /coach/swimmers/:id/times-view", () => {
       expect(history50Free[2]?.isPb).toBe(true); // 36.80 — first swim, always PB
       expect(history50Free[2]?.newCutLabel).toBeNull(); // slower than B
 
-      // 50 Back event: DQ doesn't contribute a PB-based card, so no event
-      // card exists for 50 Back.
+      // 50 Back event: the swimmer only has a DQ row here. The card is
+      // still rendered (header + DQ history), but every `best*` field is
+      // null and there are no per-set chips because there's no PB to
+      // match against.
       const fiftyBack = scy!.events.find(
         (event) => event.eventDistance === 50 && event.eventStroke === "back",
       );
-      expect(fiftyBack).toBeUndefined();
+      expect(fiftyBack).toBeDefined();
+      expect(fiftyBack!.bestTimeHundredths).toBeNull();
+      expect(fiftyBack!.bestTimeString).toBeNull();
+      expect(fiftyBack!.bestMeetId).toBeNull();
+      expect(fiftyBack!.bestMeetName).toBeNull();
+      expect(fiftyBack!.bestSwumOn).toBeNull();
+      expect(fiftyBack!.perSet).toEqual([]);
+      expect(fiftyBack!.history).toHaveLength(1);
+      expect(fiftyBack!.history[0]?.isDq).toBe(true);
+      expect(fiftyBack!.history[0]?.isPb).toBe(false);
 
       // Focus events: 50 Free appears with a label referencing BB (next).
       const focus = scy!.focusEvents.find(

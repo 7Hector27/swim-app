@@ -2396,118 +2396,131 @@ coachSwimmersRouter.get(
       const events: TimesViewEventCard[] = [];
 
       for (const [, eventRows] of byEvent.entries()) {
-        // PB = min non-DQ time. Fall back to no PB if the swimmer only
-        // has DQ rows in this event — the card is still rendered with
-        // the DQ history but no chips.
+        // Shape used to render the event. The event key is stable across
+        // DQ and non-DQ rows, so both come off the first row.
+        const representativeRow = eventRows[0]!;
+        const eventDistance = representativeRow.eventDistance;
+        const eventStroke = representativeRow.eventStroke;
+
+        // PB = min non-DQ time. Null when the swimmer only has DQ rows in
+        // this event — in that case the card still renders (header +
+        // history) but with no chips and no "Best X" line.
         const nonDqRows = eventRows.filter(
           (row): row is SwimRow & { timeHundredths: number } =>
             !row.isDq && row.timeHundredths !== null,
         );
-        if (nonDqRows.length === 0) continue;
-        const pbRow = nonDqRows.reduce((best, row) =>
-          row.timeHundredths < best.timeHundredths ? row : best,
-        );
-        const pbHundredths = pbRow.timeHundredths;
-        const eventDistance = pbRow.eventDistance;
-        const eventStroke = pbRow.eventStroke;
+        const pbRow =
+          nonDqRows.length === 0
+            ? null
+            : nonDqRows.reduce((best, row) =>
+                row.timeHundredths < best.timeHundredths ? row : best,
+              );
+        const pbHundredths = pbRow?.timeHundredths ?? null;
 
-        pbsByEvent.push({ eventDistance, eventStroke, course, pbHundredths });
+        if (pbHundredths !== null) {
+          pbsByEvent.push({ eventDistance, eventStroke, course, pbHundredths });
+        }
 
         // ── Per-set chip row ─────────────────────────────────────────
+        //
+        // Chips need a PB to match against — a DQ-only event gets no
+        // chips (the UI falls back to the "No valid time yet" header).
         const perSet: TimesViewEventSetChip[] = [];
-        for (const set of resolvedSets) {
-          const ctx = perSetContext.get(set.id);
-          const ageGroupToday = ctx?.ageGroupToday ?? null;
-          if (ageGroupToday === null) continue; // swimmer outside every bracket → omit
-          const lookup = cutsBySetLookup.get(set.id);
-          if (!lookup) continue;
+        if (pbHundredths !== null) {
+          for (const set of resolvedSets) {
+            const ctx = perSetContext.get(set.id);
+            const ageGroupToday = ctx?.ageGroupToday ?? null;
+            if (ageGroupToday === null) continue; // swimmer outside every bracket → omit
+            const lookup = cutsBySetLookup.get(set.id);
+            if (!lookup) continue;
 
-          const chip: TimesViewEventSetChip = {
-            setId: set.id,
-            setKind: set.kind,
-            hasCut: hasCutByEvent
-              .get(set.id)!
-              .has(makeEventKey(ageGroupToday.id, eventDistance, eventStroke, course, sex)),
-            reachedLevelName: null,
-            nextLevelName: null,
-            nextLevelCutHundredths: null,
-            nextLevelCutString: null,
-            previousLevelCutHundredths: null,
-            previousLevelCutString: null,
-            secondsAwayToNext: null,
-            progressPercent: null,
-            qualifiedLevelName: null,
-            qualifiedCutHundredths: null,
-            qualifiedCutString: null,
-            secondsAwayToQualify: null,
-          };
-
-          if (chip.hasCut) {
-            const common = {
-              pbHundredths,
-              ageGroup: ageGroupToday,
-              eventDistance,
-              eventStroke,
-              course,
-              sex,
-              set,
-              cuts: lookup,
+            const chip: TimesViewEventSetChip = {
+              setId: set.id,
+              setKind: set.kind,
+              hasCut: hasCutByEvent
+                .get(set.id)!
+                .has(makeEventKey(ageGroupToday.id, eventDistance, eventStroke, course, sex)),
+              reachedLevelName: null,
+              nextLevelName: null,
+              nextLevelCutHundredths: null,
+              nextLevelCutString: null,
+              previousLevelCutHundredths: null,
+              previousLevelCutString: null,
+              secondsAwayToNext: null,
+              progressPercent: null,
+              qualifiedLevelName: null,
+              qualifiedCutHundredths: null,
+              qualifiedCutString: null,
+              secondsAwayToQualify: null,
             };
-            if (set.kind === "levels") {
-              const result = cutsForLevelsSet(common);
-              chip.reachedLevelName = result.reached?.name ?? null;
-              if (result.next !== null) {
-                chip.nextLevelName = result.next.level.name;
-                chip.nextLevelCutHundredths = result.next.cutHundredths;
-                chip.nextLevelCutString = formatSwimTime(result.next.cutHundredths);
-                chip.secondsAwayToNext = result.next.secondsAway;
-              }
-              // Previous-cut lookup: the cut for the reached level.
-              if (result.reached !== null) {
-                const prevCut = lookup.get({
-                  ageGroupId: ageGroupToday.id,
-                  eventDistance,
-                  eventStroke,
-                  course,
-                  sex,
-                  levelId: result.reached.id,
-                });
-                if (prevCut !== undefined) {
-                  chip.previousLevelCutHundredths = prevCut;
-                  chip.previousLevelCutString = formatSwimTime(prevCut);
+
+            if (chip.hasCut) {
+              const common = {
+                pbHundredths,
+                ageGroup: ageGroupToday,
+                eventDistance,
+                eventStroke,
+                course,
+                sex,
+                set,
+                cuts: lookup,
+              };
+              if (set.kind === "levels") {
+                const result = cutsForLevelsSet(common);
+                chip.reachedLevelName = result.reached?.name ?? null;
+                if (result.next !== null) {
+                  chip.nextLevelName = result.next.level.name;
+                  chip.nextLevelCutHundredths = result.next.cutHundredths;
+                  chip.nextLevelCutString = formatSwimTime(result.next.cutHundredths);
+                  chip.secondsAwayToNext = result.next.secondsAway;
                 }
-              }
-              // Bar fill: how far from previous cut toward next cut. Only
-              // when both endpoints exist — otherwise the UI omits the
-              // bar and renders the gap chip alone.
-              if (
-                chip.previousLevelCutHundredths !== null &&
-                chip.nextLevelCutHundredths !== null &&
-                chip.previousLevelCutHundredths > chip.nextLevelCutHundredths
-              ) {
-                const span =
-                  chip.previousLevelCutHundredths - chip.nextLevelCutHundredths;
-                const dropped = chip.previousLevelCutHundredths - pbHundredths;
-                const raw = (dropped / span) * 100;
-                chip.progressPercent = Math.max(0, Math.min(100, raw));
-              }
-            } else {
-              const result = cutsForQualifyingSet(common);
-              if (result.cut !== null) {
-                if (result.qualified) {
-                  chip.qualifiedLevelName = result.cut.level.name;
-                  chip.qualifiedCutHundredths = result.cut.cutHundredths;
-                  chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
-                } else if (result.secondsAway !== null) {
-                  chip.qualifiedLevelName = null;
-                  chip.qualifiedCutHundredths = result.cut.cutHundredths;
-                  chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
-                  chip.secondsAwayToQualify = result.secondsAway;
+                // Previous-cut lookup: the cut for the reached level.
+                if (result.reached !== null) {
+                  const prevCut = lookup.get({
+                    ageGroupId: ageGroupToday.id,
+                    eventDistance,
+                    eventStroke,
+                    course,
+                    sex,
+                    levelId: result.reached.id,
+                  });
+                  if (prevCut !== undefined) {
+                    chip.previousLevelCutHundredths = prevCut;
+                    chip.previousLevelCutString = formatSwimTime(prevCut);
+                  }
+                }
+                // Bar fill: how far from previous cut toward next cut. Only
+                // when both endpoints exist — otherwise the UI omits the
+                // bar and renders the gap chip alone.
+                if (
+                  chip.previousLevelCutHundredths !== null &&
+                  chip.nextLevelCutHundredths !== null &&
+                  chip.previousLevelCutHundredths > chip.nextLevelCutHundredths
+                ) {
+                  const span =
+                    chip.previousLevelCutHundredths - chip.nextLevelCutHundredths;
+                  const dropped = chip.previousLevelCutHundredths - pbHundredths;
+                  const raw = (dropped / span) * 100;
+                  chip.progressPercent = Math.max(0, Math.min(100, raw));
+                }
+              } else {
+                const result = cutsForQualifyingSet(common);
+                if (result.cut !== null) {
+                  if (result.qualified) {
+                    chip.qualifiedLevelName = result.cut.level.name;
+                    chip.qualifiedCutHundredths = result.cut.cutHundredths;
+                    chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
+                  } else if (result.secondsAway !== null) {
+                    chip.qualifiedLevelName = null;
+                    chip.qualifiedCutHundredths = result.cut.cutHundredths;
+                    chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
+                    chip.secondsAwayToQualify = result.secondsAway;
+                  }
                 }
               }
             }
+            perSet.push(chip);
           }
-          perSet.push(chip);
         }
 
         // ── Meet history for this event ─────────────────────────────
@@ -2599,11 +2612,13 @@ coachSwimmersRouter.get(
           eventDistance,
           eventStroke,
           course,
+          // All four `best*` fields collapse to null for a DQ-only event.
+          // The UI renders a "No valid time yet" header then.
           bestTimeHundredths: pbHundredths,
-          bestTimeString: formatSwimTime(pbHundredths),
-          bestMeetId: pbRow.meetId,
-          bestMeetName: pbRow.meetName,
-          bestSwumOn: pbRow.swumOn,
+          bestTimeString: pbHundredths !== null ? formatSwimTime(pbHundredths) : null,
+          bestMeetId: pbRow?.meetId ?? null,
+          bestMeetName: pbRow?.meetName ?? null,
+          bestSwumOn: pbRow?.swumOn ?? null,
           perSet,
           history,
         });

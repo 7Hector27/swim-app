@@ -416,11 +416,15 @@ export const TimesViewEventCardSchema = z.object({
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
   course: CourseSchema,
-  bestTimeHundredths: z.number().int(),
-  bestTimeString: z.string(),
+  // All four `best*` fields are null when the swimmer has only DQ swims in
+  // this (event, course): there's no PB yet, but the card still renders
+  // the event name and the DQ history so the coach sees the attempt.
+  // `perSet` is empty in that case too — chip logic has no PB to match.
+  bestTimeHundredths: z.number().int().nullable(),
+  bestTimeString: z.string().nullable(),
   bestMeetId: z.string().uuid().nullable(),
   bestMeetName: z.string().nullable(),
-  bestSwumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  bestSwumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   perSet: z.array(TimesViewEventSetChipSchema),
   history: z.array(TimesViewHistoryRowSchema),
 });
