@@ -542,8 +542,33 @@ export {
   CoachNoteResponseSchema,
 } from "./schemas/notes";
 
-export { isValidEvent, VALID_EVENTS } from "./lib/events";
-export type { ValidEventStroke } from "./lib/events";
+export {
+  isValidEvent,
+  VALID_EVENTS,
+  DISTANCES_BY_COURSE,
+  isValidEventForCourse,
+  distanceChipsForCourse,
+} from "./lib/events";
+export type { ValidEventStroke, DistanceChip } from "./lib/events";
+
+export { formatDateRange } from "./lib/formatDateRange";
+
+export type {
+  StandardSetKind,
+  StandardSetSummary,
+  StandardSetListResponse,
+  MeetEntryResponse,
+  MeetEntriesResponse,
+  ReplaceMeetEntriesBody,
+} from "./schemas/standards";
+export {
+  StandardSetKindSchema,
+  StandardSetSummarySchema,
+  StandardSetListResponseSchema,
+  MeetEntryResponseSchema,
+  MeetEntriesResponseSchema,
+  ReplaceMeetEntriesBodySchema,
+} from "./schemas/standards";
 
 export type {
   SwimStroke,

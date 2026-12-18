@@ -51,12 +51,15 @@ const SWIM_ID = "33333333-0000-0000-0000-000000000001";
 
 const now = "2025-01-01T00:00:00.000Z";
 
+const STANDARD_SET_ID = "cccccccc-0000-0000-0000-000000000001";
+
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
   startDate: "2025-03-15",
   endDate: "2025-03-15",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   swimCount: 1,
   createdAt: now,
   updatedAt: now,

@@ -24,12 +24,15 @@ import AddSwimForm from "../content/CoachSwimmerDetailContent/AddSwimForm";
 const SWIMMER_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 const MEET_ID = "bbbbbbbb-0000-0000-0000-000000000002";
 
+const STANDARD_SET_ID = "cccccccc-0000-0000-0000-000000000003";
+
 const testMeet = {
   id: MEET_ID,
   name: "Spring Invitational",
   startDate: "2025-06-15",
   endDate: "2025-06-15",
   course: "scy" as const,
+  standardSetId: STANDARD_SET_ID,
   swimCount: 0,
   createdAt: "2025-05-01T00:00:00Z",
   updatedAt: "2025-05-01T00:00:00Z",

@@ -26,6 +26,7 @@ export const MeetResponseSchema = z.object({
   startDate: z.string(),
   endDate: z.string(),
   course: CourseSchema,
+  standardSetId: z.string().uuid(),
   swimCount: z.number().int().nonnegative(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -33,14 +34,19 @@ export const MeetResponseSchema = z.object({
 export type MeetResponse = z.infer<typeof MeetResponseSchema>;
 
 // `endDate` is optional on create; server defaults to `startDate` so a
-// single-day meet needs only one date from the client. Phase 3 updates the UI
-// to always send both.
+// single-day meet needs only one date from the client. `entries` is the
+// initial who's-swimming list (deduped server-side); empty or omitted leaves
+// the meet with no entries. `standardSetId` picks which standards set the
+// meet renders chips against; omitted → server defaults to the active
+// 'usa-swimming' set on `startDate`, so inline-create flows keep working.
 export const CreateMeetBodySchema = z
   .object({
     name: z.string().min(1),
     startDate: IsoDate,
     endDate: IsoDate.optional(),
     course: CourseSchema,
+    standardSetId: z.string().uuid().optional(),
+    entries: z.array(z.string().uuid()).optional(),
   })
   .refine(
     (body) => body.endDate === undefined || body.endDate >= body.startDate,
