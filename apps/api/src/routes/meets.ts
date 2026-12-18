@@ -1048,6 +1048,8 @@ meetsRouter.post(
       swimId: string;
       timeHundredths: number | null | undefined;
       isDq: boolean | undefined;
+      eventDistance: number | undefined;
+      eventStroke: SwimStroke | undefined;
     }
     const preparedPatches: PreparedPatch[] = [];
     body.patches.forEach((patch, index) => {
@@ -1064,10 +1066,21 @@ meetsRouter.post(
         }
         timeHundredths = parsed;
       }
+      // If either side of the event tuple is set, the other side is implied
+      // (we fill it in from the existing swim before applying). We only
+      // pre-reject here if both sides are set and the combination is bad.
+      if (patch.eventDistance !== undefined && patch.eventStroke !== undefined) {
+        if (!isValidEvent(patch.eventDistance, patch.eventStroke)) {
+          rowErrors.push({ phase: "patch", index, error: "invalid_event" });
+          return;
+        }
+      }
       preparedPatches.push({
         swimId: patch.swimId,
         timeHundredths,
         isDq: patch.isDq,
+        eventDistance: patch.eventDistance,
+        eventStroke: patch.eventStroke,
       });
     });
 
@@ -1162,6 +1175,8 @@ meetsRouter.post(
               id: meetSwims.id,
               timeHundredths: meetSwims.timeHundredths,
               isDq: meetSwims.isDq,
+              eventDistance: meetSwims.eventDistance,
+              eventStroke: meetSwims.eventStroke,
             })
             .from(meetSwims)
             .where(
@@ -1184,9 +1199,20 @@ meetsRouter.post(
             txRowErrors.push({ phase: "patch", index, error: "time_required_unless_dq" });
             continue;
           }
+          const nextDistance = patch.eventDistance ?? current.eventDistance;
+          const nextStroke = patch.eventStroke ?? current.eventStroke;
+          if (
+            (patch.eventDistance !== undefined || patch.eventStroke !== undefined) &&
+            !isValidEvent(nextDistance, nextStroke)
+          ) {
+            txRowErrors.push({ phase: "patch", index, error: "invalid_event" });
+            continue;
+          }
           const updates: Partial<typeof meetSwims.$inferInsert> = {};
           if (patch.timeHundredths !== undefined) updates.timeHundredths = patch.timeHundredths;
           if (patch.isDq !== undefined) updates.isDq = patch.isDq;
+          if (patch.eventDistance !== undefined) updates.eventDistance = patch.eventDistance;
+          if (patch.eventStroke !== undefined) updates.eventStroke = patch.eventStroke;
           const rows = await tx
             .update(meetSwims)
             .set(updates)
@@ -1410,6 +1436,24 @@ meetsRouter.get(
     const cutLookup: CutLookup = { get: (key) => cutMap.get(makeCutKey(key)) };
     const cutsBySet = new Map<string, CutLookup>([[resolvedSet.id, cutLookup]]);
 
+    // Which (ageGroupId, event, course, sex) tuples have at least one cut
+    // defined? Drives the "No X cut for 5-6" note on rows where the set
+    // doesn't even publish a cut for that combination — different from the
+    // "below B" case where a cut exists and just wasn't made yet.
+    const hasCutByEvent = new Set<string>();
+    const makeEventKey = (
+      ageGroupId: string,
+      distance: number,
+      stroke: SwimStroke,
+      course: Course,
+      sex: Sex,
+    ): string => `${ageGroupId}|${distance}|${stroke}|${course}|${sex}`;
+    for (const cut of cutRows) {
+      hasCutByEvent.add(
+        makeEventKey(cut.ageGroupId, cut.eventDistance, cut.eventStroke, cut.course, cut.sex),
+      );
+    }
+
     // Scope of swimmers we need PB-before for: everyone entered + anyone
     // who already has a swim here.
     const swimmerIds = Array.from(
@@ -1571,6 +1615,12 @@ meetsRouter.get(
         if (isPbAtThisMeet) hasPbAtThisMeet = true;
         if (isNewLevelAtThisMeet || isNewlyQualifiedAtThisMeet) hasNewCutAtThisMeet = true;
 
+        const hasCutForEvent =
+          ageGroup !== null &&
+          hasCutByEvent.has(
+            makeEventKey(ageGroup.id, swim.eventDistance, swim.eventStroke, swim.course, bag.sex),
+          );
+
         return {
           swimId: swim.id,
           eventDistance: swim.eventDistance,
@@ -1582,6 +1632,7 @@ meetsRouter.get(
           pbBeforeTimeHundredths,
           pbBeforeTimeString,
           isPbAtThisMeet,
+          hasCutForEvent,
           reachedLevelName,
           isNewLevelAtThisMeet,
           nextLevelName,

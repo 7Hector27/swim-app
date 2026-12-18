@@ -133,16 +133,25 @@ export const SaveSwimmerMeetCreateRowSchema = z
 export type SaveSwimmerMeetCreateRow = z.infer<typeof SaveSwimmerMeetCreateRowSchema>;
 
 // An already-saved swim being edited. `swimId` must point at a swim
-// belonging to this (meet, swimmer).
+// belonging to this (meet, swimmer). `eventDistance` + `eventStroke` let
+// the coach fix a mistagged event (e.g. 50 Free → 50 Back) without
+// deleting and re-adding.
 export const SaveSwimmerMeetPatchRowSchema = z
   .object({
     swimId: z.string().uuid(),
+    eventDistance: z.number().int().positive().optional(),
+    eventStroke: z.enum(["free", "back", "breast", "fly", "im"]).optional(),
     timeString: z.string().min(1).optional(),
     isDq: z.boolean().optional(),
   })
-  .refine((row) => row.timeString !== undefined || row.isDq !== undefined, {
-    message: "patch_requires_field",
-  });
+  .refine(
+    (row) =>
+      row.timeString !== undefined ||
+      row.isDq !== undefined ||
+      row.eventDistance !== undefined ||
+      row.eventStroke !== undefined,
+    { message: "patch_requires_field" },
+  );
 export type SaveSwimmerMeetPatchRow = z.infer<typeof SaveSwimmerMeetPatchRowSchema>;
 
 // Full-screen save body. Server applies deletes, then patches, then creates
@@ -195,6 +204,10 @@ export const MeetResultEventRowSchema = z.object({
   // True when this swim beat the PB going in — the UI shows a "PB, down X"
   // chip. False for DQs and slower/equal swims.
   isPbAtThisMeet: z.boolean(),
+  // Does the meet's set define any cut for this (event, stroke, course,
+  // sex, age group)? False means "no X cut for 5-6" — distinct from
+  // "below B" (cut exists, swimmer hasn't hit it).
+  hasCutForEvent: z.boolean(),
   // Levels-set chips. `reachedLevelName` is the current level after this
   // swim; `isNewLevelAtThisMeet` is true when the PB-going-in level was
   // lower (or absent) — the mock's "New BB cut" accent chip.
