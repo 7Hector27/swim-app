@@ -1,6 +1,7 @@
 import {
   MeetEntriesResponseSchema,
   MeetResponseSchema,
+  MeetResultsResponseSchema,
   MeetWithSwimsResponseSchema,
   MeetSwimsResponseSchema,
   PbsBeforeMeetResponseSchema,
@@ -9,6 +10,7 @@ import {
   SwimmerBestsResponseSchema,
   type MeetEntriesResponse,
   type MeetResponse,
+  type MeetResultsResponse,
   type MeetWithSwimsResponse,
   type MeetSwimsResponse,
   type PbsBeforeMeetResponse,
@@ -136,6 +138,32 @@ export async function fetchStandardSetDetail(
       return { ok: false, status: 500 };
     }
     return { ok: true, set: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchMeetResultsResult =
+  | { ok: true; data: MeetResultsResponse }
+  | { ok: false; status: number };
+
+export async function fetchMeetResults(
+  meetId: string,
+  accessToken: string,
+): Promise<FetchMeetResultsResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/results`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = MeetResultsResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchMeetResults: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, data: parsed.data };
   } catch {
     return { ok: false, status: 500 };
   }

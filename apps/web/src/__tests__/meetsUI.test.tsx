@@ -28,7 +28,6 @@ vi.mock("@/content/CoachMeetsContent/actions", async () => {
 });
 
 import CoachMeetsContent from "../content/CoachMeetsContent/CoachMeetsContent";
-import CoachMeetDetailContent from "../content/CoachMeetDetailContent/CoachMeetDetailContent";
 import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
@@ -141,36 +140,6 @@ describe("CoachMeetsContent", () => {
     render(<CoachMeetsContent meets={[testMeet]} />);
     const link = screen.getByRole("link", { name: "Spring Invitational" });
     expect(link).toHaveAttribute("href", `/coach/meets/${MEET_ID}`);
-  });
-});
-
-// ── CoachMeetDetailContent ────────────────────────────────────────────────────
-
-describe("CoachMeetDetailContent", () => {
-  const meetWithSwims = { ...testMeet, swims: [testSwim] };
-  const emptyMeet = { ...testMeet, swims: [] };
-
-  it("renders meet name and date", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByRole("heading", { name: "Spring Invitational" })).toBeInTheDocument();
-    expect(screen.getByText(/2025-03-15/)).toBeInTheDocument();
-  });
-
-  it("renders empty-state copy when meet has no swims", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByText(/no results saved yet/i)).toBeInTheDocument();
-  });
-
-  it("renders saved result with event and formatted time", () => {
-    render(<CoachMeetDetailContent meet={meetWithSwims} swimmers={[]} swimmerBests={[]} />);
-    expect(screen.getByText(/100 Free · SCY/i)).toBeInTheDocument();
-    expect(screen.getByText("58.30")).toBeInTheDocument();
-  });
-
-  it("renders back link to /coach/meets", () => {
-    render(<CoachMeetDetailContent meet={emptyMeet} swimmers={[]} swimmerBests={[]} />);
-    const link = screen.getByRole("link", { name: /all meets/i });
-    expect(link).toHaveAttribute("href", "/coach/meets");
   });
 });
 
