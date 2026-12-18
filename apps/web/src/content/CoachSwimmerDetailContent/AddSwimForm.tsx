@@ -50,6 +50,7 @@ export default function AddSwimForm({
   const [timeHundredths, setTimeHundredths] = useState<number | null>(null);
   const [swumOn, setSwumOn] = useState<string>("");
   const [meetId, setMeetId] = useState<string>("");
+  const [isDq, setIsDq] = useState<boolean>(false);
 
   // Inline, per-field validation errors. Nothing in `handleValidate` clears
   // a typed value — these only toggle the error text + which field pulls
@@ -81,8 +82,11 @@ export default function AddSwimForm({
   const matchingBest = personalBests.find(
     (pb) => pb.eventDistance === distance && pb.eventStroke === stroke && pb.course === course,
   );
+  // DQ swims don't set PBs or participate in deviation warnings — the coach
+  // may enter a measured time alongside DQ for the record, but it isn't a
+  // comparison point.
   const deviation =
-    matchingBest !== undefined && timeHundredths !== null
+    !isDq && matchingBest !== undefined && timeHundredths !== null
       ? deviationFromBest(timeHundredths, matchingBest.timeHundredths)
       : null;
   const deviationWarning =
@@ -132,14 +136,16 @@ export default function AddSwimForm({
       setMeetError(null);
     }
 
-    if (
-      timeHundredths === null ||
-      timeHundredths <= 0 ||
-      timeHundredths > MAX_SWIM_HUNDREDTHS ||
-      !isValidEvent(distance, stroke)
-    ) {
-      const message =
-        timeHundredths === null || timeHundredths <= 0 ? "Enter a time" : "That time is out of range";
+    // DQ swims: a measured time is optional, but if one was typed it still
+    // has to be in range + the event has to be valid.
+    const timeMissing = timeHundredths === null || timeHundredths <= 0;
+    const timeOutOfRange =
+      timeHundredths !== null && (timeHundredths <= 0 || timeHundredths > MAX_SWIM_HUNDREDTHS);
+    const invalidEvent = !isValidEvent(distance, stroke);
+    const timeInvalid =
+      (isDq ? false : timeMissing) || timeOutOfRange || invalidEvent;
+    if (timeInvalid) {
+      const message = timeMissing ? "Enter a time" : "That time is out of range";
       setTimeError(message);
       hasError = true;
       if (focus === null) focus = () => setTimeFocusKey((tick) => tick + 1);
@@ -176,6 +182,7 @@ export default function AddSwimForm({
       <input type="hidden" name="timeString" value={timeHundredths === null ? "" : formatSwimTime(timeHundredths)} />
       <input type="hidden" name="swumOn" value={swumOn} />
       <input type="hidden" name="meetId" value={meetId} />
+      <input type="hidden" name="isDq" value={isDq ? "true" : "false"} />
 
       <EventPicker
         stroke={stroke}
@@ -186,18 +193,43 @@ export default function AddSwimForm({
 
       <div className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:gap-5">
         <div className="flex flex-col gap-2">
-          <TimeInput
-            size="lg"
-            value={timeHundredths}
-            focusKey={timeFocusKey}
-            onChange={(next) => {
-              setTimeHundredths(next);
-              setTimeError(null);
-            }}
-          />
+          <div className="flex items-end gap-3 flex-wrap">
+            <TimeInput
+              size="lg"
+              value={timeHundredths}
+              focusKey={timeFocusKey}
+              onChange={(next) => {
+                setTimeHundredths(next);
+                setTimeError(null);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setIsDq((prev) => {
+                  const next = !prev;
+                  if (next) setTimeError(null);
+                  return next;
+                });
+              }}
+              aria-pressed={isDq}
+              className={`inline-flex items-center justify-center px-3 min-h-[44px] text-xs font-semibold rounded-button border ${
+                isDq
+                  ? "bg-warning/15 border-warning text-warning"
+                  : "border-border text-text-secondary"
+              }`}
+            >
+              DQ
+            </button>
+          </div>
           {timeError !== null && (
             <p role="alert" className="text-xs text-danger">
               {timeError}
+            </p>
+          )}
+          {isDq && (
+            <p className="text-xs text-text-secondary">
+              Disqualified. Time is optional and this swim won't count toward PBs or cuts.
             </p>
           )}
         </div>

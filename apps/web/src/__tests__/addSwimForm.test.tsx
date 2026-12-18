@@ -144,6 +144,70 @@ describe("AddSwimForm — deviation warning", () => {
   });
 });
 
+describe("AddSwimForm — DQ toggle", () => {
+  it("skips the 'Enter a time' check when DQ is on and submits isDq=true with no time", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddSwimForm
+        swimmerId={SWIMMER_ID}
+        swimmerName="Alex"
+        meets={[testMeet]}
+        personalBests={[]}
+        onSuccess={() => {}}
+      />,
+    );
+
+    // Toggle DQ on.
+    const dq = screen.getByRole("button", { name: /^dq$/i });
+    await user.click(dq);
+    expect(dq).toHaveAttribute("aria-pressed", "true");
+
+    // Fill the non-time required fields, leave time empty.
+    await user.selectOptions(screen.getByLabelText("Meet"), MEET_ID);
+    const date = screen.getByLabelText(/^date$/i) as HTMLInputElement;
+    fireEvent.change(date, { target: { value: "2025-06-15" } });
+
+    // Tap Save. "Enter a time" must not appear — DQ makes it optional.
+    const save = screen.getByRole("button", { name: /save time/i });
+    await user.click(save);
+    const alerts = screen.queryAllByRole("alert");
+    expect(alerts.some((el) => el.textContent?.includes("Enter a time"))).toBe(false);
+
+    // The isDq hidden input carries through to the submitted FormData.
+    const hidden = document.querySelector<HTMLInputElement>('input[name="isDq"]');
+    expect(hidden?.value).toBe("true");
+    // The time hidden input is empty, so the server action will treat it
+    // as "no measured time" and pair it with isDq=true.
+    const timeHidden = document.querySelector<HTMLInputElement>('input[name="timeString"]');
+    expect(timeHidden?.value).toBe("");
+  });
+
+  it("does not show the deviation warning for a DQ swim even when the typed time is far off the PB", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddSwimForm
+        swimmerId={SWIMMER_ID}
+        swimmerName="Alex"
+        meets={[testMeet]}
+        personalBests={[basePB]}
+        onSuccess={() => {}}
+      />,
+    );
+
+    // 100 Free so the PB matches. Then DQ, then type 1:30.00 (50% slower).
+    await user.click(screen.getByRole("radio", { name: "100" }));
+    await user.click(screen.getByRole("button", { name: /^dq$/i }));
+    await user.click(screen.getByLabelText("Minutes"));
+    await user.keyboard("1");
+    await user.click(screen.getByLabelText("Seconds"));
+    await user.keyboard("30");
+    await user.click(screen.getByLabelText("Hundredths"));
+    await user.keyboard("00");
+
+    expect(screen.queryByTestId("deviation-warning")).not.toBeInTheDocument();
+  });
+});
+
 describe("AddSwimForm — no-clear-on-error rule", () => {
   it("keeps typed fields intact when the action returns an error state", async () => {
     const user = userEvent.setup();
