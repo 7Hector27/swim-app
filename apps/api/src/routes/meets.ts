@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
-import { meetSwims, meets, swimmers } from "../db/schema";
+import { meetEntries, meetSwims, meets, standardSets, swimmers } from "../db/schema";
 import { isActiveSwimmer } from "../db/queries";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -12,15 +12,21 @@ import type {
   CreateMeetBody,
   CreateMeetSwimsBatchBody,
   MeetDetailSwimResponse,
+  MeetEntriesResponse,
+  MeetEntryResponse,
   MeetResponse,
   MeetWithSwimsResponse,
   PatchMeetBody,
+  ReplaceMeetEntriesBody,
+  StandardSetListResponse,
+  StandardSetSummary,
 } from "@swim-app/shared";
 import {
   CreateMeetBodySchema,
   CreateMeetSwimsBatchBodySchema,
   MAX_SWIM_HUNDREDTHS,
   PatchMeetBodySchema,
+  ReplaceMeetEntriesBodySchema,
   isValidEvent,
 } from "@swim-app/shared";
 
@@ -69,6 +75,7 @@ meetsRouter.get(
       startDate: row.startDate,
       endDate: row.endDate,
       course: row.course,
+      standardSetId: row.standardSetId,
       swimCount: countByMeet.get(row.id) ?? 0,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -88,18 +95,75 @@ meetsRouter.post(
 
     const endDate = body.endDate ?? body.startDate;
 
-    const rows = await db
-      .insert(meets)
-      .values({
-        name: body.name,
-        startDate: body.startDate,
-        endDate,
-        course: body.course,
-        createdBy: req.profile.id,
-      })
-      .returning();
+    // Resolve standard set: explicit id if sent; otherwise the active
+    // 'usa-swimming' set whose validity window contains startDate.
+    let standardSetId = body.standardSetId;
+    if (standardSetId === undefined) {
+      const defaults = await db
+        .select({ id: standardSets.id })
+        .from(standardSets)
+        .where(
+          and(
+            eq(standardSets.key, "usa-swimming"),
+            sql`${body.startDate} between ${standardSets.validFrom} and ${standardSets.validTo}`,
+          ),
+        )
+        .limit(1);
+      if (!defaults[0]) {
+        res.status(422).json({ error: "no_default_standard_set" });
+        return;
+      }
+      standardSetId = defaults[0].id;
+    }
 
-    const created = rows[0]!;
+    // Dedupe + validate entry swimmerIds inside the same transaction as the
+    // meet row so a bad swimmer fails the whole create — no half-built meet
+    // with a missing roster.
+    const entrySwimmerIds = Array.from(new Set(body.entries ?? []));
+
+    const created = await db.transaction(async (tx) => {
+      if (entrySwimmerIds.length > 0) {
+        const validSwimmers = await tx
+          .select({ id: swimmers.id })
+          .from(swimmers)
+          .where(and(inArray(swimmers.id, entrySwimmerIds), isActiveSwimmer));
+        if (validSwimmers.length !== entrySwimmerIds.length) {
+          throw new Error("invalid_swimmer");
+        }
+      }
+
+      const inserted = await tx
+        .insert(meets)
+        .values({
+          name: body.name,
+          startDate: body.startDate,
+          endDate,
+          course: body.course,
+          standardSetId: standardSetId!,
+          createdBy: req.profile.id,
+        })
+        .returning();
+      const meetRow = inserted[0]!;
+
+      if (entrySwimmerIds.length > 0) {
+        await tx.insert(meetEntries).values(
+          entrySwimmerIds.map((swimmerId) => ({
+            meetId: meetRow.id,
+            swimmerId,
+            createdBy: req.profile.id,
+          })),
+        );
+      }
+      return meetRow;
+    }).catch((err: unknown) => {
+      if (err instanceof Error && err.message === "invalid_swimmer") return null;
+      throw err;
+    });
+
+    if (!created) {
+      res.status(422).json({ error: "invalid_swimmer" });
+      return;
+    }
 
     const responseBody: MeetResponse = {
       id: created.id,
@@ -107,6 +171,7 @@ meetsRouter.post(
       startDate: created.startDate,
       endDate: created.endDate,
       course: created.course,
+      standardSetId: created.standardSetId,
       swimCount: 0,
       createdAt: created.createdAt.toISOString(),
       updatedAt: created.updatedAt.toISOString(),
@@ -259,6 +324,7 @@ meetsRouter.patch(
       startDate: row.startDate,
       endDate: row.endDate,
       course: row.course,
+      standardSetId: row.standardSetId,
       swimCount: countRows[0]?.count ?? 0,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -455,5 +521,138 @@ meetsRouter.delete(
     }
 
     res.status(200).json({ ok: true, deletedSwims: result.deletedSwims.length });
+  }),
+);
+
+// ── GET /standards/sets ──────────────────────────────────────────────────────
+// Lists standards sets whose validity window contains `onDate` (default:
+// today). The new-meet form uses this to populate the "Standard set" picker.
+const StandardSetsQuerySchema = z.object({
+  onDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+meetsRouter.get(
+  "/standards/sets",
+  validate({ query: StandardSetsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const query = req.query as { onDate?: string };
+    const onDate = query.onDate ?? new Date().toISOString().slice(0, 10);
+
+    const rows = await db
+      .select()
+      .from(standardSets)
+      .where(sql`${onDate} between ${standardSets.validFrom} and ${standardSets.validTo}`)
+      .orderBy(asc(standardSets.name));
+
+    const sets: StandardSetSummary[] = rows.map((row) => ({
+      id: row.id,
+      key: row.key,
+      name: row.name,
+      kind: row.kind,
+      validFrom: row.validFrom,
+      validTo: row.validTo,
+    }));
+    const response: StandardSetListResponse = { sets };
+    res.json(response);
+  }),
+);
+
+// ── GET /meets/:id/entries ───────────────────────────────────────────────────
+
+meetsRouter.get(
+  "/meets/:id/entries",
+  validate({ params: MeetIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: meetId } = req.params as { id: string };
+
+    const meetRow = await db.select({ id: meets.id }).from(meets).where(eq(meets.id, meetId)).limit(1);
+    if (!meetRow[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const rows = await db
+      .select({
+        id: meetEntries.id,
+        meetId: meetEntries.meetId,
+        swimmerId: meetEntries.swimmerId,
+        createdAt: meetEntries.createdAt,
+      })
+      .from(meetEntries)
+      .innerJoin(swimmers, eq(swimmers.id, meetEntries.swimmerId))
+      .where(and(eq(meetEntries.meetId, meetId), isNull(swimmers.archivedAt)))
+      .orderBy(asc(meetEntries.createdAt));
+
+    const entries: MeetEntryResponse[] = rows.map((row) => ({
+      id: row.id,
+      meetId: row.meetId,
+      swimmerId: row.swimmerId,
+      createdAt: row.createdAt.toISOString(),
+    }));
+    const response: MeetEntriesResponse = { entries };
+    res.json(response);
+  }),
+);
+
+// ── PUT /meets/:id/entries ───────────────────────────────────────────────────
+// Full replacement of the roster. Deletes existing entries for the meet and
+// inserts the given swimmerIds (deduped). Empty array clears the list.
+
+meetsRouter.put(
+  "/meets/:id/entries",
+  validate({ params: MeetIdParamsSchema, body: ReplaceMeetEntriesBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: meetId } = req.params as { id: string };
+    const body = req.body as ReplaceMeetEntriesBody;
+    const swimmerIds = Array.from(new Set(body.swimmerIds));
+
+    const meetRow = await db.select({ id: meets.id }).from(meets).where(eq(meets.id, meetId)).limit(1);
+    if (!meetRow[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      if (swimmerIds.length > 0) {
+        const valid = await tx
+          .select({ id: swimmers.id })
+          .from(swimmers)
+          .where(and(inArray(swimmers.id, swimmerIds), isActiveSwimmer));
+        if (valid.length !== swimmerIds.length) {
+          throw new Error("invalid_swimmer");
+        }
+      }
+
+      await tx.delete(meetEntries).where(eq(meetEntries.meetId, meetId));
+      if (swimmerIds.length === 0) return [];
+
+      return tx
+        .insert(meetEntries)
+        .values(
+          swimmerIds.map((swimmerId) => ({
+            meetId,
+            swimmerId,
+            createdBy: req.profile.id,
+          })),
+        )
+        .returning();
+    }).catch((err: unknown) => {
+      if (err instanceof Error && err.message === "invalid_swimmer") return null;
+      throw err;
+    });
+
+    if (result === null) {
+      res.status(422).json({ error: "invalid_swimmer" });
+      return;
+    }
+
+    const entries: MeetEntryResponse[] = result.map((row) => ({
+      id: row.id,
+      meetId: row.meetId,
+      swimmerId: row.swimmerId,
+      createdAt: row.createdAt.toISOString(),
+    }));
+    const response: MeetEntriesResponse = { entries };
+    res.json(response);
   }),
 );
