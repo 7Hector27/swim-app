@@ -628,6 +628,38 @@ export const poolClosures = pgTable(
   ],
 ).enableRLS();
 
+// Recurring closure of a named pool keyed on month+day pairs so the rule
+// survives year boundaries without the coach re-entering it. A row where
+// (start_month, start_day) <= (end_month, end_day) covers a single-year
+// window (e.g. Jun 1 to Sep 30). A row where the pair wraps (e.g.
+// Nov 1 to Feb 28) covers Nov 1 through Dec 31 of one year AND Jan 1
+// through Feb 28 of the next; the shared `yearlyClosureCoversDate`
+// helper owns that semantic + the leap-year clamp. Same home-pool rule
+// as one-off closures: the API rejects inserts that point at a
+// household-scoped location.
+export const poolClosuresYearly = pgTable(
+  "pool_closures_yearly",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    locationId: uuid("location_id").notNull().references(() => lessonLocations.id, { onDelete: "cascade" }),
+    startMonth: integer("start_month").notNull(),
+    startDay: integer("start_day").notNull(),
+    endMonth: integer("end_month").notNull(),
+    endDay: integer("end_day").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check("pool_closures_yearly_start_month_valid", sql`${table.startMonth} BETWEEN 1 AND 12`),
+    check("pool_closures_yearly_start_day_valid", sql`${table.startDay} BETWEEN 1 AND 31`),
+    check("pool_closures_yearly_end_month_valid", sql`${table.endMonth} BETWEEN 1 AND 12`),
+    check("pool_closures_yearly_end_day_valid", sql`${table.endDay} BETWEEN 1 AND 31`),
+    check("pool_closures_yearly_note_length", sql`${table.note} IS NULL OR char_length(${table.note}) <= 500`),
+    index("pool_closures_yearly_location_idx").on(table.locationId),
+  ],
+).enableRLS();
+
 // ── Coach bulk cancellations (ADR 033) ────────────────────────────────────────
 
 // One row per coach invocation of the bulk-cancel flow. Owns the per-household

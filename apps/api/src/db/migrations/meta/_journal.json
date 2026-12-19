@@ -771,6 +771,13 @@
       "when": 1797649062849,
       "tag": "0109_lesson_locations_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797649681000,
+      "tag": "0110_pool_closures_yearly",
+      "breakpoints": true
     }
   ]
 }

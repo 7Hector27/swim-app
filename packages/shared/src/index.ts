@@ -274,6 +274,15 @@ export {
 } from "./schemas/skills";
 
 export { calculateAge } from "./lib/calculateAge";
+export { yearlyClosureCoversDate } from "./lib/yearlyClosureCoversDate";
+export type { YearlyClosureRule } from "./lib/yearlyClosureCoversDate";
+export { resolveDefaultPool } from "./lib/resolveDefaultPool";
+export type {
+  ResolvablePool,
+  ResolvableClosure,
+  ResolvableYearlyClosure,
+  ResolveDefaultPoolInput,
+} from "./lib/resolveDefaultPool";
 export { todayLA } from "./lib/todayLA";
 export { isSafeReturnTo } from "./lib/isSafeReturnTo";
 export {
