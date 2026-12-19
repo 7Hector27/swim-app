@@ -71,6 +71,8 @@ vi.mock("../lib/availabilityQueries", () => ({
   fetchAvailabilityDefaults: async () => null,
   fetchPoolClosures: async () => [],
   selectClosuresForLocation: () => [],
+  fetchPoolClosuresYearly: async () => [],
+  selectYearlyClosuresForLocation: () => [],
 }));
 
 vi.mock("../lib/lessonApproval", () => ({
