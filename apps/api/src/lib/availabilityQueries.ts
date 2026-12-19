@@ -1,5 +1,5 @@
 import { db } from "../db/client";
-import { availabilityConfig, poolClosures } from "../db/schema";
+import { availabilityConfig, poolClosures, poolClosuresYearly } from "../db/schema";
 import type { DefaultHours } from "./effectiveHours";
 
 function toHHMM(time: string): string {
@@ -50,4 +50,44 @@ export function selectClosuresForLocation(
   return closures
     .filter((closure) => closure.locationId === locationId)
     .map((closure) => ({ startDate: closure.startDate, endDate: closure.endDate }));
+}
+
+export interface PoolClosureYearlyForSlots {
+  locationId: string;
+  startMonth: number;
+  startDay: number;
+  endMonth: number;
+  endDay: number;
+  note: string | null;
+}
+
+// Companion loader for the recurring closure table. Same reasoning as
+// the one-off closure loader: dozens of rows at most, cheaper to fetch
+// the full set and filter in process than to join per lookup.
+export async function fetchPoolClosuresYearly(
+  conn: Pick<typeof db, "select"> = db,
+): Promise<PoolClosureYearlyForSlots[]> {
+  const rows = await conn.select().from(poolClosuresYearly);
+  return rows.map((row) => ({
+    locationId: row.locationId,
+    startMonth: row.startMonth,
+    startDay: row.startDay,
+    endMonth: row.endMonth,
+    endDay: row.endDay,
+    note: row.note,
+  }));
+}
+
+export function selectYearlyClosuresForLocation(
+  yearlyClosures: PoolClosureYearlyForSlots[],
+  locationId: string,
+): { startMonth: number; startDay: number; endMonth: number; endDay: number }[] {
+  return yearlyClosures
+    .filter((closure) => closure.locationId === locationId)
+    .map((closure) => ({
+      startMonth: closure.startMonth,
+      startDay: closure.startDay,
+      endMonth: closure.endMonth,
+      endDay: closure.endDay,
+    }));
 }

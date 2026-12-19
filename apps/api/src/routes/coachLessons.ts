@@ -33,6 +33,7 @@ import {
   MarkNoShowBodySchema,
   UndoNoShowBodySchema,
   closureCoversDate,
+  yearlyClosureCoversDate,
   priceForLesson,
   type LessonDurationMinutes,
   type SwimmerCount,
@@ -84,7 +85,12 @@ import {
   SYSTEM_ACTOR_ID,
 } from "../services/balance";
 import { computeAvailableSlots, mergeSlotWindows } from "../lib/slots";
-import { fetchPoolClosures, selectClosuresForLocation } from "../lib/availabilityQueries";
+import {
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+  selectClosuresForLocation,
+  selectYearlyClosuresForLocation,
+} from "../lib/availabilityQueries";
 import { z } from "zod";
 
 export const coachLessonsRouter = Router();
@@ -184,7 +190,7 @@ coachLessonsRouter.get(
     }
 
     // 3. Load config + buffers + blocked times + closures + existing lessons + seasons + overrides for slot computation.
-    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows] =
+    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows, yearlyClosureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(travelBufferOverrides),
@@ -208,6 +214,7 @@ coachLessonsRouter.get(
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
         fetchPoolClosures(),
+        fetchPoolClosuresYearly(),
       ]);
 
     // 4. Build schedule items.
@@ -359,6 +366,7 @@ coachLessonsRouter.get(
           })),
           blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
           poolClosures: selectClosuresForLocation(closureRows, pool.id),
+          yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, pool.id),
           travelBufferOverrides: bufferRows.map((row) => ({
             fromLocationId: row.fromLocationId,
             toLocationId: row.toLocationId,
@@ -1844,7 +1852,7 @@ coachLessonsRouter.post(
     const laDateStr = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
 
     // ── Fetch availability data for warning computation ───────────────────────
-    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows] =
+    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(availabilitySeasons),
@@ -1863,6 +1871,7 @@ coachLessonsRouter.post(
           // narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
         fetchPoolClosures(),
+        fetchPoolClosuresYearly(),
       ]);
     const config = configRows[0];
     if (!config) {
@@ -1877,9 +1886,12 @@ coachLessonsRouter.post(
     // travel-buffer warnings, not a pool that is physically closed. Any
     // overlap short-circuits with a 422 before the balance lock + insert.
     const laClosures = selectClosuresForLocation(closureRows, body.locationId);
-    if (laClosures.some((closure) =>
+    const laYearlyClosures = selectYearlyClosuresForLocation(yearlyClosureRows, body.locationId);
+    const closedOneOff = laClosures.some((closure) =>
       closureCoversDate({ startDate: closure.startDate, endDate: closure.endDate }, laDateStr),
-    )) {
+    );
+    const closedYearly = laYearlyClosures.some((rule) => yearlyClosureCoversDate(rule, laDateStr));
+    if (closedOneOff || closedYearly) {
       res.status(422).json({ error: "pool_closed" });
       return;
     }
