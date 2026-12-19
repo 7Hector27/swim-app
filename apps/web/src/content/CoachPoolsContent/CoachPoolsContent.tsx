@@ -655,7 +655,7 @@ export default function CoachPoolsContent({
         kind: "info",
       });
     } else {
-      setToast({ message: "Still no open pool — try again after closing one.", kind: "warning" });
+      setToast({ message: "Still no open pool. Try again after closing one.", kind: "warning" });
     }
   }
 
