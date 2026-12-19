@@ -35,9 +35,14 @@ function makeEntry(index: number): BalanceHistoryEntry {
     runningBalanceCents: (index + 1) * 100,
     createdAt: `2026-11-${String(day).padStart(2, "0")}T18:00:00+00:00`,
     displayType: `Entry ${index}`,
+    lessonId: null,
     lessonStartsAt: null,
     lessonDurationMinutes: null,
+    lessonType: null,
     lessonSwimmerNames: null,
+    lessonLocationName: null,
+    packageTier: null,
+    cardLast4: null,
   };
 }
 

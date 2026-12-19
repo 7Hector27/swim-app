@@ -1975,6 +1975,18 @@ export const householdBalanceLedger = pgTable(
     // this refund offsets. NULL for every other entry type. The partial
     // UNIQUE below enforces "one refund per charge".
     refundOfLedgerId: uuid("refund_of_ledger_id").references((): AnyPgColumn => householdBalanceLedger.id),
+    // Human-readable package name on package_purchase / package_bonus
+    // rows ("cannonball" or "deep_end"). NULL on every other entry type,
+    // and NULL on package rows written before this column existed. The
+    // check below enforces the scope.
+    packageTier: text("package_tier"),
+    // Last four digits of the card that funded a card_topup /
+    // package_purchase / package_bonus row, read from the expanded
+    // payment method on the webhook's session retrieve. NULL when the
+    // card wasn't resolvable (non-card payment method, retrieve did not
+    // expand it, or the row pre-dates this column). Non-Stripe entry
+    // types must be NULL.
+    cardLast4: text("card_last4"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -2085,6 +2097,25 @@ export const householdBalanceLedger = pgTable(
     uniqueIndex("balance_ledger_refund_of_uq")
       .on(table.refundOfLedgerId)
       .where(sql`entry_type = 'refund_to_balance'`),
+    // package_tier is set only on package rows. NULL is always allowed
+    // because historical rows pre-date the column.
+    check(
+      "balance_ledger_package_tier_scope_valid",
+      sql`(
+        ${table.packageTier} IS NULL
+        OR ${table.entryType} IN ('package_purchase', 'package_bonus')
+      )`,
+    ),
+    // card_last4 is set only on Stripe-paid rows; must be four digits
+    // when present. NULL is always allowed (historical rows and non-
+    // card payment methods).
+    check(
+      "balance_ledger_card_last4_scope_valid",
+      sql`(
+        ${table.cardLast4} IS NULL
+        OR (${table.entryType} IN ('card_topup', 'package_purchase', 'package_bonus') AND ${table.cardLast4} ~ '^[0-9]{4}$')
+      )`,
+    ),
   ],
 ).enableRLS();
 

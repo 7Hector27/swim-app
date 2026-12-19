@@ -35,6 +35,7 @@ import {
 import { db } from "../db/client";
 import { householdBalanceLedger } from "../db/schema";
 import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
+import { isPackageTier } from "../lib/ledgerFieldTypes";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { requireCurrentPolicyAcceptance } from "../middleware/requireCurrentPolicyAcceptance";
@@ -169,6 +170,8 @@ balanceRouter.get(
         amountCents: householdBalanceLedger.amountCents,
         reason: householdBalanceLedger.reason,
         lessonId: householdBalanceLedger.lessonId,
+        packageTier: householdBalanceLedger.packageTier,
+        cardLast4: householdBalanceLedger.cardLast4,
         createdAt: householdBalanceLedger.createdAt,
       })
       .from(householdBalanceLedger)
@@ -241,9 +244,14 @@ balanceRouter.get(
             lessonStartsAt: meta?.lessonStartsAt ?? null,
             lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
           }),
+          lessonId: meta ? row.lessonId : null,
           lessonStartsAt: meta?.lessonStartsAt ?? null,
           lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
+          lessonType: meta?.lessonType ?? null,
           lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+          lessonLocationName: meta?.lessonLocationName ?? null,
+          packageTier: isPackageTier(row.packageTier) ? row.packageTier : null,
+          cardLast4: row.cardLast4,
         };
       });
       const last = pageRows[pageRows.length - 1]!;
