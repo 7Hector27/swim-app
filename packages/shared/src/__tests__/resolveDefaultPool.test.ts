@@ -161,4 +161,76 @@ describe("resolveDefaultPool", () => {
     });
     expect(result).toBeNull();
   });
+
+  // Axiom seed-realistic scenarios: Egret (p1) with Nov 1 → Feb 28 winter
+  // closure, Swallows (p2), The Commons (p3).
+  describe("seed scenarios (Egret / Swallows / The Commons with Egret winter rule)", () => {
+    const axiomPools = [
+      pool({ id: "egret", priority: 1 }),
+      pool({ id: "swallows", priority: 2 }),
+      pool({ id: "commons", priority: 3 }),
+    ];
+    const egretWinterRule = {
+      locationId: "egret",
+      startMonth: 11,
+      startDay: 1,
+      endMonth: 2,
+      endDay: 28,
+    };
+
+    it("January date preselects Swallows (Egret's winter rule covers January)", () => {
+      const result = resolveDefaultPool({
+        pools: axiomPools,
+        oneOffClosures: [],
+        yearlyClosures: [egretWinterRule],
+        forDateLA: "2027-01-15",
+      });
+      expect(result).toBe("swallows");
+    });
+
+    it("summer date preselects Egret (winter rule doesn't cover July)", () => {
+      const result = resolveDefaultPool({
+        pools: axiomPools,
+        oneOffClosures: [],
+        yearlyClosures: [egretWinterRule],
+        forDateLA: "2027-07-15",
+      });
+      expect(result).toBe("egret");
+    });
+
+    it("reschedule-style fallback: Swallows wins when Egret is closed on the new date", () => {
+      const result = resolveDefaultPool({
+        pools: axiomPools,
+        oneOffClosures: [],
+        yearlyClosures: [egretWinterRule],
+        forDateLA: "2027-02-01",
+      });
+      expect(result).toBe("swallows");
+    });
+
+    it("reschedule-style fallback: Commons wins when Egret + Swallows are both closed", () => {
+      const result = resolveDefaultPool({
+        pools: axiomPools,
+        oneOffClosures: [
+          { locationId: "swallows", startDate: "2027-02-01", endDate: "2027-02-07" },
+        ],
+        yearlyClosures: [egretWinterRule],
+        forDateLA: "2027-02-01",
+      });
+      expect(result).toBe("commons");
+    });
+
+    it("closed pool never gets picked even when it's top priority", () => {
+      // Egret is p1 but closed by a one-off on the viewed date.
+      const result = resolveDefaultPool({
+        pools: axiomPools,
+        oneOffClosures: [
+          { locationId: "egret", startDate: "2027-06-10", endDate: "2027-06-20" },
+        ],
+        yearlyClosures: [],
+        forDateLA: "2027-06-15",
+      });
+      expect(result).toBe("swallows");
+    });
+  });
 });
