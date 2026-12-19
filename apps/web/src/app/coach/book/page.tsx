@@ -105,7 +105,7 @@ export default async function CoachBookPage({ searchParams }: Props) {
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-8 pb-20 tablet:pt-12 tablet:pb-32">
+        <div className="mx-auto max-w-content px-page pt-8 pb-tab-safe tablet:pt-12 tablet:pb-32">
           <CoachBookLessonContent
             initialHousehold={initialHousehold}
             initialSwimmerIds={initialSwimmerIds}

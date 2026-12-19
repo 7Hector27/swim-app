@@ -5,6 +5,8 @@ import { fetchCoachWeekSchedule, fetchRangeAvailability } from "@/lib/api/lesson
 import {
   WeekAvailabilityResponseSchema,
   type BalanceResponse,
+  type CoachBatchPreviewBody,
+  type CoachBatchSubmitBody,
   type CoachCreateLessonBody,
   type CoachHouseholdSearchResponse,
   type LessonLocation,
@@ -13,6 +15,10 @@ import {
 import {
   createCoachLesson,
   fetchCoachHouseholds,
+  previewCoachBatch,
+  submitCoachBatch,
+  type CoachBatchPreviewResult,
+  type CoachBatchSubmitResult,
   type CoachCreateLessonResult,
 } from "@/lib/api/coachBooking";
 import {
@@ -136,4 +142,26 @@ export async function fetchFamilyHomePoolsAction(
   if ("kind" in result && result.kind === "not_found") return [];
   if (!("ok" in result) || !result.ok) return [];
   return result.data;
+}
+
+// ── Coach batch booking (preview + submit) ────────────────────────────────
+
+export async function previewCoachBatchAction(
+  body: CoachBatchPreviewBody,
+): Promise<CoachBatchPreviewResult> {
+  const token = await getAccessToken();
+  if (!token) {
+    return { kind: "error", message: "Session expired. Please sign in again." };
+  }
+  return previewCoachBatch(token, body);
+}
+
+export async function submitCoachBatchAction(
+  body: CoachBatchSubmitBody,
+): Promise<CoachBatchSubmitResult> {
+  const token = await getAccessToken();
+  if (!token) {
+    return { kind: "error", message: "Session expired. Please sign in again." };
+  }
+  return submitCoachBatch(token, body);
 }

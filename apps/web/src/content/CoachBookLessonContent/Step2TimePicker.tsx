@@ -139,6 +139,10 @@ export default function Step2TimePicker({
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [mondayStr, setMondayStr] = useState<string>(getMondayOfWeek(today));
   const [selectedPhoneDay, setSelectedPhoneDay] = useState<string | null>(today);
+  // Auto-jump to the first week with an open slot runs exactly once on
+  // mount. Any manual week navigation (prev/next/today/jump) sets this
+  // true so the user's choice isn't yanked out from under them.
+  const [initialWeekSettled, setInitialWeekSettled] = useState(false);
 
   const [weekData, setWeekData] = useState<WeekAvailabilityResponse | null>(null);
   // All pending/approved lessons in the current week, across every location.
@@ -260,23 +264,54 @@ export default function Step2TimePicker({
   function handleWeekPrev() {
     setMondayStr((prev) => addDaysToDateStr(prev, -7));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleWeekNext() {
     setMondayStr((prev) => addDaysToDateStr(prev, 7));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleWeekToday() {
     setMondayStr(getMondayOfWeek(today));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleJumpToMonday(monday: string) {
     if (monday === mondayStr) return;
     setMondayStr(monday);
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
+
+  // After the first week's hasOpen flag lands (via the prefetch map), if
+  // the current week has no open slot and some future week does, jump the
+  // user forward to that first open week. Runs once per mount; manual
+  // nav above cancels future auto-jumps. The map is populated as weeks
+  // are fetched / prefetched, so this effect reruns as more data arrives.
+  useEffect(() => {
+    if (initialWeekSettled) return;
+    const currentHasOpen = weekPrefetch.hasOpenByMonday.get(mondayStr);
+    // Wait until the current week's answer is known one way or the other.
+    if (currentHasOpen === undefined) return;
+    if (currentHasOpen === true) {
+      setInitialWeekSettled(true);
+      return;
+    }
+    // Current week has no open slots. Find the first future week with an
+    // open slot. Only act once we have a definitive hit — if the only
+    // answers so far are "no", give the prefetch more time to report a yes.
+    const nextOpenMonday = weekMondays.find((monday) => {
+      if (monday <= mondayStr) return false;
+      return weekPrefetch.hasOpenByMonday.get(monday) === true;
+    });
+    if (nextOpenMonday !== undefined) {
+      setMondayStr(nextOpenMonday);
+      setInitialWeekSettled(true);
+    }
+  }, [initialWeekSettled, mondayStr, weekMondays, weekPrefetch.hasOpenByMonday]);
 
   function handleLocationChange(id: string) {
     weekPrefetch.reset();
@@ -438,11 +473,6 @@ export default function Step2TimePicker({
             <p className="text-sm text-text-secondary">
               No pools available. Set a home pool or add a named pool.
             </p>
-          )}
-          {!locationOptions.some((option) => option.isHomePool) && (
-            <span className="min-h-[40px] px-3 inline-flex items-center rounded-button border border-dashed border-border text-text-secondary text-sm">
-              Home pool: not set for this family
-            </span>
           )}
           {locationOptions.map((option) => {
             const isActive = option.id === locationId;
@@ -686,8 +716,11 @@ export default function Step2TimePicker({
         </div>
       )}
 
-      {/* Bottom bar */}
-      <div className="sticky bottom-4 flex items-center gap-3 justify-end flex-wrap pt-2 bg-background">
+      {/* Bottom bar. Sticky above the mobile bottom nav (which the parent
+          page's main-nav places at the viewport bottom) with safe-area
+          padding. On tablet+ the nav disappears and we just float above
+          the fold like the parent batch BottomBar. */}
+      <div className="sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px)_+_1rem)] tablet:bottom-4 z-10 flex items-center gap-3 justify-end flex-wrap pt-2 pb-2 bg-background">
         <button
           type="button"
           onClick={onBack}

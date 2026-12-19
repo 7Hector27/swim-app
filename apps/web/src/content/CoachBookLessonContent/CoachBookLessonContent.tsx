@@ -14,6 +14,7 @@ import { priceForLesson } from "@swim-app/shared";
 
 import Step1HouseholdPicker from "./Step1HouseholdPicker";
 import Step2TimePicker from "./Step2TimePicker";
+import CoachBookBatchFlow, { type CoachBatchMode } from "./CoachBookBatchFlow";
 import Step3Success from "./Step3Success";
 import ConfirmBookingDialog, {
   type ConfirmSummary,
@@ -61,6 +62,8 @@ interface SuccessState {
   swimmerFirstNames: string[];
 }
 
+type Mode = "single" | CoachBatchMode;
+
 export default function CoachBookLessonContent({
   initialHousehold,
   initialSwimmerIds,
@@ -105,6 +108,15 @@ export default function CoachBookLessonContent({
   // when the family can't cover the lesson.
   const [chargeType, setChargeType] =
     useState<CoachCreateLessonBody["chargeType"]>("balance");
+
+  // Batch booking (Multiple + Weekly). Single mode keeps the existing
+  // dialog + success flow untouched; the batch flow component owns its
+  // own picks, pattern, review, and submit state.
+  const [mode, setMode] = useState<Mode>("single");
+  const [batchSuccess, setBatchSuccess] = useState<{
+    batchId: string;
+    lessonCount: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!household) {
@@ -290,6 +302,11 @@ export default function CoachBookLessonContent({
     setChargeType("balance");
   }
 
+  function handleModeChange(next: Mode) {
+    setMode(next);
+    setBatchSuccess(null);
+  }
+
   // Price the pending lesson in cents so the dialog can show
   // balance + lesson + Charge/Free toggle. Server pricing is
   // authoritative; this is display-only.
@@ -330,17 +347,90 @@ export default function CoachBookLessonContent({
       )}
 
       {step === "pickTime" && household && (
-        <Step2TimePicker
-          household={household}
-          swimmerIds={swimmerIds}
-          namedPools={namedPools}
-          homePools={homePools}
-          defaultLocationId={defaultLocationId}
-          oneOffClosures={oneOffClosures}
-          yearlyClosures={yearlyClosures}
-          onConfirm={handleStartConfirm}
-          onBack={handleBackToStep1}
-        />
+        <div className="flex flex-col gap-4">
+          <div
+            className="flex items-center gap-1 self-start rounded-md border border-border bg-background p-1"
+            role="tablist"
+            aria-label="Booking mode"
+          >
+            {([
+              { value: "single" as const, label: "Single" },
+              { value: "manual" as const, label: "Multiple" },
+              { value: "weekly" as const, label: "Weekly" },
+            ]).map((option) => {
+              const isActive = mode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleModeChange(option.value)}
+                  className={`rounded-md px-3 py-1 text-sm transition-colors duration-150 motion-reduce:transition-none ${
+                    isActive
+                      ? "bg-heading text-background font-semibold"
+                      : "text-text hover:bg-surface-soft"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {mode === "single" && (
+            <Step2TimePicker
+              household={household}
+              swimmerIds={swimmerIds}
+              namedPools={namedPools}
+              homePools={homePools}
+              defaultLocationId={defaultLocationId}
+              oneOffClosures={oneOffClosures}
+              yearlyClosures={yearlyClosures}
+              onConfirm={handleStartConfirm}
+              onBack={handleBackToStep1}
+            />
+          )}
+
+          {(mode === "manual" || mode === "weekly") && batchSuccess === null && (
+            <CoachBookBatchFlow
+              mode={mode}
+              household={household}
+              initialSwimmerIds={swimmerIds}
+              namedPools={namedPools}
+              homePools={homePools}
+              defaultLocationId={defaultLocationId}
+              oneOffClosures={oneOffClosures}
+              yearlyClosures={yearlyClosures}
+              onBack={handleBackToStep1}
+              onBooked={(result) => setBatchSuccess(result)}
+            />
+          )}
+
+          {batchSuccess !== null && (
+            <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-soft p-4">
+              <p className="font-semibold text-text">
+                {batchSuccess.lessonCount}{" "}
+                {batchSuccess.lessonCount === 1 ? "lesson" : "lessons"} booked.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/coach/batches/${batchSuccess.batchId}`}
+                  className="min-h-[44px] px-4 inline-flex items-center rounded-button border-2 border-button-outline text-button-outline text-sm font-semibold"
+                >
+                  View batch
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setBatchSuccess(null)}
+                  className="min-h-[44px] px-4 inline-flex items-center rounded-button bg-button-primary-background text-button-primary-text text-sm font-bold"
+                >
+                  Book more
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {pending !== null && (
