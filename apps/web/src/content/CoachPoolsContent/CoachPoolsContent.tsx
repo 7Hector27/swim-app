@@ -404,6 +404,16 @@ export default function CoachPoolsContent({
         .map((row) => (row.id === save.id ? result.data.closure : row))
         .sort((a, b) => a.startDate.localeCompare(b.startDate)),
     );
+    // Only present when the edit expanded the window — the narrowing path
+    // doesn't touch anything.
+    const autoMove = result.data.autoMove;
+    if (autoMove && (autoMove.moved.length > 0 || autoMove.needsAttention.length > 0)) {
+      setToast({
+        message: autoMoveSummary(autoMove.moved, autoMove.needsAttention),
+        kind: autoMove.needsAttention.length > 0 ? "warning" : "info",
+      });
+      mergeNeedsAttention(result.data.closure.locationId, autoMove.needsAttention);
+    }
     return null;
   }
 
@@ -584,7 +594,16 @@ export default function CoachPoolsContent({
           ),
       );
       setYearlyModalOpen(false);
-      setToast({ message: "Yearly closure saved.", kind: "info" });
+      const autoMove = result.data.autoMove;
+      if (autoMove && (autoMove.moved.length > 0 || autoMove.needsAttention.length > 0)) {
+        setToast({
+          message: autoMoveSummary(autoMove.moved, autoMove.needsAttention),
+          kind: autoMove.needsAttention.length > 0 ? "warning" : "info",
+        });
+        mergeNeedsAttention(result.data.closure.locationId, autoMove.needsAttention);
+      } else {
+        setToast({ message: "Yearly closure saved.", kind: "info" });
+      }
       return null;
     } finally {
       setYearlyPending(false);

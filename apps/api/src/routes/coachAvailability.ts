@@ -1624,7 +1624,15 @@ coachAvailabilityRouter.patch(
       return;
     }
 
-    const updated = await db.transaction(async (tx) => {
+    // Auto-move fires only when the edit covers NEW dates (startDate moved
+     // earlier or endDate moved later). The engine is one-directional —
+     // narrowing a closure never moves anything back, because selectAffected
+     // Lessons only picks lessons still at the closed pool and earlier dates
+     // either had their lessons already moved away or were never covered.
+    const expandsCoverage =
+      nextStart < existing.startDate || nextEnd > existing.endDate;
+
+    const { updated, autoMove } = await db.transaction(async (tx) => {
       const rows = await tx
         .update(poolClosures)
         .set({
@@ -1654,8 +1662,20 @@ coachAvailabilityRouter.patch(
           },
         },
       });
-      return next;
+      const autoMoveResult = expandsCoverage
+        ? await autoMoveLessonsForClosure({
+            tx,
+            closureId: next.id,
+            locationId: next.locationId,
+            startDate: next.startDate,
+            endDate: next.endDate,
+            actorId: coachId,
+          })
+        : null;
+      return { updated: next, autoMove: autoMoveResult };
     });
+
+    if (autoMove) fanOutAutoMove(autoMove);
 
     const impactedLessons = await fetchPoolClosureImpactLessons(
       updated.locationId,
@@ -1663,9 +1683,12 @@ coachAvailabilityRouter.patch(
       updated.endDate,
     );
 
-    const responseBody: PoolClosureMutationResponse = {
+    const responseBody: PoolClosureMutationResponse & {
+      autoMove?: EnginePoolAutoMoveResult;
+    } = {
       closure: mapPoolClosureRow(updated),
       impactedLessons,
+      ...(autoMove ? { autoMove } : {}),
     };
     res.json(responseBody);
   }),
@@ -1902,7 +1925,7 @@ coachAvailabilityRouter.patch(
     const body = req.body as PatchPoolClosureYearlyBody;
     const coachId = req.profile.id;
 
-    const updated = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const existingRows = await tx
         .select()
         .from(poolClosuresYearly)
@@ -1949,24 +1972,55 @@ coachAvailabilityRouter.patch(
           },
         },
       });
-      return rows[0]!;
+
+      // Yearly rules can wrap the new year, and comparing "new covers a
+      // date old didn't" against two four-field rules is fiddly. Always
+      // run auto-move when any date field changed and let the engine be
+      // the arbiter: it only picks lessons still at the closed pool, so
+      // narrowing is a no-op and expansion catches the new dates.
+      const dateFieldsChanged =
+        body.startMonth !== undefined ||
+        body.startDay !== undefined ||
+        body.endMonth !== undefined ||
+        body.endDay !== undefined;
+      const next = rows[0]!;
+      const autoMoveResult = dateFieldsChanged
+        ? await autoMoveLessonsForYearlyClosure({
+            tx,
+            closureYearlyId: next.id,
+            locationId: next.locationId,
+            rule: {
+              startMonth: next.startMonth,
+              startDay: next.startDay,
+              endMonth: next.endMonth,
+              endDay: next.endDay,
+            },
+            actorId: coachId,
+          })
+        : null;
+      return { updated: next, autoMove: autoMoveResult };
     });
 
-    if (!updated) {
+    if (!result) {
       res.status(404).json({ error: "Yearly closure not found" });
       return;
     }
 
-    const impactedLessons = await fetchYearlyClosureImpactLessons(updated.locationId, {
-      startMonth: updated.startMonth,
-      startDay: updated.startDay,
-      endMonth: updated.endMonth,
-      endDay: updated.endDay,
+    if (result.autoMove) fanOutAutoMove(result.autoMove);
+
+    const impactedLessons = await fetchYearlyClosureImpactLessons(result.updated.locationId, {
+      startMonth: result.updated.startMonth,
+      startDay: result.updated.startDay,
+      endMonth: result.updated.endMonth,
+      endDay: result.updated.endDay,
     });
 
-    const responseBody: PoolClosureYearlyMutationResponse = {
-      closure: mapYearlyClosureRow(updated),
+    const responseBody: PoolClosureYearlyMutationResponse & {
+      autoMove?: EnginePoolAutoMoveResult;
+    } = {
+      closure: mapYearlyClosureRow(result.updated),
       impactedLessons,
+      ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
     res.json(responseBody);
   }),

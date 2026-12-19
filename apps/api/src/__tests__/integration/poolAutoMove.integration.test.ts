@@ -371,6 +371,183 @@ describe("pool auto-move — one-off closure path", () => {
   });
 });
 
+describe("PATCH /coach/pool-closures/:id — auto-move on expansion", () => {
+  it("expanding the end date moves lessons on the newly-covered days and leaves pre-covered ones put", async () => {
+    await withAllDaysEnabled(async () => {
+      // Book two lessons at Egret on consecutive days so we can close the
+      // first day up front and then expand to cover the second.
+      const dayOneSlot = await findSlotAtPool(egretId, 30);
+      const bookOne = await request(app)
+        .post("/lessons")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send({
+          startsAt: dayOneSlot,
+          durationMinutes: 30,
+          locationId: egretId,
+          swimmerIds: [swimmerId],
+        });
+      expect(bookOne.status).toBe(201);
+      const lessonOneId = bookOne.body.id as string;
+
+      // Convert the day-one slot into an LA date, then pick a day-two slot
+      // the next LA calendar day.
+      const toLaDate = (iso: string): string => {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/Los_Angeles",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).formatToParts(new Date(iso));
+        const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+        return `${get("year")}-${get("month")}-${get("day")}`;
+      };
+      const dayOneDate = toLaDate(dayOneSlot);
+      // Find a day-two slot by advancing the Date and reusing findSlotAtPool-
+      // style search logic — easiest is to just book +24h later same clock
+      // slot and retry if the availability check fails. Simpler still: book
+      // via the parent endpoint which validates; keep incrementing until
+      // success.
+      let dayTwoSlot: string | null = null;
+      const baseDate = new Date(dayOneSlot);
+      for (let dayOffset = 1; dayOffset <= 14; dayOffset += 1) {
+        const candidate = new Date(baseDate);
+        candidate.setUTCDate(candidate.getUTCDate() + dayOffset);
+        const laCandidateDate = toLaDate(candidate.toISOString());
+        if (laCandidateDate === dayOneDate) continue;
+        const attempt = await request(app)
+          .post("/lessons")
+          .set("Authorization", `Bearer ${parent.accessToken}`)
+          .send({
+            startsAt: candidate.toISOString(),
+            durationMinutes: 30,
+            locationId: egretId,
+            swimmerIds: [swimmerId],
+          });
+        if (attempt.status === 201) {
+          dayTwoSlot = candidate.toISOString();
+          break;
+        }
+      }
+      if (!dayTwoSlot) throw new Error("Couldn't find a bookable day-two slot at Egret");
+      const lessonTwoId = (
+        await adminDb()
+          .select({ id: lessons.id })
+          .from(lessons)
+          .where(
+            and(eq(lessons.locationId, egretId), eq(lessons.startsAt, new Date(dayTwoSlot))),
+          )
+          .limit(1)
+      )[0]!.id;
+      const dayTwoDate = toLaDate(dayTwoSlot);
+
+      // Create a one-day closure on day one only — moves lesson one away
+      // from Egret but leaves lesson two put.
+      const createRes = await request(app)
+        .post("/coach/pool-closures")
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ locationId: egretId, startDate: dayOneDate, endDate: dayOneDate });
+      expect(createRes.status).toBe(201);
+      const closureId = createRes.body.closure.id as string;
+      const firstMove = createRes.body.autoMove as {
+        moved: Array<{ lessonId: string }>;
+      };
+      expect(firstMove.moved.map((row) => row.lessonId)).toEqual([lessonOneId]);
+
+      const lessonOneAfterCreate = await adminDb()
+        .select({ locationId: lessons.locationId })
+        .from(lessons)
+        .where(eq(lessons.id, lessonOneId));
+      expect(lessonOneAfterCreate[0]!.locationId).toBe(swallowsId);
+
+      // Expand the closure to also cover day two. Only lesson two is still
+      // at Egret, so it's the only one the engine should pick up.
+      const patchRes = await request(app)
+        .patch(`/coach/pool-closures/${closureId}`)
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ endDate: dayTwoDate });
+      expect(patchRes.status).toBe(200);
+      const expansionMove = patchRes.body.autoMove as {
+        moved: Array<{ lessonId: string; toLocationId: string }>;
+        needsAttention: Array<unknown>;
+      };
+      expect(expansionMove.moved).toHaveLength(1);
+      expect(expansionMove.moved[0]!.lessonId).toBe(lessonTwoId);
+      expect(expansionMove.moved[0]!.toLocationId).toBe(swallowsId);
+      expect(expansionMove.needsAttention).toHaveLength(0);
+
+      const after = await adminDb()
+        .select({ id: lessons.id, locationId: lessons.locationId })
+        .from(lessons)
+        .where(inArray(lessons.id, [lessonOneId, lessonTwoId]));
+      const byId = new Map(after.map((row) => [row.id, row.locationId] as const));
+      expect(byId.get(lessonOneId)).toBe(swallowsId);
+      expect(byId.get(lessonTwoId)).toBe(swallowsId);
+    });
+  });
+
+  it("narrowing the window (end date pulled earlier) skips the engine entirely — no autoMove in the response, moved lesson stays put", async () => {
+    await withAllDaysEnabled(async () => {
+      const dayOneSlot = await findSlotAtPool(egretId, 30);
+      const bookOne = await request(app)
+        .post("/lessons")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send({
+          startsAt: dayOneSlot,
+          durationMinutes: 30,
+          locationId: egretId,
+          swimmerIds: [swimmerId],
+        });
+      expect(bookOne.status).toBe(201);
+      const lessonOneId = bookOne.body.id as string;
+
+      const toLaDate = (iso: string): string => {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/Los_Angeles",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).formatToParts(new Date(iso));
+        const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+        return `${get("year")}-${get("month")}-${get("day")}`;
+      };
+      const dayOneDate = toLaDate(dayOneSlot);
+      const dayTwoDateObj = new Date(dayOneSlot);
+      dayTwoDateObj.setUTCDate(dayTwoDateObj.getUTCDate() + 1);
+      const dayTwoDate = toLaDate(dayTwoDateObj.toISOString());
+
+      // Two-day closure that covers the booked lesson on day one. The
+      // auto-move moves it. Day two has no booking.
+      const createRes = await request(app)
+        .post("/coach/pool-closures")
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ locationId: egretId, startDate: dayOneDate, endDate: dayTwoDate });
+      expect(createRes.status).toBe(201);
+      const closureId = createRes.body.closure.id as string;
+
+      const lessonOneAfterCreate = await adminDb()
+        .select({ locationId: lessons.locationId })
+        .from(lessons)
+        .where(eq(lessons.id, lessonOneId));
+      expect(lessonOneAfterCreate[0]!.locationId).toBe(swallowsId);
+
+      // Narrow the closure to day two only. No auto-move should fire —
+      // the moved lesson stays at Swallows; nothing comes back.
+      const patchRes = await request(app)
+        .patch(`/coach/pool-closures/${closureId}`)
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ startDate: dayTwoDate });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.autoMove).toBeUndefined();
+
+      const after = await adminDb()
+        .select({ locationId: lessons.locationId })
+        .from(lessons)
+        .where(eq(lessons.id, lessonOneId));
+      expect(after[0]!.locationId).toBe(swallowsId);
+    });
+  });
+});
+
 describe("POST /coach/lessons/:id/auto-move — single-lesson endpoint", () => {
   it("moves one lesson without needing a surrounding closure write", async () => {
     await withAllDaysEnabled(async () => {

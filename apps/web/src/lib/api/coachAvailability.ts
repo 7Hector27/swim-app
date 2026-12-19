@@ -438,11 +438,15 @@ export async function createPoolClosure(
   }
 }
 
+// PATCH mirrors POST: when the edit expands the closure's coverage, the
+// server runs the same auto-move engine and sends back the summary so the
+// UI can surface the "N moved / M need attention" toast. Narrowing-only
+// edits omit the field.
 export async function patchPoolClosure(
   accessToken: string,
   id: string,
   body: PatchPoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   try {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures/${id}`,
@@ -454,7 +458,7 @@ export async function patchPoolClosure(
     );
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();
-    const parsed = PoolClosureMutationResponseSchema.safeParse(data);
+    const parsed = PoolClosureCreateResponseSchema.safeParse(data);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {
@@ -535,11 +539,13 @@ export async function createPoolClosureYearly(
   }
 }
 
+// Same pattern as patchPoolClosure: PATCH echoes autoMove whenever the
+// server actually ran the engine (any date field changed).
 export async function patchPoolClosureYearly(
   accessToken: string,
   id: string,
   body: PatchPoolClosureYearlyBody,
-): Promise<ApiResult<PoolClosureYearlyMutationResponse>> {
+): Promise<ApiResult<PoolClosureYearlyCreateResponse>> {
   try {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures-yearly/${id}`,
@@ -551,7 +557,7 @@ export async function patchPoolClosureYearly(
     );
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();
-    const parsed = PoolClosureYearlyMutationResponseSchema.safeParse(data);
+    const parsed = PoolClosureYearlyCreateResponseSchema.safeParse(data);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

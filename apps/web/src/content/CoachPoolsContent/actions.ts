@@ -7,7 +7,6 @@ import type {
   PatchLocationBody,
   PatchLocationsOrderBody,
   PatchPoolClosureYearlyBody,
-  PoolClosureYearlyMutationResponse,
 } from "@swim-app/shared";
 
 import { createClient } from "@/lib/supabase/server";
@@ -74,7 +73,7 @@ export async function createPoolClosureYearlyAction(
 export async function patchPoolClosureYearlyAction(
   id: string,
   body: PatchPoolClosureYearlyBody,
-): Promise<ApiResult<PoolClosureYearlyMutationResponse>> {
+): Promise<ApiResult<PoolClosureYearlyCreateResponse>> {
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return patchPoolClosureYearly(token, id, body);

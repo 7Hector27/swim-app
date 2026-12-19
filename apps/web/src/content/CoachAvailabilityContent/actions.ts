@@ -17,7 +17,6 @@ import type {
   PoolClosureDeleteResponse,
   PoolClosureImpactPreviewBody,
   PoolClosureImpactResponse,
-  PoolClosureMutationResponse,
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
@@ -167,7 +166,7 @@ export async function createPoolClosureAction(
 export async function patchPoolClosureAction(
   id: string,
   body: PatchPoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return patchPoolClosure(token, id, body);
