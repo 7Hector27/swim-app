@@ -208,6 +208,59 @@ export type PoolClosureImpactResponse = z.infer<
   typeof PoolClosureImpactResponseSchema
 >;
 
+// ── Yearly pool closures ─────────────────────────────────────────────────────
+
+const MonthSchema = z.number().int().min(1).max(12);
+const DaySchema = z.number().int().min(1).max(31);
+
+// Keyed on (month, day) pairs so Jason enters the rule once and the
+// shared yearlyClosureCoversDate helper rolls it forward every year.
+// Allows (start_month, start_day) > (end_month, end_day) to express a
+// wrap closure like Nov 1 → Feb 28.
+export const PoolClosureYearlySchema = z.object({
+  id: z.string().uuid(),
+  locationId: z.string().uuid(),
+  startMonth: MonthSchema,
+  startDay: DaySchema,
+  endMonth: MonthSchema,
+  endDay: DaySchema,
+  note: z.string().nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type PoolClosureYearly = z.infer<typeof PoolClosureYearlySchema>;
+
+export const CreatePoolClosureYearlyBodySchema = z.object({
+  locationId: z.string().uuid(),
+  startMonth: MonthSchema,
+  startDay: DaySchema,
+  endMonth: MonthSchema,
+  endDay: DaySchema,
+  note: z.string().max(500).optional(),
+});
+export type CreatePoolClosureYearlyBody = z.infer<typeof CreatePoolClosureYearlyBodySchema>;
+
+export const PatchPoolClosureYearlyBodySchema = z.object({
+  startMonth: MonthSchema.optional(),
+  startDay: DaySchema.optional(),
+  endMonth: MonthSchema.optional(),
+  endDay: DaySchema.optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+export type PatchPoolClosureYearlyBody = z.infer<typeof PatchPoolClosureYearlyBodySchema>;
+
+export const PoolClosureYearlyMutationResponseSchema = z.object({
+  closure: PoolClosureYearlySchema,
+  impactedLessons: z.array(PoolClosureImpactLessonSchema),
+});
+export type PoolClosureYearlyMutationResponse = z.infer<
+  typeof PoolClosureYearlyMutationResponseSchema
+>;
+
+export const PoolClosureYearlyDeleteResponseSchema = z.object({});
+export type PoolClosureYearlyDeleteResponse = z.infer<
+  typeof PoolClosureYearlyDeleteResponseSchema
+>;
+
 // Dry-run body: ask which pending/approved lessons would overlap this closure
 // if it were created or edited to these dates. Used by the form's "save
 // closure" button to show the confirm modal before actually mutating.
