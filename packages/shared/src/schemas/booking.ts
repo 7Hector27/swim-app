@@ -261,6 +261,47 @@ export type PoolClosureYearlyDeleteResponse = z.infer<
   typeof PoolClosureYearlyDeleteResponseSchema
 >;
 
+// ── Pool auto-move result (closure POST/PATCH + hide pool) ──────────────────
+
+// Summary of what the auto-move engine did inside a closure create /
+// yearly create / pool hide transaction. The coach surfaces render a
+// "5 lessons moved to Swallows Park. 0 need attention." toast from
+// this, and the hide-pool 409 response ships the same list so the
+// dialog can list lessons that couldn't move.
+export const PoolAutoMoveMovedLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerFirstNames: z.array(z.string()),
+  startsAt: z.string().datetime({ offset: true }),
+  fromLocationId: z.string().uuid(),
+  fromLocationName: z.string(),
+  toLocationId: z.string().uuid(),
+  toLocationName: z.string(),
+});
+export type PoolAutoMoveMovedLesson = z.infer<typeof PoolAutoMoveMovedLessonSchema>;
+
+export const PoolAutoMoveNeedsAttentionLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerFirstNames: z.array(z.string()),
+  startsAt: z.string().datetime({ offset: true }),
+  locationId: z.string().uuid(),
+  locationName: z.string(),
+});
+export type PoolAutoMoveNeedsAttentionLesson = z.infer<
+  typeof PoolAutoMoveNeedsAttentionLessonSchema
+>;
+
+export const PoolAutoMoveResultSchema = z.object({
+  moved: z.array(PoolAutoMoveMovedLessonSchema),
+  needsAttention: z.array(PoolAutoMoveNeedsAttentionLessonSchema),
+});
+export type PoolAutoMoveResult = z.infer<typeof PoolAutoMoveResultSchema>;
+
+export const PoolHideBlockedResponseSchema = z.object({
+  error: z.literal("pool_hide_blocked"),
+  needsAttention: z.array(PoolAutoMoveNeedsAttentionLessonSchema),
+});
+export type PoolHideBlockedResponse = z.infer<typeof PoolHideBlockedResponseSchema>;
+
 // Dry-run body: ask which pending/approved lessons would overlap this closure
 // if it were created or edited to these dates. Used by the form's "save
 // closure" button to show the confirm modal before actually mutating.

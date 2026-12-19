@@ -73,6 +73,7 @@ import {
   notifyLessonDeclined,
   queueCoachNotificationSend,
 } from "../lib/lessonApproval";
+import { autoMoveOneLesson } from "../services/poolAutoMove";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
@@ -2283,3 +2284,48 @@ coachLessonsRouter.get(
   }),
 );
 
+// POST /coach/lessons/:id/auto-move
+//
+// One-shot auto-move for a single lesson — exposed for the "Move to
+// next open pool" button on the Pools page's "Needs attention" list.
+// Uses the same engine as the closure / hide paths; price and balance
+// stay unchanged, Google Calendar sync and the family email fan out
+// post-commit.
+const AutoMoveLessonParamsSchema = z.object({ id: z.string().uuid() });
+
+coachLessonsRouter.post(
+  "/lessons/:id/auto-move",
+  validate({ params: AutoMoveLessonParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const coachId = req.profile.id;
+
+    const result = await db.transaction(async (tx) => {
+      return autoMoveOneLesson({
+        tx,
+        lessonId: id,
+        actorId: coachId,
+        // "pool_hidden" is the catch-all reason for manual invocations
+        // — the user clicked "Move to next open pool" on the flagged
+        // list. Closure id isn't needed because the trigger wasn't a
+        // specific closure row.
+        reason: { kind: "pool_hidden" },
+      });
+    });
+
+    if (result === null) {
+      res.status(404).json({ error: "lesson_not_auto_moveable" });
+      return;
+    }
+
+    if ("outboxId" in result) {
+      // Post-commit fan-out for the one moved lesson.
+      queueMicrotask(() => void syncLessonToGoogle(result.lessonId));
+      queueMicrotask(() => void sendLessonEmailOutboxRow(result.outboxId));
+      res.json({ moved: result });
+      return;
+    }
+
+    res.json({ needsAttention: result });
+  }),
+);

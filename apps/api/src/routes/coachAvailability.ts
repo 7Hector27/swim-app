@@ -86,8 +86,31 @@ import {
   dstStartDate,
   type UpcomingLessonForWarning,
 } from "../lib/availabilityWarnings";
+import {
+  autoMoveLessonsForClosure,
+  autoMoveLessonsForHide,
+  autoMoveLessonsForYearlyClosure,
+  type PoolAutoMoveResult as EnginePoolAutoMoveResult,
+} from "../services/poolAutoMove";
+import { syncLessonToGoogle } from "../services/googleCalendarSync";
+import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 
 export const coachAvailabilityRouter = Router();
+
+// Post-commit fan-out shared by every endpoint that runs the auto-move
+// engine. Google Calendar sync + outbox email send each run as their
+// own microtask so the HTTP response returns immediately after the tx
+// commits; retries and error handling live inside each service.
+function fanOutAutoMove(result: EnginePoolAutoMoveResult): void {
+  for (const moved of result.moved) {
+    queueMicrotask(() => {
+      void syncLessonToGoogle(moved.lessonId);
+    });
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(moved.outboxId);
+    });
+  }
+}
 
 // ── Locations ─────────────────────────────────────────────────────────────────
 
@@ -174,7 +197,26 @@ coachAvailabilityRouter.patch(
     const { id } = req.params as { id: string };
     const body = req.body as PatchLocationBody;
 
-    const updated = await db.transaction(async (tx) => {
+    const hiding = body.isActive === false;
+    const result = await db.transaction(async (tx) => {
+      // When hiding, auto-move all upcoming lessons at the pool first.
+      // If any lesson can't be moved, bail out WITHOUT flipping
+      // is_active so the coach's UI can show the dialog and Jason
+      // either frees up a destination or reschedules by hand. The
+      // engine's writes are still safe to rollback because everything
+      // happens inside this tx.
+      let autoMove: EnginePoolAutoMoveResult | null = null;
+      if (hiding) {
+        autoMove = await autoMoveLessonsForHide({
+          tx,
+          locationId: id,
+          actorId: req.profile.id,
+        });
+        if (autoMove.needsAttention.length > 0) {
+          return { kind: "blocked" as const, needsAttention: autoMove.needsAttention };
+        }
+      }
+
       const rows = await tx
         .update(lessonLocations)
         .set({
@@ -187,15 +229,26 @@ coachAvailabilityRouter.patch(
         })
         .where(and(eq(lessonLocations.id, id), isNull(lessonLocations.householdId)))
         .returning();
-      return rows[0];
+      return { kind: "ok" as const, updated: rows[0], autoMove };
     });
 
-    if (!updated) {
-      res.status(404).json({ error: "Location not found" });
+    if (result.kind === "blocked") {
+      res.status(409).json({
+        error: "pool_hide_blocked",
+        needsAttention: result.needsAttention,
+      });
       return;
     }
 
-    const responseBody: LessonLocation = {
+    if (!result.updated) {
+      res.status(404).json({ error: "Location not found" });
+      return;
+    }
+    const updated = result.updated;
+
+    if (result.autoMove) fanOutAutoMove(result.autoMove);
+
+    const responseBody: LessonLocation & { autoMove?: EnginePoolAutoMoveResult } = {
       id: updated.id,
       name: updated.name,
       address: updated.address,
@@ -205,6 +258,7 @@ coachAvailabilityRouter.patch(
       isHomePool: updated.householdId !== null,
       isActive: updated.isActive,
       priority: updated.priority,
+      ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
 
     res.json(responseBody);
@@ -1479,7 +1533,7 @@ coachAvailabilityRouter.post(
       return;
     }
 
-    const created = await db.transaction(async (tx) => {
+    const { inserted, autoMove } = await db.transaction(async (tx) => {
       const rows = await tx
         .insert(poolClosures)
         .values({
@@ -1489,31 +1543,45 @@ coachAvailabilityRouter.post(
           ...(body.note !== undefined && { note: body.note }),
         })
         .returning();
-      const inserted = rows[0]!;
+      const insertedRow = rows[0]!;
       await tx.insert(coachAuditLog).values({
         coachId,
         actorId: coachId,
         action: "pool_closure_created",
         payload: {
-          closureId: inserted.id,
-          locationId: inserted.locationId,
-          startDate: inserted.startDate,
-          endDate: inserted.endDate,
-          note: inserted.note,
+          closureId: insertedRow.id,
+          locationId: insertedRow.locationId,
+          startDate: insertedRow.startDate,
+          endDate: insertedRow.endDate,
+          note: insertedRow.note,
         },
       });
-      return inserted;
+      // Move every impacted lesson to the next-priority open pool in
+      // the same transaction so audit, lesson update, email outbox and
+      // the closure itself commit together.
+      const autoMoveResult = await autoMoveLessonsForClosure({
+        tx,
+        closureId: insertedRow.id,
+        locationId: insertedRow.locationId,
+        startDate: insertedRow.startDate,
+        endDate: insertedRow.endDate,
+        actorId: coachId,
+      });
+      return { inserted: insertedRow, autoMove: autoMoveResult };
     });
 
+    fanOutAutoMove(autoMove);
+
     const impactedLessons = await fetchPoolClosureImpactLessons(
-      created.locationId,
-      created.startDate,
-      created.endDate,
+      inserted.locationId,
+      inserted.startDate,
+      inserted.endDate,
     );
 
-    const responseBody: PoolClosureMutationResponse = {
-      closure: mapPoolClosureRow(created),
+    const responseBody: PoolClosureMutationResponse & { autoMove?: EnginePoolAutoMoveResult } = {
+      closure: mapPoolClosureRow(inserted),
       impactedLessons,
+      autoMove,
     };
     res.status(201).json(responseBody);
   }),
@@ -1763,7 +1831,7 @@ coachAvailabilityRouter.post(
       return;
     }
 
-    const created = await db.transaction(async (tx) => {
+    const { created, autoMove } = await db.transaction(async (tx) => {
       const rows = await tx
         .insert(poolClosuresYearly)
         .values({
@@ -1790,8 +1858,22 @@ coachAvailabilityRouter.post(
           note: row.note,
         },
       });
-      return row;
+      const autoMoveResult = await autoMoveLessonsForYearlyClosure({
+        tx,
+        closureYearlyId: row.id,
+        locationId: row.locationId,
+        rule: {
+          startMonth: row.startMonth,
+          startDay: row.startDay,
+          endMonth: row.endMonth,
+          endDay: row.endDay,
+        },
+        actorId: coachId,
+      });
+      return { created: row, autoMove: autoMoveResult };
     });
+
+    fanOutAutoMove(autoMove);
 
     const impactedLessons = await fetchYearlyClosureImpactLessons(created.locationId, {
       startMonth: created.startMonth,
@@ -1800,9 +1882,10 @@ coachAvailabilityRouter.post(
       endDay: created.endDay,
     });
 
-    const responseBody: PoolClosureYearlyMutationResponse = {
+    const responseBody: PoolClosureYearlyMutationResponse & { autoMove?: EnginePoolAutoMoveResult } = {
       closure: mapYearlyClosureRow(created),
       impactedLessons,
+      autoMove,
     };
     res.status(201).json(responseBody);
   }),
