@@ -36,6 +36,7 @@ const BASE_PAYLOAD: LessonEmailPayload = {
   initiatedBy: null,
   refundAmountCents: null,
   newBalanceCents: null,
+  movedForClosure: null,
 };
 
 beforeEach(() => {

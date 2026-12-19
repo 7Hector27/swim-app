@@ -141,4 +141,11 @@ export interface LessonEmailPayload {
   // non-null.
   refundAmountCents: number | null;
   newBalanceCents: number | null;
+  // Set to true when a lesson_rescheduled event was emitted by the
+  // pool-auto-move engine (closure created/edited or pool hidden). The
+  // LessonRescheduled template branches on this to swap the intro copy
+  // from "Your lesson was rescheduled" to "Your lesson moved to a new
+  // pool"; everything else about the render — same time, new location
+  // block — is already right. Null on every normal reschedule.
+  movedForClosure: boolean | null;
 }

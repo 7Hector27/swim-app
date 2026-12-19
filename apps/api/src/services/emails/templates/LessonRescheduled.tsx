@@ -15,9 +15,16 @@ interface Props {
 export default function LessonRescheduled({ payload, siteUrl, replyToEmail }: Props) {
   const coach = coachDisplay(payload.coachFirstName);
   const swimmers = formatSwimmerList(payload.swimmerFirstNames);
-  const previewText = `This lesson moved to ${payload.startsAtLocalDisplay}.`;
-  const sentence =
-    payload.actorRole === "coach"
+  const movedForClosure = payload.movedForClosure === true;
+  const heading = movedForClosure
+    ? "This lesson moved to a new pool."
+    : "This lesson moved.";
+  const previewText = movedForClosure
+    ? `This lesson moved to ${payload.location.name}.`
+    : `This lesson moved to ${payload.startsAtLocalDisplay}.`;
+  const sentence = movedForClosure
+    ? `${coach} moved this lesson to ${payload.location.name} because the original pool is closed on this date. Same day, same time.`
+    : payload.actorRole === "coach"
       ? `${coach} moved this lesson.`
       : `A household member rescheduled this lesson. Everyone in your household is getting this email so your calendars stay in sync.`;
   return (
@@ -27,9 +34,9 @@ export default function LessonRescheduled({ payload, siteUrl, replyToEmail }: Pr
       coachFirstName={coach}
       replyToEmail={replyToEmail ?? null}
     >
-      <Heading style={headingStyle}>This lesson moved.</Heading>
+      <Heading style={headingStyle}>{heading}</Heading>
       <Text style={bodyStyle}>{sentence}</Text>
-      {payload.previousStartsAtLocalDisplay ? (
+      {!movedForClosure && payload.previousStartsAtLocalDisplay ? (
         <Section style={{ margin: "16px 0" }}>
           <Text style={labelStyle}>Was</Text>
           <Text style={valueStyle}>{payload.previousStartsAtLocalDisplay}</Text>
