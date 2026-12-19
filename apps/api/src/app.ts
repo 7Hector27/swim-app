@@ -31,6 +31,7 @@ import { householdsRouter } from "./routes/households";
 import { invitesRouter } from "./routes/invites";
 import { claimRouter } from "./routes/claim";
 import { locationsRouter } from "./routes/locations";
+import { parentPoolClosuresRouter } from "./routes/parentPoolClosures";
 import { lessonsRouter } from "./routes/lessons";
 import { internalRouter } from "./routes/internal";
 import { parentProgressRouter } from "./routes/parentProgress";
@@ -538,6 +539,10 @@ export function createApp(logger: Logger) {
   app.use("/invites", invitesRouter);
   app.use("/claim", claimRouter);
   app.use("/locations", locationsRouter);
+  // Parent-facing closures live under root so they can sit next to /locations
+  // in the parent surface. The router scopes to shared pools and strips the
+  // coach-authored note before responding.
+  app.use("/", parentPoolClosuresRouter);
   app.use("/lessons", lessonsRouter);
   app.use("/internal", internalRouter);
   // /integrations/google/callback must be at exactly that path (registered
