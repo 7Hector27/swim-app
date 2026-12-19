@@ -1,10 +1,23 @@
 import { Router } from "express";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type {
   CoachBatchDetail,
   CoachBatchLesson,
+  CoachBatchPreviewBody,
+  CoachBatchPreviewResponse,
+  CoachBatchSubmitBody,
   LessonDurationMinutes,
   LessonSwimmer,
+  ResolvableClosure,
+  ResolvablePool,
+  ResolvableYearlyClosure,
+} from "@swim-app/shared";
+import {
+  CoachBatchPreviewBodySchema,
+  CoachBatchSubmitBodySchema,
+  closureCoversDate,
+  resolveDefaultPool,
+  yearlyClosureCoversDate,
 } from "@swim-app/shared";
 import { z } from "zod";
 import { db } from "../db/client";
@@ -21,6 +34,21 @@ import {
 } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
+import {
+  assertBatchHouseholdAndSwimmers,
+  previewCoachBatch,
+  submitBatch,
+  type PoolResolver,
+} from "../lib/batchBooking";
+import {
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+} from "../lib/availabilityQueries";
+import { getDateInLA } from "../lib/slots";
+import { nowUtc as getNowUtc } from "../lib/clock";
+import { syncLessonToGoogle } from "../services/googleCalendarSync";
+import { sendLessonEmailOutboxRow } from "../services/emails/sender";
+import { queueCoachNotificationSend } from "../lib/lessonApproval";
 
 export const coachBatchesRouter = Router();
 
@@ -143,5 +171,270 @@ coachBatchesRouter.get(
     };
 
     res.json(body);
+  }),
+);
+
+// ── Coach batch booking (preview + submit) ────────────────────────────────
+
+// Loads every pool reachable by this household: shared pools (household_id
+// IS NULL) and the household's own home pools. The resolver closes over
+// this list so it can decide (chosen pool closed on date) → swap, and
+// pick the right shared default. Home pools never participate in the
+// swap — the resolver short-circuits to the chosen pool for them.
+async function loadHouseholdPoolsForResolver(householdId: string) {
+  const pools = await db
+    .select({
+      id: lessonLocations.id,
+      isActive: lessonLocations.isActive,
+      householdId: lessonLocations.householdId,
+      isDefaultHomePool: lessonLocations.isDefaultHomePool,
+      priority: lessonLocations.priority,
+      createdAt: lessonLocations.createdAt,
+    })
+    .from(lessonLocations)
+    .where(
+      or(
+        isNull(lessonLocations.householdId),
+        eq(lessonLocations.householdId, householdId),
+      ),
+    );
+  return pools;
+}
+
+interface BuildResolverArgs {
+  householdId: string;
+  pools: Awaited<ReturnType<typeof loadHouseholdPoolsForResolver>>;
+  closures: Awaited<ReturnType<typeof fetchPoolClosures>>;
+  yearlyClosures: Awaited<ReturnType<typeof fetchPoolClosuresYearly>>;
+}
+
+function buildPoolResolver(args: BuildResolverArgs): PoolResolver {
+  const { pools, closures, yearlyClosures } = args;
+  const resolvable: ResolvablePool[] = pools.map((pool) => ({
+    id: pool.id,
+    isActive: pool.isActive,
+    isHomePool: pool.householdId !== null,
+    isDefaultHomePool: pool.isDefaultHomePool,
+    priority: pool.priority,
+    createdAt: pool.createdAt.toISOString(),
+  }));
+  const oneOff: ResolvableClosure[] = closures.map((row) => ({
+    locationId: row.locationId,
+    startDate: row.startDate,
+    endDate: row.endDate,
+  }));
+  const yearly: ResolvableYearlyClosure[] = yearlyClosures.map((row) => ({
+    locationId: row.locationId,
+    startMonth: row.startMonth,
+    startDay: row.startDay,
+    endMonth: row.endMonth,
+    endDay: row.endDay,
+  }));
+
+  return ({ startsAt, chosenLocationId }) => {
+    const chosenPool = pools.find((p) => p.id === chosenLocationId);
+    if (!chosenPool) return { locationId: chosenLocationId, moved: false };
+    // ADR 040 invariant: never swap a home pool. Home pools don't carry
+    // closures anyway, so there's nothing to swap away from.
+    if (chosenPool.householdId !== null) {
+      return { locationId: chosenLocationId, moved: false };
+    }
+    const forDateLA = getDateInLA(startsAt);
+    const chosenClosed =
+      oneOff.some(
+        (closure) =>
+          closure.locationId === chosenLocationId && closureCoversDate(closure, forDateLA),
+      ) ||
+      yearly.some(
+        (closure) =>
+          closure.locationId === chosenLocationId &&
+          yearlyClosureCoversDate(closure, forDateLA),
+      );
+    if (!chosenClosed) return { locationId: chosenLocationId, moved: false };
+    // Resolver gets SHARED pools only (household_id IS NULL). That keeps
+    // the ADR 040 invariant architecturally — the resolver cannot route a
+    // closed shared pool to someone else's home pool.
+    const sharedOnly = resolvable.filter((pool) => !pool.isHomePool);
+    const replacementId = resolveDefaultPool({
+      pools: sharedOnly,
+      oneOffClosures: oneOff,
+      yearlyClosures: yearly,
+      forDateLA,
+    });
+    if (!replacementId || replacementId === chosenLocationId) {
+      return { locationId: chosenLocationId, moved: false };
+    }
+    return { locationId: replacementId, moved: true };
+  };
+}
+
+function firstNameFromProfile(fullName: string | null): string | null {
+  if (!fullName) return null;
+  const trimmed = fullName.trim();
+  if (trimmed === "") return null;
+  const firstSpace = trimmed.indexOf(" ");
+  return firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
+}
+
+// ── POST /coach/batches/preview ───────────────────────────────────────────
+
+coachBatchesRouter.post(
+  "/batches/preview",
+  validate({ body: CoachBatchPreviewBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as CoachBatchPreviewBody;
+
+    const guard = await assertBatchHouseholdAndSwimmers(body, body.householdId);
+    if (!guard.ok) {
+      res.status(guard.status).json({ error: guard.error });
+      return;
+    }
+
+    const [pools, closures, yearlyClosures] = await Promise.all([
+      loadHouseholdPoolsForResolver(body.householdId),
+      fetchPoolClosures(),
+      fetchPoolClosuresYearly(),
+    ]);
+
+    const resolvePickLocation = buildPoolResolver({
+      householdId: body.householdId,
+      pools,
+      closures,
+      yearlyClosures,
+    });
+
+    const result = await previewCoachBatch({
+      body,
+      householdId: body.householdId,
+      nowUtc: getNowUtc(),
+      resolvePickLocation,
+    });
+    if (result.kind === "no_config") {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+
+    const response: CoachBatchPreviewResponse = {
+      picks: result.picks,
+      totalCents: result.totalCents,
+      balanceCents: result.balanceCents,
+      insufficientBalance: result.insufficientBalance,
+      ...(result.shortfallCents !== undefined
+        ? { shortfallCents: result.shortfallCents }
+        : {}),
+    };
+    res.json(response);
+  }),
+);
+
+// ── POST /coach/batches ───────────────────────────────────────────────────
+
+coachBatchesRouter.post(
+  "/batches",
+  validate({ body: CoachBatchSubmitBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as CoachBatchSubmitBody;
+
+    const guard = await assertBatchHouseholdAndSwimmers(body, body.householdId);
+    if (!guard.ok) {
+      res.status(guard.status).json({ error: guard.error });
+      return;
+    }
+
+    const [pools, closures, yearlyClosures, coachProfileRows] = await Promise.all([
+      loadHouseholdPoolsForResolver(body.householdId),
+      fetchPoolClosures(),
+      fetchPoolClosuresYearly(),
+      db
+        .select({ fullName: profiles.fullName })
+        .from(profiles)
+        .where(eq(profiles.id, req.profile.id))
+        .limit(1),
+    ]);
+
+    const resolvePickLocation = buildPoolResolver({
+      householdId: body.householdId,
+      pools,
+      closures,
+      yearlyClosures,
+    });
+
+    const result = await submitBatch({
+      body,
+      householdId: body.householdId,
+      profileId: req.profile.id,
+      nowUtc: getNowUtc(),
+      skipMinAdvance: true,
+      coach: {
+        chargeType: body.chargeType,
+        resolvePickLocation,
+        confirmedPoolMoves: body.confirmedPoolMoves,
+        coachFirstName: firstNameFromProfile(coachProfileRows[0]?.fullName ?? null),
+      },
+    });
+
+    if (result.kind === "no_config") {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+    if (result.kind === "picks_underflow") {
+      res.status(422).json({ error: "picks_underflow" });
+      return;
+    }
+    if (result.kind === "picks_overflow") {
+      res.status(422).json({ error: "picks_overflow" });
+      return;
+    }
+    if (result.kind === "picks_conflict") {
+      req.log.warn(
+        {
+          event: "picks_conflict",
+          route: "POST /coach/batches",
+          conflictCount: result.conflicts.length,
+          reasons: result.conflicts.map((conflict) => conflict.reason ?? conflict.state),
+        },
+        "coach batch rejected on recheck",
+      );
+      res.status(422).json({ error: "picks_conflict", conflicts: result.conflicts });
+      return;
+    }
+    if (result.kind === "insufficient_balance") {
+      req.log.warn(
+        {
+          event: "insufficient_balance",
+          route: "POST /coach/batches",
+          balanceCents: result.balanceCents,
+          totalPriceCents: result.totalPriceCents,
+        },
+        "coach batch rejected on balance check",
+      );
+      res.status(422).json({
+        error: "insufficient_balance",
+        balanceCents: result.balanceCents,
+        priceCents: result.totalPriceCents,
+        shortfallCents: result.totalPriceCents - result.balanceCents,
+      });
+      return;
+    }
+
+    // Coach batches submit all lessons as approved, so every lesson syncs
+    // to Google Calendar (matches the parent approved-lesson flow).
+    for (const lesson of result.lessons) {
+      queueMicrotask(() => {
+        void syncLessonToGoogle(lesson.id);
+      });
+    }
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(result.outboxId);
+    });
+    queueCoachNotificationSend(result.coachNotificationId);
+
+    res.status(201).json({
+      batchId: result.batch.id,
+      mode: body.mode,
+      lessonIds: result.lessons.map((lesson) => lesson.id),
+      confirmedCount: result.lessons.length,
+      pendingCount: 0,
+    });
   }),
 );

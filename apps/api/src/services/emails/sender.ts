@@ -990,17 +990,29 @@ function buildBatchSubject(
   const approvedCount = payload.lessons.filter((l) => l.status === "approved").length;
   const pendingCount = payload.lessons.filter((l) => l.status === "pending").length;
   const canceledCount = payload.lessons.filter((l) => l.status === "canceled").length;
+  // Coach-attribution: new coach batches carry the coach's actual first
+  // name from profiles (ADR 029). Null-fallback keeps the historical
+  // single-coach "Jason" string so pre-existing parent-approved batches
+  // (which don't carry the field) still render correctly.
+  const coachName = payload.coachFirstName ?? "Jason";
   if (event === "batch_booked") {
+    const initiatedByCoach = payload.initiatedBy === "coach";
+    if (initiatedByCoach) {
+      // Coach-scheduled batches skip the approval queue; every lesson is
+      // already approved, so the subject speaks to the family about who
+      // did the scheduling.
+      return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
+    }
     if (pendingCount === 0) {
       return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName} are booked`;
     }
     if (approvedCount === 0) {
       return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
     }
-    return `${approvedCount + pendingCount} ${modeWord}lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting for Jason`;
+    return `${approvedCount + pendingCount} ${modeWord}lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting for ${coachName}`;
   }
   if (event === "batch_approved") {
-    return `Jason confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"} at ${poolName}`;
+    return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"} at ${poolName}`;
   }
   // batch_canceled
   const count = canceledCount || keptCount;

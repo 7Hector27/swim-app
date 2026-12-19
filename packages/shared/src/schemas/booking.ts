@@ -1361,6 +1361,82 @@ export const BatchSubmitConflictResponseSchema = z.object({
 });
 export type BatchSubmitConflictResponse = z.infer<typeof BatchSubmitConflictResponseSchema>;
 
+// ── Coach batch booking (ADR TODO coach-batch) ────────────────────────────
+//
+// POST /coach/batches/preview and POST /coach/batches. Same pipeline as
+// parent batch (one tx, one email, parent-style flagging for unavailable
+// slots in Multiple + Weekly). Coach differences: bypass the 16-hour notice
+// window, book straight to approved, per-batch chargeType (balance | free),
+// and per-pick pool fallback when the chosen shared pool is closed on a
+// given date. Home pool is never swapped (ADR 040).
+
+const coachBatchManualPreviewBase = batchManualBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+});
+const coachBatchWeeklyPreviewBase = batchWeeklyBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+});
+
+export const CoachBatchPreviewBodySchema = z
+  .discriminatedUnion("mode", [coachBatchManualPreviewBase, coachBatchWeeklyPreviewBase])
+  .superRefine(applyBatchInvariants);
+export type CoachBatchPreviewBody = z.infer<typeof CoachBatchPreviewBodySchema>;
+
+// A single pick's pool-fallback decision from preview, echoed back on
+// submit so the server can verify the closure state hasn't drifted since
+// the coach saw the swap.
+export const CoachBatchConfirmedPoolMoveSchema = z.object({
+  pickIndex: z.number().int().nonnegative(),
+  resolvedLocationId: z.string().uuid(),
+});
+export type CoachBatchConfirmedPoolMove = z.infer<
+  typeof CoachBatchConfirmedPoolMoveSchema
+>;
+
+const coachBatchManualSubmitBase = batchManualBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+  confirmedPoolMoves: z
+    .array(CoachBatchConfirmedPoolMoveSchema)
+    .max(BATCH_LESSON_MAX)
+    .default([]),
+});
+const coachBatchWeeklySubmitBase = batchWeeklySubmitBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+  confirmedPoolMoves: z
+    .array(CoachBatchConfirmedPoolMoveSchema)
+    .max(BATCH_LESSON_MAX)
+    .default([]),
+});
+
+export const CoachBatchSubmitBodySchema = z
+  .discriminatedUnion("mode", [coachBatchManualSubmitBase, coachBatchWeeklySubmitBase])
+  .superRefine(applyBatchInvariants);
+export type CoachBatchSubmitBody = z.infer<typeof CoachBatchSubmitBodySchema>;
+
+// Preview pick extension for coach: carries the resolved location for this
+// specific pick (may differ from body.locationId when the server moves a
+// closed-pool pick to the household's shared default), a flag the Review
+// sheet uses to render the "Pool: X → Y" marker, and the per-pick price so
+// the Review total matches the server's balance check.
+export const CoachBatchPreviewPickSchema = BatchPreviewPickSchema.extend({
+  resolvedLocationId: z.string().uuid(),
+  poolMoved: z.boolean(),
+  priceCents: z.number().int().nonnegative(),
+});
+export type CoachBatchPreviewPick = z.infer<typeof CoachBatchPreviewPickSchema>;
+
+export const CoachBatchPreviewResponseSchema = z.object({
+  picks: z.array(CoachBatchPreviewPickSchema),
+  // Sum of per-pick prices. Clients display this on the Review sheet; the
+  // server computes it again at submit time under the balance lock.
+  totalCents: z.number().int().nonnegative(),
+  balanceCents: z.number().int(),
+  insufficientBalance: z.boolean(),
+  // Set only when insufficientBalance === true and chargeType === "balance".
+  shortfallCents: z.number().int().positive().optional(),
+});
+export type CoachBatchPreviewResponse = z.infer<typeof CoachBatchPreviewResponseSchema>;
+
 // ── Coach approve-pending (ADR 030 phase 3) ───────────────────────────────
 //
 // PATCH /coach/lessons/batch/:batchId/approve-pending flips every pending

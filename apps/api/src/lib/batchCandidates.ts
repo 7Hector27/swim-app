@@ -36,6 +36,14 @@ export interface Candidate {
   // Each candidate owns its swimmer set so a batch can book different kids
   // on different picks or pattern entries (ADR 030 phase 2).
   swimmerIds: string[];
+  // Coach batch (TODO ADR coach-batch): when the chosen shared pool is
+  // closed on this candidate's date, the coach preview substitutes the
+  // household's shared default pool for this pick. classifyBatchPick runs
+  // the availability / travel-buffer / conflict checks against this
+  // resolved location, not the batch-wide chosen one. Parent batches never
+  // set this field.
+  resolvedLocationId?: string;
+  poolMoved?: boolean;
 }
 
 /**

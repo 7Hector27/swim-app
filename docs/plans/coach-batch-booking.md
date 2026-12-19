@@ -68,14 +68,38 @@ the chosen shared pool is closed). Home pool is never swapped (ADR 040).
   964/964 api unit). Pre-existing ADR-040 test-infra bug fixed in 3 parent
   batch test files (filter `household_id IS NULL` when picking "first active
   location" — bare `isActive=true` picked a home pool).
-- [ ] 2. Coach shared schemas
-- [ ] 3. Pool-fallback classification against resolved pool
-- [ ] 4. Coach endpoints
-- [ ] 5. Coach display name in email
-- [ ] 6. Coach backend tests
-- [ ] 7. Commit backend
-- [ ] 8. UI
-- [ ] 9. Final checks
+- [x] **2. Coach shared schemas** — `CoachBatchPreviewBodySchema`,
+  `CoachBatchSubmitBodySchema`, `CoachBatchConfirmedPoolMoveSchema`,
+  `CoachBatchPreviewPickSchema`, `CoachBatchPreviewResponseSchema` added
+  to `packages/shared/src/schemas/booking.ts`; re-exported from index.
+- [x] **3. Pool-fallback classification against resolved pool** —
+  `Candidate` gained optional `resolvedLocationId` + `poolMoved`;
+  `classifyBatchPick` and `suggestionsForPick` now run the slot engine +
+  travel-buffer + conflict checks against each pick's resolved pool; the
+  fold-in of other candidates also uses each one's own resolved pool.
+- [x] **4. Coach endpoints** — `POST /coach/batches/preview` and
+  `POST /coach/batches` in `coachBatches.ts`. `submitBatch` extended with
+  optional `coach?: CoachBatchSubmitOptions` (chargeType, resolver,
+  confirmedPoolMoves drift check, coach-attribution email payload); a
+  separate `previewCoachBatch` exposes per-pick priceCents +
+  resolvedLocationId + poolMoved and household balance so Review can show
+  the running total and flip to free-lesson.
+- [x] **5. Coach display name in email** — `BatchEmailPayload` gained
+  `initiatedBy` + `coachFirstName`; `sender.ts buildBatchSubject` uses
+  the coach's actual first name (null falls back to "Jason" so pre-coach
+  parent batches keep rendering). Coach batch outbox payload now sets
+  both fields.
+- [x] **6. Coach backend tests** — 8 integration tests in
+  `coachBatchBooking.integration.test.ts`: baseline 3-pick submit,
+  chargeType=free, insufficient balance, pool fallback swap, pool
+  fallback where the fallback pool has a conflict at that time (pick
+  flagged, not booked), home pool never swapped, 16-hour notice
+  bypassed, non-coach 403. 37/37 batch integration tests pass
+  (parent 29 + coach 8); 964/964 api unit tests pass.
+- [x] **7. Commit backend**
+- [ ] 8. UI (mode toggle, pickers, review sheet). **Do not commit until
+  Jason clicks through on phone + desktop.**
+- [ ] 9. Final checks: typecheck, lint, all tests, web build, click list.
 
 ## Files touched so far
 

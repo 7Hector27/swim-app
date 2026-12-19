@@ -12,6 +12,11 @@ import type {
   BatchPreviewBody,
   BatchPreviewPick,
   BatchSubmitBody,
+  CoachBatchConfirmedPoolMove,
+  CoachBatchPreviewBody,
+  CoachBatchPreviewPick,
+  CoachBatchSubmitBody,
+  CoachChargeType,
   LessonDurationMinutes,
   SwimmerCount,
 } from "@swim-app/shared";
@@ -117,7 +122,7 @@ export interface ClassifyOptions {
 export function classifyBatchPick(
   candidate: Candidate,
   allCandidates: Candidate[],
-  locationId: string,
+  chosenLocationId: string,
   ctx: BatchContext,
   opts: ClassifyOptions = {},
 ): { state: BatchPickState; reason?: string } {
@@ -134,16 +139,26 @@ export function classifyBatchPick(
     return { state: "too_soon", reason: "too_soon" };
   }
 
+  // Coach batch pool fallback (ADR 040 constrained): when the chosen pool
+  // is closed on this date the coach preview substitutes the household's
+  // shared default for this one pick. Availability, travel buffer, and
+  // conflict checks all run against the RESOLVED pool, not the batch-wide
+  // chosen one — otherwise a pick could be booked into a pool that itself
+  // has a conflict at that time. Parent batches don't set resolvedLocationId
+  // so this always falls back to chosenLocationId.
+  const locationId = candidate.resolvedLocationId ?? chosenLocationId;
   const laDate = getDateInLA(candidate.startsAt);
-  // Fold every other candidate in as an "existing lesson" at ITS OWN length,
-  // so overlap and buffer checks respect per-pick duration (e.g. a 45-min
-  // pick blocks a later 30-min pick that lands inside its span).
+  // Fold every other candidate in as an "existing lesson" at ITS OWN length
+  // and at ITS OWN resolved location, so overlap + travel buffer checks
+  // respect per-pick duration AND per-pick pool fallback. Two picks that
+  // landed on different resolved pools cannot buffer-conflict with each
+  // other but can travel-buffer with any OTHER lesson at the resolved pool.
   const otherFoldIn = allCandidates
     .filter((other) => other.index !== candidate.index)
     .map((other) => ({
       startsAt: other.startsAt,
       durationMinutes: other.durationMinutes,
-      locationId,
+      locationId: other.resolvedLocationId ?? chosenLocationId,
     }));
   const slotParams = {
     date: laDate,
@@ -183,18 +198,22 @@ export function classifyBatchPick(
 export function suggestionsForPick(
   candidate: Candidate,
   allCandidates: Candidate[],
-  locationId: string,
+  chosenLocationId: string,
   ctx: BatchContext,
   opts: ClassifyOptions = {},
 ): { startsAt: string }[] {
   const skipMinAdvance = opts.skipMinAdvance === true;
+  // Mirror classifyBatchPick — suggestions must be in the same resolved
+  // pool the pick would land in, otherwise a suggested alternate time
+  // could itself be blocked at the fallback pool.
+  const locationId = candidate.resolvedLocationId ?? chosenLocationId;
   const laDate = getDateInLA(candidate.startsAt);
   const otherFoldIn = allCandidates
     .filter((other) => other.index !== candidate.index)
     .map((other) => ({
       startsAt: other.startsAt,
       durationMinutes: other.durationMinutes,
-      locationId,
+      locationId: other.resolvedLocationId ?? chosenLocationId,
     }));
   const slotParams = {
     date: laDate,
@@ -272,25 +291,52 @@ export async function assertBatchHouseholdAndSwimmers(
   return { ok: true };
 }
 
-// ── Preview ────────────────────────────────────────────────────────────────
+// ── Coach batch types ─────────────────────────────────────────────────────
 
-export interface PreviewBatchArgs {
-  body: BatchPreviewBody;
-  householdId: string;
-  nowUtc: Date;
-  // Default false (parent). Coach sets true so the 16-hour notice window
-  // doesn't flag picks.
-  skipMinAdvance?: boolean;
+// Called once per expanded candidate at preview + submit time. Coach routes
+// build a closure over the household's pools + closures and plug it into
+// previewCoachBatch / submitBatch. Returns the pool this pick should land
+// in and a flag the Review sheet uses to render "Pool: X → Y".
+//
+// Parent batches don't pass a resolver; every pick stays on body.locationId.
+export type PoolResolver = (args: {
+  startsAt: Date;
+  chosenLocationId: string;
+}) => { locationId: string; moved: boolean };
+
+export interface CoachBatchSubmitOptions {
+  chargeType: CoachChargeType;
+  resolvePickLocation: PoolResolver;
+  // Client-echoed per-pick pool decisions from preview. Submit re-runs the
+  // resolver and verifies the current result matches these entries; a drift
+  // (closure created between preview and submit, shared pool hidden, home-
+  // pool default changed) rolls the batch back as a picks_conflict so the
+  // coach sees the preview again.
+  confirmedPoolMoves: readonly CoachBatchConfirmedPoolMove[];
+  // Snapshotted into the batch_booked outbox payload so the email subject
+  // + body show "Jason scheduled 5 lessons" without a hardcoded name.
+  coachFirstName: string | null;
 }
 
-export type PreviewBatchResult =
-  | { kind: "ok"; needsApproval: boolean; picks: BatchPreviewPick[] }
-  | { kind: "no_config" };
+// ── Preview ────────────────────────────────────────────────────────────────
 
-export async function previewBatch(args: PreviewBatchArgs): Promise<PreviewBatchResult> {
-  const { body, householdId, nowUtc } = args;
-  const skipMinAdvance = args.skipMinAdvance === true;
+function expandBatchCandidates(body: BatchPreviewBody | BatchSubmitBody): Candidate[] {
+  if (body.mode === "manual") {
+    return body.picks.map((pick, index) => ({
+      index,
+      startsAt: new Date(pick.startsAt),
+      durationMinutes: pick.durationMinutes,
+      swimmerIds: pick.swimmerIds,
+    }));
+  }
+  return expandWeeklyCandidates({
+    pattern: body.pattern,
+    startDate: body.startDate,
+    weeks: body.weeks,
+  });
+}
 
+async function loadBatchCtx(nowUtc: Date): Promise<BatchContext | null> {
   const [
     configRows,
     seasonRows,
@@ -320,11 +366,8 @@ export async function previewBatch(args: PreviewBatchArgs): Promise<PreviewBatch
     fetchPoolClosuresYearly(),
   ]);
   const config = configRows[0];
-  if (!config) {
-    return { kind: "no_config" };
-  }
-
-  const ctx: BatchContext = {
+  if (!config) return null;
+  return {
     config,
     seasons: seasonRows.map(mapSeasonRow),
     overrides: overrideRows.map(mapOverrideRow),
@@ -343,74 +386,151 @@ export async function previewBatch(args: PreviewBatchArgs): Promise<PreviewBatch
     })),
     nowUtc,
   };
+}
 
-  const candidates: Candidate[] = body.mode === "manual"
-    ? body.picks.map((pick, index) => ({
-        index,
-        startsAt: new Date(pick.startsAt),
-        durationMinutes: pick.durationMinutes,
-        swimmerIds: pick.swimmerIds,
-      }))
-    : expandWeeklyCandidates({
-        pattern: body.pattern,
-        startDate: body.startDate,
-        weeks: body.weeks,
-      });
+function buildPreviewPick(
+  candidate: Candidate,
+  allCandidates: Candidate[],
+  chosenLocationId: string,
+  ctx: BatchContext,
+  opts: ClassifyOptions,
+): BatchPreviewPick {
+  const classified = classifyBatchPick(candidate, allCandidates, chosenLocationId, ctx, opts);
+  const base: BatchPreviewPick = {
+    index: candidate.index,
+    startsAt: candidate.startsAt.toISOString(),
+    durationMinutes: candidate.durationMinutes,
+    swimmerIds: candidate.swimmerIds,
+    state: classified.state,
+  };
+  if (classified.state === "available") return base;
+  if (classified.reason) base.reason = classified.reason;
+  // Suggestions only when the day has an open teaching window at all.
+  // past / too_soon / not_open_yet are not time-of-day failures, so no
+  // same-day replacements will help, so the field is omitted.
+  const suggestable: BatchPickState[] = [
+    "unavailable",
+    "outside_hours",
+    "blocked_time",
+    "day_closed",
+    "conflicts_batch",
+  ];
+  if (suggestable.includes(classified.state)) {
+    const suggestions = suggestionsForPick(candidate, allCandidates, chosenLocationId, ctx, opts);
+    if (suggestions.length > 0) base.suggestions = suggestions;
+  }
+  return base;
+}
 
+export interface PreviewBatchArgs {
+  body: BatchPreviewBody;
+  householdId: string;
+  nowUtc: Date;
+}
+
+export type PreviewBatchResult =
+  | { kind: "ok"; needsApproval: boolean; picks: BatchPreviewPick[] }
+  | { kind: "no_config" };
+
+export async function previewBatch(args: PreviewBatchArgs): Promise<PreviewBatchResult> {
+  const { body, householdId, nowUtc } = args;
+  const ctx = await loadBatchCtx(nowUtc);
+  if (!ctx) return { kind: "no_config" };
+  const candidates = expandBatchCandidates(body);
   const approvalRequired = await needsApproval(householdId, body.locationId, db);
+  const picks = candidates.map((candidate) =>
+    buildPreviewPick(candidate, candidates, body.locationId, ctx, {}),
+  );
+  return { kind: "ok", needsApproval: approvalRequired, picks };
+}
 
-  const picks: BatchPreviewPick[] = candidates.map((candidate) => {
-    const classified = classifyBatchPick(
-      candidate,
-      candidates,
-      body.locationId,
-      ctx,
-      { skipMinAdvance },
-    );
-    const base: BatchPreviewPick = {
-      index: candidate.index,
-      startsAt: candidate.startsAt.toISOString(),
-      durationMinutes: candidate.durationMinutes,
-      swimmerIds: candidate.swimmerIds,
-      state: classified.state,
-    };
-    if (classified.state === "available") return base;
-    if (classified.reason) base.reason = classified.reason;
-    // Suggestions only when the day has an open teaching window at all.
-    // past / too_soon / not_open_yet are not time-of-day failures, so no
-    // same-day replacements will help, so the field is omitted.
-    const suggestable: BatchPickState[] = [
-      "unavailable",
-      "outside_hours",
-      "blocked_time",
-      "day_closed",
-      "conflicts_batch",
-    ];
-    if (suggestable.includes(classified.state)) {
-      const suggestions = suggestionsForPick(
-        candidate,
-        candidates,
-        body.locationId,
-        ctx,
-        { skipMinAdvance },
-      );
-      if (suggestions.length > 0) base.suggestions = suggestions;
+// Coach preview: resolves per-pick pool (shared-pool fallback when the
+// chosen pool is closed on a given date), runs classification against the
+// resolved pool, computes per-pick price + total, loads the household's
+// balance so the Review sheet can show the running total and flip to
+// "Book as free" when it would overshoot.
+export interface PreviewCoachBatchArgs {
+  body: CoachBatchPreviewBody;
+  householdId: string;
+  nowUtc: Date;
+  resolvePickLocation: PoolResolver;
+}
+
+export type PreviewCoachBatchResult =
+  | {
+      kind: "ok";
+      picks: CoachBatchPreviewPick[];
+      totalCents: number;
+      balanceCents: number;
+      insufficientBalance: boolean;
+      shortfallCents?: number;
     }
-    return base;
+  | { kind: "no_config" };
+
+export async function previewCoachBatch(
+  args: PreviewCoachBatchArgs,
+): Promise<PreviewCoachBatchResult> {
+  const { body, householdId, nowUtc, resolvePickLocation } = args;
+  const ctx = await loadBatchCtx(nowUtc);
+  if (!ctx) return { kind: "no_config" };
+
+  const candidates = expandBatchCandidates(body);
+  // Annotate each candidate with its resolved pool BEFORE classification so
+  // availability / travel-buffer / conflict checks run against the pool
+  // the lesson would actually land in (the whole point of task 4).
+  for (const candidate of candidates) {
+    const resolved = resolvePickLocation({
+      startsAt: candidate.startsAt,
+      chosenLocationId: body.locationId,
+    });
+    candidate.resolvedLocationId = resolved.locationId;
+    candidate.poolMoved = resolved.moved;
+  }
+
+  const picks: CoachBatchPreviewPick[] = candidates.map((candidate) => {
+    const base = buildPreviewPick(candidate, candidates, body.locationId, ctx, {
+      skipMinAdvance: true,
+    });
+    const priceCents = priceForLesson(
+      candidate.durationMinutes as LessonDurationMinutes,
+      candidate.swimmerIds.length as SwimmerCount,
+    );
+    return {
+      ...base,
+      resolvedLocationId: candidate.resolvedLocationId ?? body.locationId,
+      poolMoved: candidate.poolMoved === true,
+      priceCents,
+    };
   });
 
-  return { kind: "ok", needsApproval: approvalRequired, picks };
+  const totalCents = picks.reduce((sum, pick) => sum + pick.priceCents, 0);
+  const balanceCents = await getHouseholdBalance(householdId, db);
+  const insufficientBalance = body.chargeType === "balance" && balanceCents < totalCents;
+  const result: PreviewCoachBatchResult = {
+    kind: "ok",
+    picks,
+    totalCents,
+    balanceCents,
+    insufficientBalance,
+  };
+  if (insufficientBalance) {
+    result.shortfallCents = totalCents - balanceCents;
+  }
+  return result;
 }
 
 // ── Submit ─────────────────────────────────────────────────────────────────
 
 export interface SubmitBatchArgs {
-  body: BatchSubmitBody;
+  body: BatchSubmitBody | CoachBatchSubmitBody;
   householdId: string;
   profileId: string;
   nowUtc: Date;
   // Default false (parent). Coach sets true to bypass the 16-hour notice.
   skipMinAdvance?: boolean;
+  // Present only on the coach path. Enables pool-fallback annotation,
+  // chargeType=free, auto-approval, and coach-attributed email payload.
+  coach?: CoachBatchSubmitOptions;
 }
 
 export interface SubmitBatchOk {
@@ -430,7 +550,7 @@ export type SubmitBatchResult =
   | { kind: "insufficient_balance"; balanceCents: number; totalPriceCents: number };
 
 export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchResult> {
-  const { body, householdId, profileId, nowUtc } = args;
+  const { body, householdId, profileId, nowUtc, coach } = args;
   const skipMinAdvance = args.skipMinAdvance === true;
 
   // Compute final picks after applying weekly skips + overrides.
@@ -456,6 +576,41 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
   }
   if (finalPicks.length > BATCH_LESSON_MAX) {
     return { kind: "picks_overflow" };
+  }
+
+  // Coach batch: annotate each candidate with its resolved pool, then
+  // verify the client's echoed decisions from preview still match. A drift
+  // (closure appeared between preview and submit, shared pool hidden)
+  // bounces back a picks_conflict so the coach can re-preview before any
+  // write happens. Parent batches skip this entirely (coach is undefined).
+  if (coach) {
+    for (const pick of finalPicks) {
+      const resolved = coach.resolvePickLocation({
+        startsAt: pick.startsAt,
+        chosenLocationId: body.locationId,
+      });
+      pick.resolvedLocationId = resolved.locationId;
+      pick.poolMoved = resolved.moved;
+    }
+    const confirmedByIndex = new Map<number, string>(
+      coach.confirmedPoolMoves.map((entry) => [entry.pickIndex, entry.resolvedLocationId]),
+    );
+    const driftConflicts: BatchConflictPick[] = [];
+    for (const pick of finalPicks) {
+      const serverLoc = pick.resolvedLocationId ?? body.locationId;
+      const clientLoc = confirmedByIndex.get(pick.index) ?? body.locationId;
+      if (serverLoc !== clientLoc) {
+        driftConflicts.push({
+          index: pick.index,
+          startsAt: pick.startsAt.toISOString(),
+          state: "pool_closed",
+          reason: "pool_resolution_drift",
+        });
+      }
+    }
+    if (driftConflicts.length > 0) {
+      return { kind: "picks_conflict", conflicts: driftConflicts };
+    }
   }
 
   const [configRows, seasonRows, overrideRowsFetch] = await Promise.all([
@@ -599,7 +754,10 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
 
       // ADR 036 Phase 4: all-or-nothing on the total. Sum per-lesson prices
       // (one row per lesson, never a single row for the batch total — the
-      // ledger history keeps refunds per-lesson-scoped).
+      // ledger history keeps refunds per-lesson-scoped). Coach batches on
+      // chargeType="free" skip the balance check entirely — each lesson
+      // gets a `free_lesson` marker (amount 0) instead of a lesson_charge
+      // in the ledger loop below, so there's nothing to overdraw.
       const totalPriceCents = picksAsc.reduce(
         (sum, pick) =>
           sum +
@@ -609,14 +767,23 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
           ),
         0,
       );
-      const balanceCents = await getHouseholdBalance(householdId, tx);
-      if (balanceCents < totalPriceCents) {
-        // Same mechanic as BatchPicksConflictError — exception rolls the
-        // whole thing back, the outer catch maps to 422.
-        throw new BatchInsufficientBalanceError(balanceCents, totalPriceCents);
+      const chargesBalance = coach ? coach.chargeType === "balance" : true;
+      if (chargesBalance) {
+        const balanceCents = await getHouseholdBalance(householdId, tx);
+        if (balanceCents < totalPriceCents) {
+          // Same mechanic as BatchPicksConflictError — exception rolls
+          // the whole thing back, the outer catch maps to 422.
+          throw new BatchInsufficientBalanceError(balanceCents, totalPriceCents);
+        }
       }
 
-      const approvalRequired = await needsApproval(householdId, body.locationId, tx);
+      // Coach batches skip the approval gate — Jason's bookings go in as
+      // approved and ship the family a confirmation email directly (ADR
+      // 029). Parent batches still consult needsApproval to decide
+      // per-pool whether the family has enough trust history.
+      const approvalRequired = coach
+        ? false
+        : await needsApproval(householdId, body.locationId, tx);
       const now = new Date();
       const noticeMs = config.bookingMinAdvanceHours * 60 * 60 * 1000;
 
@@ -635,7 +802,11 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
           picksWithIds.map((pick) => ({
             id: pick.id,
             householdId,
-            locationId: body.locationId,
+            // Per-pick location: when the coach-batch resolver swapped a
+            // closed-pool pick to the household's shared default, the
+            // lesson row is written at the resolved pool. Parent batches
+            // and coach batches without a swap fall back to body.locationId.
+            locationId: pick.resolvedLocationId ?? body.locationId,
             startsAt: pick.startsAt,
             durationMinutes: pick.durationMinutes,
             // Per-lesson type derivation (ADR 030 phase 2): private when a
@@ -649,7 +820,9 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
             batchId: batch.id,
             ...(approvalRequired
               ? { expiresAt: new Date(pick.startsAt.getTime() - noticeMs) }
-              : { approvedAt: now, approvedBy: null }),
+              : coach
+                ? { approvedAt: now, approvedBy: profileId }
+                : { approvedAt: now, approvedBy: null }),
           })),
         )
         .returning();
@@ -665,18 +838,31 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
       // lesson so a cancel of one lesson out of a batch reads that lesson's
       // charge row and refunds exactly that amount, leaving the rest of the
       // batch's charges untouched.
+      //
+      // Coach chargeType="free" writes `free_lesson` markers (amount 0) in
+      // the same shape so a later cancel's refundLessonCharge no-ops and
+      // the audit trail still shows an actor + lessonId + batch.
       for (const pick of picksWithIds) {
-        const pickPrice = priceForLesson(
-          pick.durationMinutes as LessonDurationMinutes,
-          pick.swimmerIds.length as SwimmerCount,
-        );
-        await applyLedgerEntry(tx, {
-          entryType: "lesson_charge",
-          householdId,
-          actorId: profileId,
-          lessonId: pick.id,
-          amountCents: -pickPrice,
-        });
+        if (coach && coach.chargeType === "free") {
+          await applyLedgerEntry(tx, {
+            entryType: "free_lesson",
+            householdId,
+            actorId: profileId,
+            lessonId: pick.id,
+          });
+        } else {
+          const pickPrice = priceForLesson(
+            pick.durationMinutes as LessonDurationMinutes,
+            pick.swimmerIds.length as SwimmerCount,
+          );
+          await applyLedgerEntry(tx, {
+            entryType: "lesson_charge",
+            householdId,
+            actorId: profileId,
+            lessonId: pick.id,
+            amountCents: -pickPrice,
+          });
+        }
       }
 
       // Approved lessons: snapshot calendar_sequence (0) into the payload
@@ -771,6 +957,12 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
           isHomePool: location.householdId !== null,
         },
         swimmerFirstNames,
+        // Coach-attribution fields (ADR 029 for single, same shape here).
+        // Parent batches leave these null; the renderer uses them to pick
+        // "Jason scheduled 5 lessons for you" vs "Your 5 lessons are
+        // booked" copy and to render the coach's name without hardcoding.
+        initiatedBy: (coach ? "coach" : "parent") as "parent" | "coach",
+        coachFirstName: coach?.coachFirstName ?? null,
         // Each lesson entry snapshots the pre-bump calendar_sequence
         // straight off the row INSERTed above. `insertedLessons` was
         // captured BEFORE the UPDATE that bumped approved rows to +1, so
@@ -827,6 +1019,20 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
                   startDate: body.startDate,
                   weeks: body.weeks,
                 },
+              }
+            : {}),
+          ...(coach
+            ? {
+                initiatedByCoach: true,
+                chargeType: coach.chargeType,
+                // Per-lesson locations so the audit trail captures any
+                // pool-fallback swaps for coach batches. For parent
+                // batches every lesson shares body.locationId so the
+                // top-level `locationId` is enough.
+                perLessonLocations: insertedLessons.map((lesson) => ({
+                  lessonId: lesson.id,
+                  locationId: lesson.locationId,
+                })),
               }
             : {}),
         },

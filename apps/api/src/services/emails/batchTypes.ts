@@ -64,4 +64,12 @@ export interface BatchEmailPayload {
   location: LessonEmailLocation;
   swimmerFirstNames: string[];
   lessons: BatchEmailLesson[];
+  // ADR 029 coach-attribution for batch emails. Parent batch leaves these
+  // at "parent" / null. Coach batch sets both so the subject + body render
+  // "<coachFirstName> scheduled X lessons for you" rather than hardcoding
+  // the coach's name. `coachFirstName` is null-safe for both: a missing
+  // coach name falls back to "Jason" (the current single-coach stub) in
+  // the renderer rather than crashing the send.
+  initiatedBy?: "parent" | "coach";
+  coachFirstName?: string | null;
 }
