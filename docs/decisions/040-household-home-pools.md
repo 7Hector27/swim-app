@@ -24,8 +24,9 @@ New router at `apps/api/src/routes/coachHomePools.ts`:
 |---|---|---|
 | GET | `/coach/households/:id/home-pools` | List (active + hidden), ordered by `(is_active DESC, created_at ASC)`. |
 | POST | `/coach/households/:id/home-pools` | Create. `isDefault: true` flips the previous default off in the same transaction. |
-| PATCH | `/coach/households/:id/home-pools/:poolId` | Edit name / address / `isActive` / `isDefault`. Validates ownership via `WHERE household_id = :id`. |
-| DELETE | `/coach/households/:id/home-pools/:poolId` | Soft-delete. Rejects with 409 `home_pool_hide_blocked` + a lesson list when upcoming lessons exist. **No auto-move** — home pools have no natural replacement; Jason reschedules each lesson by hand. |
+| PATCH | `/coach/households/:id/home-pools/:poolId` | Edit name / address / `isDefault`. Validates ownership via `WHERE household_id = :id`. `isActive` is **not** accepted here (hide/unhide live on dedicated routes so the blocking-lesson check can't be bypassed). |
+| POST | `/coach/households/:id/home-pools/:poolId/unhide` | Flips `is_active` back to true. Idempotent. |
+| DELETE | `/coach/households/:id/home-pools/:poolId` | Soft-delete (hide). Rejects with 409 `home_pool_hide_blocked` + a lesson list when upcoming lessons exist. **No auto-move** — home pools have no natural replacement; Jason reschedules each lesson by hand. |
 
 Every mutation wraps in `db.transaction` and writes a `household_audit_log` row inside the same transaction (CLAUDE.md rule).
 

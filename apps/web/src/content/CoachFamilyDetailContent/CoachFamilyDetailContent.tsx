@@ -27,6 +27,7 @@ import {
   patchCoachFamilyHomePoolAction,
   refreshFamilyBalanceAction,
   submitCoachAdjustmentAction,
+  unhideCoachFamilyHomePoolAction,
 } from "./actions";
 import HomePoolDialog from "./HomePoolDialog";
 import HomePoolHideBlockedDialog from "./HomePoolHideBlockedDialog";
@@ -208,10 +209,9 @@ export default function CoachFamilyDetailContent(props: Props) {
 
   async function handleUnhidePool(pool: LessonLocation) {
     setHomePoolError(null);
-    const result = await patchCoachFamilyHomePoolAction(
+    const result = await unhideCoachFamilyHomePoolAction(
       props.householdId,
       pool.id,
-      { isActive: true },
     );
     if (result.kind !== "ok") {
       setHomePoolError(result.message);

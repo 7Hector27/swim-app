@@ -280,6 +280,33 @@ describe("Coach home-pools CRUD", () => {
     expect(stillActive[0]!.isActive).toBe(true);
   });
 
+  it("POST /unhide flips is_active back to true; PATCH refuses isActive in the body", async () => {
+    // Hide first so the unhide call has something to do.
+    await adminDb()
+      .update(lessonLocations)
+      .set({ isActive: false })
+      .where(eq(lessonLocations.id, familyAHomePoolId));
+
+    const patchRes = await request(app)
+      .patch(`/coach/households/${familyA.householdId}/home-pools/${familyAHomePoolId}`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ isActive: true });
+    expect(patchRes.status).toBe(422);
+
+    const unhideRes = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${familyAHomePoolId}/unhide`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(unhideRes.status).toBe(200);
+    expect(unhideRes.body.isActive).toBe(true);
+
+    const after = await adminDb()
+      .select({ isActive: lessonLocations.isActive })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, familyAHomePoolId))
+      .limit(1);
+    expect(after[0]!.isActive).toBe(true);
+  });
+
   it("A shared-pool closure does NOT auto-move lessons at a home pool", async () => {
     // Insert a shared closure that covers the home-pool lesson's date.
     const lessonRows = await adminDb()

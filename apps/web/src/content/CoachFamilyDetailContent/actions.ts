@@ -21,6 +21,7 @@ import {
   fetchCoachFamilyBalanceHistory,
   markCashRefundHandled,
   patchCoachFamilyHomePool,
+  unhideCoachFamilyHomePool,
   type AdjustBalanceResult,
   type CoachHomePoolHideResult,
   type CoachHomePoolMutationResult,
@@ -144,4 +145,13 @@ export async function hideCoachFamilyHomePoolAction(
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
   return deleteCoachFamilyHomePool(t, householdId, poolId);
+}
+
+export async function unhideCoachFamilyHomePoolAction(
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolMutationResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return unhideCoachFamilyHomePool(t, householdId, poolId);
 }

@@ -440,6 +440,31 @@ export async function patchCoachFamilyHomePool(
   }
 }
 
+export async function unhideCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}/unhide`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+    if (response.status === 200) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+    return { kind: "error", message: "Could not unhide the pool. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
 export type CoachHomePoolHideResult =
   | { kind: "ok" }
   | { kind: "blocked"; blocked: HomePoolHideBlockedBody }

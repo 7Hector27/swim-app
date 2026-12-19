@@ -295,6 +295,74 @@ describe("POST /coach/households/:id/home-pools", () => {
   });
 });
 
+// ── PATCH /coach/households/:id/home-pools/:poolId ───────────────────────────
+
+describe("PATCH /coach/households/:id/home-pools/:poolId", () => {
+  it("rejects isActive in the body so hide/unhide can't bypass their dedicated routes", async () => {
+    authAs(coachProfile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
+
+    const res = await request(app)
+      .patch(`/coach/households/${HOUSEHOLD_A_ID}/home-pools/${POOL_A_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ isActive: false });
+
+    expect(res.status).toBe(422);
+  });
+});
+
+// ── POST /coach/households/:id/home-pools/:poolId/unhide ─────────────────────
+
+describe("POST /coach/households/:id/home-pools/:poolId/unhide", () => {
+  it("flips is_active back to true and returns the row", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(householdExistsSelect(true));
+    const captured = captureTx({
+      updatedRow: { ...homePoolRowA, isActive: true },
+    });
+
+    const res = await request(app)
+      .post(`/coach/households/${HOUSEHOLD_A_ID}/home-pools/${POOL_A_ID}/unhide`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: POOL_A_ID, isActive: true });
+    expect(captured.updateCalls[0]?.set).toMatchObject({ isActive: true });
+    expect(captured.insertCalls[0]?.values).toMatchObject({
+      action: "home_pool_unhidden",
+    });
+  });
+
+  it("returns 404 when the household does not exist", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(householdExistsSelect(false));
+
+    const res = await request(app)
+      .post(`/coach/households/${HOUSEHOLD_UNKNOWN_ID}/home-pools/${POOL_A_ID}/unhide`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 404 when the pool does not belong to the household", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(householdExistsSelect(true));
+    captureTx({});
+
+    const res = await request(app)
+      .post(`/coach/households/${HOUSEHOLD_A_ID}/home-pools/${POOL_A_ID}/unhide`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(404);
+  });
+});
+
 // ── DELETE /coach/households/:id/home-pools/:poolId ──────────────────────────
 
 describe("DELETE /coach/households/:id/home-pools/:poolId", () => {

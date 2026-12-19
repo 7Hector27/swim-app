@@ -159,11 +159,13 @@ coachHomePoolsRouter.post(
 );
 
 // PATCH /coach/households/:id/home-pools/:poolId — edit any combination of
-// name, address, isActive (hide/unhide), isDefault. Confirms the target row
-// still belongs to the household.
+// name, address, isDefault. Confirms the target row still belongs to the
+// household.
 //
-// Hide is NOT handled here. Use DELETE for that so the blocking-lesson check
-// stays in one place.
+// Hide and unhide are NOT handled here. Hide goes through DELETE so the
+// blocking-lesson check lives in one place; unhide goes through POST
+// /unhide. Keeping them off this route means the schema cannot be used to
+// flip is_active to false and bypass the hide guard.
 coachHomePoolsRouter.patch(
   "/households/:id/home-pools/:poolId",
   validate({ params: HomePoolIdParamsSchema, body: PatchHomePoolBodySchema }),
@@ -213,7 +215,6 @@ coachHomePoolsRouter.patch(
           ...(body.city !== undefined && { city: body.city }),
           ...(body.state !== undefined && { state: body.state }),
           ...(body.zip !== undefined && { zip: body.zip }),
-          ...(body.isActive !== undefined && { isActive: body.isActive }),
           ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
         })
         .where(
@@ -240,6 +241,55 @@ coachHomePoolsRouter.patch(
     }
 
     res.json(toApi(updated));
+  }),
+);
+
+// POST /coach/households/:id/home-pools/:poolId/unhide — flip is_active back
+// to true. Separate from PATCH so the schema can't be used to hide a pool
+// without the DELETE-side blocking-lesson check. No-op (still 200) when the
+// pool is already visible.
+coachHomePoolsRouter.post(
+  "/households/:id/home-pools/:poolId/unhide",
+  validate({ params: HomePoolIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: householdId, poolId } = req.params as {
+      id: string;
+      poolId: string;
+    };
+
+    if (!(await requireHouseholdExists(householdId))) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(lessonLocations)
+        .set({ isActive: true })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning();
+      if (!rows[0]) return null;
+
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "home_pool_unhidden",
+        payload: { poolId },
+      });
+
+      return rows[0];
+    });
+
+    if (!result) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json(toApi(result));
   }),
 );
 

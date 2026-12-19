@@ -37,15 +37,21 @@ export const CreateHomePoolBodySchema = z.object({
 });
 export type CreateHomePoolBody = z.infer<typeof CreateHomePoolBodySchema>;
 
-export const PatchHomePoolBodySchema = z.object({
-  name: z.string().min(1).optional(),
-  address: z.string().min(1).optional(),
-  city: z.string().min(1).optional(),
-  state: z.string().min(1).max(2).optional(),
-  zip: z.string().min(1).optional(),
-  isActive: z.boolean().optional(),
-  isDefault: z.boolean().optional(),
-});
+// Hide and unhide go through dedicated routes (DELETE for hide, so the
+// blocking-lesson check lives in one place; POST /unhide for unhide), so
+// isActive is intentionally absent here. `.strict()` makes a stray
+// `isActive` (or any typo) fail validation with 422 rather than being
+// silently ignored — the hide-bypass can't come back through a drift.
+export const PatchHomePoolBodySchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    address: z.string().min(1).optional(),
+    city: z.string().min(1).optional(),
+    state: z.string().min(1).max(2).optional(),
+    zip: z.string().min(1).optional(),
+    isDefault: z.boolean().optional(),
+  })
+  .strict();
 export type PatchHomePoolBody = z.infer<typeof PatchHomePoolBodySchema>;
 
 // 409 body returned when a coach tries to hide a home pool that still
