@@ -4,12 +4,18 @@ import {
   AvailabilityPreviewResponseSchema,
   BlockedTimeSchema,
   CopyNextYearResponseSchema,
+  LessonLocationSchema,
   OverrideDeleteResponseSchema,
   OverrideMutationResponseSchema,
+  PoolAutoMoveMovedLessonSchema,
+  PoolAutoMoveNeedsAttentionLessonSchema,
+  PoolAutoMoveResultSchema,
   PoolClosureDeleteResponseSchema,
   PoolClosureImpactResponseSchema,
   PoolClosureMutationResponseSchema,
   PoolClosureSchema,
+  PoolClosureYearlyMutationResponseSchema,
+  PoolClosureYearlySchema,
   SeasonDeleteResponseSchema,
   SeasonMutationResponseSchema,
   SeasonWithIsCurrentSchema,
@@ -18,24 +24,36 @@ import {
   type AvailabilityPreviewResponse,
   type BlockedTime,
   type CopyNextYearResponse,
+  type CreateLocationBody,
   type CreateOverrideBody,
   type CreatePoolClosureBody,
+  type CreatePoolClosureYearlyBody,
   type CreateSeasonBody,
+  type LessonLocation,
   type OverrideDeleteResponse,
   type OverrideMutationResponse,
   type PatchAvailabilityConfigBody,
+  type PatchLocationBody,
+  type PatchLocationsOrderBody,
   type PatchOverrideBody,
   type PatchPoolClosureBody,
+  type PatchPoolClosureYearlyBody,
   type PatchSeasonBody,
+  type PoolAutoMoveNeedsAttentionLesson,
+  type PoolAutoMoveResult,
   type PoolClosure,
   type PoolClosureDeleteResponse,
   type PoolClosureImpactPreviewBody,
   type PoolClosureImpactResponse,
   type PoolClosureMutationResponse,
+  type PoolClosureYearly,
+  type PoolClosureYearlyMutationResponse,
   type SeasonDeleteResponse,
   type SeasonMutationResponse,
   type SeasonWithIsCurrent,
 } from "@swim-app/shared";
+
+import { z } from "zod";
 
 import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
 
@@ -388,10 +406,22 @@ export async function previewPoolClosureImpact(
   }
 }
 
+// POST /coach/pool-closures also carries an `autoMove` summary on top of the
+// base PoolClosureMutationResponse — the server runs the auto-move engine in
+// the same transaction, so the UI gets back what moved and what needs
+// attention.
+const PoolClosureCreateResponseSchema =
+  PoolClosureMutationResponseSchema.extend({
+    autoMove: PoolAutoMoveResultSchema.optional(),
+  });
+export type PoolClosureCreateResponse = z.infer<
+  typeof PoolClosureCreateResponseSchema
+>;
+
 export async function createPoolClosure(
   accessToken: string,
   body: CreatePoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures`, {
       method: "POST",
@@ -400,7 +430,7 @@ export async function createPoolClosure(
     });
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();
-    const parsed = PoolClosureMutationResponseSchema.safeParse(data);
+    const parsed = PoolClosureCreateResponseSchema.safeParse(data);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {
@@ -444,6 +474,246 @@ export async function deletePoolClosure(
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();
     const parsed = PoolClosureDeleteResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+// ── Yearly pool closures ─────────────────────────────────────────────────────
+
+export async function fetchPoolClosuresYearly(
+  accessToken: string,
+): Promise<LoadResult<PoolClosureYearly[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures-yearly`,
+      { headers: authHeaders(accessToken), cache: "no-store" },
+    );
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = PoolClosureYearlySchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+// Mirror the one-off closure endpoint: POST returns the autoMove summary
+// alongside the base yearly mutation response so the Pools page can surface
+// "N moved to X, Y need attention" after save.
+const PoolClosureYearlyCreateResponseSchema =
+  PoolClosureYearlyMutationResponseSchema.extend({
+    autoMove: PoolAutoMoveResultSchema.optional(),
+  });
+export type PoolClosureYearlyCreateResponse = z.infer<
+  typeof PoolClosureYearlyCreateResponseSchema
+>;
+
+export async function createPoolClosureYearly(
+  accessToken: string,
+  body: CreatePoolClosureYearlyBody,
+): Promise<ApiResult<PoolClosureYearlyCreateResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures-yearly`,
+      {
+        method: "POST",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureYearlyCreateResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function patchPoolClosureYearly(
+  accessToken: string,
+  id: string,
+  body: PatchPoolClosureYearlyBody,
+): Promise<ApiResult<PoolClosureYearlyMutationResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures-yearly/${id}`,
+      {
+        method: "PATCH",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = PoolClosureYearlyMutationResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function deletePoolClosureYearly(
+  accessToken: string,
+  id: string,
+): Promise<ApiResult<Record<string, never>>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-closures-yearly/${id}`,
+      { method: "DELETE", headers: authHeaders(accessToken) },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    return { ok: true, data: {} };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+// ── Locations (reorder, create, patch with auto-move result) ─────────────────
+
+// Patch returns the updated LessonLocation plus an optional autoMove summary
+// when the request flipped isActive. A 409 pool_hide_blocked surfaces the
+// needsAttention list so the Pools page can show its blocking dialog.
+export type PatchLocationResult =
+  | { ok: true; location: LessonLocation; autoMove: PoolAutoMoveResult | null }
+  | { ok: false; code: "pool_hide_blocked"; needsAttention: PoolAutoMoveNeedsAttentionLesson[] }
+  | { ok: false; code: "error"; status: number; message?: string };
+
+const PatchLocationResponseSchema = LessonLocationSchema.extend({
+  autoMove: PoolAutoMoveResultSchema.optional(),
+});
+
+const PoolHideBlockedBodySchema = z.object({
+  error: z.literal("pool_hide_blocked"),
+  needsAttention: z.array(PoolAutoMoveNeedsAttentionLessonSchema),
+});
+
+export async function createCoachLocation(
+  accessToken: string,
+  body: CreateLocationBody,
+): Promise<ApiResult<LessonLocation>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/locations`,
+      {
+        method: "POST",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = LessonLocationSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function patchCoachLocationFull(
+  accessToken: string,
+  id: string,
+  body: PatchLocationBody,
+): Promise<PatchLocationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/locations/${id}`,
+      {
+        method: "PATCH",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    const data: unknown = await response.json().catch(() => null);
+
+    if (response.status === 409) {
+      const blocked = PoolHideBlockedBodySchema.safeParse(data);
+      if (blocked.success) {
+        return {
+          ok: false,
+          code: "pool_hide_blocked",
+          needsAttention: blocked.data.needsAttention,
+        };
+      }
+    }
+
+    if (!response.ok) {
+      const message =
+        typeof data === "object" && data !== null && "error" in data
+          ? String((data as { error: unknown }).error)
+          : undefined;
+      return {
+        ok: false,
+        code: "error",
+        status: response.status,
+        ...(message !== undefined && { message }),
+      };
+    }
+
+    const parsed = PatchLocationResponseSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, code: "error", status: 500 };
+    const { autoMove, ...location } = parsed.data;
+    return {
+      ok: true,
+      location,
+      autoMove: autoMove ?? null,
+    };
+  } catch {
+    return { ok: false, code: "error", status: 0 };
+  }
+}
+
+export async function patchLocationsOrder(
+  accessToken: string,
+  body: PatchLocationsOrderBody,
+): Promise<ApiResult<LessonLocation[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/locations/order`,
+      {
+        method: "PATCH",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = LessonLocationSchema.array().safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+// ── Single-lesson auto-move ──────────────────────────────────────────────────
+
+const AutoMoveLessonResponseSchema = z.union([
+  z.object({ moved: PoolAutoMoveMovedLessonSchema }),
+  z.object({ needsAttention: PoolAutoMoveNeedsAttentionLessonSchema }),
+]);
+
+export type AutoMoveLessonResponse = z.infer<typeof AutoMoveLessonResponseSchema>;
+
+export async function autoMoveLesson(
+  accessToken: string,
+  lessonId: string,
+): Promise<ApiResult<AutoMoveLessonResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/lessons/${lessonId}/auto-move`,
+      { method: "POST", headers: authHeaders(accessToken) },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = AutoMoveLessonResponseSchema.safeParse(data);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

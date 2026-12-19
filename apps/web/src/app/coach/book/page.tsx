@@ -1,7 +1,13 @@
 import { redirect } from "next/navigation";
+import { resolveDefaultPool, todayLA } from "@swim-app/shared";
+
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachHouseholds, fetchCoachLocations } from "@/lib/api/coachBooking";
-import { fetchAvailabilityConfig } from "@/lib/api/coachAvailability";
+import {
+  fetchAvailabilityConfig,
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+} from "@/lib/api/coachAvailability";
 import CoachBookLessonContent from "@/content/CoachBookLessonContent";
 import { computeInitialSwimmerIds } from "@/content/CoachBookLessonContent/helpers";
 
@@ -32,12 +38,20 @@ export default async function CoachBookPage({ searchParams }: Props) {
   }
 
   const params = await searchParams;
-  const [coachLocationsResult, prefilledResult, availabilityConfigResult] = await Promise.all([
+  const [
+    coachLocationsResult,
+    prefilledResult,
+    availabilityConfigResult,
+    poolClosuresResult,
+    yearlyClosuresResult,
+  ] = await Promise.all([
     fetchCoachLocations(auth.accessToken),
     params.household
       ? fetchCoachHouseholds(auth.accessToken, { householdId: params.household })
       : Promise.resolve(null),
     fetchAvailabilityConfig(auth.accessToken),
+    fetchPoolClosures(auth.accessToken),
+    fetchPoolClosuresYearly(auth.accessToken),
   ]);
   // Write page — the coach picks a pool and a household here. Throw on load
   // failure so the route error boundary renders instead of a form that can't
@@ -70,9 +84,23 @@ export default async function CoachBookPage({ searchParams }: Props) {
   const namedPools = coachLocationsResult.data
     .filter((pool) => pool.isActive)
     .sort((a, b) => a.priority - b.priority);
-  // First-pass default: the top-priority active shared pool. The picker
-  // refines this per date against the pool-closure resolver.
-  const defaultLocationId = namedPools[0]?.id ?? null;
+  // Server-side first-pass default: run resolveDefaultPool against today so
+  // the picker opens on a pool that isn't closed on today's date. The picker
+  // can re-resolve when the coach changes the week if closure data is
+  // threaded down to the client. On no survivor (every shared pool closed),
+  // fall back to the top-priority pool; the slot engine will still reject
+  // bookings on closed days.
+  const closureData =
+    poolClosuresResult.ok && yearlyClosuresResult.ok
+      ? { oneOff: poolClosuresResult.data, yearly: yearlyClosuresResult.data }
+      : { oneOff: [], yearly: [] };
+  const resolvedDefault = resolveDefaultPool({
+    pools: namedPools,
+    oneOffClosures: closureData.oneOff,
+    yearlyClosures: closureData.yearly,
+    forDateLA: todayLA(),
+  });
+  const defaultLocationId = resolvedDefault ?? namedPools[0]?.id ?? null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">

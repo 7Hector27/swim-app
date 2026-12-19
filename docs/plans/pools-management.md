@@ -51,9 +51,41 @@ Open-question answers Jason approved:
   - Post-commit fan-out runs `syncLessonToGoogle` + `sendLessonEmailOutboxRow` via `queueMicrotask`.
 - **Integration test** (`apps/api/src/__tests__/integration/poolAutoMove.integration.test.ts`): three scenarios — closure moves Egret → Swallows and verifies location flip + `calendar_sync_status` reset + outbox row + audit row + balance unchanged; closure with every other pool hidden lands the lesson in `needsAttention` without touching the row; single-lesson endpoint moves on demand.
 
-## Still to do
+## Done (UI, uncommitted — waiting for Jason's walkthrough)
 
-### UI — Pools page (`/coach/pools`, coach-only)
+- **Nav** (`CoachNav.tsx`): "Pools" entry added to desktop nav + More sheet (both after Availability). New `PoolsIcon` sits in the sheet-icon map.
+- **Pools page** (`/coach/pools`):
+  - `apps/web/src/app/coach/pools/page.tsx` — requireAuth + coach-only redirect; fetches `fetchCoachLocations` + `fetchPoolClosures` + `fetchPoolClosuresYearly` in parallel; throws on failure.
+  - `apps/web/src/content/CoachPoolsContent/` — the full page shell:
+    - `CoachPoolsContent.tsx` — top-level page with the ordered pool list, Default-for-today badge (from `resolveDefaultPool`), per-pool one-off + yearly closures, Needs-attention per pool, Hidden collapsed section, toast, 409 hide-blocked dialog.
+    - Reorder: up/down buttons on phone; HTML5 drag-and-drop with drop-indicator shadows on desktop; both call `patchLocationsOrderAction` with optimistic update and revert-on-error.
+    - Hide pool: `patchCoachLocationAction` with `isActive: false`; 409 pool_hide_blocked surfaces `HideBlockedDialog` listing unmoved lessons; auto-move summary becomes the toast.
+    - One-off closure: reuses `PoolClosureFormModal` + `PoolClosureImpactModal` from CoachAvailabilityContent. After save, the server's `autoMove` summary feeds the toast + Needs-attention list.
+    - Yearly closure: new `YearlyClosureFormModal` with two month-day pickers; same summary flow.
+    - "Move to next open pool" button fires `autoMoveLessonAction` and removes the row from Needs-attention on success.
+    - `PoolFormModal` for create/edit pool (name + address).
+- **Web API client** (`apps/web/src/lib/api/coachAvailability.ts`):
+  - Yearly closure CRUD (`fetchPoolClosuresYearly` / `createPoolClosureYearly` / `patchPoolClosureYearly` / `deletePoolClosureYearly`).
+  - Location CRUD + reorder (`createCoachLocation`, `patchCoachLocationFull`, `patchLocationsOrder`). `patchCoachLocationFull` returns a discriminated result — surfaces the 409 `pool_hide_blocked` list for the Pools page's blocked dialog.
+  - `autoMoveLesson` for POST /coach/lessons/:id/auto-move.
+  - Extended `createPoolClosure` and `createPoolClosureYearly` parse to retain the server's extra `autoMove` field (both POSTs return it on top of the base mutation response).
+  - Dropped the old no-op `patchCoachLocation` from `coachBooking.ts`.
+- **Server actions** (`apps/web/src/content/CoachPoolsContent/actions.ts`): thin wrappers over each client call; matches CoachAvailabilityContent patterns.
+- **Availability page**: `PoolsCard` is now read-only (lists pools in priority order, per-pool one-off + yearly closures, "Default for today" via resolver, "Hidden" chip for inactive pools, + "Manage pools" link). The closure form state + handlers + modal JSX removed from `CoachAvailabilityContent.tsx`. Page loader fetches `fetchPoolClosuresYearly` and threads it through.
+- **Coach book preselect** (`apps/web/src/app/coach/book/page.tsx`): server-side `resolveDefaultPool({ ..., forDateLA: todayLA() })` with full closure data replaces the stopgap "top-priority active pool" first-pass default. Falls back to the first pool when the resolver can't find a survivor.
+
+## Still to do (UI, next pass)
+
+- **Booking pickers — client-side re-resolve on date change**:
+  - `Step2TimePicker` (coach): pass `oneOffClosures` + `yearlyClosures` as props; call `resolveDefaultPool` when `mondayStr` / `selectedPhoneDay` changes. Track `pickedByUser` so manual picks stick. Add DEFAULT badge + "Closed" disabled option per date in the picker tabs.
+  - `BookCalendarContent` (parent): same, but needs a parent-facing closures endpoint (`GET /pool-closures` + `GET /pool-closures-yearly` under `requireParent`) because the current `/locations` response doesn't include closures. Alternative: fold closures into the GET /locations response. Backend addition — not in this round.
+- **Reschedule — keep-pool-unless-hidden-or-closed on new date**:
+  - `CoachRescheduleContent`: thread closure data through from the page loader, and in the date-change handler re-resolve if the current pool is hidden OR closed on the new LA date.
+  - `RescheduleContent` (parent): blocked on the parent closures endpoint above.
+- **Pools page — persistent Needs-attention on page load**: current behavior is transient — needsAttention only populates from closure-save + hide-pool responses. For a full "lessons currently stuck at this pool" list on page load, add a backend endpoint like `GET /coach/pools/needs-attention` that enumerates upcoming lessons at each shared pool whose LA date falls inside any current/future closure at that pool.
+- **Closures on home pools**: `/coach/pool-closures-yearly` rejects home pools with `pool_closures_yearly_shared_pools_only`. UI already only offers shared pools in the form select.
+
+### UI — Pools page (`/coach/pools`, coach-only) (OLD plan text — superseded by Done block above)
 - Table `pool_closures_yearly`:
   - `id`, `location_id FK → lesson_locations (ON DELETE CASCADE)`, `start_month` 1–12, `start_day` 1–31, `end_month`, `end_day`, `note` TEXT NULL (≤500), `created_at`, `updated_at`.
   - Check constraints on month/day ranges.

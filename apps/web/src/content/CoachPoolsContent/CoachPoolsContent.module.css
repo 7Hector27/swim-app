@@ -1,0 +1,74 @@
+.dialog {
+  width: 100%;
+  max-width: min(90vw, 460px);
+  border-radius: var(--radius-card);
+  background: var(--color-background);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  padding: 1.5rem;
+  margin: auto;
+
+  transition:
+    transform 220ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
+    opacity 220ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+
+.dialog[open] {
+  transform: scale(1);
+  opacity: 1;
+}
+
+@starting-style {
+  .dialog[open] {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  transition:
+    opacity 220ms,
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+
+@starting-style {
+  .dialog::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog::backdrop {
+    transition: opacity 150ms;
+  }
+
+  @starting-style {
+    .dialog[open] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+}
+
+/* Visual cue for the pool row currently being dragged. Reordering uses the
+   native HTML5 drag-and-drop API; the row stays rendered but we fade it so
+   the coach sees where it came from vs. where it will land. */
+.dragging {
+  opacity: 0.4;
+}
+
+/* A thin accent-tinted bar that highlights the row the dragged pool is about
+   to land on. Appears on the border side of the drop target, not inside it,
+   so it reads as "insertion point" rather than "selection". */
+.dropIndicatorTop {
+  box-shadow: inset 0 2px 0 0 var(--color-accent);
+}
+
+.dropIndicatorBottom {
+  box-shadow: inset 0 -2px 0 0 var(--color-accent);
+}

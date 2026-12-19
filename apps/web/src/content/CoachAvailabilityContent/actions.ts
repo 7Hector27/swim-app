@@ -22,7 +22,7 @@ import type {
   SeasonMutationResponse,
   SeasonWithIsCurrent,
 } from "@swim-app/shared";
-import type { ApiResult } from "@/lib/api/coachAvailability";
+import type { ApiResult, PoolClosureCreateResponse } from "@/lib/api/coachAvailability";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 import {
   copyNextYear,
@@ -158,7 +158,7 @@ export async function previewPoolClosureImpactAction(
 
 export async function createPoolClosureAction(
   body: CreatePoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return createPoolClosure(token, body);

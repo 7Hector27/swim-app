@@ -7,6 +7,7 @@ import {
   fetchBlockedTimes,
   fetchOverrides,
   fetchPoolClosures,
+  fetchPoolClosuresYearly,
   fetchSeasons,
 } from "@/lib/api/coachAvailability";
 import { fetchCoachLocations } from "@/lib/api/coachBooking";
@@ -31,6 +32,7 @@ export default async function CoachAvailabilityPage() {
     configResult,
     locationsResult,
     poolClosuresResult,
+    yearlyClosuresResult,
   ] = await Promise.all([
     fetchSeasons(auth.accessToken),
     fetchOverrides(auth.accessToken),
@@ -39,6 +41,7 @@ export default async function CoachAvailabilityPage() {
     fetchAvailabilityConfig(auth.accessToken),
     fetchCoachLocations(auth.accessToken),
     fetchPoolClosures(auth.accessToken),
+    fetchPoolClosuresYearly(auth.accessToken),
   ]);
 
   // Availability is a write page: the coach is here to edit. Every read
@@ -65,6 +68,9 @@ export default async function CoachAvailabilityPage() {
   if (!poolClosuresResult.ok) {
     throw new Error(`Failed to load availability (${poolClosuresResult.reason})`);
   }
+  if (!yearlyClosuresResult.ok) {
+    throw new Error(`Failed to load availability (${yearlyClosuresResult.reason})`);
+  }
 
   return (
     <CoachAvailabilityContent
@@ -76,6 +82,7 @@ export default async function CoachAvailabilityPage() {
       initialConfig={configResult.data}
       initialLocations={locationsResult.data.filter((loc) => loc.isActive)}
       initialPoolClosures={poolClosuresResult.data}
+      initialYearlyClosures={yearlyClosuresResult.data}
       today={today}
     />
   );
