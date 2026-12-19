@@ -71,6 +71,7 @@ import {
   swimmers,
 } from "../db/schema";
 import { loadCoachSwimmerList } from "../lib/coachSwimmerList";
+import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validate } from "../middleware/validate";
@@ -550,6 +551,7 @@ coachHouseholdsRouter.get(
         entryType: householdBalanceLedger.entryType,
         amountCents: householdBalanceLedger.amountCents,
         reason: householdBalanceLedger.reason,
+        lessonId: householdBalanceLedger.lessonId,
         createdAt: householdBalanceLedger.createdAt,
       })
       .from(householdBalanceLedger)
@@ -565,6 +567,12 @@ coachHouseholdsRouter.get(
       res.json(emptyResponse);
       return;
     }
+
+    // One query per page to pull lesson time + swimmer roster for any
+    // lesson-tied rows. See payments.ts for the parent-side mirror.
+    const lessonMeta = await loadLessonLedgerMeta(
+      pageRows.map((row) => row.lessonId).filter((id): id is string => id !== null),
+    );
 
     // Running-balance-after-each-row: same approach as /me/balance/history.
     // Fetch SUM for everything strictly older than the earliest row on this
@@ -595,14 +603,25 @@ coachHouseholdsRouter.get(
       runningById.set(row.id, acc);
     }
 
-    const entries: BalanceHistoryEntry[] = pageRows.map((row) => ({
-      id: row.id,
-      entryType: row.entryType,
-      amountCents: row.amountCents,
-      runningBalanceCents: runningById.get(row.id) ?? 0,
-      createdAt: row.createdAt.toISOString(),
-      displayType: balanceDisplayType(row),
-    }));
+    const entries: BalanceHistoryEntry[] = pageRows.map((row) => {
+      const meta = row.lessonId ? lessonMeta.get(row.lessonId) ?? null : null;
+      return {
+        id: row.id,
+        entryType: row.entryType,
+        amountCents: row.amountCents,
+        runningBalanceCents: runningById.get(row.id) ?? 0,
+        createdAt: row.createdAt.toISOString(),
+        displayType: balanceDisplayType({
+          entryType: row.entryType,
+          reason: row.reason,
+          lessonStartsAt: meta?.lessonStartsAt ?? null,
+          lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+        }),
+        lessonStartsAt: meta?.lessonStartsAt ?? null,
+        lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
+        lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+      };
+    });
     const last = pageRows[pageRows.length - 1]!;
     const response: BalanceHistoryResponse = {
       entries,

@@ -34,6 +34,7 @@ import {
 
 import { db } from "../db/client";
 import { householdBalanceLedger } from "../db/schema";
+import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { requireCurrentPolicyAcceptance } from "../middleware/requireCurrentPolicyAcceptance";
@@ -167,6 +168,7 @@ balanceRouter.get(
         entryType: householdBalanceLedger.entryType,
         amountCents: householdBalanceLedger.amountCents,
         reason: householdBalanceLedger.reason,
+        lessonId: householdBalanceLedger.lessonId,
         createdAt: householdBalanceLedger.createdAt,
       })
       .from(householdBalanceLedger)
@@ -176,6 +178,14 @@ balanceRouter.get(
 
     const hasMore = rows.length > HISTORY_PAGE_SIZE;
     const pageRows = rows.slice(0, HISTORY_PAGE_SIZE);
+
+    // Lesson rows (lesson_charge / refund_to_balance / free_lesson) carry
+    // a lessonId; look up each lesson's time, duration, and swimmer roster
+    // so the display string can identify *which* lesson the charge was
+    // for instead of a bare "Lesson". One batched query per page.
+    const lessonMeta = await loadLessonLedgerMeta(
+      pageRows.map((row) => row.lessonId).filter((id): id is string => id !== null),
+    );
 
     // Compute running balance per row. We can't do this per-page with just
     // the page's rows — "running balance AFTER row N" needs the sum of
@@ -217,14 +227,25 @@ balanceRouter.get(
       });
       // Flip back to newest-first and pick the running balance per row.
       const runningById = new Map(walk.map((entry) => [entry.id, entry.running]));
-      const entries: BalanceHistoryEntry[] = pageRows.map((row) => ({
-        id: row.id,
-        entryType: row.entryType,
-        amountCents: row.amountCents,
-        runningBalanceCents: runningById.get(row.id) ?? 0,
-        createdAt: row.createdAt.toISOString(),
-        displayType: balanceDisplayType(row),
-      }));
+      const entries: BalanceHistoryEntry[] = pageRows.map((row) => {
+        const meta = row.lessonId ? lessonMeta.get(row.lessonId) ?? null : null;
+        return {
+          id: row.id,
+          entryType: row.entryType,
+          amountCents: row.amountCents,
+          runningBalanceCents: runningById.get(row.id) ?? 0,
+          createdAt: row.createdAt.toISOString(),
+          displayType: balanceDisplayType({
+            entryType: row.entryType,
+            reason: row.reason,
+            lessonStartsAt: meta?.lessonStartsAt ?? null,
+            lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+          }),
+          lessonStartsAt: meta?.lessonStartsAt ?? null,
+          lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
+          lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+        };
+      });
       const last = pageRows[pageRows.length - 1]!;
       const response: BalanceHistoryResponse = {
         entries,

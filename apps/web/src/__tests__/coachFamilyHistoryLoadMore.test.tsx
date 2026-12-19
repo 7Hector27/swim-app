@@ -44,6 +44,9 @@ function buildFirstPage(): BalanceHistoryResponse {
     runningBalanceCents: 110_000 - index * 10_000, // 110_000, 100_000, 90_000, ...
     createdAt: `2026-11-${String(20 - index).padStart(2, "0")}T18:00:00.000Z`,
     displayType: `Row ${index + 1}`,
+    lessonStartsAt: null,
+    lessonDurationMinutes: null,
+    lessonSwimmerNames: null,
   }));
   return { entries, nextCursor: "cursor-page-2" };
 }
@@ -59,6 +62,9 @@ function buildSecondPage(): BalanceHistoryResponse {
     runningBalanceCents: 20_000 - index * 10_000 + (index < 3 ? 0 : 50_000),
     createdAt: `2026-11-${String(10 - index).padStart(2, "0")}T18:00:00.000Z`,
     displayType: `Row ${11 + index}`,
+    lessonStartsAt: null,
+    lessonDurationMinutes: null,
+    lessonSwimmerNames: null,
   }));
   return { entries, nextCursor: null };
 }

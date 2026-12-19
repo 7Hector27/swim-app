@@ -143,8 +143,19 @@ export const BalanceHistoryEntrySchema = z.object({
   createdAt: z.string().datetime({ offset: true }),
   // Plain-language short label — server-rendered so the client doesn't
   // have to reproduce the "Package: Cannonball (2 swimmers)" / "Jason
-  // adjusted" phrasing from ledger fields.
+  // adjusted" phrasing from ledger fields. For lesson-tied rows this
+  // already includes the swimmer names and the LA-formatted lesson
+  // date/time, so one row renders as "Lesson · Lily, Aldito · Dec 16,
+  // 4:30 PM" without the client doing any composition.
   displayType: z.string(),
+  // Raw lesson metadata for the UI to use if it wants its own layout
+  // (e.g. a two-line row with swimmers and time stacked). Non-null only
+  // for lesson-tied entries (lesson_charge, refund_to_balance,
+  // free_lesson) whose lesson is still joinable (not deleted, not
+  // anonymized). Everything else is null.
+  lessonStartsAt: z.string().datetime({ offset: true }).nullable(),
+  lessonDurationMinutes: z.number().int().positive().nullable(),
+  lessonSwimmerNames: z.string().nullable(),
 });
 export type BalanceHistoryEntry = z.infer<typeof BalanceHistoryEntrySchema>;
 
