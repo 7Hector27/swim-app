@@ -12,6 +12,7 @@ import type {
   NeedsManualRefundJob,
 } from "@swim-app/shared";
 
+import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
 import InlineError from "@/components/InlineError";
 import { formatDollars } from "@/lib/formatDollars";
 import {
@@ -61,21 +62,6 @@ function formatLastLessonDate(iso: string): string {
     day: "numeric",
     year: "numeric",
   }).format(new Date(iso));
-}
-
-function formatHistoryDate(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/Los_Angeles",
-  }).format(new Date(iso));
-}
-
-function formatSignedDollars(cents: number): string {
-  if (cents > 0) return `+${formatDollars(cents)}`;
-  if (cents < 0) return formatDollars(cents);
-  return formatDollars(0);
 }
 
 function formatNeedsManualDate(iso: string): string {
@@ -160,7 +146,7 @@ export default function CoachFamilyDetailContent(props: Props) {
   const isLow = balance.balanceCents < LOW_BALANCE_THRESHOLD_CENTS;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mx-auto max-w-content flex flex-col gap-5">
       <div className="flex items-center gap-2 text-sm text-text-secondary">
         <Link href="/coach/families" className="text-link hover:text-link-hover">
           ← Families
@@ -359,31 +345,11 @@ export default function CoachFamilyDetailContent(props: Props) {
         ) : (
           <ul className="divide-y divide-border" data-testid="family-history-list">
             {entries.map((entry) => (
-              <li
+              <BalanceHistoryRow
                 key={entry.id}
-                className="px-4 py-3 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-text truncate">{entry.displayType}</p>
-                  <p className="text-xs text-text-secondary">
-                    {formatHistoryDate(entry.createdAt)}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p
-                    className={`text-sm font-semibold ${entry.amountCents < 0 ? "text-text" : "text-accent"}`}
-                    style={{ fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {formatSignedDollars(entry.amountCents)}
-                  </p>
-                  <p
-                    className="text-xs text-text-secondary"
-                    style={{ fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {formatDollars(entry.runningBalanceCents)}
-                  </p>
-                </div>
-              </li>
+                entry={entry}
+                hrefForLessonId={(id) => `/coach/lessons/${id}`}
+              />
             ))}
           </ul>
         )}

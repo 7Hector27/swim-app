@@ -43,7 +43,10 @@ function makeEntry(index: number): BalanceHistoryEntry {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
-    reason: null,
+    // coach_adjustment rows surface the reason as a detail, so the per-
+    // row text used by the assertions below rides on reason, not the
+    // now-ignored displayType.
+    reason: `Entry ${index}`,
   };
 }
 

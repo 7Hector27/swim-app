@@ -164,7 +164,7 @@ describe("AccountBalanceContent — history signs", () => {
     );
     // The row label survives, and the amount renders as +$108.00 — not
     // -$108.00 (regression guard for the sign of balance entries).
-    expect(screen.getByText("Package purchased")).toBeInTheDocument();
+    expect(screen.getByText("Added funds")).toBeInTheDocument();
     expect(screen.getByText("+$108.00")).toBeInTheDocument();
     expect(screen.queryByText("-$108.00")).not.toBeInTheDocument();
   });

@@ -52,7 +52,9 @@ function buildFirstPage(): BalanceHistoryResponse {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
-    reason: null,
+    // The redesigned row ignores displayType in favor of entryType-driven
+    // titles — coach_adjustment rows surface `reason` as a detail line.
+    reason: `Row ${index + 1}`,
   }));
   return { entries, nextCursor: "cursor-page-2" };
 }
@@ -76,7 +78,7 @@ function buildSecondPage(): BalanceHistoryResponse {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
-    reason: null,
+    reason: `Row ${11 + index}`,
   }));
   return { entries, nextCursor: null };
 }
