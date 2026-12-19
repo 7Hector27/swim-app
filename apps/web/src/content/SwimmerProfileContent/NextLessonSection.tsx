@@ -1,4 +1,4 @@
-import type { UpcomingLesson } from "@swim-app/shared";
+import { lessonTypeLabel, type UpcomingLesson } from "@swim-app/shared";
 import { BookLink } from "@/components/BookGate";
 
 import {
@@ -77,7 +77,7 @@ export default function NextLessonSection({
         </p>
         <p className="text-sm text-text-secondary-on-section mt-1">{lesson.locationName}</p>
         <p className="text-xs text-text-secondary-on-section mt-0.5">
-          {lesson.durationMinutes} min · {lesson.type}
+          {lesson.durationMinutes} min · {lessonTypeLabel(lesson.swimmers.length)}
           {lesson.status === "pending" ? " · pending approval" : ""}
         </p>
       </div>

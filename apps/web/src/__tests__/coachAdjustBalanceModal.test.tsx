@@ -46,6 +46,7 @@ const BASE_HISTORY: BalanceHistoryResponse = {
       lessonStartsAt: null,
       lessonDurationMinutes: null,
       lessonType: null,
+      lessonSwimmerCount: null,
       lessonSwimmerNames: null,
       lessonLocationName: null,
       packageTier: null,

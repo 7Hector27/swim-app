@@ -3,7 +3,7 @@
 import { useEffect, useRef, useActionState } from "react";
 import Link from "next/link";
 
-import type { LessonLocation, UpcomingLesson } from "@swim-app/shared";
+import { lessonTypeLabel, type LessonLocation, type UpcomingLesson } from "@swim-app/shared";
 
 import AddNoteForm from "@/components/AddNoteForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -117,7 +117,8 @@ export default function LessonDetailContent({
   const swimmerLabel =
     lesson.swimmers.map((swimmer) => `${swimmer.firstName} ${swimmer.lastName.charAt(0)}.`).join(", ") ||
     "No swimmers";
-  const typeLabel = lesson.type === "private" ? "Private" : "Family";
+  const rawTypeLabel = lessonTypeLabel(lesson.swimmers.length);
+  const typeLabel = rawTypeLabel.charAt(0).toUpperCase() + rawTypeLabel.slice(1);
 
   return (
     <div className="flex flex-col flex-1 bg-background">

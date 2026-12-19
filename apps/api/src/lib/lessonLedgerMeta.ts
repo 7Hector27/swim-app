@@ -13,6 +13,7 @@ export interface LessonLedgerMeta {
   lessonStartsAt: string;
   lessonDurationMinutes: number;
   lessonType: LessonType;
+  lessonSwimmerCount: number;
   lessonSwimmerNames: string | null;
   lessonLocationName: string | null;
 }
@@ -43,6 +44,11 @@ export async function loadLessonLedgerMeta(
          INNER JOIN ${swimmers} ON ${swimmers.id} = ${lessonSwimmers.swimmerId}
          WHERE ${lessonSwimmers.lessonId} = ${lessons.id})
       `.as("swimmer_names"),
+      swimmerCount: sql<number>`
+        (SELECT COUNT(*)::int
+         FROM ${lessonSwimmers}
+         WHERE ${lessonSwimmers.lessonId} = ${lessons.id})
+      `.as("swimmer_count"),
     })
     .from(lessons)
     .leftJoin(lessonLocations, eq(lessonLocations.id, lessons.locationId))
@@ -53,6 +59,7 @@ export async function loadLessonLedgerMeta(
       lessonStartsAt: row.startsAt.toISOString(),
       lessonDurationMinutes: row.durationMinutes,
       lessonType: row.type,
+      lessonSwimmerCount: row.swimmerCount,
       lessonSwimmerNames: row.swimmerNames,
       lessonLocationName: row.locationName,
     });

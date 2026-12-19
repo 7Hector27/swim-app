@@ -7,6 +7,7 @@ export { LeagueSchema, LeagueRegistrationParamsSchema } from "./schemas/registra
 export { currentSeasonStartYear, CLUB_SEASON_START_MONTH } from "./lib/currentSeasonStartYear";
 export { findActiveSeasonId } from "./lib/findActiveSeasonId";
 export { balanceDisplayType } from "./lib/balanceDisplayType";
+export { lessonTypeLabel } from "./lib/lessonTypeLabel";
 export { viewFromBalanceEntry } from "./lib/balanceHistoryView";
 export type {
   LedgerDetail,

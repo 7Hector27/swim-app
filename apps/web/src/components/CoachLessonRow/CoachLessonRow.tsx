@@ -2,7 +2,7 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import type { CoachScheduleLessonItem } from "@swim-app/shared";
+import { lessonTypeLabel, type CoachScheduleLessonItem } from "@swim-app/shared";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import {
@@ -57,7 +57,11 @@ export default function CoachLessonRow({ item }: Props) {
             .filter((name): name is string => name !== null),
         ),
       ];
-  const lessonTypeLabel = lesson.type === "private" ? "Private" : "Family";
+  // Size-aware label (private / semi-private / 3 swimmers / 4 swimmers).
+  // Capitalized here so it slots in next to the pool name without reading
+  // as a stray lowercase phrase.
+  const rawLabel = lessonTypeLabel(lesson.swimmers.length);
+  const sizeLabel = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
   const isPending = lesson.status === "pending" && !isAnonymized;
   const isCanceled = lesson.status === "canceled" || lesson.status === "declined";
   const showEvaluate = !isCanceled && !isAnonymized && lesson.swimmers.length > 0;
@@ -88,7 +92,7 @@ export default function CoachLessonRow({ item }: Props) {
                 </p>
               )}
               <p className="text-xs text-text-secondary mt-0.5 truncate">
-                {locationName} &middot; {lessonTypeLabel}
+                {locationName} &middot; {sizeLabel}
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap justify-end">

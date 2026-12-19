@@ -1,26 +1,23 @@
 import type { ReactNode } from "react";
 
+import { formatDollars } from "@/lib/formatDollars";
 import { siteLinks } from "@/lib/siteLinks";
 
 import {
-  PRIVATE_HOURLY_RATE,
-  LESSON_30_MIN,
-  LESSON_45_MIN,
-  PACKAGE_10H,
-  PACKAGE_20H,
-  PRICING_ROWS,
-  tenHourPrice,
-  twentyHourPrice,
+  FAQ_PRICING_ROWS,
+  LESSON_30_MIN_CENTS,
+  LESSON_45_MIN_CENTS,
+  PACKAGE_10H_CREDIT_CENTS,
+  PACKAGE_10H_PRICE_CENTS,
+  PACKAGE_20H_CREDIT_CENTS,
+  PACKAGE_20H_PRICE_CENTS,
+  PRIVATE_HOURLY_CENTS,
 } from "./faqPricing";
 
 export type FaqItem = {
   question: string;
   answer: ReactNode;
 };
-
-function usd(n: number): string {
-  return "$" + n.toLocaleString("en-US");
-}
 
 const txt = "text-text-secondary leading-relaxed text-sm";
 
@@ -51,20 +48,20 @@ function PricingTable() {
           </tr>
         </thead>
         <tbody>
-          {PRICING_ROWS.map((row) => (
-            <tr key={row.swimmers} className="border-b border-border last:border-0">
-              <td className="px-4 py-2.5 whitespace-nowrap">{row.swimmers}</td>
+          {FAQ_PRICING_ROWS.map((row) => (
+            <tr key={row.label} className="border-b border-border last:border-0">
+              <td className="px-4 py-2.5 whitespace-nowrap">{row.label}</td>
               <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {usd(row.perHour)}
+                {formatDollars(row.hourlyCents)}
               </td>
               <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {usd(row.perPerson)}
+                {formatDollars(row.perPersonCents)}
               </td>
               <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {usd(tenHourPrice(row.perHour))}
+                {formatDollars(row.tenHourCents)}
               </td>
               <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {usd(twentyHourPrice(row.perHour))}
+                {formatDollars(row.twentyHourCents)}
               </td>
             </tr>
           ))}
@@ -110,12 +107,13 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "How long is a lesson, and what does it cost?",
     answer: (
       <p className={txt}>
-        Book 30, 45 or 60 minutes. Lessons are {usd(PRIVATE_HOURLY_RATE)}/hour, billed by the
-        minute: {usd(LESSON_30_MIN)} for 30 minutes, {usd(LESSON_45_MIN)} for 45. Two prepaid
-        packages save you money and never expire: <strong>Cannonball</strong> (pay{" "}
-        {usd(PACKAGE_10H)}, get {usd(PRIVATE_HOURLY_RATE * 10)} of lesson credit, 10% off) and{" "}
-        <strong>Deep End</strong> (pay {usd(PACKAGE_20H)}, get{" "}
-        {usd(PRIVATE_HOURLY_RATE * 20)} of lesson credit, 20% off). Credit never expires.
+        Book 30, 45 or 60 minutes. Lessons are {formatDollars(PRIVATE_HOURLY_CENTS)}/hour, billed by
+        the minute: {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
+        {formatDollars(LESSON_45_MIN_CENTS)} for 45. Two prepaid packages save you money and never
+        expire: <strong>Cannonball</strong> (pay {formatDollars(PACKAGE_10H_PRICE_CENTS)}, get{" "}
+        {formatDollars(PACKAGE_10H_CREDIT_CENTS)} of lesson credit, 10% off) and{" "}
+        <strong>Deep End</strong> (pay {formatDollars(PACKAGE_20H_PRICE_CENTS)}, get{" "}
+        {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of lesson credit, 20% off). Credit never expires.
       </p>
     ),
   },
@@ -124,9 +122,9 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: (
       <p className={txt}>
         Everyone adds funds first. Each lesson draws from your balance at the price for the swimmers
-        in it: one swimmer for a 30-minute lesson is {usd(LESSON_30_MIN)}, two siblings on the same
-        booking is less per swimmer than booking them separately. Credit never expires, so anything
-        extra stays on your balance for the next lesson.
+        in it: one swimmer for a 30-minute lesson is {formatDollars(LESSON_30_MIN_CENTS)}, two
+        siblings on the same booking is less per swimmer than booking them separately. Credit never
+        expires, so anything extra stays on your balance for the next lesson.
       </p>
     ),
   },

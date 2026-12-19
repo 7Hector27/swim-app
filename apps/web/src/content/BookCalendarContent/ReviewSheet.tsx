@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { BatchPreviewPick, BatchPickState } from "@swim-app/shared";
+import { priceForLesson, type BatchPreviewPick, type BatchPickState } from "@swim-app/shared";
 
 import PendingLabel from "@/components/PendingLabel";
 import { formatDollars } from "@/lib/formatDollars";
-import { lessonPrice } from "@/lib/pricing";
 
 import { formatLaTime, pickReasonCopy } from "./batchHelpers";
+import { clampSwimmerCount } from "./helpers";
 import { formatSlotRangeWithDate } from "./helpers";
 import InsufficientFundsActions, {
   PolicyQuietLine,
@@ -519,9 +519,9 @@ function PickRow({
 
   const isAvailable = pick.state === "available";
   const isFlagged = FLAGGED_STATES.includes(pick.state) || pick.state === "not_open_yet";
-  const priceDollars = lessonPrice(
+  const priceCents = priceForLesson(
     pick.durationMinutes,
-    (pick.swimmerIds ?? []).length,
+    clampSwimmerCount((pick.swimmerIds ?? []).length),
   );
 
   // Skipped recurring picks keep the pre-existing struck-through card so
@@ -585,7 +585,7 @@ function PickRow({
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">
           <p className="text-base font-semibold text-text tabular-nums">
-            ${priceDollars}
+            {formatDollars(priceCents)}
           </p>
           {rowAction !== null && (
             <button

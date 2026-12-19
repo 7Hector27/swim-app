@@ -624,6 +624,7 @@ coachHouseholdsRouter.get(
         lessonStartsAt: meta?.lessonStartsAt ?? null,
         lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
         lessonType: meta?.lessonType ?? null,
+        lessonSwimmerCount: meta?.lessonSwimmerCount ?? null,
         lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
         lessonLocationName: meta?.lessonLocationName ?? null,
         packageTier: isPackageTier(row.packageTier) ? row.packageTier : null,

@@ -2,7 +2,7 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import type { CoachLessonDetail, CoachNoteResponse } from "@swim-app/shared";
+import { lessonTypeLabel, type CoachLessonDetail, type CoachNoteResponse } from "@swim-app/shared";
 
 import AddNoteForm from "@/components/AddNoteForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -68,7 +68,8 @@ export default function CoachLessonDetailContent({ lesson, notes, toastAction }:
 
   const startsAt = new Date(lesson.startsAt);
   const endsAt = new Date(startsAt.getTime() + lesson.durationMinutes * 60 * 1000);
-  const lessonType = lesson.type === "private" ? "Private lesson" : "Family lesson";
+  const rawLessonType = lessonTypeLabel(lesson.swimmers.length);
+  const lessonType = rawLessonType.charAt(0).toUpperCase() + rawLessonType.slice(1);
   const swimmerNames = lesson.swimmers
     .map((swimmer) =>
       swimmer.clubName ? `${swimmer.firstName} (${swimmer.clubName})` : swimmer.firstName,

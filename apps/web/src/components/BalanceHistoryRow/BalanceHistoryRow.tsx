@@ -36,38 +36,39 @@ export function BalanceHistoryRow({ entry, hrefForLessonId, showRunningBalance =
     ? hrefForLessonId(entry.lessonId)
     : null;
 
+  // Amount + running balance live in their own column alongside the text
+  // stack so the title row's height doesn't inflate — which was pushing
+  // the details line down too far below the title.
   const body = (
     <div className="flex items-start gap-3 w-full">
       <RowBadge tone={view.tone}>
         <RowKindIcon kind={view.iconKind} className="text-current" />
       </RowBadge>
-      <div className="flex-1 min-w-0 flex flex-col gap-1">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm font-semibold text-text break-words">{view.title}</p>
-          <div className="text-right shrink-0 flex items-start gap-2">
-            <div>
-              <p
-                className={`text-sm font-semibold ${moneyClass(view.direction)}`}
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {formatSignedAmount(entry.amountCents)}
-              </p>
-              {showRunningBalance && (
-                <p
-                  className="text-xs text-text-secondary"
-                  style={{ fontVariantNumeric: "tabular-nums" }}
-                >
-                  {formatDollars(entry.runningBalanceCents)}
-                </p>
-              )}
-            </div>
-            {href !== null && (
-              <ChevronRight className="text-text-secondary mt-0.5 shrink-0" />
-            )}
-          </div>
-        </div>
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <p className="text-sm font-semibold text-text break-words">{view.title}</p>
         {view.details.length > 0 && <Details details={view.details} />}
         <p className="text-xs text-text-secondary">{view.dateLine}</p>
+      </div>
+      <div className="text-right shrink-0 flex items-start gap-2">
+        <div>
+          <p
+            className={`text-sm font-semibold ${moneyClass(view.direction)}`}
+            style={{ fontVariantNumeric: "tabular-nums" }}
+          >
+            {formatSignedAmount(entry.amountCents)}
+          </p>
+          {showRunningBalance && (
+            <p
+              className="text-xs text-text-secondary"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {formatDollars(entry.runningBalanceCents)}
+            </p>
+          )}
+        </div>
+        {href !== null && (
+          <ChevronRight className="text-text-secondary mt-0.5 shrink-0" />
+        )}
       </div>
     </div>
   );

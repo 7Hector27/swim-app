@@ -39,6 +39,7 @@ function makeEntry(index: number): BalanceHistoryEntry {
     lessonStartsAt: null,
     lessonDurationMinutes: null,
     lessonType: null,
+    lessonSwimmerCount: null,
     lessonSwimmerNames: null,
     lessonLocationName: null,
     packageTier: null,

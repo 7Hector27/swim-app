@@ -62,7 +62,6 @@ import {
   type MultiplePick,
   type PickWithDuration,
 } from "./batchHelpers";
-import { lessonPrice } from "@/lib/pricing";
 import { formatDollars } from "@/lib/formatDollars";
 import CalendarConfigRow from "./CalendarConfigRow";
 import WeekNav from "./WeekNav";
@@ -1971,15 +1970,6 @@ export default function BookCalendarContent({
               totalLessons={totalLessons}
               skippedCount={recurringSkippedCount}
               totalMinutes={totalPickMinutes}
-              totalPrice={
-                swimmerIds.length > 0
-                  ? effectiveRecurringPicks.reduce(
-                      (sum, planned) =>
-                        sum + lessonPrice(planned.durationMinutes, swimmerIds.length),
-                      0,
-                    )
-                  : null
-              }
               swimmerCount={swimmerIds.length}
               swimmers={swimmers}
               needsApproval={previewNeedsApproval || (weekData?.needsApproval ?? false)}
@@ -2294,13 +2284,6 @@ function MultipleBottomBar({
 }: MultipleBottomBarProps) {
   const firstNameById = new Map(swimmers.map((swimmer) => [swimmer.id, swimmer.firstName]));
   const atCap = picks.length >= BATCH_LESSON_MAX;
-  const totalPrice =
-    swimmerCount > 0
-      ? picks.reduce(
-          (sum, pick) => sum + lessonPrice(pick.durationMinutes, swimmerCount),
-          0,
-        )
-      : null;
   const hasPicks = picks.length > 0;
   // Review stays clickable even without picks so the swimmer-check scroll
   // can fire from the Review tap (ADR 030 phase 2). overCap still blocks it
@@ -2336,7 +2319,7 @@ function MultipleBottomBar({
             {hasPicks && (
               <p className="text-xs opacity-70 mt-0.5" data-testid="multiple-totals">
                 {formatHoursMinutes(totalMinutes)}
-                {totalPrice !== null && ` \u00b7 $${totalPrice}`}
+                {swimmerCount > 0 && ` \u00b7 ${formatDollars(totalPriceCents)}`}
                 {" \u00b7 "}
                 mixed lengths welcome
               </p>
@@ -2504,7 +2487,6 @@ interface RecurringBottomBarProps {
   // the drop in price is intentional ("3 lessons, 3 skipped").
   skippedCount: number;
   totalMinutes: number;
-  totalPrice: number | null;
   swimmerCount: number;
   swimmers: readonly { id: string; firstName: string }[];
   needsApproval: boolean;
@@ -2536,7 +2518,6 @@ function RecurringBottomBar({
   totalLessons,
   skippedCount,
   totalMinutes,
-  totalPrice,
   swimmerCount,
   swimmers,
   needsApproval,
@@ -2607,7 +2588,8 @@ function RecurringBottomBar({
               ) : (
                 "Tap open times to build a pattern."
               )}
-              {hasPattern && !overCap && totalPrice !== null && ` \u00b7 $${totalPrice}`}
+              {hasPattern && !overCap && swimmerCount > 0 &&
+                ` \u00b7 ${formatDollars(totalPriceCents)}`}
             </p>
             {hasPattern && !overCap && balanceCents !== null && (
               <p

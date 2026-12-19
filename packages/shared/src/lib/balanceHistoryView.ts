@@ -1,3 +1,4 @@
+import { lessonTypeLabel } from "./lessonTypeLabel";
 import type { BalanceHistoryEntry } from "../schemas/payments";
 
 // Presentation-ready shape for a single balance-history row, surfaced by
@@ -99,9 +100,10 @@ function lessonRow(
     details.push({ icon: "pin", text: entry.lessonLocationName });
   }
   if (entry.lessonDurationMinutes !== null && entry.lessonType !== null) {
+    const swimmerCount = entry.lessonSwimmerCount ?? (entry.lessonType === "private" ? 1 : 2);
     details.push({
       icon: entry.lessonType === "family" ? "group" : "person",
-      text: `${entry.lessonDurationMinutes} min ${lessonTypeLabel(entry.lessonType)}`,
+      text: `${entry.lessonDurationMinutes} min ${lessonTypeLabel(swimmerCount)}`,
     });
   }
   return {
@@ -135,10 +137,6 @@ function fundsRow(
     dateLine: plainDate(entry.createdAt),
     direction: "in",
   };
-}
-
-function lessonTypeLabel(type: "private" | "family"): string {
-  return type === "family" ? "semi-private" : "private";
 }
 
 // "Tue, Dec 16, 4:30 PM" — LA wall clock on the date the lesson falls.
