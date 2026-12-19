@@ -97,9 +97,68 @@ the chosen shared pool is closed). Home pool is never swapped (ADR 040).
   bypassed, non-coach 403. 37/37 batch integration tests pass
   (parent 29 + coach 8); 964/964 api unit tests pass.
 - [x] **7. Commit backend**
-- [ ] 8. UI (mode toggle, pickers, review sheet). **Do not commit until
-  Jason clicks through on phone + desktop.**
-- [ ] 9. Final checks: typecheck, lint, all tests, web build, click list.
+- [ ] **8. UI (not started)** — mode toggle in
+  `apps/web/src/content/CoachBookLessonContent/CoachBookLessonContent.tsx`
+  (Single / Multiple / Weekly), two new pickers, a new review sheet, and
+  an `actions.ts` pair for preview + submit. **Do not commit until Jason
+  clicks through on phone + desktop.**
+
+  UI scope breakdown:
+  - `CoachBookLessonContent.tsx`: add `mode: "single" | "multiple" |
+    "weekly"` state. Route Step 2 to the right picker. Keep the existing
+    Single flow intact.
+  - `Step2MultiplePicker.tsx` (new): calendar + tap-to-add picks (1–20),
+    per-pick duration + swimmer chooser, inline per-pick state badge
+    from preview. Reuses `BookCalendarContent` patterns from
+    `apps/web/src/content/BookCalendarContent/` — specifically
+    `batchHelpers.ts` (`formatLaDisplay`, `pickReasonCopy`,
+    `formatPatternPair`). Those helpers live in a `"use client"` file
+    today; if the coach-side needs them from a server module they'll
+    need to be hoisted to a plain module.
+  - `Step2WeeklyPicker.tsx` (new): pattern editor (weekday × time ×
+    duration × swimmers) + N-weeks input + startDate. Mirror the parent
+    weekly picker. Show per-week state badges, support skip + override
+    per index.
+  - `CoachBookReviewSheet.tsx` (new): one row per lesson with date,
+    time, pool (marker "Pool: X → Y (closed this day)" when
+    `poolMoved`), price. Totals footer: subtotal + balance + "Book
+    as free" toggle. Submit button → POST /coach/batches. On 422
+    `insufficient_balance` flip the toggle to `free` and re-enable
+    submit. On 422 `picks_conflict` re-fetch preview.
+  - `actions.ts`: add `previewCoachBatchAction` and
+    `submitCoachBatchAction` wrappers. Shape mirrors the existing
+    `submitCoachBookingAction` single-flow.
+  - Design: jg-swim-design tokens only. Mobile-first. No hex, no
+    `sm:/md:/lg:` breakpoints.
+  - `apps/web/src/__tests__/coachBatchBook.test.tsx` (new): mode toggle
+    renders all three steps; insufficient-balance banner + "Switch to
+    free" flips body; pool-moved marker visible in review; skipped week
+    removed from pick list; weekly override swaps time on one pick.
+
+- [ ] 9. Final checks: `pnpm typecheck` + `pnpm lint` + `pnpm test` +
+  `pnpm test:integration` + `pnpm --filter web build`. Report per-package
+  test counts (shared / api / web / integration) and the click list
+  (phone + desktop) when done.
+
+## Hand-off notes for next session
+
+Backend commit: `33c3e9d feat(api,shared): coach batch booking backend
+(multiple + weekly)` on `fix/jason-review-round-1`.
+
+Test status (post-backend):
+- shared: unchanged
+- api unit: 964/964
+- api integration — batch suite: 37/37 (parent 29 + coach 8)
+- web: unchanged (UI not yet touched)
+
+To pick this up:
+1. `pnpm db:test:up` if the test stack is stopped.
+2. Read `apps/api/src/routes/coachBatches.ts` for the two coach
+   endpoints so you know the request/response shape the UI must match.
+3. Read `apps/web/src/content/BookCalendarContent/` for the parent
+   batch UI patterns to mirror.
+4. Build the four new components + wire. Do NOT commit until Jason has
+   clicked through on phone and desktop.
 
 ## Files touched so far
 
