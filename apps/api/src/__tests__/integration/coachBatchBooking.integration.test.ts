@@ -699,4 +699,29 @@ describe("POST /coach/batches", () => {
       });
     expect(submit.status).toBe(403);
   });
+
+  it("unknown householdId returns a clean 404 on both preview and submit (not the confusing swimmer-guard 422)", async () => {
+    const bogusHouseholdId = "00000000-0000-0000-0000-00000000dead";
+    const payload = {
+      mode: "manual" as const,
+      householdId: bogusHouseholdId,
+      locationId: sharedLocationId,
+      picks: [{ startsAt: futureUtcIso(10, 16), durationMinutes: 30 as const, swimmerIds: [swimmerId] }],
+      chargeType: "balance" as const,
+    };
+
+    const preview = await request(app)
+      .post("/coach/batches/preview")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send(payload);
+    expect(preview.status).toBe(404);
+    expect(preview.body.error).toBe("Household not found");
+
+    const submit = await request(app)
+      .post("/coach/batches")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ ...payload, confirmedPoolMoves: [] });
+    expect(submit.status).toBe(404);
+    expect(submit.body.error).toBe("Household not found");
+  });
 });

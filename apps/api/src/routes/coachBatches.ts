@@ -276,6 +276,19 @@ function firstNameFromProfile(fullName: string | null): string | null {
   return firstSpace === -1 ? trimmed : trimmed.slice(0, firstSpace);
 }
 
+// The batch body carries an untrusted householdId (coach-chosen). Verify the
+// row exists before anything else so callers get a clean 404 instead of the
+// misleading "One or more swimmers not found" response the swimmer guard
+// would otherwise return. Matches the pattern used by coachHomePools.ts.
+async function householdExists(householdId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: households.id })
+    .from(households)
+    .where(eq(households.id, householdId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 // ── POST /coach/batches/preview ───────────────────────────────────────────
 
 coachBatchesRouter.post(
@@ -283,6 +296,11 @@ coachBatchesRouter.post(
   validate({ body: CoachBatchPreviewBodySchema }),
   asyncHandler(async (req, res) => {
     const body = req.body as CoachBatchPreviewBody;
+
+    if (!(await householdExists(body.householdId))) {
+      res.status(404).json({ error: "Household not found" });
+      return;
+    }
 
     const guard = await assertBatchHouseholdAndSwimmers(body, body.householdId);
     if (!guard.ok) {
@@ -334,6 +352,11 @@ coachBatchesRouter.post(
   validate({ body: CoachBatchSubmitBodySchema }),
   asyncHandler(async (req, res) => {
     const body = req.body as CoachBatchSubmitBody;
+
+    if (!(await householdExists(body.householdId))) {
+      res.status(404).json({ error: "Household not found" });
+      return;
+    }
 
     const guard = await assertBatchHouseholdAndSwimmers(body, body.householdId);
     if (!guard.ok) {
