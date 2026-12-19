@@ -8,8 +8,11 @@ import {
   BATCH_LESSON_MAX,
   BATCH_LESSON_MIN,
   LESSON_DURATION_MINUTES,
+  closureCoversDate,
   priceForLesson,
+  resolveDefaultPool,
   todayLA,
+  yearlyClosureCoversDate,
   type BatchPatternPair,
   type BatchPreviewBody,
   type BatchPreviewPick,
@@ -18,6 +21,8 @@ import {
   type LessonDurationMinutes,
   type MonthAvailabilityResponse,
   type ParentSwimmer,
+  type PoolClosure,
+  type PoolClosureYearly,
   type SwimmerCount,
   type WeekAvailabilityResponse,
 } from "@swim-app/shared";
@@ -83,6 +88,12 @@ interface Location {
   id: string;
   name: string;
   isHomePool: boolean;
+  // Priority + isActive + createdAt let resolveDefaultPool run on the parent
+  // side with the exact same semantics as the coach side. Missing on older
+  // call sites that only had the display-row fields.
+  isActive?: boolean;
+  priority?: number;
+  createdAt?: string;
 }
 
 interface Props {
@@ -103,6 +114,12 @@ interface Props {
   // household has no locations at all. Falls back to the first location
   // id when omitted (older test callers).
   preselectedLocationId?: string | null;
+  // Closure data threaded through so the picker can disable pools that are
+  // closed on the currently viewed date and the resolver can re-pick a
+  // default when the date changes. Both default to [] for older test
+  // callers that pre-date the resolver.
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
 }
 
 type CalendarView = "week" | "month";
@@ -140,6 +157,8 @@ export default function BookCalendarContent({
   initialDate,
   balanceCents: initialBalanceCents = null,
   preselectedLocationId,
+  oneOffClosures = [],
+  yearlyClosures = [],
 }: Props) {
   const router = useRouter();
   const today = todayLA();
@@ -178,6 +197,10 @@ export default function BookCalendarContent({
     }
     return locations[0]?.id ?? null;
   });
+  // Once the parent picks a pool from the Change menu, stop re-resolving on
+  // date change. Otherwise their intentional override would snap back to the
+  // resolver's winner the next time they navigated a week.
+  const [pickedByUser, setPickedByUser] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [swimmerIds, setSwimmerIds] = useState<string[]>(
     swimmers.length === 1 ? [swimmers[0]!.id] : [],
@@ -1399,10 +1422,65 @@ export default function BookCalendarContent({
   function handleLocationChange(id: string) {
     weekPrefetch.reset();
     setLocationId(id);
+    // Any manual pool pick is sticky — subsequent date navigation won't
+    // bounce the choice back to the resolver.
+    setPickedByUser(true);
     setSelectedStartsAt(null);
     setTooSoon(false);
     refetchVisibleRange();
   }
+
+  // Resolver input is the parent-side closure data (no internal notes) plus
+  // the currently viewed LA date. When the parent hasn't manually picked a
+  // pool, re-resolve on every date change so DEFAULT follows the view.
+  const resolvablePools = useMemo(
+    () =>
+      locations
+        .filter((location) => !location.isHomePool)
+        .map((location) => ({
+          id: location.id,
+          isActive: location.isActive ?? true,
+          isHomePool: false,
+          priority: location.priority ?? 999,
+          ...(location.createdAt !== undefined && { createdAt: location.createdAt }),
+        })),
+    [locations],
+  );
+  const defaultForDate = useMemo(
+    () =>
+      resolveDefaultPool({
+        pools: resolvablePools,
+        oneOffClosures,
+        yearlyClosures,
+        forDateLA: currentDate,
+      }),
+    [resolvablePools, oneOffClosures, yearlyClosures, currentDate],
+  );
+  const closedLocationIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const closure of oneOffClosures) {
+      if (closureCoversDate(closure, currentDate)) set.add(closure.locationId);
+    }
+    for (const closure of yearlyClosures) {
+      if (yearlyClosureCoversDate(closure, currentDate)) set.add(closure.locationId);
+    }
+    return set;
+  }, [oneOffClosures, yearlyClosures, currentDate]);
+
+  useEffect(() => {
+    if (pickedByUser) return;
+    if (defaultForDate === null) return;
+    if (defaultForDate === locationId) return;
+    weekPrefetch.reset();
+    setLocationId(defaultForDate);
+    setSelectedStartsAt(null);
+    setTooSoon(false);
+    refetchVisibleRange();
+    // weekPrefetch / refetch intentionally omitted — their identity changes
+    // every render; the effect reruns only when the date-dependent resolver
+    // winner changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultForDate, pickedByUser]);
 
   function handleDurationChange(d: 30 | 45 | 60) {
     weekPrefetch.reset();
@@ -1659,6 +1737,8 @@ export default function BookCalendarContent({
         locations={locations}
         swimmers={swimmers}
         locationId={locationId}
+        defaultLocationId={defaultForDate}
+        closedLocationIds={closedLocationIds}
         durationMinutes={durationMinutes}
         swimmerIds={swimmerIds}
         isLoading={isFetching}

@@ -4,7 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import CoachRescheduleContent from "@/content/CoachRescheduleContent";
 import { requireAuth } from "@/lib/requireAuth";
-import { fetchCoachLesson, fetchLocations } from "@/lib/api/lessons";
+import {
+  fetchCoachLesson,
+  fetchLocations,
+  fetchParentPoolClosures,
+  fetchParentPoolClosuresYearly,
+} from "@/lib/api/lessons";
 
 export const metadata: Metadata = {
   title: "Reschedule · Axiom Aquatics",
@@ -19,9 +24,11 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
   if (!auth) return <AccountInactiveScreen />;
   if (auth.profile.role !== "coach") redirect("/dashboard");
 
-  const [lessonResult, locationsResult] = await Promise.all([
+  const [lessonResult, locationsResult, oneOffResult, yearlyResult] = await Promise.all([
     fetchCoachLesson(auth.accessToken, id),
     fetchLocations(auth.accessToken),
+    fetchParentPoolClosures(auth.accessToken),
+    fetchParentPoolClosuresYearly(auth.accessToken),
   ]);
 
   if (!lessonResult.ok) {
@@ -48,5 +55,12 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
     redirect(`/coach/lessons/${id}`);
   }
 
-  return <CoachRescheduleContent lesson={lessonResult.lesson} locations={locationsResult.data} />;
+  return (
+    <CoachRescheduleContent
+      lesson={lessonResult.lesson}
+      locations={locationsResult.data}
+      oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
+      yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
+    />
+  );
 }

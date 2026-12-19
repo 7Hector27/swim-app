@@ -7,6 +7,8 @@ import type {
   CoachCreateLessonBody,
   CoachHouseholdSearchResult,
   LessonLocation,
+  PoolClosure,
+  PoolClosureYearly,
 } from "@swim-app/shared";
 import { priceForLesson } from "@swim-app/shared";
 
@@ -23,9 +25,14 @@ interface Props {
   initialHousehold: CoachHouseholdSearchResult | null;
   initialSwimmerIds: string[];
   namedPools: LessonLocation[];
-  // Coach's current default pool (is_default=true on a named pool). Null
-  // when no default is set. Used to preselect in Step 2.
+  // Coach's current default pool resolved server-side against today's date
+  // using resolveDefaultPool. Null when no shared pool survives. Used to
+  // preselect in Step 2; the picker re-resolves as the coach navigates.
   defaultLocationId?: string | null;
+  // Closures let Step 2 disable pools that are closed on the viewed date
+  // and re-resolve the default when the week changes. Default to [].
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
   // Server config value threaded through to the confirmation dialog so the
   // max-advance warning string stays in sync with the real limit.
   bookingMaxAdvanceWeeks: number;
@@ -55,6 +62,8 @@ export default function CoachBookLessonContent({
   initialSwimmerIds,
   namedPools,
   defaultLocationId = null,
+  oneOffClosures = [],
+  yearlyClosures = [],
   bookingMaxAdvanceWeeks,
 }: Props) {
   // Pre-fill: when entering from /coach/swimmers/[id], step 1 is skipped
@@ -299,6 +308,8 @@ export default function CoachBookLessonContent({
           swimmerIds={swimmerIds}
           namedPools={namedPools}
           defaultLocationId={defaultLocationId}
+          oneOffClosures={oneOffClosures}
+          yearlyClosures={yearlyClosures}
           onConfirm={handleStartConfirm}
           onBack={handleBackToStep1}
         />

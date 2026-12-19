@@ -12,6 +12,10 @@ export interface SelectedLocation {
   id: string;
   name: string;
   isHomePool: boolean;
+  // Priority lets the resolver sort shared-pool candidates on date change.
+  // Home pools stay at the top of the picker (they don't participate in the
+  // shared-pool resolver anyway) and get a sentinel so they never win.
+  priority: number;
 }
 
 // Returns the active (non-archived) swimmers from a household search result.
@@ -175,11 +179,17 @@ export function buildLocationOptions(
       id: household.homePoolLocationId,
       name: "Home pool",
       isHomePool: true,
+      priority: 999,
     });
   }
   for (const pool of namedPools) {
     if (!pool.isHomePool) {
-      options.push({ id: pool.id, name: pool.name, isHomePool: false });
+      options.push({
+        id: pool.id,
+        name: pool.name,
+        isHomePool: false,
+        priority: pool.priority,
+      });
     }
   }
   return options;

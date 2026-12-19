@@ -2,10 +2,18 @@
 
 import { useCallback, useMemo, useState, useTransition, useActionState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { priceForLesson, todayLA } from "@swim-app/shared";
+import {
+  closureCoversDate,
+  priceForLesson,
+  resolveDefaultPool,
+  todayLA,
+  yearlyClosureCoversDate,
+} from "@swim-app/shared";
 import type {
   CoachLessonDetail,
   LessonLocation,
+  PoolClosure,
+  PoolClosureYearly,
   WeekAvailabilityResponse,
   MonthAvailabilityResponse,
 } from "@swim-app/shared";
@@ -45,6 +53,11 @@ import {
 interface Props {
   lesson: CoachLessonDetail;
   locations: LessonLocation[];
+  // Shared-pool closures for the resolver: keep the lesson's pool unless
+  // it's hidden or closed on the new date, then preselect that date's
+  // default.
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
 }
 
 type CalendarView = "week" | "month";
@@ -104,7 +117,12 @@ const VIEW_TOGGLE_BASE =
 const VIEW_TOGGLE_ACTIVE = "bg-heading text-background border-heading";
 const VIEW_TOGGLE_INACTIVE = "border-border text-text hover:bg-surface-soft";
 
-export default function CoachRescheduleContent({ lesson, locations }: Props) {
+export default function CoachRescheduleContent({
+  lesson,
+  locations,
+  oneOffClosures = [],
+  yearlyClosures = [],
+}: Props) {
   // Anonymized lessons (ADR 034) are terminal history — their identity
   // columns are null and they can't be rescheduled. The server page should
   // never render this component for one, so fall back to the current
@@ -151,6 +169,58 @@ export default function CoachRescheduleContent({ lesson, locations }: Props) {
 
   const mondayStr = getMondayOfWeek(currentDate);
   const monthStr = getMonthStr(currentDate);
+
+  // Keep the lesson's pool unless hidden (not in the active list) or closed
+  // on the viewed date; then jump to that date's resolver default. Matches
+  // the parent reschedule behavior so the two surfaces agree on policy.
+  const resolvablePools = useMemo(
+    () =>
+      locations
+        .filter((location) => !location.isHomePool)
+        .map((location) => ({
+          id: location.id,
+          isActive: location.isActive,
+          isHomePool: false,
+          priority: location.priority,
+        })),
+    [locations],
+  );
+  const currentPoolClosed = useMemo(() => {
+    for (const closure of oneOffClosures) {
+      if (closure.locationId !== locationId) continue;
+      if (closureCoversDate(closure, currentDate)) return true;
+    }
+    for (const closure of yearlyClosures) {
+      if (closure.locationId !== locationId) continue;
+      if (yearlyClosureCoversDate(closure, currentDate)) return true;
+    }
+    return false;
+  }, [oneOffClosures, yearlyClosures, locationId, currentDate]);
+  const currentPoolHidden = useMemo(
+    () => !locations.some((loc) => loc.id === locationId),
+    [locations, locationId],
+  );
+
+  useEffect(() => {
+    if (!currentPoolClosed && !currentPoolHidden) return;
+    const next = resolveDefaultPool({
+      pools: resolvablePools,
+      oneOffClosures,
+      yearlyClosures,
+      forDateLA: currentDate,
+    });
+    if (next === null) return;
+    if (next === locationId) return;
+    setLocationId(next);
+  }, [
+    currentPoolClosed,
+    currentPoolHidden,
+    currentDate,
+    locationId,
+    resolvablePools,
+    oneOffClosures,
+    yearlyClosures,
+  ]);
   const todayMondayStr = useMemo(() => getMondayOfWeek(today), [today]);
   const bookingMaxAdvanceWeeks =
     weekData?.bookingMaxAdvanceWeeks ?? monthData?.bookingMaxAdvanceWeeks ?? 10;

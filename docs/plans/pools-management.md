@@ -74,14 +74,24 @@ Open-question answers Jason approved:
 - **Availability page**: `PoolsCard` is now read-only (lists pools in priority order, per-pool one-off + yearly closures, "Default for today" via resolver, "Hidden" chip for inactive pools, + "Manage pools" link). The closure form state + handlers + modal JSX removed from `CoachAvailabilityContent.tsx`. Page loader fetches `fetchPoolClosuresYearly` and threads it through.
 - **Coach book preselect** (`apps/web/src/app/coach/book/page.tsx`): server-side `resolveDefaultPool({ ..., forDateLA: todayLA() })` with full closure data replaces the stopgap "top-priority active pool" first-pass default. Falls back to the first pool when the resolver can't find a survivor.
 
-## Still to do (UI, next pass)
+## Done (round 2 — parent closures endpoint + pickers + reschedule)
 
+- **API**: `GET /pool-closures` and `GET /pool-closures-yearly` under `requireParent` → `requireHouseholdMember`. Scope to shared pools (`household_id IS NULL`, `isActive = true`) and strip the coach's internal note (`note: null`). Integration test (`parentPoolClosures.integration.test.ts`) covers note-stripping on both endpoints and 403 for coach callers.
+- **Web API client**: `fetchParentPoolClosures` + `fetchParentPoolClosuresYearly` in `apps/web/src/lib/api/lessons.ts`.
 - **Booking pickers — client-side re-resolve on date change**:
-  - `Step2TimePicker` (coach): pass `oneOffClosures` + `yearlyClosures` as props; call `resolveDefaultPool` when `mondayStr` / `selectedPhoneDay` changes. Track `pickedByUser` so manual picks stick. Add DEFAULT badge + "Closed" disabled option per date in the picker tabs.
-  - `BookCalendarContent` (parent): same, but needs a parent-facing closures endpoint (`GET /pool-closures` + `GET /pool-closures-yearly` under `requireParent`) because the current `/locations` response doesn't include closures. Alternative: fold closures into the GET /locations response. Backend addition — not in this round.
+  - `CalendarConfigRow` (parent): new `defaultLocationId` + `closedLocationIds` props. DEFAULT badge renders next to the resolver's winner for the viewed date; closed pools render disabled with a "Closed" badge and `aria-disabled`, and clicks on them no-op.
+  - `BookCalendarContent` (parent): threads `oneOffClosures` + `yearlyClosures`, tracks `pickedByUser`, re-resolves on `currentDate` change, exposes `defaultForDate` + `closedLocationIds` to the row. Home pools are filtered out of the resolver pool set so they never win.
+  - `Step2TimePicker` (coach): same wiring. Each pool tab shows the DEFAULT badge or the Closed label as appropriate. `SelectedLocation` now carries `priority` so the resolver can sort shared candidates.
+  - `BookCalendarContent`'s `Location` row gained optional `isActive` + `priority` + `createdAt` so the resolver gets the fields it needs.
 - **Reschedule — keep-pool-unless-hidden-or-closed on new date**:
-  - `CoachRescheduleContent`: thread closure data through from the page loader, and in the date-change handler re-resolve if the current pool is hidden OR closed on the new LA date.
-  - `RescheduleContent` (parent): blocked on the parent closures endpoint above.
+  - `RescheduleContent` + `CoachRescheduleContent`: when the current date change leaves the lesson's pool hidden (not in the active location list) or closed by a one-off / yearly closure covering that date, call `resolveDefaultPool` and set `locationId` to the result. User remains free to override; the auto-switch doesn't re-fire unless the pool goes back out of range.
+  - Both reschedule page loaders now fetch `fetchParentPoolClosures` + `fetchParentPoolClosuresYearly` and pass them through.
+- **Tests**:
+  - `resolveDefaultPool.test.ts` gained a "seed scenarios" block: January date preselects Swallows under Egret's Nov 1 → Feb 28 rule; summer date preselects Egret; reschedule-style fallbacks resolve correctly; a one-off closure on the top-priority pool fails over to the next.
+  - `calendarConfigRowClosedPool.test.tsx`: picker shows DEFAULT next to the resolver's winner and disables a closed pool so clicks don't fire `onLocationChange`.
+
+## Still to do (follow-ups)
+
 - **Pools page — persistent Needs-attention on page load**: current behavior is transient — needsAttention only populates from closure-save + hide-pool responses. For a full "lessons currently stuck at this pool" list on page load, add a backend endpoint like `GET /coach/pools/needs-attention` that enumerates upcoming lessons at each shared pool whose LA date falls inside any current/future closure at that pool.
 - **Closures on home pools**: `/coach/pool-closures-yearly` rejects home pools with `pool_closures_yearly_shared_pools_only`. UI already only offers shared pools in the form select.
 

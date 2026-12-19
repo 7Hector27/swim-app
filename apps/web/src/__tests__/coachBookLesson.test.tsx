@@ -397,6 +397,12 @@ describe("Step2TimePicker — availability fetch failure", () => {
         household={HOUSEHOLD}
         swimmerIds={[SWIMMER_ID]}
         namedPools={NAMED_POOLS}
+        // Pre-set the resolver's winner so the date-aware auto-switch
+        // effect doesn't trigger an extra fetch on mount. Without this
+        // the picker would land on the home pool first, then the
+        // resolver would promote Egret, firing a second fetch before
+        // Retry was ever clicked.
+        defaultLocationId={NAMED_POOL_ID}
         onConfirm={vi.fn()}
         onBack={vi.fn()}
       />,

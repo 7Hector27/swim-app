@@ -2,9 +2,17 @@
 
 import { useCallback, useMemo, useState, useTransition, useActionState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { priceForLesson, todayLA } from "@swim-app/shared";
+import {
+  closureCoversDate,
+  priceForLesson,
+  resolveDefaultPool,
+  todayLA,
+  yearlyClosureCoversDate,
+} from "@swim-app/shared";
 import type {
   LessonLocation,
+  PoolClosure,
+  PoolClosureYearly,
   UpcomingLesson,
   WeekAvailabilityResponse,
   MonthAvailabilityResponse,
@@ -41,6 +49,11 @@ import { rescheduleLessonAction, cancelLessonAction, type RescheduleState } from
 interface Props {
   lesson: UpcomingLesson;
   locations: LessonLocation[];
+  // Shared-pool closures for the resolver: keep the lesson's pool unless
+  // the new date closes it, then jump to that date's default. [] is a
+  // valid state — the picker still works, just without the auto-switch.
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
 }
 
 type CalendarView = "week" | "month";
@@ -100,7 +113,12 @@ const VIEW_TOGGLE_BASE =
 const VIEW_TOGGLE_ACTIVE = "bg-heading text-background border-heading";
 const VIEW_TOGGLE_INACTIVE = "border-border text-text hover:bg-surface-soft";
 
-export default function RescheduleContent({ lesson, locations }: Props) {
+export default function RescheduleContent({
+  lesson,
+  locations,
+  oneOffClosures = [],
+  yearlyClosures = [],
+}: Props) {
   const today = todayLA();
   const lessonDateLA = getLessonDateLA(lesson.startsAt);
   const lessonStartHHMM = getSlotHHMM(lesson.startsAt);
@@ -138,6 +156,59 @@ export default function RescheduleContent({ lesson, locations }: Props) {
   const cancelDialogRef = useRef<HTMLDialogElement>(null);
 
   const mondayStr = getMondayOfWeek(currentDate);
+
+  // Keep the lesson's pool unless it's unviable on the new date — hidden
+  // (missing from the shared pool list) or closed by a one-off or yearly
+  // closure that covers currentDate. Then preselect that date's resolver
+  // default. The user can still pick any pool manually afterward.
+  const resolvablePools = useMemo(
+    () =>
+      locations
+        .filter((location) => !location.isHomePool)
+        .map((location) => ({
+          id: location.id,
+          isActive: location.isActive,
+          isHomePool: false,
+          priority: location.priority,
+        })),
+    [locations],
+  );
+  const currentPoolClosed = useMemo(() => {
+    for (const closure of oneOffClosures) {
+      if (closure.locationId !== locationId) continue;
+      if (closureCoversDate(closure, currentDate)) return true;
+    }
+    for (const closure of yearlyClosures) {
+      if (closure.locationId !== locationId) continue;
+      if (yearlyClosureCoversDate(closure, currentDate)) return true;
+    }
+    return false;
+  }, [oneOffClosures, yearlyClosures, locationId, currentDate]);
+  const currentPoolHidden = useMemo(
+    () => !locations.some((loc) => loc.id === locationId),
+    [locations, locationId],
+  );
+
+  useEffect(() => {
+    if (!currentPoolClosed && !currentPoolHidden) return;
+    const next = resolveDefaultPool({
+      pools: resolvablePools,
+      oneOffClosures,
+      yearlyClosures,
+      forDateLA: currentDate,
+    });
+    if (next === null) return;
+    if (next === locationId) return;
+    setLocationId(next);
+  }, [
+    currentPoolClosed,
+    currentPoolHidden,
+    currentDate,
+    locationId,
+    resolvablePools,
+    oneOffClosures,
+    yearlyClosures,
+  ]);
   const monthStr = getMonthStr(currentDate);
   const todayMondayStr = useMemo(() => getMondayOfWeek(today), [today]);
   const bookingMaxAdvanceWeeks =

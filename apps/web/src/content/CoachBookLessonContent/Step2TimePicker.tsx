@@ -4,9 +4,16 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import type {
   CoachHouseholdSearchResult,
   LessonLocation,
+  PoolClosure,
+  PoolClosureYearly,
   WeekAvailabilityResponse,
 } from "@swim-app/shared";
-import { LESSON_DURATION_MINUTES } from "@swim-app/shared";
+import {
+  LESSON_DURATION_MINUTES,
+  closureCoversDate,
+  resolveDefaultPool,
+  yearlyClosureCoversDate,
+} from "@swim-app/shared";
 import WeekGrid from "@/content/BookCalendarContent/WeekGrid";
 import PhoneDayStrip from "@/content/BookCalendarContent/PhoneDayStrip";
 import PhoneTimeList from "@/content/BookCalendarContent/PhoneTimeList";
@@ -40,6 +47,12 @@ interface Props {
   // Coach's default pool for preselection. Null falls back to the first
   // option in the built list (home pool then named pools).
   defaultLocationId?: string | null;
+  // Closure data for the resolver. When the coach shifts the viewed week,
+  // the picker re-resolves against the new Monday unless they manually
+  // picked a pool. Pools closed on that date get a Closed note and can't
+  // be selected.
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
   // Called when the coach taps Confirm. Receives the selected slot's UTC ISO
   // string plus the current overrideWindow intent + duration + locationId.
   onConfirm: (args: {
@@ -97,6 +110,8 @@ export default function Step2TimePicker({
   swimmerIds,
   namedPools,
   defaultLocationId = null,
+  oneOffClosures = [],
+  yearlyClosures = [],
   onConfirm,
   onBack,
 }: Props) {
@@ -113,6 +128,9 @@ export default function Step2TimePicker({
     }
     return locationOptions[0]?.id ?? null;
   });
+  // Any manual tab tap marks the pool as user-picked so subsequent week
+  // navigation doesn't bounce the choice back to the resolver.
+  const [pickedByUser, setPickedByUser] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [mondayStr, setMondayStr] = useState<string>(getMondayOfWeek(today));
   const [selectedPhoneDay, setSelectedPhoneDay] = useState<string | null>(today);
@@ -258,8 +276,57 @@ export default function Step2TimePicker({
   function handleLocationChange(id: string) {
     weekPrefetch.reset();
     setLocationId(id);
+    setPickedByUser(true);
     setSelectedStartsAt(null);
   }
+
+  // Resolver-driven DEFAULT follows the viewed Monday. Home pools are
+  // filtered out so the resolver only considers shared pools, matching
+  // the backend auto-move engine and the Pools page.
+  const resolvablePools = useMemo(
+    () =>
+      locationOptions
+        .filter((option) => !option.isHomePool)
+        .map((option) => ({
+          id: option.id,
+          isActive: true,
+          isHomePool: false,
+          priority: option.priority ?? 999,
+        })),
+    [locationOptions],
+  );
+  const defaultForDate = useMemo(
+    () =>
+      resolveDefaultPool({
+        pools: resolvablePools,
+        oneOffClosures,
+        yearlyClosures,
+        forDateLA: mondayStr,
+      }),
+    [resolvablePools, oneOffClosures, yearlyClosures, mondayStr],
+  );
+  const closedLocationIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const closure of oneOffClosures) {
+      if (closureCoversDate(closure, mondayStr)) set.add(closure.locationId);
+    }
+    for (const closure of yearlyClosures) {
+      if (yearlyClosureCoversDate(closure, mondayStr)) set.add(closure.locationId);
+    }
+    return set;
+  }, [oneOffClosures, yearlyClosures, mondayStr]);
+
+  useEffect(() => {
+    if (pickedByUser) return;
+    if (defaultForDate === null) return;
+    if (defaultForDate === locationId) return;
+    weekPrefetch.reset();
+    setLocationId(defaultForDate);
+    setSelectedStartsAt(null);
+    // weekPrefetch is referentially unstable between renders; tying this
+    // effect to it would re-fire every week fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultForDate, pickedByUser]);
 
   function handleDurationChange(d: 30 | 45 | 60) {
     weekPrefetch.reset();
@@ -372,19 +439,37 @@ export default function Step2TimePicker({
               Home pool: not set for this family
             </span>
           )}
-          {locationOptions.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => handleLocationChange(option.id)}
-              aria-pressed={option.id === locationId}
-              className={`min-h-[40px] px-4 rounded-button border text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] ${
-                option.id === locationId ? activeTabClass : inactiveTabClass
-              }`}
-            >
-              {option.name}
-            </button>
-          ))}
+          {locationOptions.map((option) => {
+            const isActive = option.id === locationId;
+            const isDefault = option.id === defaultForDate;
+            const isClosed = closedLocationIds.has(option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleLocationChange(option.id)}
+                aria-pressed={isActive}
+                aria-disabled={isClosed}
+                disabled={isClosed}
+                title={isClosed ? "Closed on this date" : undefined}
+                className={`min-h-[40px] px-4 rounded-button border text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] inline-flex items-center gap-2 ${
+                  isActive ? activeTabClass : inactiveTabClass
+                } ${isClosed ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                {option.name}
+                {isDefault && !isClosed && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    Default
+                  </span>
+                )}
+                {isClosed && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    Closed
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 

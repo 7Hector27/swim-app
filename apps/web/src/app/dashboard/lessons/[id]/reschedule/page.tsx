@@ -3,7 +3,12 @@ import type { Metadata } from "next";
 
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchHousehold } from "@/lib/api/households";
-import { fetchLesson, fetchLocations } from "@/lib/api/lessons";
+import {
+  fetchLesson,
+  fetchLocations,
+  fetchParentPoolClosures,
+  fetchParentPoolClosuresYearly,
+} from "@/lib/api/lessons";
 import RescheduleContent from "@/content/RescheduleContent";
 
 export const metadata: Metadata = {
@@ -16,11 +21,14 @@ export default async function ReschedulePage({ params }: { params: Promise<{ id:
   if (!auth) redirect("/login");
   const { accessToken } = auth;
 
-  const [lessonResult, locationsResult, householdResult] = await Promise.all([
-    fetchLesson(accessToken, id),
-    fetchLocations(accessToken),
-    fetchHousehold(accessToken),
-  ]);
+  const [lessonResult, locationsResult, householdResult, oneOffResult, yearlyResult] =
+    await Promise.all([
+      fetchLesson(accessToken, id),
+      fetchLocations(accessToken),
+      fetchHousehold(accessToken),
+      fetchParentPoolClosures(accessToken),
+      fetchParentPoolClosuresYearly(accessToken),
+    ]);
 
   if (!lessonResult.ok) {
     if (lessonResult.status === 404) notFound();
@@ -55,7 +63,12 @@ export default async function ReschedulePage({ params }: { params: Promise<{ id:
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
         <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-32">
-          <RescheduleContent lesson={lesson} locations={locationsResult.data} />
+          <RescheduleContent
+            lesson={lesson}
+            locations={locationsResult.data}
+            oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
+            yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
+          />
         </div>
       </main>
     </div>

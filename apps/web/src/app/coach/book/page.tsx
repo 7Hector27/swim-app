@@ -111,6 +111,8 @@ export default async function CoachBookPage({ searchParams }: Props) {
             initialSwimmerIds={initialSwimmerIds}
             namedPools={namedPools}
             defaultLocationId={defaultLocationId}
+            oneOffClosures={closureData.oneOff}
+            yearlyClosures={closureData.yearly}
             bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
           />
         </div>
