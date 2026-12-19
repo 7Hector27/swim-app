@@ -19,7 +19,7 @@
 //     index on (household_id) WHERE is_default_home_pool AND is_active)
 
 import { Router } from "express";
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type {
   CreateHomePoolBody,
@@ -92,7 +92,7 @@ coachHomePoolsRouter.get(
       .select()
       .from(lessonLocations)
       .where(eq(lessonLocations.householdId, householdId))
-      .orderBy(asc(lessonLocations.isActive), asc(lessonLocations.createdAt));
+      .orderBy(desc(lessonLocations.isActive), asc(lessonLocations.createdAt));
 
     res.json(rows.map(toApi));
   }),
