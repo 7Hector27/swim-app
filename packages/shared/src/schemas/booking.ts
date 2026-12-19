@@ -578,6 +578,15 @@ export const UpcomingLessonSchema = LessonResponseSchema
     // ADR 034.
     locationId: z.string().uuid(),
     locationName: z.string(),
+    // True when the lesson's pool is a household home pool (lesson_locations
+    // with a non-null household_id). Parent /lessons lets the dashboard
+    // flag home pools and surface the street address + Directions link.
+    // Optional on the wire so older cached responses still parse.
+    isHomePool: z.boolean().optional(),
+    locationAddress: z.string().nullable().optional(),
+    locationCity: z.string().nullable().optional(),
+    locationState: z.string().nullable().optional(),
+    locationZip: z.string().nullable().optional(),
     // Set when the lesson was booked as part of a multi-lesson or weekly batch.
     // Dashboard uses `batchMode` to render a small "Weekly" / "Multi-booking"
     // label next to the lesson.
@@ -900,6 +909,18 @@ export const CoachScheduleLessonItemSchema = z.object({
   type: z.literal("lesson"),
   lesson: CoachLessonResponseSchema,
   locationName: z.string(),
+  // True when the lesson's pool is a household home pool (lesson_locations
+  // with a non-null household_id). The coach schedule flags these so the
+  // coach can see at a glance which stops are family driveways and tap a
+  // Directions link for the street address.
+  isHomePool: z.boolean(),
+  // Street address + city/state/zip for the lesson's pool. Non-null for
+  // live rows; null on anonymized rows per ADR 034, where locationId is
+  // NULL and only the snapshot name survives.
+  locationAddress: z.string().nullable(),
+  locationCity: z.string().nullable(),
+  locationState: z.string().nullable(),
+  locationZip: z.string().nullable(),
   // Nullable on anonymized rows per ADR 034. The lesson itself carries
   // `anonymizedAt` so the client can distinguish; this field stays here
   // for existing consumers that need the household context.

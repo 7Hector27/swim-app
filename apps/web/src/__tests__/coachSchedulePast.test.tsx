@@ -75,6 +75,11 @@ function makePastWeekResponse(): CoachWeekScheduleResponse {
                   createdAt: `${date}T00:00:00.000Z`,
                 },
                 locationName: "Egret Park",
+                isHomePool: false,
+                locationAddress: "1 Egret Way",
+                locationCity: "Riverside",
+                locationState: "CA",
+                locationZip: "92501",
                 householdId: "11111111-0000-0000-0000-000000000001",
               },
             ]
@@ -112,6 +117,11 @@ function makePastDayItems(): CoachScheduleItem[] {
         createdAt: `${PAST_DAY}T00:00:00.000Z`,
       },
       locationName: "Egret Park",
+      isHomePool: false,
+      locationAddress: "1 Egret Way",
+      locationCity: "Riverside",
+      locationState: "CA",
+      locationZip: "92501",
       householdId: "11111111-0000-0000-0000-000000000001",
     },
   ];
