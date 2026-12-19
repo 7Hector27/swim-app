@@ -11,6 +11,7 @@ export interface ResolvablePool {
   id: string;
   isActive: boolean;
   isHomePool: boolean;
+  isDefaultHomePool: boolean;
   priority: number;
   createdAt?: string;
 }
@@ -35,17 +36,30 @@ export interface ResolveDefaultPoolInput {
 
 // Picks the default pool for a given booking date. Rules:
 //
-//   1. Only shared pools (isHomePool === false) are candidates. Home
-//      pools never become a default and never get picked by auto-move.
-//   2. Hidden pools (isActive === false) are skipped.
-//   3. Any pool with a one-off closure or yearly closure that covers
+//   1. ADR 040 — if the input contains an active home pool with
+//      isDefaultHomePool === true, that id wins outright. Home pools
+//      are a specific family's own pool, never have closures, and
+//      always apply. Caller is responsible for only including the
+//      booking household's home pools in the input; auto-move and
+//      other shared-pool-only flows MUST pass shared pools only
+//      (household_id IS NULL) so this branch can never route a lesson
+//      to a family's home pool.
+//   2. Shared-pool fallback: pools with isHomePool === false are the
+//      candidate set.
+//   3. Hidden pools (isActive === false) are skipped.
+//   4. Any pool with a one-off closure or yearly closure that covers
 //      forDateLA is skipped.
-//   4. The remaining candidates sort by (priority ASC, createdAt ASC);
+//   5. The remaining candidates sort by (priority ASC, createdAt ASC);
 //      the first id wins.
-//   5. If no candidate survives, returns null — the caller decides
+//   6. If no candidate survives, returns null — the caller decides
 //      what to show (the old "always Swallows" fallback is gone).
 export function resolveDefaultPool(input: ResolveDefaultPoolInput): string | null {
   const { pools, oneOffClosures, yearlyClosures, forDateLA } = input;
+
+  const defaultHome = pools.find(
+    (pool) => pool.isHomePool && pool.isDefaultHomePool && pool.isActive,
+  );
+  if (defaultHome) return defaultHome.id;
 
   const candidates = pools.filter((pool) => {
     if (pool.isHomePool) return false;

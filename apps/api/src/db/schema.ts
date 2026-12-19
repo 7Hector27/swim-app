@@ -452,28 +452,48 @@ export const leagueRegistrations = pgTable(
 
 // ── Lesson locations ──────────────────────────────────────────────────────────
 
-export const lessonLocations = pgTable("lesson_locations", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  address: text("address").notNull(),
-  city: text("city").notNull(),
-  state: text("state").notNull().default("CA"),
-  zip: text("zip").notNull(),
-  // null = named pool / shared across the roster
-  // non-null = family's home pool (visible only to coach and that household)
-  // The default-pool resolver only ever considers household_id IS NULL rows;
-  // home pools are never a default and never an auto-move target.
-  householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
-  isActive: boolean("is_active").notNull().default(true),
-  // Named-pool priority order — the lower the number the higher the pool
-  // sits in the booking picker and the resolver's "first open pool"
-  // search. Replaces the old is_default flag (migration 0109). Home-pool
-  // rows carry priority but it's unused because the resolver filters them
-  // out. Ties resolve by created_at ascending.
-  priority: integer("priority").notNull().default(999),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
-}).enableRLS();
+export const lessonLocations = pgTable(
+  "lesson_locations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    city: text("city").notNull(),
+    state: text("state").notNull().default("CA"),
+    zip: text("zip").notNull(),
+    // null = named pool / shared across the roster
+    // non-null = family's home pool (visible only to coach and that household)
+    // The default-pool resolver only ever considers household_id IS NULL rows
+    // for the shared fallback; a family's own default home pool (flag below)
+    // is picked on its own household's booking flows (ADR 040). Home pools
+    // are never an auto-move target.
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
+    isActive: boolean("is_active").notNull().default(true),
+    // Named-pool priority order — the lower the number the higher the pool
+    // sits in the booking picker and the resolver's "first open pool"
+    // search. Replaces the old is_default flag (migration 0109). Home-pool
+    // rows carry priority but it's unused because the resolver filters them
+    // out. Ties resolve by created_at ascending.
+    priority: integer("priority").notNull().default(999),
+    // ADR 040: a family can mark one of its home pools as the default;
+    // when set, the resolver picks it over the shared top-priority pool
+    // on that family's booking flows. Only home pools may carry the flag
+    // (CHECK below); at most one default active home pool per household
+    // (partial unique index below).
+    isDefaultHomePool: boolean("is_default_home_pool").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check(
+      "lesson_locations_default_home_pool_requires_household",
+      sql`NOT ${table.isDefaultHomePool} OR ${table.householdId} IS NOT NULL`,
+    ),
+    uniqueIndex("lesson_locations_one_default_home_pool_per_household")
+      .on(table.householdId)
+      .where(sql`${table.isDefaultHomePool} AND ${table.isActive}`),
+  ],
+).enableRLS();
 
 // ── Availability config (single row) ─────────────────────────────────────────
 

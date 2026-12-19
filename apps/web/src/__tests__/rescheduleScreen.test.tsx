@@ -77,7 +77,7 @@ const futureLesson: UpcomingLesson = {
 };
 
 const locations: LessonLocation[] = [
-  { id: LOCATION_ID, name: "Egret Park", address: "1 Park Ave", city: "LA", state: "CA", zip: "90001", isHomePool: true, isActive: true, priority: 999 },
+  { id: LOCATION_ID, name: "Egret Park", address: "1 Park Ave", city: "LA", state: "CA", zip: "90001", isHomePool: true, isActive: true, priority: 999, isDefaultHomePool: false },
 ];
 
 // ── tests ─────────────────────────────────────────────────────────────────────

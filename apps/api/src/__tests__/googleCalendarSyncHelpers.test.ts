@@ -45,16 +45,12 @@ describe("formatLocation", () => {
     expect(out).toBe("Rose Bowl Aquatics, 360 N Arroyo Blvd, Pasadena, CA 91103");
   });
 
-  it("drops the street address for home pools and keeps only city + state", () => {
+  it("sends the full home-pool address (ADR 040 supersedes ADR 027's masking)", () => {
+    // Jason's dedicated Axiom calendar now carries the full address for home
+    // pools so he gets the "View map" link that makes coach-day navigation
+    // sane. Authorized on his own calendar; no external sharing in scope.
     const out = formatLocation(homePool());
-    expect(out).toBe("Smith home pool, Pasadena, CA");
-    expect(out).not.toContain("123 Private Lane");
-    expect(out).not.toContain("91103");
-  });
-
-  it("home-pool rule triggers on any non-null householdId regardless of value", () => {
-    const out = formatLocation(homePool({ householdId: "99999999-9999-9999-9999-999999999999" }));
-    expect(out).not.toContain("123 Private Lane");
+    expect(out).toBe("Smith home pool, 123 Private Lane, Pasadena, CA 91103");
   });
 });
 

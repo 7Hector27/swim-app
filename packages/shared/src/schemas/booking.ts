@@ -14,19 +14,55 @@ export const LessonLocationSchema = z.object({
   isHomePool: z.boolean(),
   isActive: z.boolean(),
   // Named-pool display + resolver order (migration 0109). Home pools
-  // carry a value but it's unused — the resolver and booking pickers
-  // only ever look at shared pools (household_id IS NULL).
+  // carry a value but it's unused — the shared-pool resolver fallback
+  // only ever looks at household_id IS NULL rows.
   priority: z.number().int(),
+  // ADR 040. True only on a family's default home pool — picked by the
+  // resolver over the shared top-priority pool on that family's booking
+  // flows. At most one active per household (partial unique index).
+  isDefaultHomePool: z.boolean(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
 
-export const SetHomePoolBodySchema = z.object({
+// ADR 040 — coach-facing (parents are read-only). Create a home pool for
+// a specific household. `isDefault` flips any other default home pool
+// in the household off inside the same transaction.
+export const CreateHomePoolBodySchema = z.object({
+  name: z.string().min(1),
   address: z.string().min(1),
   city: z.string().min(1),
-  state: z.string().min(1).max(2),
+  state: z.string().min(1).max(2).default("CA"),
   zip: z.string().min(1),
+  isDefault: z.boolean().default(false),
 });
-export type SetHomePoolBody = z.infer<typeof SetHomePoolBodySchema>;
+export type CreateHomePoolBody = z.infer<typeof CreateHomePoolBodySchema>;
+
+export const PatchHomePoolBodySchema = z.object({
+  name: z.string().min(1).optional(),
+  address: z.string().min(1).optional(),
+  city: z.string().min(1).optional(),
+  state: z.string().min(1).max(2).optional(),
+  zip: z.string().min(1).optional(),
+  isActive: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
+});
+export type PatchHomePoolBody = z.infer<typeof PatchHomePoolBodySchema>;
+
+// 409 body returned when a coach tries to hide a home pool that still
+// has upcoming lessons. The coach reschedules each one manually before
+// retrying (no auto-move for home pools — ADR 040).
+export const HomePoolHideBlockedLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+  swimmerFirstNames: z.array(z.string()),
+});
+export type HomePoolHideBlockedLesson = z.infer<typeof HomePoolHideBlockedLessonSchema>;
+
+export const HomePoolHideBlockedBodySchema = z.object({
+  error: z.literal("home_pool_hide_blocked"),
+  lessons: z.array(HomePoolHideBlockedLessonSchema),
+});
+export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
 
 export const CreateLocationBodySchema = z.object({
   name: z.string().min(1),

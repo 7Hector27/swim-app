@@ -21,7 +21,7 @@ import { fetchSwimmers } from "@/lib/api/swimmers";
 import { fetchBalance } from "@/lib/api/balance";
 
 function pickServerDefault(
-  locations: Array<{ id: string; isHomePool: boolean; isActive: boolean; priority: number }>,
+  locations: Array<{ id: string; isHomePool: boolean; isDefaultHomePool: boolean; isActive: boolean; priority: number }>,
   oneOffClosures: PoolClosure[],
   yearlyClosures: PoolClosureYearly[],
 ): string | null {
@@ -30,6 +30,7 @@ function pickServerDefault(
       id: location.id,
       isActive: location.isActive,
       isHomePool: location.isHomePool,
+      isDefaultHomePool: location.isDefaultHomePool,
       priority: location.priority,
     })),
     oneOffClosures,
@@ -100,10 +101,11 @@ export default async function BookPage(props: {
   // GET /locations returns rows in priority ASC, created_at ASC order
   // (migration 0109). Keep the extra fields so BookCalendarContent can
   // run resolveDefaultPool client-side as the parent navigates dates.
-  const locations = locationsResult.data.map(({ id, name, isHomePool, isActive, priority }) => ({
+  const locations = locationsResult.data.map(({ id, name, isHomePool, isDefaultHomePool, isActive, priority }) => ({
     id,
     name,
     isHomePool,
+    isDefaultHomePool,
     isActive,
     priority,
   }));

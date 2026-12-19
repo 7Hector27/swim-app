@@ -173,16 +173,17 @@ export default function CoachRescheduleContent({
   // Keep the lesson's pool unless hidden (not in the active list) or closed
   // on the viewed date; then jump to that date's resolver default. Matches
   // the parent reschedule behavior so the two surfaces agree on policy.
+  // Home pools pass through so a family's default home pool (ADR 040) can
+  // win over the shared top-priority pool.
   const resolvablePools = useMemo(
     () =>
-      locations
-        .filter((location) => !location.isHomePool)
-        .map((location) => ({
-          id: location.id,
-          isActive: location.isActive,
-          isHomePool: false,
-          priority: location.priority,
-        })),
+      locations.map((location) => ({
+        id: location.id,
+        isActive: location.isActive,
+        isHomePool: location.isHomePool,
+        isDefaultHomePool: location.isDefaultHomePool,
+        priority: location.priority,
+      })),
     [locations],
   );
   const currentPoolClosed = useMemo(() => {

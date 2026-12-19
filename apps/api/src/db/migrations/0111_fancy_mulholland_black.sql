@@ -1,0 +1,3 @@
+ALTER TABLE "lesson_locations" ADD COLUMN "is_default_home_pool" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "lesson_locations_one_default_home_pool_per_household" ON "lesson_locations" USING btree ("household_id") WHERE "lesson_locations"."is_default_home_pool" AND "lesson_locations"."is_active";--> statement-breakpoint
+ALTER TABLE "lesson_locations" ADD CONSTRAINT "lesson_locations_default_home_pool_requires_household" CHECK (NOT "lesson_locations"."is_default_home_pool" OR "lesson_locations"."household_id" IS NOT NULL);

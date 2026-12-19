@@ -280,19 +280,19 @@ export default function Step2TimePicker({
     setSelectedStartsAt(null);
   }
 
-  // Resolver-driven DEFAULT follows the viewed Monday. Home pools are
-  // filtered out so the resolver only considers shared pools, matching
-  // the backend auto-move engine and the Pools page.
+  // Resolver follows the viewed Monday. Home pools pass through so this
+  // family's default home pool (ADR 040) can win over the shared
+  // top-priority pool; non-default home pools fall out in the resolver's
+  // shared-fallback step.
   const resolvablePools = useMemo(
     () =>
-      locationOptions
-        .filter((option) => !option.isHomePool)
-        .map((option) => ({
-          id: option.id,
-          isActive: true,
-          isHomePool: false,
-          priority: option.priority ?? 999,
-        })),
+      locationOptions.map((option) => ({
+        id: option.id,
+        isActive: true,
+        isHomePool: option.isHomePool,
+        isDefaultHomePool: option.isDefaultHomePool,
+        priority: option.priority ?? 999,
+      })),
     [locationOptions],
   );
   const defaultForDate = useMemo(

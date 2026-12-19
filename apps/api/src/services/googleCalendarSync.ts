@@ -570,17 +570,11 @@ function buildSummary(firstNames: string[]): string {
 }
 
 function formatLocation(location: typeof lessonLocations.$inferSelect): string {
-  // Home pools (non-null householdId on lesson_locations) are a specific
-  // family's private residential address. We do not push residential
-  // addresses to a third-party (Google) under an event's `location` field —
-  // the risk is a privacy question for parents, and this exact rule is
-  // pending Jason and the kids'-data legal review. See ADR 027 and
-  // docs/accounts.md. Named pools (null householdId) are public venues and
-  // keep the full address so Google Maps gives the coach the "View map"
-  // link they expect.
-  if (location.householdId !== null) {
-    return `${location.name}, ${location.city}, ${location.state}`;
-  }
+  // ADR 040 supersedes ADR 027's home-pool masking rule: Jason's dedicated
+  // Axiom calendar now carries the full address for home pools too so he
+  // gets the "View map" link that makes coach-day navigation sane. Jason
+  // authorized the disclosure on his own calendar; no external sharing of
+  // the event is in scope.
   return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
 }
 

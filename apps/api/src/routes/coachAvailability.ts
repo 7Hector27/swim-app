@@ -134,6 +134,7 @@ coachAvailabilityRouter.get(
       isHomePool: false,
       isActive: row.isActive,
       priority: row.priority,
+      isDefaultHomePool: false,
     }));
 
     res.json(body);
@@ -182,6 +183,7 @@ coachAvailabilityRouter.post(
       isHomePool: false,
       isActive: newLocation.isActive,
       priority: newLocation.priority,
+      isDefaultHomePool: false,
     };
 
     res.status(201).json(responseBody);
@@ -258,6 +260,7 @@ coachAvailabilityRouter.patch(
       isHomePool: updated.householdId !== null,
       isActive: updated.isActive,
       priority: updated.priority,
+      isDefaultHomePool: updated.isDefaultHomePool,
       ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
 
@@ -2083,6 +2086,7 @@ coachAvailabilityRouter.patch(
       isHomePool: false,
       isActive: row.isActive,
       priority: row.priority,
+      isDefaultHomePool: false,
     }));
     res.json(responseBody);
   }),

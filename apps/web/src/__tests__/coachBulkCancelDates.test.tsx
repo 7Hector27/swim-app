@@ -30,6 +30,7 @@ const POOL: LessonLocation = {
   isHomePool: false,
   isActive: true,
   priority: 1,
+  isDefaultHomePool: false,
 };
 
 function emptyPreview(startDate: string, endDate: string): BulkCancelPreviewResponse {

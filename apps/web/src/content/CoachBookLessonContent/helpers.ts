@@ -12,9 +12,11 @@ export interface SelectedLocation {
   id: string;
   name: string;
   isHomePool: boolean;
-  // Priority lets the resolver sort shared-pool candidates on date change.
-  // Home pools stay at the top of the picker (they don't participate in the
-  // shared-pool resolver anyway) and get a sentinel so they never win.
+  // ADR 040. When true (home pool only) the resolver picks this id over
+  // the shared top-priority pool on this family's booking flow.
+  isDefaultHomePool: boolean;
+  // Priority sorts shared-pool candidates. Home pools stay at a sentinel
+  // priority so they don't win the shared-fallback leg of the resolver.
   priority: number;
 }
 
@@ -179,6 +181,7 @@ export function buildLocationOptions(
       id: household.homePoolLocationId,
       name: "Home pool",
       isHomePool: true,
+      isDefaultHomePool: false,
       priority: 999,
     });
   }
@@ -188,6 +191,7 @@ export function buildLocationOptions(
         id: pool.id,
         name: pool.name,
         isHomePool: false,
+        isDefaultHomePool: false,
         priority: pool.priority,
       });
     }

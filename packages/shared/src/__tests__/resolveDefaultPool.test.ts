@@ -7,6 +7,7 @@ function pool(overrides: Partial<ResolvablePool> & { id: string }): ResolvablePo
     id: overrides.id,
     isActive: overrides.isActive ?? true,
     isHomePool: overrides.isHomePool ?? false,
+    isDefaultHomePool: overrides.isDefaultHomePool ?? false,
     priority: overrides.priority ?? 1,
     createdAt: overrides.createdAt ?? "2026-01-01T00:00:00.000Z",
   };
@@ -231,6 +232,85 @@ describe("resolveDefaultPool", () => {
         forDateLA: "2027-06-15",
       });
       expect(result).toBe("swallows");
+    });
+  });
+
+  // ADR 040 — home pools with isDefaultHomePool short-circuit the resolver
+  // so Jason's family-page toggle is the preselect. Non-default home pools
+  // pass through but never win.
+  describe("default home pool (ADR 040)", () => {
+    it("picks the family's default home pool over the top-priority shared pool", () => {
+      const result = resolveDefaultPool({
+        pools: [
+          pool({ id: "altair", isHomePool: true, isDefaultHomePool: true, priority: 999 }),
+          pool({ id: "egret", priority: 1 }),
+          pool({ id: "swallows", priority: 2 }),
+        ],
+        oneOffClosures: [],
+        yearlyClosures: [],
+        forDateLA: "2026-07-15",
+      });
+      expect(result).toBe("altair");
+    });
+
+    it("default home pool wins even when the top shared pool is closed on that date", () => {
+      const result = resolveDefaultPool({
+        pools: [
+          pool({ id: "altair", isHomePool: true, isDefaultHomePool: true }),
+          pool({ id: "egret", priority: 1 }),
+        ],
+        oneOffClosures: [
+          { locationId: "egret", startDate: "2026-07-10", endDate: "2026-07-20" },
+        ],
+        yearlyClosures: [],
+        forDateLA: "2026-07-15",
+      });
+      expect(result).toBe("altair");
+    });
+
+    it("inactive default home pool falls through to the shared resolver", () => {
+      const result = resolveDefaultPool({
+        pools: [
+          pool({ id: "altair", isHomePool: true, isDefaultHomePool: true, isActive: false }),
+          pool({ id: "egret", priority: 1 }),
+          pool({ id: "swallows", priority: 2 }),
+        ],
+        oneOffClosures: [],
+        yearlyClosures: [],
+        forDateLA: "2026-07-15",
+      });
+      expect(result).toBe("egret");
+    });
+
+    it("non-default home pool does not win — shared resolver still runs", () => {
+      const result = resolveDefaultPool({
+        pools: [
+          pool({ id: "altair", isHomePool: true, isDefaultHomePool: false }),
+          pool({ id: "egret", priority: 1 }),
+        ],
+        oneOffClosures: [],
+        yearlyClosures: [],
+        forDateLA: "2026-07-15",
+      });
+      expect(result).toBe("egret");
+    });
+
+    it("default home pool wins even when every shared pool is closed", () => {
+      // The caller — booking + reschedule pickers — passes the family's
+      // home pools and the shared pools. The resolver short-circuits to
+      // the default home before looking at shared closures at all.
+      const result = resolveDefaultPool({
+        pools: [
+          pool({ id: "altair", isHomePool: true, isDefaultHomePool: true }),
+          pool({ id: "egret", priority: 1 }),
+        ],
+        oneOffClosures: [
+          { locationId: "egret", startDate: "2026-07-10", endDate: "2026-07-20" },
+        ],
+        yearlyClosures: [],
+        forDateLA: "2026-07-15",
+      });
+      expect(result).toBe("altair");
     });
   });
 });

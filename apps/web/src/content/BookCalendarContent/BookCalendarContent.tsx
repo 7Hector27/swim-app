@@ -88,12 +88,14 @@ interface Location {
   id: string;
   name: string;
   isHomePool: boolean;
-  // Priority + isActive + createdAt let resolveDefaultPool run on the parent
-  // side with the exact same semantics as the coach side. Missing on older
-  // call sites that only had the display-row fields.
+  // Priority + isActive + createdAt + isDefaultHomePool let
+  // resolveDefaultPool run on the parent side with the exact same
+  // semantics as the coach side. Missing on older call sites that only
+  // had the display-row fields.
   isActive?: boolean;
   priority?: number;
   createdAt?: string;
+  isDefaultHomePool?: boolean;
 }
 
 interface Props {
@@ -1433,17 +1435,20 @@ export default function BookCalendarContent({
   // Resolver input is the parent-side closure data (no internal notes) plus
   // the currently viewed LA date. When the parent hasn't manually picked a
   // pool, re-resolve on every date change so DEFAULT follows the view.
+  // Thread the family's home pools through the resolver (ADR 040) so a
+  // default home pool preselects over the top-priority shared pool.
+  // Non-default home pools pass through but are filtered out by the
+  // resolver's shared-fallback step.
   const resolvablePools = useMemo(
     () =>
-      locations
-        .filter((location) => !location.isHomePool)
-        .map((location) => ({
-          id: location.id,
-          isActive: location.isActive ?? true,
-          isHomePool: false,
-          priority: location.priority ?? 999,
-          ...(location.createdAt !== undefined && { createdAt: location.createdAt }),
-        })),
+      locations.map((location) => ({
+        id: location.id,
+        isActive: location.isActive ?? true,
+        isHomePool: location.isHomePool,
+        isDefaultHomePool: location.isDefaultHomePool ?? false,
+        priority: location.priority ?? 999,
+        ...(location.createdAt !== undefined && { createdAt: location.createdAt }),
+      })),
     [locations],
   );
   const defaultForDate = useMemo(

@@ -161,16 +161,17 @@ export default function RescheduleContent({
   // (missing from the shared pool list) or closed by a one-off or yearly
   // closure that covers currentDate. Then preselect that date's resolver
   // default. The user can still pick any pool manually afterward.
+  // Home pools pass through so a family's default home pool (ADR 040) can
+  // preselect over the shared top-priority pool on this family's flow.
   const resolvablePools = useMemo(
     () =>
-      locations
-        .filter((location) => !location.isHomePool)
-        .map((location) => ({
-          id: location.id,
-          isActive: location.isActive,
-          isHomePool: false,
-          priority: location.priority,
-        })),
+      locations.map((location) => ({
+        id: location.id,
+        isActive: location.isActive,
+        isHomePool: location.isHomePool,
+        isDefaultHomePool: location.isDefaultHomePool,
+        priority: location.priority,
+      })),
     [locations],
   );
   const currentPoolClosed = useMemo(() => {

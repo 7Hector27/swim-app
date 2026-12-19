@@ -65,6 +65,7 @@ const locations: LessonLocation[] = [
     isHomePool: true,
     isActive: true,
     priority: 999,
+    isDefaultHomePool: false,
   },
 ];
 
