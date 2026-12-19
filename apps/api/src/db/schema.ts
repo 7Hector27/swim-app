@@ -459,15 +459,18 @@ export const lessonLocations = pgTable("lesson_locations", {
   city: text("city").notNull(),
   state: text("state").notNull().default("CA"),
   zip: text("zip").notNull(),
-  // null = named pool (visible to all authenticated users)
-  // non-null = home pool (visible only to coach and that household)
+  // null = named pool / shared across the roster
+  // non-null = family's home pool (visible only to coach and that household)
+  // The default-pool resolver only ever considers household_id IS NULL rows;
+  // home pools are never a default and never an auto-move target.
   householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
   isActive: boolean("is_active").notNull().default(true),
-  // Coach's default pool for new bookings — only meaningful on named pools
-  // (householdId IS NULL). A partial unique index at the DB level enforces
-  // at most one default across named pools.
-  isDefault: boolean("is_default").notNull().default(false),
-  sortOrder: integer("sort_order").notNull().default(0),
+  // Named-pool priority order — the lower the number the higher the pool
+  // sits in the booking picker and the resolver's "first open pool"
+  // search. Replaces the old is_default flag (migration 0109). Home-pool
+  // rows carry priority but it's unused because the resolver filters them
+  // out. Ties resolve by created_at ascending.
+  priority: integer("priority").notNull().default(999),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
 }).enableRLS();

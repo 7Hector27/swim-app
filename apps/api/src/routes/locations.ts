@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import type { LessonLocation, SetHomePoolBody } from "@swim-app/shared";
 import { SetHomePoolBodySchema } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -15,14 +15,13 @@ export const locationsRouter = Router();
 
 locationsRouter.use(requireUser, requireParent, requireHouseholdMember);
 
-// GET /locations — named pools + caller's home pool.
+// GET /locations — shared pools + caller's home pool.
 //
-// Rows are already sorted into the client's preselect order:
-// `is_default DESC` puts the coach's default pool at index 0, then
-// `sort_order ASC` falls back to the configured display order for
-// everything else. The `is_default` flag itself is a coach-configuration
-// field that parents have no use for past this sort, so it's omitted
-// from the response body.
+// Shared pools sort by `priority ASC` (migration 0109); ties resolve by
+// created_at. The client does not pick a date-aware default here — the
+// booking UI runs the shared `resolveDefaultPool` helper against the
+// date the parent picks. Home pools (household-scoped) are always
+// returned after shared pools and are never the resolver's default.
 locationsRouter.get(
   "/",
   validate({}),
@@ -39,7 +38,7 @@ locationsRouter.get(
           ),
         ),
       )
-      .orderBy(desc(lessonLocations.isDefault), asc(lessonLocations.sortOrder));
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
 
     const body: LessonLocation[] = rows.map((row) => ({
       id: row.id,
@@ -50,7 +49,7 @@ locationsRouter.get(
       zip: row.zip,
       isHomePool: row.householdId !== null,
       isActive: row.isActive,
-      sortOrder: row.sortOrder,
+      priority: row.priority,
     }));
 
     res.json(body);
@@ -92,7 +91,11 @@ export function registerHomePoolRoutes(router: Router): void {
             zip: body.zip,
             householdId,
             isActive: true,
-            sortOrder: 99,
+            // Home pools aren't part of the shared-pool priority
+            // ordering — the resolver filters them out. Store a high
+            // value so queries that join home + shared pools and sort
+            // by priority still list home pools last visually.
+            priority: 999,
           })
           .returning();
 
@@ -108,8 +111,7 @@ export function registerHomePoolRoutes(router: Router): void {
         zip: newLocation.zip,
         isHomePool: true,
         isActive: true,
-        isDefault: false,
-        sortOrder: newLocation.sortOrder,
+        priority: newLocation.priority,
       };
 
       res.status(replaced ? 200 : 201).json(responseBody);

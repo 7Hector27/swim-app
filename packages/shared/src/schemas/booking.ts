@@ -13,14 +13,10 @@ export const LessonLocationSchema = z.object({
   zip: z.string(),
   isHomePool: z.boolean(),
   isActive: z.boolean(),
-  // Coach-only field: the coach's default pool for new bookings. Omitted
-  // from GET /locations (parent-facing) because parents have no use for
-  // the flag — the parent response is already sorted default-first by
-  // the server so the picker and preselect lead with it. GET
-  // /coach/locations includes it so the availability editor can mark
-  // and flip the default.
-  isDefault: z.boolean().optional(),
-  sortOrder: z.number().int(),
+  // Named-pool display + resolver order (migration 0109). Home pools
+  // carry a value but it's unused — the resolver and booking pickers
+  // only ever look at shared pools (household_id IS NULL).
+  priority: z.number().int(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
 
@@ -38,7 +34,6 @@ export const CreateLocationBodySchema = z.object({
   city: z.string().min(1),
   state: z.string().min(1).max(2).default("CA"),
   zip: z.string().min(1),
-  sortOrder: z.number().int().default(0),
 });
 export type CreateLocationBody = z.infer<typeof CreateLocationBodySchema>;
 
@@ -49,10 +44,16 @@ export const PatchLocationBodySchema = z.object({
   state: z.string().min(1).max(2).optional(),
   zip: z.string().min(1).optional(),
   isActive: z.boolean().optional(),
-  isDefault: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
 });
 export type PatchLocationBody = z.infer<typeof PatchLocationBodySchema>;
+
+// Bulk reorder — the Pools page sends the entire ordered list of
+// shared-pool ids. The server rewrites priority = index + 1 inside a
+// transaction so there are never gaps or ties.
+export const PatchLocationsOrderBodySchema = z.object({
+  orderedIds: z.array(z.string().uuid()).min(1),
+});
+export type PatchLocationsOrderBody = z.infer<typeof PatchLocationsOrderBodySchema>;
 
 // ── Availability config ───────────────────────────────────────────────────────
 

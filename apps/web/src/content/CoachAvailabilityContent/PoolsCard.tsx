@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import type { LessonLocation, PoolClosure } from "@swim-app/shared";
 
-import { setDefaultPoolAction } from "./actions";
 import { formatDateRangeLA } from "./availabilityFormat";
 
 interface Props {
@@ -23,11 +22,13 @@ export default function PoolsCard({
   onEditClosure,
   onDeleteClosure,
 }: Props) {
-  const [locations, setLocations] = useState(initialLocations);
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [locations] = useState(initialLocations);
+  const [error] = useState<string | null>(null);
 
-  const defaultId = locations.find((loc) => loc.isDefault)?.id ?? null;
+  // Priority is managed on the dedicated /coach/pools page; this card
+  // shows pools in priority order and surfaces per-pool closures. The
+  // visual "Default" badge marks the top-priority active shared pool.
+  const defaultId = locations.find((loc) => loc.isActive && !loc.isHomePool)?.id ?? null;
 
   // Only upcoming closures per pool — past ones are hidden to keep the list
   // focused on what still needs follow-up. "Upcoming" means end_date >= today
@@ -45,22 +46,6 @@ export default function PoolsCard({
     }
     return map;
   }, [closures, todayIso]);
-
-  function handleSelect(id: string) {
-    if (id === defaultId || pending) return;
-    setError(null);
-    const previous = locations;
-    setLocations((prev) =>
-      prev.map((loc) => ({ ...loc, isDefault: loc.id === id })),
-    );
-    startTransition(async () => {
-      const result = await setDefaultPoolAction(id);
-      if (!result.ok) {
-        setLocations(previous);
-        setError("Couldn't update the default pool. Try again.");
-      }
-    });
-  }
 
   if (locations.length === 0) {
     return null;
@@ -92,38 +77,16 @@ export default function PoolsCard({
           return (
             <li key={location.id} className="py-3 flex flex-col gap-3">
               <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleSelect(location.id)}
-                  aria-pressed={active}
-                  disabled={pending}
-                  className="min-h-[44px] flex items-center gap-3 text-left transition-colors duration-150 motion-reduce:transition-none disabled:opacity-60 disabled:cursor-default"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={[
-                      "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      active ? "border-accent" : "border-border",
-                    ].join(" ")}
-                  >
-                    <span
-                      className={[
-                        "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                        active ? "bg-accent scale-100" : "scale-0",
-                      ].join(" ")}
-                    />
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-semibold text-text truncate">
+                    {location.name}
                   </span>
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold text-text truncate">
-                      {location.name}
+                  {active && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
+                      Default
                     </span>
-                    {active && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
-                        Default
-                      </span>
-                    )}
-                  </span>
-                </button>
+                  )}
+                </span>
                 <button
                   type="button"
                   onClick={() => onAddClosure(location.id)}

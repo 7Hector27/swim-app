@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, eq, gt, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type {
   LessonLocation,
   AvailabilityConfig,
@@ -89,7 +89,7 @@ coachAvailabilityRouter.get(
       .select()
       .from(lessonLocations)
       .where(isNull(lessonLocations.householdId))
-      .orderBy(lessonLocations.sortOrder);
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
 
     const body: LessonLocation[] = rows.map((row) => ({
       id: row.id,
@@ -100,8 +100,7 @@ coachAvailabilityRouter.get(
       zip: row.zip,
       isHomePool: false,
       isActive: row.isActive,
-      isDefault: row.isDefault,
-      sortOrder: row.sortOrder,
+      priority: row.priority,
     }));
 
     res.json(body);
@@ -114,21 +113,31 @@ coachAvailabilityRouter.post(
   asyncHandler(async (req, res) => {
     const body = req.body as CreateLocationBody;
 
-    const rows = await db
-      .insert(lessonLocations)
-      .values({
-        name: body.name,
-        address: body.address,
-        city: body.city,
-        state: body.state,
-        zip: body.zip,
-        householdId: null,
-        isActive: true,
-        sortOrder: body.sortOrder,
-      })
-      .returning();
+    // New shared pools land at the bottom of the priority list. Jason can
+    // reorder via PATCH /coach/locations/order; the resolver and pickers
+    // will treat the pool as low-priority until he drags it.
+    const newLocation = await db.transaction(async (tx) => {
+      const maxRow = await tx
+        .select({ max: sql<number | null>`MAX(${lessonLocations.priority})` })
+        .from(lessonLocations)
+        .where(isNull(lessonLocations.householdId));
+      const nextPriority = (maxRow[0]?.max ?? 0) + 1;
 
-    const newLocation = rows[0]!;
+      const rows = await tx
+        .insert(lessonLocations)
+        .values({
+          name: body.name,
+          address: body.address,
+          city: body.city,
+          state: body.state,
+          zip: body.zip,
+          householdId: null,
+          isActive: true,
+          priority: nextPriority,
+        })
+        .returning();
+      return rows[0]!;
+    });
 
     const responseBody: LessonLocation = {
       id: newLocation.id,
@@ -139,8 +148,7 @@ coachAvailabilityRouter.post(
       zip: newLocation.zip,
       isHomePool: false,
       isActive: newLocation.isActive,
-      isDefault: newLocation.isDefault,
-      sortOrder: newLocation.sortOrder,
+      priority: newLocation.priority,
     };
 
     res.status(201).json(responseBody);
@@ -156,16 +164,7 @@ coachAvailabilityRouter.patch(
     const { id } = req.params as { id: string };
     const body = req.body as PatchLocationBody;
 
-    // When isDefault flips to true, clear it from every other named pool in
-    // the same transaction so the partial unique index on named pools never
-    // sees two rows with is_default = true.
     const updated = await db.transaction(async (tx) => {
-      if (body.isDefault === true) {
-        await tx
-          .update(lessonLocations)
-          .set({ isDefault: false })
-          .where(and(isNull(lessonLocations.householdId), ne(lessonLocations.id, id)));
-      }
       const rows = await tx
         .update(lessonLocations)
         .set({
@@ -175,8 +174,6 @@ coachAvailabilityRouter.patch(
           ...(body.state !== undefined && { state: body.state }),
           ...(body.zip !== undefined && { zip: body.zip }),
           ...(body.isActive !== undefined && { isActive: body.isActive }),
-          ...(body.isDefault !== undefined && { isDefault: body.isDefault }),
-          ...(body.sortOrder !== undefined && { sortOrder: body.sortOrder }),
         })
         .where(and(eq(lessonLocations.id, id), isNull(lessonLocations.householdId)))
         .returning();
@@ -197,8 +194,7 @@ coachAvailabilityRouter.patch(
       zip: updated.zip,
       isHomePool: updated.householdId !== null,
       isActive: updated.isActive,
-      isDefault: updated.isDefault,
-      sortOrder: updated.sortOrder,
+      priority: updated.priority,
     };
 
     res.json(responseBody);
