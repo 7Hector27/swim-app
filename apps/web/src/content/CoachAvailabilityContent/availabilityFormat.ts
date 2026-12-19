@@ -128,7 +128,7 @@ export function seasonHasDifferentWeekendStart(season: AvailabilitySeason): bool
 
 // Marks the active season (latest startDate <= today) as isCurrent and clears
 // the flag on the rest. Mirrors the server rule so optimistic updates after a
-// create/patch/delete don't blank out the "Now" badge.
+// create/patch/delete keep the correct season in the hero slot.
 export function withIsCurrent(
   seasons: readonly AvailabilitySeason[],
   today: string,

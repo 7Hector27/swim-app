@@ -13,19 +13,12 @@ export default function SeasonCard({ season, onEdit }: Props) {
   return (
     <div className="rounded-card border-2 border-accent bg-background p-5 flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2
-            className="text-xl text-text font-heading font-semibold"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            {season.name}
-          </h2>
-          {season.isCurrent && (
-            <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-accent text-on-accent">
-              Now
-            </span>
-          )}
-        </div>
+        <h2
+          className="text-xl text-text font-heading font-semibold"
+          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+        >
+          {season.name}
+        </h2>
         <div className="flex items-center gap-1 flex-shrink-0">
           <span className="text-xs text-text-secondary whitespace-nowrap">
             {formatMonthDay(season.startDate)} to {formatMonthDay(season.endDate)}
