@@ -50,6 +50,7 @@ const BASE_HISTORY: BalanceHistoryResponse = {
       lessonLocationName: null,
       packageTier: null,
       cardLast4: null,
+      reason: null,
     },
   ],
   nextCursor: null,

@@ -52,6 +52,7 @@ function buildFirstPage(): BalanceHistoryResponse {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
+    reason: null,
   }));
   return { entries, nextCursor: "cursor-page-2" };
 }
@@ -75,6 +76,7 @@ function buildSecondPage(): BalanceHistoryResponse {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
+    reason: null,
   }));
   return { entries, nextCursor: null };
 }

@@ -43,6 +43,7 @@ function makeEntry(index: number): BalanceHistoryEntry {
     lessonLocationName: null,
     packageTier: null,
     cardLast4: null,
+    reason: null,
   };
 }
 

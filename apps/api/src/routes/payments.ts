@@ -252,6 +252,7 @@ balanceRouter.get(
           lessonLocationName: meta?.lessonLocationName ?? null,
           packageTier: isPackageTier(row.packageTier) ? row.packageTier : null,
           cardLast4: row.cardLast4,
+          reason: row.reason,
         };
       });
       const last = pageRows[pageRows.length - 1]!;

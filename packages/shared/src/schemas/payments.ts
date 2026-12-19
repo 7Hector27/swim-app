@@ -174,6 +174,10 @@ export const BalanceHistoryEntrySchema = z.object({
   // any Stripe-paid row whose payment method resolved as a card.
   packageTier: z.enum(["cannonball", "deep_end"]).nullable(),
   cardLast4: z.string().regex(/^\d{4}$/).nullable(),
+  // Required on coach_adjustment rows (the DB check constraint enforces
+  // that), null everywhere else. Surfaced so the UI can show the reason
+  // as a row detail instead of baking it into displayType.
+  reason: z.string().nullable(),
 });
 export type BalanceHistoryEntry = z.infer<typeof BalanceHistoryEntrySchema>;
 
