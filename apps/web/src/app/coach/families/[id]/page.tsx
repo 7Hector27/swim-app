@@ -5,6 +5,7 @@ import CoachFamilyDetailContent from "@/content/CoachFamilyDetailContent";
 import {
   fetchCoachFamilyBalance,
   fetchCoachFamilyBalanceHistory,
+  fetchCoachFamilyHomePools,
   fetchCoachFamilyNeedsManualRefund,
   fetchCoachFamilySummary,
   fetchCoachFamilySwimmers,
@@ -28,13 +29,14 @@ export default async function CoachFamilyDetailPage(props: {
   // in parallel. The roster list is now paged, so the detail page can't
   // assume a given id lives on page 1 — the summary endpoint serves this
   // lookup directly.
-  const [summaryResult, balanceResult, historyResult, swimmersResult, needsManualResult] =
+  const [summaryResult, balanceResult, historyResult, swimmersResult, needsManualResult, homePoolsResult] =
     await Promise.all([
       fetchCoachFamilySummary(auth.accessToken, id),
       fetchCoachFamilyBalance(auth.accessToken, id),
       fetchCoachFamilyBalanceHistory(auth.accessToken, id),
       fetchCoachFamilySwimmers(auth.accessToken, id),
       fetchCoachFamilyNeedsManualRefund(auth.accessToken, id),
+      fetchCoachFamilyHomePools(auth.accessToken, id),
     ]);
 
   if ("kind" in summaryResult && summaryResult.kind === "not_found") notFound();
@@ -72,6 +74,13 @@ export default async function CoachFamilyDetailPage(props: {
     ? needsManualResult.data.jobs
     : [];
 
+  // Home pools — non-critical. On failure the section shows its own
+  // retry-able error so the rest of the page still renders.
+  const initialHomePools =
+    "ok" in homePoolsResult && homePoolsResult.ok
+      ? { ok: true as const, data: homePoolsResult.data }
+      : { ok: false as const };
+
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
@@ -85,6 +94,7 @@ export default async function CoachFamilyDetailPage(props: {
             initialBalance={balanceResult.data}
             initialHistory={historyResult.data}
             initialNeedsManualJobs={initialNeedsManualJobs}
+            initialHomePools={initialHomePools}
           />
         </div>
       </main>

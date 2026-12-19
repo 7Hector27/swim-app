@@ -735,6 +735,7 @@ export default function CoachRescheduleContent({
                 {locations.map((loc) => (
                   <option key={loc.id} value={loc.id}>
                     {loc.name}
+                    {loc.isHomePool ? " (Home pool)" : ""}
                   </option>
                 ))}
               </select>

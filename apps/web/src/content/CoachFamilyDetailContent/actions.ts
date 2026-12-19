@@ -6,17 +6,24 @@ import type {
   CashOutBreakdown,
   CashOutResponse,
   CoachAdjustBalanceBody,
+  CreateHomePoolBody,
   MarkCashRefundHandledBody,
+  PatchHomePoolBody,
 } from "@swim-app/shared";
 
 import {
   adjustCoachFamilyBalance,
+  createCoachFamilyHomePool,
+  deleteCoachFamilyHomePool,
   executeCoachFamilyCashOut,
   fetchCashOutPreview,
   fetchCoachFamilyBalance,
   fetchCoachFamilyBalanceHistory,
   markCashRefundHandled,
+  patchCoachFamilyHomePool,
   type AdjustBalanceResult,
+  type CoachHomePoolHideResult,
+  type CoachHomePoolMutationResult,
   type MarkCashRefundHandledResult,
 } from "@/lib/api/coachHouseholds";
 import { createClient } from "@/lib/supabase/server";
@@ -107,4 +114,34 @@ export async function markCashRefundHandledAction(
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
   return markCashRefundHandled(t, jobId, body);
+}
+
+// ── Home pools (ADR 040) ────────────────────────────────────────────────
+
+export async function createCoachFamilyHomePoolAction(
+  householdId: string,
+  body: CreateHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return createCoachFamilyHomePool(t, householdId, body);
+}
+
+export async function patchCoachFamilyHomePoolAction(
+  householdId: string,
+  poolId: string,
+  body: PatchHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return patchCoachFamilyHomePool(t, householdId, poolId, body);
+}
+
+export async function hideCoachFamilyHomePoolAction(
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolHideResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return deleteCoachFamilyHomePool(t, householdId, poolId);
 }

@@ -8,7 +8,9 @@ import type {
   BalanceResponse,
   CashOutBreakdown,
   CoachSwimmer,
+  HomePoolHideBlockedBody,
   League,
+  LessonLocation,
   NeedsManualRefundJob,
 } from "@swim-app/shared";
 
@@ -16,13 +18,18 @@ import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
 import InlineError from "@/components/InlineError";
 import { formatDollars } from "@/lib/formatDollars";
 import {
+  createCoachFamilyHomePoolAction,
   executeCashOutAction,
   fetchCashOutPreviewAction,
   fetchMoreFamilyHistoryAction,
+  hideCoachFamilyHomePoolAction,
   markCashRefundHandledAction,
+  patchCoachFamilyHomePoolAction,
   refreshFamilyBalanceAction,
   submitCoachAdjustmentAction,
 } from "./actions";
+import HomePoolDialog from "./HomePoolDialog";
+import HomePoolHideBlockedDialog from "./HomePoolHideBlockedDialog";
 
 const LOW_BALANCE_THRESHOLD_CENTS = 6_000;
 
@@ -41,6 +48,11 @@ interface Props {
   // manually" banner above the balance card. Each entry has its own
   // Mark-as-refunded action.
   initialNeedsManualJobs: NeedsManualRefundJob[];
+  // ADR 040: home pools for this family (active + hidden). The server
+  // page fetches these alongside the summary. Failure renders a retry
+  // instead of crashing the whole page. Optional for pre-ADR-040 test
+  // fixtures that don't need the section (defaults to an empty ok list).
+  initialHomePools?: { ok: true; data: LessonLocation[] } | { ok: false };
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -90,6 +102,123 @@ export default function CoachFamilyDetailContent(props: Props) {
   );
   const [cashOutOpen, setCashOutOpen] = useState(false);
   const [markHandledForJobId, setMarkHandledForJobId] = useState<string | null>(null);
+
+  // Home pools (ADR 040) — client-managed list. We hot-swap rows on
+  // create/patch/hide so the page doesn't need a server refresh.
+  const homePoolsInitial = props.initialHomePools;
+  const homePoolsOk = homePoolsInitial === undefined
+    ? { ok: true as const, data: [] as LessonLocation[] }
+    : homePoolsInitial;
+  const [homePools, setHomePools] = useState<LessonLocation[]>(
+    homePoolsOk.ok ? homePoolsOk.data : [],
+  );
+  const homePoolsFailed = !homePoolsOk.ok;
+  const [showHiddenPools, setShowHiddenPools] = useState(false);
+  const [homePoolDialog, setHomePoolDialog] = useState<
+    { mode: "create" } | { mode: "edit"; pool: LessonLocation } | null
+  >(null);
+  const [homePoolSubmitting, setHomePoolSubmitting] = useState(false);
+  const [homePoolDialogError, setHomePoolDialogError] = useState<string | null>(null);
+  const [hideBlocked, setHideBlocked] = useState<
+    { poolName: string; blocked: HomePoolHideBlockedBody } | null
+  >(null);
+  const [homePoolError, setHomePoolError] = useState<string | null>(null);
+
+  const activeHomePools = homePools.filter((pool) => pool.isActive);
+  const hiddenHomePools = homePools.filter((pool) => !pool.isActive);
+  const currentDefault = activeHomePools.find((pool) => pool.isDefaultHomePool) ?? null;
+
+  function closeHomePoolDialog() {
+    setHomePoolDialog(null);
+    setHomePoolDialogError(null);
+  }
+
+  async function handleHomePoolSubmit(values: {
+    name: string;
+    address: string;
+    city: string;
+    state: string;
+    zip: string;
+    isDefault: boolean;
+  }) {
+    if (!homePoolDialog) return;
+    setHomePoolSubmitting(true);
+    setHomePoolDialogError(null);
+    try {
+      if (homePoolDialog.mode === "create") {
+        const result = await createCoachFamilyHomePoolAction(props.householdId, values);
+        if (result.kind !== "ok") {
+          setHomePoolDialogError(result.message);
+          return;
+        }
+        setHomePools((prev) => {
+          // Flipping a new row's default off on every other pool, since the
+          // server already flipped them on its side.
+          const nextDefault = result.data.isDefaultHomePool;
+          const cleared = nextDefault
+            ? prev.map((pool) => ({ ...pool, isDefaultHomePool: false }))
+            : prev;
+          return [...cleared, result.data];
+        });
+        closeHomePoolDialog();
+      } else {
+        const result = await patchCoachFamilyHomePoolAction(
+          props.householdId,
+          homePoolDialog.pool.id,
+          values,
+        );
+        if (result.kind !== "ok") {
+          setHomePoolDialogError(result.message);
+          return;
+        }
+        setHomePools((prev) => {
+          const nextDefault = result.data.isDefaultHomePool;
+          return prev.map((pool) => {
+            if (pool.id === result.data.id) return result.data;
+            if (nextDefault) return { ...pool, isDefaultHomePool: false };
+            return pool;
+          });
+        });
+        closeHomePoolDialog();
+      }
+    } finally {
+      setHomePoolSubmitting(false);
+    }
+  }
+
+  async function handleHidePool(pool: LessonLocation) {
+    setHomePoolError(null);
+    const result = await hideCoachFamilyHomePoolAction(props.householdId, pool.id);
+    if (result.kind === "ok") {
+      setHomePools((prev) =>
+        prev.map((row) =>
+          row.id === pool.id
+            ? { ...row, isActive: false, isDefaultHomePool: false }
+            : row,
+        ),
+      );
+      return;
+    }
+    if (result.kind === "blocked") {
+      setHideBlocked({ poolName: pool.name, blocked: result.blocked });
+      return;
+    }
+    setHomePoolError(result.message);
+  }
+
+  async function handleUnhidePool(pool: LessonLocation) {
+    setHomePoolError(null);
+    const result = await patchCoachFamilyHomePoolAction(
+      props.householdId,
+      pool.id,
+      { isActive: true },
+    );
+    if (result.kind !== "ok") {
+      setHomePoolError(result.message);
+      return;
+    }
+    setHomePools((prev) => prev.map((row) => (row.id === pool.id ? result.data : row)));
+  }
 
   function handleNeedsManualResolved(jobId: string): void {
     setNeedsManualJobs((prev) => prev.filter((job) => job.id !== jobId));
@@ -323,6 +452,120 @@ export default function CoachFamilyDetailContent(props: Props) {
         )}
       </section>
 
+      <section
+        aria-label="Home pools"
+        data-testid="family-home-pools-card"
+        className="rounded-card border border-border bg-background overflow-hidden"
+      >
+        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+            Home pools
+          </p>
+          <button
+            type="button"
+            onClick={() => setHomePoolDialog({ mode: "create" })}
+            data-testid="family-home-pools-add"
+            disabled={homePoolsFailed}
+            className="min-h-[36px] px-3 rounded-full border-2 border-button-outline text-button-outline text-xs font-bold"
+          >
+            Add pool
+          </button>
+        </header>
+        {homePoolsFailed ? (
+          <div className="p-4">
+            <InlineError message="Couldn't load home pools." reloadOnRetry />
+          </div>
+        ) : activeHomePools.length === 0 && hiddenHomePools.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-text-secondary text-center">
+            No home pools yet. Add one so booking + Jason's calendar carry
+            the address.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border" data-testid="family-home-pools-list">
+            {activeHomePools.map((pool) => (
+              <li
+                key={pool.id}
+                className="flex items-center justify-between gap-3 px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-text truncate flex items-center gap-2">
+                    {pool.name}
+                    {pool.isDefaultHomePool && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
+                        Default
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-text-secondary truncate">
+                    {pool.address}, {pool.city}, {pool.state} {pool.zip}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setHomePoolDialog({ mode: "edit", pool })}
+                    data-testid="family-home-pools-edit"
+                    className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleHidePool(pool)}
+                    data-testid="family-home-pools-hide"
+                    className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                  >
+                    Hide
+                  </button>
+                </div>
+              </li>
+            ))}
+            {hiddenHomePools.length > 0 && (
+              <li className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenPools((prev) => !prev)}
+                  className="text-xs font-bold uppercase tracking-wider text-text-secondary hover:text-text"
+                >
+                  {showHiddenPools ? "Hide" : "Show"} hidden ({hiddenHomePools.length})
+                </button>
+                {showHiddenPools && (
+                  <ul className="mt-3 flex flex-col divide-y divide-border border-t border-border">
+                    {hiddenHomePools.map((pool) => (
+                      <li
+                        key={pool.id}
+                        className="flex items-center justify-between gap-3 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-text-secondary truncate">
+                            {pool.name}
+                          </p>
+                          <p className="text-xs text-text-secondary truncate">
+                            {pool.city}, {pool.state}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleUnhidePool(pool)}
+                          className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                        >
+                          Unhide
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
+          </ul>
+        )}
+        {homePoolError !== null && (
+          <p role="alert" className="px-4 py-2 text-sm text-danger">
+            {homePoolError}
+          </p>
+        )}
+      </section>
+
       {pageError !== null && (
         <p role="alert" className="text-sm text-danger">
           {pageError}
@@ -390,6 +633,27 @@ export default function CoachFamilyDetailContent(props: Props) {
           onClose={() => setMarkHandledForJobId(null)}
         />
       )}
+
+      <HomePoolDialog
+        open={homePoolDialog !== null}
+        mode={homePoolDialog?.mode ?? "create"}
+        initial={homePoolDialog?.mode === "edit" ? homePoolDialog.pool : null}
+        anotherDefaultExists={
+          currentDefault !== null &&
+          (homePoolDialog?.mode !== "edit" || homePoolDialog.pool.id !== currentDefault.id)
+        }
+        submitting={homePoolSubmitting}
+        errorMessage={homePoolDialogError}
+        onSubmit={handleHomePoolSubmit}
+        onClose={closeHomePoolDialog}
+      />
+
+      <HomePoolHideBlockedDialog
+        open={hideBlocked !== null}
+        poolName={hideBlocked?.poolName ?? ""}
+        blocked={hideBlocked?.blocked ?? null}
+        onClose={() => setHideBlocked(null)}
+      />
     </div>
   );
 }

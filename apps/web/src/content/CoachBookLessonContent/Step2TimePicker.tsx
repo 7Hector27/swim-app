@@ -44,8 +44,12 @@ interface Props {
   household: CoachHouseholdSearchResult;
   swimmerIds: string[];
   namedPools: LessonLocation[];
+  // ADR 040 — family's active home pools, fetched by the parent whenever
+  // the selected household changes. Merged into the picker ahead of the
+  // shared pools.
+  homePools?: LessonLocation[];
   // Coach's default pool for preselection. Null falls back to the first
-  // option in the built list (home pool then named pools).
+  // option in the built list (home pools first, then named pools).
   defaultLocationId?: string | null;
   // Closure data for the resolver. When the coach shifts the viewed week,
   // the picker re-resolves against the new Monday unless they manually
@@ -109,6 +113,7 @@ export default function Step2TimePicker({
   household,
   swimmerIds,
   namedPools,
+  homePools = [],
   defaultLocationId = null,
   oneOffClosures = [],
   yearlyClosures = [],
@@ -118,8 +123,8 @@ export default function Step2TimePicker({
   const today = todayLA();
 
   const locationOptions: SelectedLocation[] = useMemo(
-    () => buildLocationOptions(household, namedPools),
-    [household, namedPools],
+    () => buildLocationOptions(household, namedPools, homePools),
+    [household, namedPools, homePools],
   );
 
   const [locationId, setLocationId] = useState<string | null>(() => {
@@ -457,6 +462,11 @@ export default function Step2TimePicker({
                 } ${isClosed ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 {option.name}
+                {option.isHomePool && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    Home pool
+                  </span>
+                )}
                 {isDefault && !isClosed && (
                   <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
                     Default

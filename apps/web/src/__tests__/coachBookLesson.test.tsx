@@ -39,6 +39,7 @@ vi.mock("@/content/CoachBookLessonContent/actions", () => ({
     fetchCoachWeekLessonsSpy(...args),
   fetchHouseholdByIdAction: (...args: unknown[]) => fetchHouseholdByIdSpy(...args),
   fetchFamilyBalanceAction: (...args: unknown[]) => fetchFamilyBalanceSpy(...args),
+  fetchFamilyHomePoolsAction: async () => [],
 }));
 
 vi.mock("next/navigation", () => ({

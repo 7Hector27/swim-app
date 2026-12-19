@@ -7,6 +7,7 @@ import {
   type BalanceResponse,
   type CoachCreateLessonBody,
   type CoachHouseholdSearchResponse,
+  type LessonLocation,
   type WeekAvailabilityResponse,
 } from "@swim-app/shared";
 import {
@@ -14,7 +15,10 @@ import {
   fetchCoachHouseholds,
   type CoachCreateLessonResult,
 } from "@/lib/api/coachBooking";
-import { fetchCoachFamilyBalance } from "@/lib/api/coachHouseholds";
+import {
+  fetchCoachFamilyBalance,
+  fetchCoachFamilyHomePools,
+} from "@/lib/api/coachHouseholds";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 
 // Flat shape used by the custom-time overlap check. Captures the minimum
@@ -117,5 +121,19 @@ export async function fetchFamilyBalanceAction(
   const result = await fetchCoachFamilyBalance(token, householdId);
   if ("kind" in result) return null;
   if (!result.ok) return null;
+  return result.data;
+}
+
+// ADR 040 — fetch the selected family's home pools (active + hidden) so
+// the booking picker can list them alongside shared pools. Called from
+// the client whenever the selected household changes.
+export async function fetchFamilyHomePoolsAction(
+  householdId: string,
+): Promise<LessonLocation[]> {
+  const token = await getAccessToken();
+  if (!token) return [];
+  const result = await fetchCoachFamilyHomePools(token, householdId);
+  if ("kind" in result && result.kind === "not_found") return [];
+  if (!("ok" in result) || !result.ok) return [];
   return result.data;
 }

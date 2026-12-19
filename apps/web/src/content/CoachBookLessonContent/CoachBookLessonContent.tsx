@@ -18,7 +18,11 @@ import Step3Success from "./Step3Success";
 import ConfirmBookingDialog, {
   type ConfirmSummary,
 } from "./ConfirmBookingDialog";
-import { fetchFamilyBalanceAction, submitCoachBookingAction } from "./actions";
+import {
+  fetchFamilyBalanceAction,
+  fetchFamilyHomePoolsAction,
+  submitCoachBookingAction,
+} from "./actions";
 import { type BookingStep } from "./helpers";
 
 interface Props {
@@ -92,6 +96,10 @@ export default function CoachBookLessonContent({
   // resolves OR when the fetch fails — the dialog hides the balance line
   // in that case and relies on the server's 422 fallback.
   const [balanceCents, setBalanceCents] = useState<number | null>(null);
+  // ADR 040: family's active home pools. Fetched client-side whenever the
+  // selected household changes so the Step 2 picker shows the family's
+  // pools alongside shared pools. Reset to [] when the family is cleared.
+  const [homePools, setHomePools] = useState<LessonLocation[]>([]);
   // Up-front Charge / Free toggle in the confirm dialog. Defaults to
   // "balance" per ADR 036 Phase 6; the dialog flips to "free" automatically
   // when the family can't cover the lesson.
@@ -108,6 +116,25 @@ export default function CoachBookLessonContent({
       const result = await fetchFamilyBalanceAction(household.householdId);
       if (cancelled) return;
       setBalanceCents(result ? result.balanceCents : null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [household]);
+
+  // Load the selected family's home pools on every household change.
+  // When the family is cleared, reset so the previous family's pools
+  // don't leak into step 2.
+  useEffect(() => {
+    if (!household) {
+      setHomePools([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const pools = await fetchFamilyHomePoolsAction(household.householdId);
+      if (cancelled) return;
+      setHomePools(pools);
     })();
     return () => {
       cancelled = true;
@@ -307,6 +334,7 @@ export default function CoachBookLessonContent({
           household={household}
           swimmerIds={swimmerIds}
           namedPools={namedPools}
+          homePools={homePools}
           defaultLocationId={defaultLocationId}
           oneOffClosures={oneOffClosures}
           yearlyClosures={yearlyClosures}
