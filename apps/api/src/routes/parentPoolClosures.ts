@@ -7,7 +7,7 @@
 // closure data, mark the DEFAULT badge per selected date, and disable
 // pools that are closed on that date.
 
-import { Router } from "express";
+import type { Express, RequestHandler } from "express";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { PoolClosure, PoolClosureYearly } from "@swim-app/shared";
 
@@ -19,71 +19,80 @@ import { requireParent } from "../middleware/requireParent";
 import { requireUser } from "../middleware/requireUser";
 import { validate } from "../middleware/validate";
 
-export const parentPoolClosuresRouter = Router();
+// Register directly on `app` (not through a Router mounted at "/") so these
+// routes compete with /lessons, /coach, etc. at the app level rather than
+// via the catch-all "/" prefix. Mounting a router at "/" makes every
+// request pass through this router first; even with per-route middleware,
+// the extra routing layer introduces subtle ordering + testing surprises.
+const parentMiddleware: RequestHandler[] = [
+  requireUser,
+  requireParent,
+  requireHouseholdMember,
+];
 
-parentPoolClosuresRouter.use(requireUser, requireParent, requireHouseholdMember);
+const getPoolClosures: RequestHandler = asyncHandler(async (_req, res) => {
+  const rows = await db
+    .select({
+      id: poolClosures.id,
+      locationId: poolClosures.locationId,
+      startDate: poolClosures.startDate,
+      endDate: poolClosures.endDate,
+      createdAt: poolClosures.createdAt,
+    })
+    .from(poolClosures)
+    .innerJoin(lessonLocations, eq(lessonLocations.id, poolClosures.locationId))
+    .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
+    .orderBy(asc(poolClosures.startDate));
 
-parentPoolClosuresRouter.get(
-  "/pool-closures",
-  validate({}),
-  asyncHandler(async (_req, res) => {
-    const rows = await db
-      .select({
-        id: poolClosures.id,
-        locationId: poolClosures.locationId,
-        startDate: poolClosures.startDate,
-        endDate: poolClosures.endDate,
-        createdAt: poolClosures.createdAt,
-      })
-      .from(poolClosures)
-      .innerJoin(lessonLocations, eq(lessonLocations.id, poolClosures.locationId))
-      .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
-      .orderBy(asc(poolClosures.startDate));
+  const body: PoolClosure[] = rows.map((row) => ({
+    id: row.id,
+    locationId: row.locationId,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    note: null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+  res.json(body);
+});
 
-    const body: PoolClosure[] = rows.map((row) => ({
-      id: row.id,
-      locationId: row.locationId,
-      startDate: row.startDate,
-      endDate: row.endDate,
-      note: null,
-      createdAt: row.createdAt.toISOString(),
-    }));
-    res.json(body);
-  }),
-);
+const getPoolClosuresYearly: RequestHandler = asyncHandler(async (_req, res) => {
+  const rows = await db
+    .select({
+      id: poolClosuresYearly.id,
+      locationId: poolClosuresYearly.locationId,
+      startMonth: poolClosuresYearly.startMonth,
+      startDay: poolClosuresYearly.startDay,
+      endMonth: poolClosuresYearly.endMonth,
+      endDay: poolClosuresYearly.endDay,
+      createdAt: poolClosuresYearly.createdAt,
+    })
+    .from(poolClosuresYearly)
+    .innerJoin(lessonLocations, eq(lessonLocations.id, poolClosuresYearly.locationId))
+    .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
+    .orderBy(
+      asc(poolClosuresYearly.startMonth),
+      asc(poolClosuresYearly.startDay),
+    );
 
-parentPoolClosuresRouter.get(
-  "/pool-closures-yearly",
-  validate({}),
-  asyncHandler(async (_req, res) => {
-    const rows = await db
-      .select({
-        id: poolClosuresYearly.id,
-        locationId: poolClosuresYearly.locationId,
-        startMonth: poolClosuresYearly.startMonth,
-        startDay: poolClosuresYearly.startDay,
-        endMonth: poolClosuresYearly.endMonth,
-        endDay: poolClosuresYearly.endDay,
-        createdAt: poolClosuresYearly.createdAt,
-      })
-      .from(poolClosuresYearly)
-      .innerJoin(lessonLocations, eq(lessonLocations.id, poolClosuresYearly.locationId))
-      .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
-      .orderBy(
-        asc(poolClosuresYearly.startMonth),
-        asc(poolClosuresYearly.startDay),
-      );
+  const body: PoolClosureYearly[] = rows.map((row) => ({
+    id: row.id,
+    locationId: row.locationId,
+    startMonth: row.startMonth,
+    startDay: row.startDay,
+    endMonth: row.endMonth,
+    endDay: row.endDay,
+    note: null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+  res.json(body);
+});
 
-    const body: PoolClosureYearly[] = rows.map((row) => ({
-      id: row.id,
-      locationId: row.locationId,
-      startMonth: row.startMonth,
-      startDay: row.startDay,
-      endMonth: row.endMonth,
-      endDay: row.endDay,
-      note: null,
-      createdAt: row.createdAt.toISOString(),
-    }));
-    res.json(body);
-  }),
-);
+export function registerParentPoolClosures(app: Express): void {
+  app.get("/pool-closures", ...parentMiddleware, validate({}), getPoolClosures);
+  app.get(
+    "/pool-closures-yearly",
+    ...parentMiddleware,
+    validate({}),
+    getPoolClosuresYearly,
+  );
+}
