@@ -35,9 +35,25 @@ Open-question answers Jason approved:
   - `apps/web/src/app/coach/book/page.tsx`: preselect picks the top-priority active shared pool (date-aware refinement is a TODO in the picker itself).
   - Six test fixtures updated for the type change; `poolsCardDefault.test.tsx` and `defaultPool.integration.test.ts` deleted per plan.
 
-## Still to do (resume here)
+## Done (backend, landed this session)
 
-### Migration 0110 — yearly closures
+- **Migration 0110** (`apps/api/src/db/migrations/0110_pool_closures_yearly.sql`): `pool_closures_yearly` table with month/day CHECK constraints and an index on `location_id`; seeded Egret's Nov 1 → Feb 28 rule. The 0109 snapshot is hand-synced; `pnpm db:generate` reports "No schema changes, nothing to migrate".
+- **Shared helpers** (`packages/shared/src/lib/`): `yearlyClosureCoversDate` and `resolveDefaultPool` with full Vitest coverage (22 + 10 cases: wrap, leap-year Feb 29 at the 400-year boundary, start/end boundaries, shared-only filter, tie-break by `createdAt`).
+- **Slot engine integration** (`apps/api/src/lib/slots.ts` + every caller): `SlotParams.yearlyClosures?` threaded through `computeAvailableSlots`, `diagnoseSlotRejection`, and `classifyDaySlots`. New helpers `fetchPoolClosuresYearly` + `selectYearlyClosuresForLocation` in `availabilityQueries.ts`. The booking + batch-preview + batch-create + reschedule paths all load yearly closures and pass them to the engine; the pool_closed error now fires on either kind.
+- **Yearly closure CRUD** at `/coach/pool-closures-yearly` (GET / POST / PATCH / DELETE). POST + PATCH include the impact-lessons preview (per-lesson scan with `yearlyClosureCoversDate` — no calendar iteration).
+- **Bulk reorder endpoint** PATCH `/coach/locations/order`: takes the full ordered id list, rewrites `priority = index + 1` in a transaction, rejects incomplete / unknown ids.
+- **Email flag**: `LessonEmailPayload.movedForClosure: boolean | null` + `EnqueueLessonEmailInput.movedForClosure?: boolean`. `LessonRescheduled.tsx` switches the heading, preview, and body copy to "Your lesson moved to a new pool" when the flag is set; the "Was / Now" time block is skipped since the time doesn't change.
+- **Auto-move engine** (`apps/api/src/services/poolAutoMove.ts`): per-lesson walker that finds the next-priority shared pool that's active, not closed on the lesson's LA date, and has a matching slot. On success it rewrites `location_id`, bumps `moved_at`, resets `calendar_sync_status = 'not_synced'`, enqueues a `lesson_rescheduled` outbox row with `movedForClosure: true`, and writes a `coach_audit_log` row with action `lesson_auto_moved`. All in-transaction. Three callers:
+  - POST `/coach/pool-closures` (one-off) returns `autoMove: { moved, needsAttention }`.
+  - POST `/coach/pool-closures-yearly` same.
+  - PATCH `/coach/locations/:id` with `isActive: false` runs auto-move first; if any lesson lands in `needsAttention`, the endpoint returns 409 `pool_hide_blocked` with the list and the row's `isActive` stays true (transaction rolls back the engine writes too).
+  - POST `/coach/lessons/:id/auto-move` — single-lesson version for the "Move to next open pool" button.
+  - Post-commit fan-out runs `syncLessonToGoogle` + `sendLessonEmailOutboxRow` via `queueMicrotask`.
+- **Integration test** (`apps/api/src/__tests__/integration/poolAutoMove.integration.test.ts`): three scenarios — closure moves Egret → Swallows and verifies location flip + `calendar_sync_status` reset + outbox row + audit row + balance unchanged; closure with every other pool hidden lands the lesson in `needsAttention` without touching the row; single-lesson endpoint moves on demand.
+
+## Still to do
+
+### UI — Pools page (`/coach/pools`, coach-only)
 - Table `pool_closures_yearly`:
   - `id`, `location_id FK → lesson_locations (ON DELETE CASCADE)`, `start_month` 1–12, `start_day` 1–31, `end_month`, `end_day`, `note` TEXT NULL (≤500), `created_at`, `updated_at`.
   - Check constraints on month/day ranges.
@@ -107,13 +123,6 @@ Open-question answers Jason approved:
 
 ### UI — reschedule
 - `apps/web/src/content/RescheduleContent/RescheduleContent.tsx` and `apps/web/src/content/CoachRescheduleContent/CoachRescheduleContent.tsx`: when the user picks a new date, if the lesson's current pool is hidden OR closed on that date, call the resolver and set `locationId` to the result. Otherwise keep the lesson's pool.
-
-### Tests
-- Unit (packages/shared/src/__tests__/):
-  - `resolveDefaultPool.test.ts` — happy path, hidden filter, closed filter, shared-only filter, tie-break by created_at.
-  - `yearlyClosureCoversDate.test.ts` — non-wrap, wrap, leap Feb 29, boundaries.
-- Integration (apps/api/src/__tests__/integration/):
-  - `poolAutoMove.integration.test.ts` — lessons moved to next priority; lessons that can't move land in needsAttention; `calendar_sync_status = 'not_synced'` on moved rows; outbox row with `event = 'lesson_rescheduled'` + `movedForClosure`; audit log row with `lesson_auto_moved`; `household_balance_ledger` is unchanged before/after.
 
 ### Final checks
 - `pnpm typecheck`, `pnpm lint`.
