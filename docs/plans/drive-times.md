@@ -40,21 +40,22 @@ Mark here as backend lands.
 
 - [x] Plan doc copied, approved changes folded in
 - [x] Baseline `pnpm db:generate` — no drift on dev
-- [x] Schema + migration applied locally, no drift after
+- [x] Schema + migration applied locally, no drift after (0115 + 0116)
 - [x] `GOOGLE_ROUTES_API_KEY` wired in `env.ts` + `.env.example`
-- [x] `services/driveTimes/*` written (types, google, fake, index)
+- [x] `services/driveTimes/*` written (types, google, fake, index, compute)
 - [x] Slot engine on new `driveTimes` shape; buffer applied at read time
 - [x] `/coach/drive-times` CRUD replaces `/travel-buffers` + tests updated
 - [x] Shared schemas: `DriveTime`, `UpsertManualDriveTimeBody`, `AvailabilityConfig` knobs
+- [x] Shared schemas: `LessonLocation.approvalStatus` + parent/approve/reject bodies
 - [x] Notification category `parent_pool_added` added to coach_notifications check
-- [ ] `services/driveTimes/compute.ts` — matrix orchestration + persistence
-- [ ] Coach pool create/edit triggers recompute (Google-first, then tx)
-- [ ] `/coach/pools/recalculate-drive-times` + backfill endpoints
-- [ ] Parent `/households/me/home-pools` routes
-- [ ] Coach approve/reject on `/coach/families/:id/home-pools/:poolId` + email
-- [ ] ADR 044 + `docs/legal-review.md`
-- [ ] Unit + integration tests green
-- [ ] Backend commits pushed
+- [x] `services/driveTimes/compute.ts` — matrix orchestration + persistence
+- [x] Coach pool create/edit triggers recompute (fire after the tx commits)
+- [x] `POST /coach/drive-times/recalculate` endpoint (serves as backfill too)
+- [x] Parent `/households/me/home-pools` routes (Google-first, then tx)
+- [x] Coach approve/reject on `/coach/households/:id/home-pools/:poolId` + family email
+- [x] ADR 044 + `docs/legal-review.md`
+- [ ] Unit + integration tests green (unit done; new integration suite TODO)
+- [x] Backend commits pushed through `01b88bc`
 - [ ] UI: availability settings, drive-times table, approve/reject, parent `/account/pools`
 - [ ] Final gates: typecheck, lint, tests, integration, web build
 
