@@ -124,6 +124,11 @@ const RawEnvSchema = z.object({
   // parent click on "Buy".
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Google Routes API (ADR 044). Optional everywhere — when missing on
+  // dev/prod, the drive-time service returns null and the slot engine
+  // falls back to the 30-min default. APP_ENV=local|test uses the
+  // deterministic fake service and ignores this. Never NEXT_PUBLIC_*.
+  GOOGLE_ROUTES_API_KEY: z.string().min(32).optional(),
 });
 
 export interface GoogleOAuthEnv {
@@ -180,6 +185,10 @@ export interface ApiEnv {
   // service throws on use in that case so a local run without Stripe keys
   // only breaks the payments routes, not the rest of the API.
   stripe: StripeEnv | undefined;
+  // Undefined when GOOGLE_ROUTES_API_KEY is not set. The drive-time service
+  // only uses the real Google Routes API when this is defined AND APP_ENV
+  // is 'dev' or 'prod' (ADR 044). Local/test always use the fake.
+  googleRoutesApiKey: string | undefined;
   // Empty unless APP_ENV=local and FAIL_ROUTES was set. See the schema
   // comment on FAIL_ROUTES.
   failRoutes: readonly string[];
@@ -274,6 +283,7 @@ export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
     email,
     vapid,
     stripe,
+    googleRoutesApiKey: parsed.GOOGLE_ROUTES_API_KEY,
     failRoutes,
   };
 }
