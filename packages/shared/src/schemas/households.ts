@@ -99,7 +99,7 @@ export type HouseholdBillingSummary = z.infer<typeof HouseholdBillingSummarySche
 // 0.25-hour precision matches Jason's input habits.
 export const CoachLegacyHoursImportBodySchema = z
   .object({
-    hours: z.number().positive().max(200),
+    hours: z.number().min(0.25).max(200).multipleOf(0.25),
     note: z.string().max(500).optional(),
   })
   .strict();
