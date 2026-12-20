@@ -215,6 +215,8 @@ const configRow = {
   defaultTeachesDays: [2, 3, 4, 5],
   defaultStartTime: "16:00:00",
   defaultEndTime: "20:00:00",
+  maxFamilyPoolDriveMinutes: 30,
+  driveTimeBufferMinutes: 10,
   createdAt: now,
   updatedAt: now,
 };

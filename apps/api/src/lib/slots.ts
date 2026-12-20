@@ -32,7 +32,17 @@ export interface SlotParams {
   // Each rule applies every year — the shared `yearlyClosureCoversDate`
   // helper handles year wrap and leap-year Feb 29. Omit when none apply.
   yearlyClosures?: YearlyClosureRule[];
-  travelBufferOverrides: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
+  // ADR 044: raw rows from pool_drive_times. 'google' rows store Google's
+  // Compute Route Matrix duration without the coach's drive-time buffer —
+  // it's applied here at read time via config.driveTimeBufferMinutes.
+  // 'manual' rows are used as entered (no buffer added). Missing pair →
+  // DEFAULT_TRAVEL_BUFFER_MINUTES (30).
+  driveTimes: {
+    fromLocationId: string;
+    toLocationId: string;
+    minutes: number;
+    source: "google" | "manual";
+  }[];
   config: AvailabilityConfig;
   seasons: AvailabilitySeason[];
   overrides: AvailabilityOverride[];
@@ -123,14 +133,17 @@ export function getISODayOfWeek(dateStr: string): number {
 function getTravelBufferMs(
   from: string,
   to: string,
-  overrides: SlotParams["travelBufferOverrides"],
+  driveTimes: SlotParams["driveTimes"],
+  driveTimeBufferMinutes: number,
 ): number {
   if (from === to) return 0;
-  const override = overrides.find(
-    (o) => o.fromLocationId === from && o.toLocationId === to,
+  const row = driveTimes.find(
+    (entry) => entry.fromLocationId === from && entry.toLocationId === to,
   );
-  const minutes =
-    override !== undefined ? override.bufferMinutes : DEFAULT_TRAVEL_BUFFER_MINUTES;
+  if (row === undefined) return DEFAULT_TRAVEL_BUFFER_MINUTES * MIN_MS;
+  // 'google' rows store Google's raw minutes — add the coach's buffer here.
+  // 'manual' rows are used as entered.
+  const minutes = row.source === "google" ? row.minutes + driveTimeBufferMinutes : row.minutes;
   return minutes * MIN_MS;
 }
 
@@ -236,7 +249,7 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
     blockedTimes,
     poolClosures,
     yearlyClosures,
-    travelBufferOverrides,
+    driveTimes,
     config,
     seasons,
     overrides,
@@ -261,11 +274,11 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
 
     if (lesson.locationId !== locationId) {
       // Prevent a new slot at locationId from starting before travel from lesson pool arrives.
-      const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, travelBufferOverrides);
+      const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, driveTimes, config.driveTimeBufferMinutes);
       if (bufAfterMs > 0) forbidden.push([lessonEnd, lessonEnd + bufAfterMs]);
 
       // Prevent a new slot at locationId from ending too close to next lesson at lesson pool.
-      const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, travelBufferOverrides);
+      const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, driveTimes, config.driveTimeBufferMinutes);
       if (bufBeforeMs > 0) forbidden.push([lessonStart - bufBeforeMs, lessonStart]);
     }
   }
@@ -345,7 +358,7 @@ export function diagnoseSlotRejection(
     blockedTimes,
     poolClosures,
     yearlyClosures,
-    travelBufferOverrides,
+    driveTimes,
     config,
     seasons,
     overrides,
@@ -380,8 +393,8 @@ export function diagnoseSlotRejection(
     if (lesson.locationId === locationId) continue;
     const lessonStart = lesson.startsAt.getTime();
     const lessonEnd = lessonStart + lesson.durationMinutes * MIN_MS;
-    const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, travelBufferOverrides);
-    const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, travelBufferOverrides);
+    const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, driveTimes, config.driveTimeBufferMinutes);
+    const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, driveTimes, config.driveTimeBufferMinutes);
     if (bufAfterMs > 0 && slotStartMs < lessonEnd + bufAfterMs && slotEndMs > lessonEnd) {
       return "travel_buffer_violated";
     }
@@ -431,7 +444,7 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     blockedTimes,
     poolClosures,
     yearlyClosures,
-    travelBufferOverrides,
+    driveTimes,
     config,
     seasons,
     overrides,
@@ -452,9 +465,9 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     const lessonEnd = lessonStart + lesson.durationMinutes * MIN_MS;
     forbidden.push([lessonStart, lessonEnd]);
     if (lesson.locationId !== locationId) {
-      const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, travelBufferOverrides);
+      const bufAfterMs = getTravelBufferMs(lesson.locationId, locationId, driveTimes, config.driveTimeBufferMinutes);
       if (bufAfterMs > 0) forbidden.push([lessonEnd, lessonEnd + bufAfterMs]);
-      const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, travelBufferOverrides);
+      const bufBeforeMs = getTravelBufferMs(locationId, lesson.locationId, driveTimes, config.driveTimeBufferMinutes);
       if (bufBeforeMs > 0) forbidden.push([lessonStart - bufBeforeMs, lessonStart]);
     }
   }

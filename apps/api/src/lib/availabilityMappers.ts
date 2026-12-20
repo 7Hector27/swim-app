@@ -16,6 +16,8 @@ export function mapConfigRow(
     defaultTeachesDays: row.defaultTeachesDays,
     defaultStartTime: toHHMM(row.defaultStartTime),
     defaultEndTime: toHHMM(row.defaultEndTime),
+    maxFamilyPoolDriveMinutes: row.maxFamilyPoolDriveMinutes,
+    driveTimeBufferMinutes: row.driveTimeBufferMinutes,
   };
 }
 

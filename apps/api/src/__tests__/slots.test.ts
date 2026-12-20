@@ -21,6 +21,8 @@ const makeConfig = (overrides: Partial<AvailabilityConfig> = {}): AvailabilityCo
   defaultTeachesDays: [2, 3, 4, 5],
   defaultStartTime: "16:00",
   defaultEndTime: "20:00",
+  maxFamilyPoolDriveMinutes: 30,
+  driveTimeBufferMinutes: 10,
   ...overrides,
 });
 
@@ -59,7 +61,7 @@ const makeBaseParams = (overrides: Partial<SlotParams> = {}): SlotParams => ({
   locationId: "pool-A",
   existingLessons: [],
   blockedTimes: [],
-  travelBufferOverrides: [],
+  driveTimes: [],
   config: makeConfig(),
   seasons: [makeSeason()],
   overrides: [],
@@ -392,9 +394,9 @@ describe("computeAvailableSlots", () => {
       makeBaseParams({
         existingLessons: [{ startsAt: lessonStart, durationMinutes: 30, locationId: "pool-B" }],
         locationId: "pool-A",
-        travelBufferOverrides: [
-          { fromLocationId: "pool-B", toLocationId: "pool-A", bufferMinutes: 10 },
-          { fromLocationId: "pool-A", toLocationId: "pool-B", bufferMinutes: 10 },
+        driveTimes: [
+          { fromLocationId: "pool-B", toLocationId: "pool-A", minutes: 10, source: "manual" },
+          { fromLocationId: "pool-A", toLocationId: "pool-B", minutes: 10, source: "manual" },
         ],
       }),
     );

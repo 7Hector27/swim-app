@@ -9,6 +9,8 @@ const CONFIG = {
   defaultTeachesDays: [1, 2, 3, 4, 5, 6, 7],
   defaultStartTime: "16:00:00",
   defaultEndTime: "20:00:00",
+  maxFamilyPoolDriveMinutes: 30,
+  driveTimeBufferMinutes: 10,
   createdAt: new Date("2025-01-01T00:00:00Z"),
   updatedAt: new Date("2025-01-01T00:00:00Z"),
 };
@@ -36,7 +38,7 @@ function baseInput(overrides: Partial<ComputeCoachBookingWarningsInput> = {}): C
     seasons: [],
     overrides: [],
     blocked: [],
-    buffers: [],
+    driveTimes: [],
     existingLessons: [],
     ...overrides,
   };
@@ -126,12 +128,13 @@ describe("computeCoachBookingWarnings", () => {
             locationId: otherPool,
           },
         ],
-        buffers: [
+        driveTimes: [
           {
             fromLocationId: otherPool,
             toLocationId: "aaaaaaaa-0000-0000-0000-000000000001",
-            bufferMinutes: 0,
-            createdAt: new Date(),
+            minutes: 0,
+            source: "manual",
+            computedAt: new Date(),
           },
         ],
       }),

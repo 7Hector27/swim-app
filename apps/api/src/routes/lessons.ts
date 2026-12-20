@@ -56,8 +56,8 @@ import {
   lessonLocations,
   lessonSwimmers,
   lessons,
+  poolDriveTimes,
   swimmers,
-  travelBufferOverrides,
 } from "../db/schema";
 import { requireUser } from "../middleware/requireUser";
 import { requireParent } from "../middleware/requireParent";
@@ -378,7 +378,7 @@ lessonsRouter.get(
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(blockedTimes),
-        db.select().from(travelBufferOverrides),
+        db.select().from(poolDriveTimes),
         db
           .select({
             startsAt: lessons.startsAt,
@@ -423,10 +423,11 @@ lessonsRouter.get(
       })),
       poolClosures: selectClosuresForLocation(closureRows, query.locationId),
       yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, query.locationId),
-      travelBufferOverrides: bufferRows.map((row) => ({
+      driveTimes: bufferRows.map((row) => ({
         fromLocationId: row.fromLocationId,
         toLocationId: row.toLocationId,
-        bufferMinutes: row.bufferMinutes,
+        minutes: row.minutes,
+        source: row.source,
       })),
       config: mapConfigRow(config),
       seasons: seasonRows.map(mapSeasonRow),
@@ -487,7 +488,7 @@ lessonsRouter.get(
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(blockedTimes),
-        db.select().from(travelBufferOverrides),
+        db.select().from(poolDriveTimes),
         db
           .select({
             id: lessons.id,
@@ -584,10 +585,11 @@ lessonsRouter.get(
       blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
       poolClosures: poolClosuresForEngine,
       yearlyClosures: yearlyClosuresForEngine,
-      travelBufferOverrides: bufferRows.map((row) => ({
+      driveTimes: bufferRows.map((row) => ({
         fromLocationId: row.fromLocationId,
         toLocationId: row.toLocationId,
-        bufferMinutes: row.bufferMinutes,
+        minutes: row.minutes,
+        source: row.source,
       })),
       config: mapConfigRow(config),
       seasons,
@@ -823,7 +825,7 @@ lessonsRouter.post(
       // Fetch fresh state inside the lock.
       const [blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] = await Promise.all([
         tx.select().from(blockedTimes),
-        tx.select().from(travelBufferOverrides),
+        tx.select().from(poolDriveTimes),
         tx
           .select({
             startsAt: lessons.startsAt,
@@ -850,10 +852,11 @@ lessonsRouter.post(
         blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
         poolClosures: selectClosuresForLocation(closureRows, body.locationId),
         yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, body.locationId),
-        travelBufferOverrides: bufferRows.map((row) => ({
+        driveTimes: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
-          bufferMinutes: row.bufferMinutes,
+          minutes: row.minutes,
+          source: row.source,
         })),
         config: mapConfigRow(config),
         seasons,
@@ -1991,7 +1994,7 @@ lessonsRouter.patch(
 
       const [blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] = await Promise.all([
         tx.select().from(blockedTimes),
-        tx.select().from(travelBufferOverrides),
+        tx.select().from(poolDriveTimes),
         tx
           .select({
             startsAt: lessons.startsAt,
@@ -2018,10 +2021,11 @@ lessonsRouter.patch(
         blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
         poolClosures: selectClosuresForLocation(closureRows, newLocationId),
         yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, newLocationId),
-        travelBufferOverrides: bufferRows.map((row) => ({
+        driveTimes: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
-          bufferMinutes: row.bufferMinutes,
+          minutes: row.minutes,
+          source: row.source,
         })),
         config: mapConfigRow(config),
         seasons,
