@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { hourlyRateCents } from "@swim-app/shared";
+
 import { addFamilyLegacyHoursAction } from "./actions";
 
 // ADR 043 — "Add old-package hours" modal. Credits hours × $120 to the
@@ -17,7 +19,6 @@ interface Props {
   onSuccess: (newBalanceCents: number) => void;
 }
 
-const HOURLY_CENTS = 12_000;
 const MAX_HOURS = 200;
 
 function formatDollars(cents: number): string {
@@ -61,7 +62,7 @@ export default function LegacyHoursDialog({
     hoursNumber > 0 &&
     hoursNumber <= MAX_HOURS;
   const roundedCents = hoursValid
-    ? Math.round(hoursNumber * HOURLY_CENTS)
+    ? Math.round(hoursNumber * hourlyRateCents(1))
     : 0;
 
   function handleSubmit(event: React.FormEvent) {
