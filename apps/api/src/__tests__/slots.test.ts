@@ -123,6 +123,37 @@ describe("computeAvailableSlots", () => {
     }
   });
 
+  // ── 15-minute grid (ADR 043 §7) ─────────────────────────────────────────
+  //
+  // Regression test: the slot engine must step by FIFTEEN_MS so 45-min
+  // lessons start at :00, :15, :30, :45. Keep this close to the engine
+  // so a future "optimization" that doubled the step can't silently
+  // slip in.
+
+  it("every start time lands on a 15-minute boundary from the season's start-time anchor", () => {
+    const slots = computeAvailableSlots(makeBaseParams({ durationMinutes: 45 }));
+    expect(slots.length).toBeGreaterThan(0);
+    const windowStartMs = pdt("16:30");
+    for (const slot of slots) {
+      const offsetMs = slot.startsAt.getTime() - windowStartMs;
+      expect(offsetMs % FIFTEEN_MS).toBe(0);
+    }
+  });
+
+  it("45-minute lessons include starts at :15 and :45 relative to the window anchor", () => {
+    const slots = computeAvailableSlots(makeBaseParams({ durationMinutes: 45 }));
+    const windowStartMs = pdt("16:30"); // anchor; subsequent starts at +15 offsets.
+    const offsetsMinutes = slots.map(
+      (slot) => (slot.startsAt.getTime() - windowStartMs) / (60 * 1000),
+    );
+    // 16:30 → 0, 16:45 → 15, 17:00 → 30, 17:15 → 45, ...
+    // The teaching window closes at 19:30. A 45-minute slot must END by
+    // 19:30, so the latest start is 18:45 — offset 135 minutes from 16:30.
+    expect(offsetsMinutes).toContain(0);
+    expect(offsetsMinutes).toContain(15);
+    expect(offsetsMinutes).toContain(45);
+  });
+
   // ── Season boundary ─────────────────────────────────────────────────────────
 
   it("season change at boundary: date D uses the new season's hours; D-1 uses the old season's hours", () => {
