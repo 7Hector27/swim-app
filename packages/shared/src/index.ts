@@ -32,6 +32,7 @@ export {
   isParentBookableLength,
   lessonsCoveredBy,
   shortestAllowedLength,
+  clampSwimmerCount,
 } from "./lib/pricing";
 
 export type {

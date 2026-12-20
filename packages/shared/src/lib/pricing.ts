@@ -141,7 +141,7 @@ export function effectiveUsualGroupSize(
   return clampSwimmerCount(Math.min(base, cap));
 }
 
-function clampSwimmerCount(value: number): SwimmerCount {
+export function clampSwimmerCount(value: number): SwimmerCount {
   if (value <= 1) return 1;
   if (value >= 4) return 4;
   return value as SwimmerCount;

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { BalanceResponse, SwimmerCount } from "@swim-app/shared";
 import {
   LESSON_DURATION_MINUTES_ORDERED,
+  clampSwimmerCount,
   lessonTypeLabel,
   lessonsCoveredBy,
 } from "@swim-app/shared";
@@ -106,7 +107,9 @@ function CoverageToggle({
 }) {
   // Default to the family's effective group, clamped to what the UI
   // offers (4 only when the flag is on).
-  const initial = Math.min(effectiveGroup, allowFourKidLessons ? 4 : 3) as SwimmerCount;
+  const initial = clampSwimmerCount(
+    Math.min(effectiveGroup, allowFourKidLessons ? 4 : 3),
+  );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<SwimmerCount>(initial);
 
