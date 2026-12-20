@@ -234,7 +234,7 @@ Docs:
   - Three new server actions in `CoachFamilyDetailContent/actions.ts`: patch billing, add legacy hours, refresh billing.
 - Phase 5 — parent balance + calendar chips (uncommitted):
   - Balance card hours line now reads "≈ N hours of {private|2-kid|3-kid|4-kid} lessons" off `balance.effectiveUsualGroupSize`.
-  - New "See what this covers" expandable inside the balance card: group selector (1/2/3, +4 when flag on), three cells showing lesson counts at 60/45/30. Durations the parent can't self-book are tagged "Coach-booked only" so they stay visible as estimates.
+  - New "See what this covers" expandable inside the balance card: group selector (1/2/3, +4 when flag on), three rows showing lesson counts at 60/45/30 for the chosen group. All three durations are shown as plain estimates for every group size; the parent-bookable length rule still governs what the calendar lets them book. Matches the approved mock at `docs/mocks/pricing/balance-card-see-what-this-covers.png` — no "Coach-booked only" tag.
   - Package tiles now lock to `effectiveUsualGroupSize` — no swimmer-count picker; each tile labels its group inline.
   - Buy-lessons swimmer pills shrink to the family's bookable range (1-kid only under always_charge_one_kid_rate; 1/2/3 by default; 1/2/3/4 when the four-kid flag is on). Summary line uses "N × D-minute {group-label} lesson(s)".
   - `CalendarConfigRow.tsx` accepts `allowedLengths` + `allowFourKidLessons`; disabled chips outside the set; `LengthForGroupHint` emits the per-group copy, including the 4-swimmer "Message Coach Jason to set one up." line.
