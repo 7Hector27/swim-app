@@ -1600,18 +1600,26 @@ export default function BookCalendarContent({
   }
 
   function handleSwimmersChange(ids: string[]) {
-    setSwimmerIds(ids);
     // ADR 043 auto-switch: when the swimmer count moves to a group that
     // doesn't allow the current duration, snap to the shortest valid
     // length and refresh the slot grid so the calendar never shows
     // slots the server would reject. For 0 or >4 swimmers the chip
-    // gating takes over; no shape to switch to.
+    // gating takes over; no shape to switch to. Apply the swimmer and
+    // duration state updates together so React batches them into one
+    // commit, which also means refetchVisibleRange and the slot-fetch
+    // effect see the new duration on the next render instead of racing
+    // the old one.
     const count = ids.length;
-    if (count >= 1 && count <= 4) {
-      const typed = count as 1 | 2 | 3 | 4;
-      if (!isParentBookableLength(durationMinutes, typed)) {
-        handleDurationChange(shortestAllowedLength(typed));
-      }
+    const typed = count >= 1 && count <= 4 ? (count as 1 | 2 | 3 | 4) : null;
+    const needsSwitch =
+      typed !== null && !isParentBookableLength(durationMinutes, typed);
+    setSwimmerIds(ids);
+    if (needsSwitch) {
+      weekPrefetch.reset();
+      setDurationMinutes(shortestAllowedLength(typed));
+      setSelectedStartsAt(null);
+      setTooSoon(false);
+      refetchVisibleRange();
     }
   }
 
