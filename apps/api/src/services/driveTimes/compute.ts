@@ -172,6 +172,63 @@ export async function clearPoolDriveTimeFailure(poolId: string): Promise<void> {
     .where(eq(lessonLocations.id, poolId));
 }
 
+export interface RecomputeOutcome {
+  computed: boolean;
+  reason?: MatrixFailure;
+}
+
+// Convenience wrapper for the coach pool-CRUD hook points. Loads the pool,
+// runs computeAgainstActivePools, and either persists the google rows
+// (clearing the pool's failure flag) or records the failure. Never throws
+// — route handlers await the result fire-and-forget and keep serving the
+// rest of their work even if Google is down. ADR 044 constraint: must NOT
+// be called from inside a transaction — the inner compute hits Google.
+export async function recomputePoolDriveTimes(
+  poolId: string,
+): Promise<RecomputeOutcome> {
+  const rows = await db
+    .select({
+      id: lessonLocations.id,
+      address: lessonLocations.address,
+      city: lessonLocations.city,
+      state: lessonLocations.state,
+      zip: lessonLocations.zip,
+      householdId: lessonLocations.householdId,
+    })
+    .from(lessonLocations)
+    .where(eq(lessonLocations.id, poolId))
+    .limit(1);
+  const pool = rows[0];
+  if (!pool) return { computed: false };
+
+  const result = await computeAgainstActivePools(pool);
+  if (!result.ok) {
+    await markPoolDriveTimeFailure(poolId, result.failure);
+    return { computed: false, reason: result.failure };
+  }
+  await persistSuccessfulCells(result.cells);
+  await clearPoolDriveTimeFailure(poolId);
+  return { computed: true };
+}
+
+// Runs the full-matrix recompute and persists every google-sourced cell.
+// Used by the coach "Recalculate drive times" action and the one-time
+// backfill endpoint. Returns a summary the route can pass to the UI.
+export interface FullRecalculateOutcome {
+  computed: boolean;
+  cellCount: number;
+  reason?: MatrixFailure;
+}
+
+export async function recomputeAllPoolDriveTimes(): Promise<FullRecalculateOutcome> {
+  const result = await recalculateAllDriveTimes();
+  if (!result.ok) {
+    return { computed: false, cellCount: 0, reason: result.failure };
+  }
+  await persistSuccessfulCells(result.cells);
+  return { computed: true, cellCount: result.cells.filter((cell) => cell.routable).length };
+}
+
 // Minimum drive time from `newPoolId` to any active SHARED pool, measured
 // against the matrix cells we just computed (google buffer not applied
 // here — this is the raw routing distance). Used by the parent-create

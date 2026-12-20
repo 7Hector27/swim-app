@@ -92,6 +92,10 @@ import {
   autoMoveLessonsForYearlyClosure,
   type PoolAutoMoveResult as EnginePoolAutoMoveResult,
 } from "../services/poolAutoMove";
+import {
+  recomputeAllPoolDriveTimes,
+  recomputePoolDriveTimes,
+} from "../services/driveTimes/compute";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 
@@ -135,6 +139,9 @@ coachAvailabilityRouter.get(
       isActive: row.isActive,
       priority: row.priority,
       isDefaultHomePool: false,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
     }));
 
     res.json(body);
@@ -173,6 +180,12 @@ coachAvailabilityRouter.post(
       return rows[0]!;
     });
 
+    // ADR 044: compute drive times AFTER the tx commits so the google
+    // call never runs inside an open connection. Failure flags on the
+    // pool so the UI can offer a retry; the pool itself is already
+    // committed and visible either way.
+    await recomputePoolDriveTimes(newLocation.id);
+
     const responseBody: LessonLocation = {
       id: newLocation.id,
       name: newLocation.name,
@@ -184,6 +197,9 @@ coachAvailabilityRouter.post(
       isActive: newLocation.isActive,
       priority: newLocation.priority,
       isDefaultHomePool: false,
+      approvalStatus: newLocation.approvalStatus,
+      approvalReason: newLocation.approvalReason,
+      driveTimeFailedAt: newLocation.driveTimeFailedAt?.toISOString() ?? null,
     };
 
     res.status(201).json(responseBody);
@@ -250,6 +266,18 @@ coachAvailabilityRouter.patch(
 
     if (result.autoMove) fanOutAutoMove(result.autoMove);
 
+    // ADR 044: any address-shape change (address/city/state/zip) invalidates
+    // every drive-time row touching this pool. Recompute after the tx
+    // commits. Name-only / is-active-only edits skip the Google call.
+    const addressChanged =
+      body.address !== undefined ||
+      body.city !== undefined ||
+      body.state !== undefined ||
+      body.zip !== undefined;
+    if (addressChanged) {
+      await recomputePoolDriveTimes(updated.id);
+    }
+
     const responseBody: LessonLocation & { autoMove?: EnginePoolAutoMoveResult } = {
       id: updated.id,
       name: updated.name,
@@ -261,6 +289,9 @@ coachAvailabilityRouter.patch(
       isActive: updated.isActive,
       priority: updated.priority,
       isDefaultHomePool: updated.isDefaultHomePool,
+      approvalStatus: updated.approvalStatus,
+      approvalReason: updated.approvalReason,
+      driveTimeFailedAt: updated.driveTimeFailedAt?.toISOString() ?? null,
       ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
 
@@ -557,6 +588,27 @@ coachAvailabilityRouter.delete(
     }
 
     res.status(204).end();
+  }),
+);
+
+// POST /coach/drive-times/recalculate — full-matrix recompute across every
+// active pool (shared + home). Preserves manual rows. Also the one-time
+// backfill: running it on an empty pool_drive_times table seeds every
+// pair as source='google' (or reports failure so Jason can retry).
+coachAvailabilityRouter.post(
+  "/drive-times/recalculate",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const outcome = await recomputeAllPoolDriveTimes();
+    if (!outcome.computed) {
+      res.status(502).json({
+        error: "drive_times_recalculate_failed",
+        reason: outcome.reason?.reason ?? "unknown",
+        detail: outcome.reason?.detail ?? "",
+      });
+      return;
+    }
+    res.json({ computed: true, cellCount: outcome.cellCount });
   }),
 );
 
@@ -2150,6 +2202,9 @@ coachAvailabilityRouter.patch(
       isActive: row.isActive,
       priority: row.priority,
       isDefaultHomePool: false,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
     }));
     res.json(responseBody);
   }),

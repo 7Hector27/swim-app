@@ -36,6 +36,14 @@ vi.mock("../db/client", () => ({
   },
 }));
 
+// Drive-time recompute is a post-tx side effect (ADR 044) — stub it out so
+// the unit test doesn't need to mock the Google client or extra db.select
+// calls the real recompute makes.
+vi.mock("../services/driveTimes/compute", () => ({
+  recomputePoolDriveTimes: vi.fn().mockResolvedValue({ computed: false }),
+  recomputeAllPoolDriveTimes: vi.fn().mockResolvedValue({ computed: false, cellCount: 0 }),
+}));
+
 import { createApp } from "../app";
 
 const logger = pino({ level: "silent" });

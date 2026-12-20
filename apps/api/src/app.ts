@@ -28,6 +28,7 @@ import { sendLessonEmailOutboxRow } from "./services/emails/sender";
 import { clubsRouter } from "./routes/clubs";
 import { swimmersRouter } from "./routes/swimmers";
 import { householdsRouter } from "./routes/households";
+import { parentHomePoolsRouter } from "./routes/parentHomePools";
 import { invitesRouter } from "./routes/invites";
 import { claimRouter } from "./routes/claim";
 import { locationsRouter } from "./routes/locations";
@@ -536,6 +537,9 @@ export function createApp(logger: Logger) {
   // Mounted at /parent so it sits outside the coach-only tree.
   app.use("/parent", parentCatalogRouter);
   app.use("/households", householdsRouter);
+  // Parent home-pool routes (ADR 044). Mounted at the root so it can own
+  // GET/POST/PATCH/DELETE /households/me/home-pools.
+  app.use(parentHomePoolsRouter);
   app.use("/invites", invitesRouter);
   app.use("/claim", claimRouter);
   app.use("/locations", locationsRouter);
