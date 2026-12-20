@@ -162,17 +162,16 @@ describe("POST /payments/checkout-session — package group validation", () => {
       .send({ kind: "package", packageTier: "cannonball", swimmerCount: 3 });
     expect(atCap.status).toBe(201);
 
-    // 4-kid package → rejected because the family hasn't opted in to
-    // 4-kid lessons.
+    // 4-kid package → rejected with the dedicated 4-kid gate, which
+    // runs before the general group-mismatch check so the UI can show
+    // the "ask your coach" copy instead of a generic mismatch toast.
     const overCap = await request(app)
       .post("/payments/checkout-session")
       .set("Authorization", `Bearer ${owner.accessToken}`)
       .set("Content-Type", "application/json")
       .send({ kind: "package", packageTier: "cannonball", swimmerCount: 4 });
     expect(overCap.status).toBe(422);
-    expect(overCap.body.error).toBe("invalid_package_group");
-    expect(overCap.body.expectedSwimmerCount).toBe(3);
-    expect(overCap.body.requestedSwimmerCount).toBe(4);
+    expect(overCap.body.error).toBe("four_kid_lessons_not_allowed");
   });
 
   it("4-swimmer family WITH allow_four_kid_lessons can buy the 4-kid package", async () => {
