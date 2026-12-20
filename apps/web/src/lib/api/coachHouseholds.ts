@@ -66,12 +66,7 @@ export async function fetchCoachFamilies(
     if (!response.ok) return loadError("server");
     const body: unknown = await response.json();
     const parsed = CoachHouseholdBalanceListResponseSchema.safeParse(body);
-    if (!parsed.success) {
-      console.warn(
-        "fetchCoachFamilies: response did not match CoachHouseholdBalanceListResponseSchema",
-      );
-      return loadError("schema");
-    }
+    if (!parsed.success) return loadError("schema");
     return loadOk(parsed.data);
   } catch {
     return loadError("network");
