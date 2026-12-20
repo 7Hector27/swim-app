@@ -27,7 +27,7 @@ const emptyHistory = { entries: [], nextCursor: null };
 function renderAt(swimmerCount: 1 | 2 | 3 | 4 = 1) {
   render(
     <AccountBalanceContent
-      balance={{ balanceCents: 10_000, approximatePrivateHours: 0.5 }}
+      balance={{ balanceCents: 10_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
       initialHistory={emptyHistory}
       activeSwimmerCount={swimmerCount}
       topupState={null}

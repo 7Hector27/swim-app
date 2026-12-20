@@ -24,6 +24,7 @@ import {
   balanceDisplayType,
   BalanceHistoryQuerySchema,
   CheckoutSessionBodySchema,
+  hourlyRateCents,
   type BalanceHistoryEntry,
   type BalanceHistoryQuery,
   type BalanceHistoryResponse,
@@ -35,6 +36,7 @@ import {
 import { db } from "../db/client";
 import { householdBalanceLedger } from "../db/schema";
 import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
+import { loadHouseholdPricing } from "../lib/householdPricing";
 import { isPackageTier } from "../lib/ledgerFieldTypes";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -98,10 +100,22 @@ balanceRouter.get(
   requireHouseholdMember,
   validate({}),
   asyncHandler(async (req, res) => {
-    const balanceCents = await getHouseholdBalance(req.householdId);
+    const [balanceCents, pricing] = await Promise.all([
+      getHouseholdBalance(req.householdId),
+      loadHouseholdPricing(req.householdId),
+    ]);
+    // ADR 043: the balance card "≈ N hours" line uses the family's
+    // effective-group hourly rate so the hours reflect what they actually
+    // buy. The grid below uses priceForLesson directly per cell.
     const response: BalanceResponse = {
       balanceCents,
-      approximatePrivateHours: approximatePrivateHours(balanceCents),
+      approximatePrivateHours: approximatePrivateHours(
+        balanceCents,
+        hourlyRateCents(pricing.effectiveUsualGroupSize),
+      ),
+      effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
+      alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
+      allowFourKidLessons: pricing.allowFourKidLessons,
     };
     res.json(response);
   }),

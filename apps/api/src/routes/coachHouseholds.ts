@@ -43,6 +43,7 @@ import {
   CoachAdjustBalanceBodySchema,
   CoachFamiliesPageQuerySchema,
   COACH_FAMILIES_PAGE_SIZE,
+  hourlyRateCents,
   IdParamsSchema,
   type BalanceHistoryEntry,
   type BalanceHistoryQuery,
@@ -71,6 +72,7 @@ import {
   swimmers,
 } from "../db/schema";
 import { loadCoachSwimmerList } from "../lib/coachSwimmerList";
+import { loadHouseholdPricing } from "../lib/householdPricing";
 import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
 import { isPackageTier } from "../lib/ledgerFieldTypes";
 import { getEnv } from "../lib/env";
@@ -475,10 +477,22 @@ coachHouseholdsRouter.get(
       res.status(404).json({ error: "household_not_found" });
       return;
     }
-    const balanceCents = await getHouseholdBalance(id);
+    const [balanceCents, pricing] = await Promise.all([
+      getHouseholdBalance(id),
+      loadHouseholdPricing(id),
+    ]);
+    // ADR 043: the coach family-detail view uses the same effective-group
+    // hourly basis the parent surface shows, so the numbers Jason sees
+    // match what the family sees.
     const response: BalanceResponse = {
       balanceCents,
-      approximatePrivateHours: approximatePrivateHours(balanceCents),
+      approximatePrivateHours: approximatePrivateHours(
+        balanceCents,
+        hourlyRateCents(pricing.effectiveUsualGroupSize),
+      ),
+      effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
+      alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
+      allowFourKidLessons: pricing.allowFourKidLessons,
     };
     res.json(response);
   }),

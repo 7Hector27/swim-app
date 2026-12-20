@@ -47,6 +47,9 @@ const JOB_ID = "22222222-2222-2222-2222-222222222222";
 const BASE_BALANCE: BalanceResponse = {
   balanceCents: 10_000, // $100 → refund button visible
   approximatePrivateHours: 0.5,
+  effectiveUsualGroupSize: 1,
+  alwaysChargeOneKidRate: false,
+  allowFourKidLessons: false,
 };
 const BASE_HISTORY: BalanceHistoryResponse = {
   entries: [],

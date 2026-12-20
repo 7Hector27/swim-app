@@ -373,8 +373,9 @@ function setupAvailableSlotsSelects(
 }
 
 // Build a transaction mock for POST /lessons.
-// tx.execute (advisory lock), 3 selects (blocked, buffers, lessons),
-// needsApproval (tx.select), insert lesson, insert lessonSwimmers.
+// tx.execute (advisory locks), 1 select for the household billing flags,
+// 3 selects (blocked, buffers, lessons), needsApproval (tx.select),
+// insert lesson, insert lessonSwimmers.
 function transactionThatInserts(lessonRow: typeof baseLessonRow, needsApprovalResult: boolean) {
   mockNeedsApproval.mockResolvedValueOnce(needsApprovalResult);
 
@@ -382,6 +383,16 @@ function transactionThatInserts(lessonRow: typeof baseLessonRow, needsApprovalRe
     const tx = {
       execute: vi.fn().mockResolvedValue(undefined),
       select: vi.fn()
+        // ADR 043 household billing flags lookup (always runs first inside the tx).
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([
+                { allowFourKidLessons: true, alwaysChargeOneKidRate: false },
+              ]),
+            }),
+          }),
+        })
         .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })   // blockedTimes
         .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })   // travelBufferOverrides
         .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }), // lessons
@@ -1210,6 +1221,16 @@ describe("POST /lessons", () => {
       const tx = {
         execute: vi.fn().mockResolvedValue(undefined),
         select: vi.fn()
+          // ADR 043 household billing flags lookup.
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([
+                  { allowFourKidLessons: true, alwaysChargeOneKidRate: false },
+                ]),
+              }),
+            }),
+          })
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
@@ -1636,6 +1657,13 @@ describe("PATCH /lessons/:id", () => {
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
       .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      // ADR 043 parent length-for-group gate: duration changed, so the
+      // handler fetches the current swimmer count. One swimmer → 60 min OK.
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ swimmerId: SWIMMER_ID }]),
+        }),
+      })
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1672,6 +1700,13 @@ describe("PATCH /lessons/:id", () => {
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
       .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      // ADR 043 parent length-for-group gate: duration changed, so the
+      // handler fetches the current swimmer count. One swimmer → 60 min OK.
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ swimmerId: SWIMMER_ID }]),
+        }),
+      })
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });

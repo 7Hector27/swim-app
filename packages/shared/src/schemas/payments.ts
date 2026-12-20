@@ -61,9 +61,15 @@ export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 // Response shape for GET /me/balance. Balance is the authoritative integer
 // cents figure; approximatePrivateHours is a derived convenience computed by
 // the server from the pricing module so the client never does the math.
+// effectiveUsualGroupSize (ADR 043) is what the parent balance card labels
+// off (private / 2-kid / 3-kid / 4-kid), and what the "See what this
+// covers" grid defaults to.
 export const BalanceResponseSchema = z.object({
   balanceCents: z.number().int(),
   approximatePrivateHours: z.number().nonnegative(),
+  effectiveUsualGroupSize: SwimmerCountSchema,
+  alwaysChargeOneKidRate: z.boolean(),
+  allowFourKidLessons: z.boolean(),
 });
 export type BalanceResponse = z.infer<typeof BalanceResponseSchema>;
 

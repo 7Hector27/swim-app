@@ -426,9 +426,12 @@ export const CreateLessonBodySchema = z
   })
   .superRefine((value, ctx) => {
     // ADR 043 length-for-group rule — parent-only. The handler re-checks
-    // the household's allow_four_kid_lessons flag before pricing.
-    const count = value.swimmerIds.length as 1 | 2 | 3 | 4;
-    if (!isParentBookableLength(value.durationMinutes, count)) {
+    // the household's allow_four_kid_lessons flag before pricing. Guard
+    // against counts the base .min(1).max(4) will reject so this
+    // refinement doesn't blow up on out-of-range input.
+    const count = value.swimmerIds.length;
+    if (count < 1 || count > 4) return;
+    if (!isParentBookableLength(value.durationMinutes, count as 1 | 2 | 3 | 4)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["durationMinutes"],
@@ -1195,9 +1198,11 @@ export const BatchPickSchema = z
     swimmerIds: z.array(z.string().uuid()).min(1).max(4),
   })
   .superRefine((value, ctx) => {
-    // ADR 043 length-for-group rule — per-pick parent-only check.
-    const count = value.swimmerIds.length as 1 | 2 | 3 | 4;
-    if (!isParentBookableLength(value.durationMinutes, count)) {
+    // ADR 043 length-for-group rule — per-pick parent-only check. Guard
+    // against counts the base .min(1).max(4) rejects.
+    const count = value.swimmerIds.length;
+    if (count < 1 || count > 4) return;
+    if (!isParentBookableLength(value.durationMinutes, count as 1 | 2 | 3 | 4)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["durationMinutes"],

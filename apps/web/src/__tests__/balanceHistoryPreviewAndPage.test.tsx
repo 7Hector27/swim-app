@@ -59,7 +59,7 @@ describe("AccountBalanceContent — history preview", () => {
   function renderWith(history: BalanceHistoryResponse | null) {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 10_000, approximatePrivateHours: 1 }}
+        balance={{ balanceCents: 10_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={history}
         activeSwimmerCount={1}
         topupState={null}

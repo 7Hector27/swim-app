@@ -1436,15 +1436,37 @@ coachLessonsRouter.patch(
           sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + lessonRow.householdId}))`,
         );
 
-        const swimmerRows = await tx
-          .select({ swimmerId: lessonSwimmers.swimmerId })
-          .from(lessonSwimmers)
-          .where(eq(lessonSwimmers.lessonId, id));
-        const swimmerCount = swimmerRows.length as 1 | 2 | 3 | 4;
-        const recharge = priceForLesson(
-          lessonRow.durationMinutes as LessonDurationMinutes,
-          swimmerCount,
-        );
+        // ADR 043 §4: mirror the magnitude of the matching refund_to_balance
+        // row written when the lesson was no-showed, so an undo recharges
+        // *exactly* what we refunded. Recomputing at current rates would
+        // silently reprice a lesson against a newer rate card. Fallback to
+        // priceForLesson only if no refund row is joinable (should not
+        // happen — wasCharged requires one — but guards a future refactor).
+        const refundMagnitudeRows = await tx.execute<{
+          amount_cents: number;
+        }>(sql`
+          SELECT ABS(amount_cents) AS amount_cents
+          FROM household_balance_ledger
+          WHERE lesson_id = ${id}
+            AND entry_type = 'refund_to_balance'
+          ORDER BY created_at DESC
+          LIMIT 1
+        `);
+        const mirroredCents = refundMagnitudeRows[0]?.amount_cents ?? null;
+        let recharge: number;
+        if (mirroredCents !== null) {
+          recharge = mirroredCents;
+        } else {
+          const swimmerRows = await tx
+            .select({ swimmerId: lessonSwimmers.swimmerId })
+            .from(lessonSwimmers)
+            .where(eq(lessonSwimmers.lessonId, id));
+          const swimmerCount = swimmerRows.length as 1 | 2 | 3 | 4;
+          recharge = priceForLesson(
+            lessonRow.durationMinutes as LessonDurationMinutes,
+            swimmerCount,
+          );
+        }
         const balance = await getHouseholdBalance(lessonRow.householdId!, tx);
         if (balance < recharge) {
           return {
@@ -1960,12 +1982,14 @@ coachLessonsRouter.post(
       }
     }
 
-    // Authoritative price (ADR 036). Only used when chargeType='balance';
+    // Authoritative price (ADR 036 + 043). Only used when chargeType='balance';
     // `free` bookings don't touch money. Schema caps swimmerIds at 4 and
-    // durationMinutes to {30, 45, 60}, so the casts are safe.
+    // durationMinutes to {30, 45, 60}, so the casts are safe. The effective
+    // swimmer count for pricing is computed inside the tx — always_charge_
+    // one_kid_rate collapses it to 1. Coach booking ignores the 4-kid gate
+    // (ADR 043 §3): Jason can always book 4-swimmer lessons.
     const swimmerCount = body.swimmerIds.length as SwimmerCount;
     const durationMinutes = body.durationMinutes as LessonDurationMinutes;
-    const priceCents = priceForLesson(durationMinutes, swimmerCount);
 
     // ── Transact: advisory lock → overlap check → insert ──────────────────────
     const result = await db.transaction(async (tx) => {
@@ -1980,6 +2004,19 @@ coachLessonsRouter.post(
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + body.householdId}))`,
       );
+
+      // ADR 043: load the household's billing flag (only the one-kid rate
+      // override matters here; 4-kid gating is parent-only) and compute
+      // the effective count used for pricing.
+      const billingRows = await tx
+        .select({ alwaysChargeOneKidRate: households.alwaysChargeOneKidRate })
+        .from(households)
+        .where(eq(households.id, body.householdId))
+        .limit(1);
+      const effectiveCount: SwimmerCount = billingRows[0]?.alwaysChargeOneKidRate
+        ? 1
+        : swimmerCount;
+      const priceCents = priceForLesson(durationMinutes, effectiveCount);
 
       // Re-fetch existing lessons inside the lock. Hard reject on any time
       // overlap at any location — Jason cannot be in two places at once.
