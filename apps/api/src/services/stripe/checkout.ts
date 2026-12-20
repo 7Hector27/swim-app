@@ -13,8 +13,10 @@ import {
   type CheckoutSessionBody,
   packagePrice,
   priceForLesson,
+  type SwimmerCount,
 } from "@swim-app/shared";
 
+import { loadHouseholdPricing } from "../../lib/householdPricing";
 import { getStripe } from "./client";
 import type { CheckoutMetadata } from "./metadata";
 
@@ -33,9 +35,36 @@ export interface CreateCheckoutSessionResult {
   url: string;
 }
 
+// Rejected package checkout: the requested swimmerCount doesn't match the
+// household's effective usual group size (coach override, always-1 flag,
+// or active-swimmer-cap fallback). The route maps this to 422.
+export class InvalidPackageGroupError extends Error {
+  constructor(
+    public readonly requestedSwimmerCount: SwimmerCount,
+    public readonly expectedSwimmerCount: SwimmerCount,
+  ) {
+    super("invalid_package_group");
+    this.name = "InvalidPackageGroupError";
+  }
+}
+
 export async function createCheckoutSession(
   input: CreateCheckoutSessionInput,
 ): Promise<CreateCheckoutSessionResult> {
+  // Package purchases are gated to the household's effective usual group
+  // size — the package card the parent sees is the only one they can buy.
+  // Top-ups are unrestricted: a parent can always add any single-lesson
+  // credit they expect to need.
+  if (input.body.kind === "package") {
+    const pricing = await loadHouseholdPricing(input.householdId);
+    if (input.body.swimmerCount !== pricing.effectiveUsualGroupSize) {
+      throw new InvalidPackageGroupError(
+        input.body.swimmerCount,
+        pricing.effectiveUsualGroupSize,
+      );
+    }
+  }
+
   const { metadata, amountCents, description } = buildLineItem(input);
 
   // The browser can suggest a relative path to return to after Checkout

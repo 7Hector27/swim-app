@@ -92,3 +92,15 @@ Work-rule notes from Hector:
 ## Progress log
 
 - 2026-12-19: Plan written. Starting Phase A.
+- 2026-12-19: Phase A landed (commit d1df222). Migration 0112 adds the three columns, applied locally, no drift.
+- 2026-12-19: Phase B landed (commit 0fda227). Shared helpers + 2-kid labels. Shared suite 368/368.
+- 2026-12-19: Phase C: backend validation + integration tests green (6 new cases, 704/704 integration tests pass). Ready to commit.
+- 2026-12-19: Phase D blocked on a question — what exactly is the "length-for-group" rule? See "Open questions" below.
+
+## Open questions
+
+- **D1: What is the length-for-group rule?** The plan says the check applies on parent reschedules "when the duration changes" and that a legacy 2-kid 30 min can still be time-moved. That implies some duration × group combos are not valid under the new rules. The rule itself isn't spelled out — options I can think of:
+  - (a) 30 min only for 1 kid; 2-kid+ requires 45 or 60; 4-kid requires 60.
+  - (b) Rule keyed off household flags somehow.
+  - (c) Coach-set minimum duration per group size.
+  Pausing Phase D until the user confirms the table.
