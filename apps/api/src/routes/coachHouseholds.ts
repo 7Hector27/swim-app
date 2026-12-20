@@ -42,8 +42,11 @@ import {
   CashOutResponseSchema,
   CoachAdjustBalanceBodySchema,
   CoachFamiliesPageQuerySchema,
+  CoachLegacyHoursImportBodySchema,
   COACH_FAMILIES_PAGE_SIZE,
+  CoachUpdateHouseholdBillingBodySchema,
   hourlyRateCents,
+  HouseholdBillingSummarySchema,
   IdParamsSchema,
   type BalanceHistoryEntry,
   type BalanceHistoryQuery,
@@ -57,6 +60,10 @@ import {
   type CoachHouseholdBalanceListResponse,
   type CoachHouseholdBalanceSummary,
   type CoachHouseholdBalanceSummaryResponse,
+  type CoachLegacyHoursImportBody,
+  type CoachLegacyHoursImportResponse,
+  type CoachUpdateHouseholdBillingBody,
+  type HouseholdBillingSummary,
   type IdParams,
   type NeedsManualRefundJob,
   type NeedsManualRefundListResponse,
@@ -66,6 +73,7 @@ import { db } from "../db/client";
 import {
   cashRefundJobs,
   households,
+  householdAuditLog,
   householdMembers,
   householdBalanceLedger,
   profiles,
@@ -896,5 +904,197 @@ coachHouseholdsRouter.get(
     }));
     const response: NeedsManualRefundListResponse = { jobs };
     res.json(response);
+  }),
+);
+
+// ── GET /coach/households/:id/billing (ADR 043) ─────────────────────────────
+//
+// Billing summary surfaced on the coach family detail page. Combines the
+// three per-family toggles with the server-derived effective usual group
+// size (so the UI never re-derives the rule) and the current active
+// swimmer count (so the UI can label "Auto" with the resulting number).
+
+coachHouseholdsRouter.get(
+  "/households/:id/billing",
+  validate({ params: IdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as unknown as IdParams;
+    const householdRows = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, id))
+      .limit(1);
+    if (householdRows.length === 0) {
+      res.status(404).json({ error: "household_not_found" });
+      return;
+    }
+    const pricing = await loadHouseholdPricing(id);
+    const response: HouseholdBillingSummary = {
+      usualGroupSize:
+        pricing.usualGroupSize === 1 ||
+        pricing.usualGroupSize === 2 ||
+        pricing.usualGroupSize === 3 ||
+        pricing.usualGroupSize === 4
+          ? pricing.usualGroupSize
+          : null,
+      effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
+      allowFourKidLessons: pricing.allowFourKidLessons,
+      alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
+      activeSwimmerCount: pricing.activeSwimmerCount,
+    };
+    res.json(HouseholdBillingSummarySchema.parse(response));
+  }),
+);
+
+// ── PATCH /coach/households/:id/billing (ADR 043) ───────────────────────────
+//
+// Coach-only flip of the per-family toggles. Any subset of the three
+// fields may be sent; each changed field writes its own householdAuditLog
+// row in the same transaction so the history reads as a field-level diff.
+
+coachHouseholdsRouter.patch(
+  "/households/:id/billing",
+  validate({ params: IdParamsSchema, body: CoachUpdateHouseholdBillingBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as unknown as IdParams;
+    const body = req.body as CoachUpdateHouseholdBillingBody;
+
+    await db.transaction(async (tx) => {
+      const rows = await tx
+        .select({
+          usualGroupSize: households.usualGroupSize,
+          allowFourKidLessons: households.allowFourKidLessons,
+          alwaysChargeOneKidRate: households.alwaysChargeOneKidRate,
+        })
+        .from(households)
+        .where(eq(households.id, id))
+        .limit(1);
+      const existing = rows[0];
+      if (!existing) {
+        return { kind: "not_found" as const };
+      }
+
+      // Compare each field; track the changes we emit audit rows for.
+      const patch: Partial<{
+        usualGroupSize: number | null;
+        allowFourKidLessons: boolean;
+        alwaysChargeOneKidRate: boolean;
+      }> = {};
+      const changes: Array<{ field: string; from: unknown; to: unknown }> = [];
+      if (
+        body.usualGroupSize !== undefined &&
+        body.usualGroupSize !== existing.usualGroupSize
+      ) {
+        patch.usualGroupSize = body.usualGroupSize;
+        changes.push({
+          field: "usualGroupSize",
+          from: existing.usualGroupSize,
+          to: body.usualGroupSize,
+        });
+      }
+      if (
+        body.allowFourKidLessons !== undefined &&
+        body.allowFourKidLessons !== existing.allowFourKidLessons
+      ) {
+        patch.allowFourKidLessons = body.allowFourKidLessons;
+        changes.push({
+          field: "allowFourKidLessons",
+          from: existing.allowFourKidLessons,
+          to: body.allowFourKidLessons,
+        });
+      }
+      if (
+        body.alwaysChargeOneKidRate !== undefined &&
+        body.alwaysChargeOneKidRate !== existing.alwaysChargeOneKidRate
+      ) {
+        patch.alwaysChargeOneKidRate = body.alwaysChargeOneKidRate;
+        changes.push({
+          field: "alwaysChargeOneKidRate",
+          from: existing.alwaysChargeOneKidRate,
+          to: body.alwaysChargeOneKidRate,
+        });
+      }
+
+      if (Object.keys(patch).length > 0) {
+        await tx.update(households).set(patch).where(eq(households.id, id));
+        for (const change of changes) {
+          await tx.insert(householdAuditLog).values({
+            householdId: id,
+            actorId: req.profile.id,
+            action: "household_billing_changed",
+            payload: change,
+          });
+        }
+      }
+      return { kind: "ok" as const };
+    });
+
+    // Re-read so the response reflects the new effective derived group.
+    const pricing = await loadHouseholdPricing(id);
+    const response: HouseholdBillingSummary = {
+      usualGroupSize:
+        pricing.usualGroupSize === 1 ||
+        pricing.usualGroupSize === 2 ||
+        pricing.usualGroupSize === 3 ||
+        pricing.usualGroupSize === 4
+          ? pricing.usualGroupSize
+          : null,
+      effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
+      allowFourKidLessons: pricing.allowFourKidLessons,
+      alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
+      activeSwimmerCount: pricing.activeSwimmerCount,
+    };
+    res.json(HouseholdBillingSummarySchema.parse(response));
+  }),
+);
+
+// ── POST /coach/households/:id/balance/legacy-hours (ADR 043) ───────────────
+//
+// Credits a legacy out-of-band package purchase to the family's balance.
+// amount = round(hours × 12000). Writes one legacy_hours_import ledger
+// row + one householdAuditLog row in the same transaction.
+
+coachHouseholdsRouter.post(
+  "/households/:id/balance/legacy-hours",
+  validate({
+    params: IdParamsSchema,
+    body: CoachLegacyHoursImportBodySchema,
+  }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as unknown as IdParams;
+    const body = req.body as CoachLegacyHoursImportBody;
+
+    const householdRows = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, id))
+      .limit(1);
+    if (householdRows.length === 0) {
+      res.status(404).json({ error: "household_not_found" });
+      return;
+    }
+
+    const amountCents = Math.round(body.hours * 12_000);
+    const note = body.note?.trim() ?? "";
+    const reason = note.length > 0 ? note : null;
+
+    const result = await withBalanceLock(id, async (tx) => {
+      const ledgerId = await applyLedgerEntry(tx, {
+        entryType: "legacy_hours_import",
+        householdId: id,
+        actorId: req.profile.id,
+        amountCents,
+        reason,
+      });
+      const newBalance = await getHouseholdBalance(id, tx);
+      return { ledgerId, newBalanceCents: newBalance };
+    });
+
+    const response: CoachLegacyHoursImportResponse = {
+      ledgerId: result.ledgerId,
+      amountCents,
+      newBalanceCents: result.newBalanceCents,
+    };
+    res.status(201).json(response);
   }),
 );

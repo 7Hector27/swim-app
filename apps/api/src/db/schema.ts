@@ -2091,6 +2091,9 @@ export const householdBalanceLedger = pgTable(
         -- Stripe (cash_refund) or zero out unrefundable residual
         -- (balance_writeoff). Both land as negative amounts.
         OR (${table.entryType} IN ('cash_refund', 'balance_writeoff') AND ${table.amountCents} < 0)
+        -- ADR 043: coach-written credit for a legacy out-of-band package.
+        -- Positive amount (hours × 1-kid rate).
+        OR (${table.entryType} = 'legacy_hours_import' AND ${table.amountCents} > 0)
       )`,
     ),
     // lesson_id must be NULL for non-lesson-scoped entry types; the
@@ -2127,14 +2130,15 @@ export const householdBalanceLedger = pgTable(
         OR (${table.entryType} NOT IN ('card_topup', 'package_purchase', 'package_bonus', 'cash_refund') AND ${table.stripeCheckoutSessionId} IS NULL)
       )`,
     ),
-    // Coach adjustments carry a required non-empty reason; other entry types
-    // leave reason null (keeps the audit story crisp — no stray notes on
-    // automated rows).
+    // Coach adjustments carry a required non-empty reason; legacy_hours_import
+    // rows may carry an optional coach note; other entry types leave reason
+    // null (keeps the audit story crisp — no stray notes on automated rows).
     check(
       "balance_ledger_adjustment_reason_valid",
       sql`(
         (${table.entryType} = 'coach_adjustment' AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0)
-        OR (${table.entryType} <> 'coach_adjustment' AND ${table.reason} IS NULL)
+        OR (${table.entryType} = 'legacy_hours_import')
+        OR (${table.entryType} NOT IN ('coach_adjustment', 'legacy_hours_import') AND ${table.reason} IS NULL)
       )`,
     ),
     // Refund rows must name the charge they offset; non-refund rows must

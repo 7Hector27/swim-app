@@ -122,6 +122,17 @@ export type LedgerEntryInput =
       householdId: string;
       actorId: string;
       amountCents: number; // negative
+    }
+  // ADR 043: coach-written credit for a legacy out-of-band package.
+  // amount = hours × 12000 cents (positive). `reason` carries the
+  // optional coach note so balance history can render it alongside
+  // the "N hrs" label.
+  | {
+      entryType: "legacy_hours_import";
+      householdId: string;
+      actorId: string;
+      amountCents: number; // positive
+      reason: string | null;
     };
 
 // One audit action per entry type (ADR 036 §1). `package_bonus` shares the
@@ -138,6 +149,8 @@ const AUDIT_ACTIONS: Record<LedgerEntryInput["entryType"], string> = {
   // ADR 036 Phase 8 Part B — cash-out refund engine.
   cash_refund: "balance_cash_refunded",
   balance_writeoff: "balance_written_off",
+  // ADR 043 — coach-written credit for a legacy out-of-band package.
+  legacy_hours_import: "balance_legacy_hours_imported",
 };
 
 /**
@@ -191,7 +204,12 @@ export async function applyLedgerEntry(
   const stripePaymentIntentId =
     "stripePaymentIntentId" in input ? input.stripePaymentIntentId : null;
 
-  const reason = input.entryType === "coach_adjustment" ? input.reason : null;
+  const reason =
+    input.entryType === "coach_adjustment"
+      ? input.reason
+      : input.entryType === "legacy_hours_import"
+        ? input.reason
+        : null;
 
   const refundOfLedgerId =
     "refundOfLedgerId" in input ? input.refundOfLedgerId : null;

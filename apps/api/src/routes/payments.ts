@@ -46,7 +46,11 @@ import { requireParent } from "../middleware/requireParent";
 import { requireUser } from "../middleware/requireUser";
 import { validate } from "../middleware/validate";
 import { getHouseholdBalance } from "../services/balance";
-import { createCheckoutSession, InvalidPackageGroupError } from "../services/stripe";
+import {
+  createCheckoutSession,
+  FourKidLessonsNotAllowedError,
+  InvalidPackageGroupError,
+} from "../services/stripe";
 
 export const paymentsRouter = Router();
 export const balanceRouter = Router();
@@ -84,6 +88,10 @@ paymentsRouter.post(
           expectedSwimmerCount: err.expectedSwimmerCount,
           requestedSwimmerCount: err.requestedSwimmerCount,
         });
+        return;
+      }
+      if (err instanceof FourKidLessonsNotAllowedError) {
+        res.status(422).json({ error: "four_kid_lessons_not_allowed" });
         return;
       }
       throw err;
