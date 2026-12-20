@@ -208,4 +208,24 @@ Docs:
 - 2026-12-19: Phase 0 + Phase 1 landed (commit 1599a9a). ADR 043 written. New rate card active: `HOURLY_RATE_CENTS = { 1: 12_000, 2: 16_000, 3: 21_600, 4: 28_800 }`. `LENGTHS_ALLOWED_BY_GROUP` + `isParentBookableLength` exported. Pricing tests rewritten. `priceDisplayParity.test.ts` updated. Shared 382/382, web 1915/1915, api 968/968.
 - 2026-12-19: Phase 2 landed (commit 77629dd). Migration 0113 adds `legacy_hours_import` to the enum. New household-billing shared schemas (`CoachUpdateHouseholdBillingBody`, `HouseholdBillingSummary`, `CoachLegacyHoursImportBody/Response`). `CreateLessonBodySchema` + parent `BatchPickSchema` superRefines for the length-for-group rule. Balance display helpers handle the new row type.
 - 2026-12-19: Phase 3a-d + 3f landed (commit ddba04d). Parent POST /lessons loads household flags in-tx and enforces 4-kid gate + always-1 collapse. Coach POST /coach/lessons applies always-1 collapse (no 4-kid gate). Parent reschedule pro-rates from stored charge; parent length-for-group check runs only when duration changes. No-show undo mirrors the refund magnitude. GET /me/balance and the coach sibling now return `effectiveUsualGroupSize`, `alwaysChargeOneKidRate`, `allowFourKidLessons`; `approximatePrivateHours` uses the effective-group rate.
-- 2026-12-19: Phase 3e + 3g in progress. Migration 0114 relaxes two ledger CHECKs for the new entry type. `applyLedgerEntry` + audit action keys gain `legacy_hours_import`. Coach endpoints: GET `/coach/households/:id/billing`, PATCH `/coach/households/:id/billing` (per-field audit), POST `/coach/households/:id/balance/legacy-hours`. Checkout service: 4-kid gate + always-1 collapse for both package and top-up.
+- 2026-12-19: Phase 3e + 3g landed (commit dcbace5). Migration 0114 relaxes two ledger CHECKs for the new entry type. `applyLedgerEntry` + audit action keys gain `legacy_hours_import`. Coach endpoints: GET `/coach/households/:id/billing`, PATCH `/coach/households/:id/billing` (per-field audit), POST `/coach/households/:id/balance/legacy-hours`. Checkout service: 4-kid gate + always-1 collapse for both package and top-up.
+- **Backend complete.** 8 commits on branch. Running the integration suite to catch any fixture drift from the rate-card change.
+
+## Backend commit trail (feature/pricing-update, in order)
+
+1. `d1df222` — migration 0112: household columns.
+2. `0fda227` — shared `effectiveUsualGroupSize` + `lessonsCoveredBy` + 2-kid labels.
+3. `93185d6` — package checkout group validation + first 6 integration cases.
+4. `e0806e4` — full plan merged into docs/plans/pricing-update.md.
+5. `1599a9a` — ADR 043 + new rate card + `LENGTHS_ALLOWED_BY_GROUP` + rewritten pricing tests.
+6. `77629dd` — migration 0113 enum, new household billing schemas, parent length-for-group superRefine.
+7. `ddba04d` — parent + coach booking charge sites, reschedule pro-rate + parent length gate, no-show undo mirror, balance endpoint returns effective group.
+8. `dcbace5` — coach billing endpoints (GET/PATCH/legacy-hours), migration 0114 CHECK relaxes, checkout 4-kid gate + top-up always-1 collapse.
+
+## Still pending (UI, not committed per Hector's instruction)
+
+- Phase 4 — coach family detail page: Billing settings card + legacy-hours modal.
+- Phase 5 — parent balance card: "See what this covers" grid + group-label swap. Parent calendar config row: disabled chips per `LENGTHS_ALLOWED_BY_GROUP` with hint copy.
+- Phase 6 — public copy: FAQ "How long is a lesson?" row; refund-policy price scan; email template price scan.
+- Phase 8 — integration tests still to add: parent length-for-group paths (`invalid_length_for_group_size`), reschedule pro-rate (including a pre-cutover $180 lesson's 60→45 pro-rate preserving $135, which the current card wouldn't produce), no-show undo mirror across a rate-card change, coach bypass, legacy-hours insert + audit, package group-gate rejections, slot grid 15-min regression assertion.
+- Phase I — final checks + phone/desktop click list.
