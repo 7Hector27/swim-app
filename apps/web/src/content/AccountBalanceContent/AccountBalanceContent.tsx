@@ -17,17 +17,18 @@ import {
   LESSON_TOPUP_MAX_QUANTITY,
   LESSON_TOPUP_MIN_QUANTITY,
   PACKAGE_TIERS,
-  SWIMMER_COUNTS,
+  lessonTypeLabel,
   packagePrice,
   priceForLesson,
 } from "@swim-app/shared";
+
+import BalanceCoverage from "@/components/BalanceCoverage";
 
 import {
   refreshBalanceAction,
   startLessonTopupAction,
   startPackageCheckoutAction,
 } from "./actions";
-import { formatApproxHours } from "./formatters";
 import { formatDollars } from "@/lib/formatDollars";
 import { HistoryRow } from "./HistoryRow";
 import styles from "./AccountBalanceContent.module.css";
@@ -36,11 +37,6 @@ import { useCountUp } from "./useCountUp";
 // 5-row preview + "View all transactions" link; the /account/balance/history
 // page (ADR 036 Phase 8 Part B Stop 3 piece 7) handles pagination.
 const HISTORY_PREVIEW_LIMIT = 5;
-
-// Price of the cheapest private lesson (30 min × 1 swimmer). Balances
-// below this threshold can't book anything, so the balance card drops
-// the hours line in favor of an actionable sentence.
-const MIN_LESSON_PRICE_CENTS = 6000;
 
 // Shared button press feedback: 160ms transform scale(0.97) with the
 // strong ease-out curve. Honors reduced motion via motion-reduce.
@@ -99,12 +95,14 @@ export default function AccountBalanceContent({
         <BalanceCard balance={balance} topupState={topupState} />
 
         <BuyLessonsSection
-          defaultSwimmerCount={activeSwimmerCount}
+          defaultSwimmerCount={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
+          allowFourKidLessons={balance?.allowFourKidLessons ?? false}
+          alwaysChargeOneKidRate={balance?.alwaysChargeOneKidRate ?? false}
           successReturnTo={successReturnTo}
         />
 
         <PackagesSection
-          defaultSwimmerCount={activeSwimmerCount}
+          effectiveGroup={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
           successReturnTo={successReturnTo}
         />
 
@@ -196,12 +194,6 @@ function BalanceCard({
   // old balance to the new one. useCountUp jumps straight to target
   // under prefers-reduced-motion.
   const balanceCents = useCountUp(targetCents, 900);
-  const approxHours = current?.approximatePrivateHours ?? 0;
-  // Threshold copy: below the cheapest private lesson there's no
-  // honest "hours of private lessons" to quote. Floor-rounding is
-  // handled by the API's approximatePrivateHours; the UI simply
-  // swaps the line below $60.
-  const showHoursLine = targetCents >= MIN_LESSON_PRICE_CENTS;
 
   return (
     <section className="rounded-card border-2 border-border bg-surface-soft p-6 tablet:p-8 mb-6 relative overflow-hidden">
@@ -216,22 +208,6 @@ function BalanceCard({
           >
             {formatDollars(balanceCents)}
           </p>
-          {showHoursLine ? (
-            <p
-              className="font-body text-sm text-text-secondary mt-1"
-              title="Based on a single swimmer at the private rate ($120/hr). Mixed-sibling lessons can go further."
-              data-testid="balance-hours-line"
-            >
-              {formatApproxHours(approxHours)} of private lessons
-            </p>
-          ) : (
-            <p
-              className="font-body text-sm text-text-secondary mt-1"
-              data-testid="balance-not-enough"
-            >
-              Not quite enough for a 30-minute lesson
-            </p>
-          )}
         </div>
         <div
           aria-hidden="true"
@@ -240,6 +216,7 @@ function BalanceCard({
           ✦
         </div>
       </div>
+      {current ? <BalanceCoverage balance={current} /> : null}
     </section>
   );
 }
@@ -248,13 +225,29 @@ function BalanceCard({
 
 function BuyLessonsSection({
   defaultSwimmerCount,
+  allowFourKidLessons,
+  alwaysChargeOneKidRate,
   successReturnTo,
 }: {
   defaultSwimmerCount: SwimmerCount;
+  allowFourKidLessons: boolean;
+  alwaysChargeOneKidRate: boolean;
   successReturnTo: string;
 }) {
   const [duration, setDuration] = useState<LessonDurationMinutes>(30);
-  const [swimmerCount, setSwimmerCount] = useState<SwimmerCount>(defaultSwimmerCount);
+  // ADR 043: when always_charge_one_kid_rate is on, the server collapses
+  // top-ups to the 1-kid price regardless of swimmerCount — hide the
+  // extra pills so the UI matches the charge. Otherwise cap the
+  // swimmer options at the 4-kid gate.
+  const swimmerOptions: SwimmerCount[] = alwaysChargeOneKidRate
+    ? [1]
+    : allowFourKidLessons
+      ? [1, 2, 3, 4]
+      : [1, 2, 3];
+  const initialSwimmerCount: SwimmerCount = swimmerOptions.includes(defaultSwimmerCount)
+    ? defaultSwimmerCount
+    : (swimmerOptions[0] ?? 1);
+  const [swimmerCount, setSwimmerCount] = useState<SwimmerCount>(initialSwimmerCount);
   const [quantity, setQuantity] = useState<number>(1);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -327,13 +320,18 @@ function BuyLessonsSection({
           selected={duration}
           onChange={setDuration}
         />
-        <SegmentPills
-          label="Swimmers"
-          ariaLabel="Swimmer count"
-          options={SWIMMER_COUNTS.map((count) => ({ value: count, label: String(count) }))}
-          selected={swimmerCount}
-          onChange={setSwimmerCount}
-        />
+        {swimmerOptions.length > 1 ? (
+          <SegmentPills
+            label="Swimmers"
+            ariaLabel="Swimmer count"
+            options={swimmerOptions.map((count) => ({
+              value: count,
+              label: count === 1 ? "private" : `${count}-kid`,
+            }))}
+            selected={swimmerCount}
+            onChange={setSwimmerCount}
+          />
+        ) : null}
 
         <div>
           <label
@@ -377,10 +375,9 @@ function BuyLessonsSection({
         </div>
 
         {/* Summary line + big Total block. The summary is the plain
-            narrative ("6 × 60-minute lessons for 2 swimmers"), the
-            Total is the number that drives the Pay button. Both update
-            when any pill or the quantity moves — the dollar figure is
-            keyed so the valuePulse re-fires on each change. */}
+            narrative ("6 × 60-minute 2-kid lessons"). Both the summary
+            and the total update when any pill or the quantity moves —
+            the dollar figure is keyed so the valuePulse re-fires. */}
         <div className="flex items-baseline justify-between gap-4 border-t border-border pt-4">
           <div className="min-w-0 flex-1">
             <p
@@ -393,8 +390,8 @@ function BuyLessonsSection({
               data-testid="buy-lessons-total"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
-              {quantity} × {duration}-minute {quantity === 1 ? "lesson" : "lessons"} for{" "}
-              {swimmerCount} {swimmerCount === 1 ? "swimmer" : "swimmers"}
+              {quantity} × {duration}-minute {lessonTypeLabel(swimmerCount)}{" "}
+              {quantity === 1 ? "lesson" : "lessons"}
             </p>
           </div>
           <p
@@ -451,12 +448,13 @@ function BuyLessonsSection({
 // ── Packages section ─────────────────────────────────────────────────────────
 
 function PackagesSection({
-  defaultSwimmerCount,
+  effectiveGroup,
   successReturnTo,
 }: {
-  defaultSwimmerCount: SwimmerCount;
+  effectiveGroup: SwimmerCount;
   successReturnTo: string;
 }) {
+  const groupLabel = lessonTypeLabel(effectiveGroup);
   return (
     <section className="mb-6" aria-labelledby="packages-heading">
       <h2
@@ -466,14 +464,14 @@ function PackagesSection({
         Packages
       </h2>
       <p className="font-body text-sm text-text-secondary mb-4">
-        Buy credit in bulk. Credit never expires.
+        Buy credit in bulk, priced at your family&apos;s {groupLabel} rate. Credit never expires.
       </p>
       <div className="grid grid-cols-1 tablet:grid-cols-2 gap-4">
         {PACKAGE_TIERS.map((tier) => (
           <PackageCard
             key={tier}
             tier={tier}
-            defaultSwimmerCount={defaultSwimmerCount}
+            swimmerCount={effectiveGroup}
             successReturnTo={successReturnTo}
           />
         ))}
@@ -484,23 +482,23 @@ function PackagesSection({
 
 function PackageCard({
   tier,
-  defaultSwimmerCount,
+  swimmerCount,
   successReturnTo,
 }: {
   tier: PackageTier;
-  defaultSwimmerCount: SwimmerCount;
+  swimmerCount: SwimmerCount;
   successReturnTo: string;
 }) {
-  const [selected, setSelected] = useState<SwimmerCount>(defaultSwimmerCount);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const copy = PACKAGE_COPY[tier];
-  const { priceCents, creditCents } = packagePrice(tier, selected);
+  const { priceCents, creditCents } = packagePrice(tier, swimmerCount);
+  const groupLabel = lessonTypeLabel(swimmerCount);
 
   function handleBuy() {
     setError(null);
     startTransition(async () => {
-      const result = await startPackageCheckoutAction(tier, selected, successReturnTo);
+      const result = await startPackageCheckoutAction(tier, swimmerCount, successReturnTo);
       if (result.kind === "redirect") {
         window.location.href = result.url;
         return;
@@ -527,16 +525,8 @@ function PackageCard({
         className="font-body text-xs uppercase tracking-[0.15em] text-text-secondary-on-section"
         style={{ fontVariantNumeric: "tabular-nums" }}
       >
-        {copy.hours} hours
+        {copy.hours} hours · {groupLabel}
       </p>
-
-      <OnSectionPills
-        label="Swimmers"
-        ariaLabel={`Swimmer count for ${copy.name}`}
-        options={SWIMMER_COUNTS.map((count) => ({ value: count, label: String(count) }))}
-        selected={selected}
-        onChange={setSelected}
-      />
 
       <div
         className="flex items-baseline gap-2 flex-wrap"
@@ -662,52 +652,6 @@ function SegmentPills<T extends number>({
                   ? "bg-accent text-on-accent"
                   : "border border-border text-text hover:bg-surface-soft"
               }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// Dark-surface variant for the package cards' swimmer picker. Flips to
-// on-section tokens so the pills stay legible on the dark panel.
-function OnSectionPills<T extends number>({
-  label,
-  ariaLabel,
-  options,
-  selected,
-  onChange,
-}: {
-  label: string;
-  ariaLabel: string;
-  options: Array<{ value: T; label: string }>;
-  selected: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div>
-      <p className="font-body text-[11px] font-semibold uppercase tracking-[0.15em] text-text-secondary-on-section mb-2">
-        {label}
-      </p>
-      <div role="radiogroup" aria-label={ariaLabel} className="flex gap-2">
-        {options.map((option) => {
-          const isSelected = option.value === selected;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              onClick={() => onChange(option.value)}
-              className={`flex-1 min-h-[44px] rounded-full font-body font-bold text-sm border ${PRESS_BUTTON_CLASS} ${
-                isSelected
-                  ? "bg-accent-on-section text-on-accent border-accent-on-section"
-                  : "bg-transparent text-text-on-section border-divider-section"
-              }`}
-              style={{ fontVariantNumeric: "tabular-nums" }}
             >
               {option.label}
             </button>

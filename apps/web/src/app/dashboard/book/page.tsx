@@ -137,6 +137,7 @@ export default async function BookPage(props: {
             preselectedLocationId={preselectedLocationId}
             oneOffClosures={oneOffClosures}
             yearlyClosures={yearlyClosures}
+            allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
             {...(initialDate !== undefined && { initialDate })}
           />
         </div>

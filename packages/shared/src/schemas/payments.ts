@@ -33,6 +33,10 @@ export const BalanceEntryTypeSchema = z.enum([
   // refunded off-platform. Both are negative amounts in the ledger.
   "cash_refund",
   "balance_writeoff",
+  // ADR 043: coach-initiated credit for a legacy out-of-band package.
+  // Positive amount = hours × 12000 cents (1-kid rate). Written together
+  // with an householdAuditLog row in the same transaction.
+  "legacy_hours_import",
 ]);
 export type BalanceEntryType = z.infer<typeof BalanceEntryTypeSchema>;
 
@@ -57,9 +61,23 @@ export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 // Response shape for GET /me/balance. Balance is the authoritative integer
 // cents figure; approximatePrivateHours is a derived convenience computed by
 // the server from the pricing module so the client never does the math.
+// effectiveUsualGroupSize (ADR 043) is what the parent balance card labels
+// off (private / 2-kid / 3-kid / 4-kid), and what the "See what this
+// covers" grid defaults to.
+//
+// alwaysChargeOneKidRate and allowFourKidLessons are this family's own
+// per-household flags, returned so the balance card can (a) explain in a
+// tooltip when every lesson is charged at the 1-swimmer rate and (b)
+// offer the 4-kid column in the coverage grid when the family is allowed
+// to self-book 4-kid lessons. They are not coach-only internals — they
+// describe the terms this family is billed under, and the parent sees
+// their effect on every lesson price regardless.
 export const BalanceResponseSchema = z.object({
   balanceCents: z.number().int(),
   approximatePrivateHours: z.number().nonnegative(),
+  effectiveUsualGroupSize: SwimmerCountSchema,
+  alwaysChargeOneKidRate: z.boolean(),
+  allowFourKidLessons: z.boolean(),
 });
 export type BalanceResponse = z.infer<typeof BalanceResponseSchema>;
 
@@ -166,8 +184,8 @@ export const BalanceHistoryEntrySchema = z.object({
   lessonDurationMinutes: z.number().int().positive().nullable(),
   lessonType: z.enum(["private", "family"]).nullable(),
   // Number of swimmers on the lesson. Needed so the UI can pick the right
-  // size-aware label ("semi-private" / "3 swimmers" / "4 swimmers")
-  // instead of folding every family lesson into one "family" copy.
+  // size-aware label ("2-kid" / "3-kid" / "4-kid") instead of folding
+  // every family lesson into one "family" copy.
   lessonSwimmerCount: z.number().int().positive().nullable(),
   lessonSwimmerNames: z.string().nullable(),
   lessonLocationName: z.string().nullable(),

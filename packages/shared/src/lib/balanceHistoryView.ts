@@ -78,9 +78,27 @@ export function viewFromBalanceEntry(entry: BalanceHistoryEntry): LedgerRowView 
         dateLine: plainDate(entry.createdAt),
         direction: "out",
       };
+    case "legacy_hours_import":
+      // ADR 043: hours × $120 credit written by the coach for a legacy
+      // out-of-band package. Half-hour precision on display. The ledger
+      // row carries its own "note" in `reason`.
+      return {
+        tone: "accent",
+        iconKind: "plus",
+        title: `Old-package hours · ${formatLegacyHours(entry.amountCents)} hrs`,
+        details: entry.reason ? [{ icon: "package", text: entry.reason }] : [],
+        dateLine: plainDate(entry.createdAt),
+        direction: "in",
+      };
   }
   const exhaustive: never = entry.entryType;
   return exhaustive;
+}
+
+function formatLegacyHours(amountCents: number): string {
+  const halfHours = Math.round((amountCents / 12_000) * 2);
+  const hours = halfHours / 2;
+  return Number.isInteger(hours) ? hours.toFixed(0) : hours.toFixed(1);
 }
 
 function lessonRow(

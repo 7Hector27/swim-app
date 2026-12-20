@@ -31,6 +31,9 @@ const HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 const BASE_BALANCE: BalanceResponse = {
   balanceCents: 110_000,
   approximatePrivateHours: 9,
+  effectiveUsualGroupSize: 1,
+  alwaysChargeOneKidRate: false,
+  allowFourKidLessons: false,
 };
 
 // Build a 10-row first page descending in time (newest first) with each

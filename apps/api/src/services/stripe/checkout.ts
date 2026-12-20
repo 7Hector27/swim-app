@@ -13,8 +13,10 @@ import {
   type CheckoutSessionBody,
   packagePrice,
   priceForLesson,
+  type SwimmerCount,
 } from "@swim-app/shared";
 
+import { loadHouseholdPricing } from "../../lib/householdPricing";
 import { getStripe } from "./client";
 import type { CheckoutMetadata } from "./metadata";
 
@@ -33,10 +35,57 @@ export interface CreateCheckoutSessionResult {
   url: string;
 }
 
+// Rejected package checkout: the requested swimmerCount doesn't match the
+// household's effective usual group size (coach override, always-1 flag,
+// or active-swimmer-cap fallback). The route maps this to 422.
+export class InvalidPackageGroupError extends Error {
+  constructor(
+    public readonly requestedSwimmerCount: SwimmerCount,
+    public readonly expectedSwimmerCount: SwimmerCount,
+  ) {
+    super("invalid_package_group");
+    this.name = "InvalidPackageGroupError";
+  }
+}
+
+// ADR 043 §5: rejecting a 4-kid package or top-up for a household that
+// hasn't opted in to 4-kid lessons. Separate from InvalidPackageGroupError
+// so the UI can show a targeted "ask your coach" nudge.
+export class FourKidLessonsNotAllowedError extends Error {
+  constructor() {
+    super("four_kid_lessons_not_allowed");
+    this.name = "FourKidLessonsNotAllowedError";
+  }
+}
+
 export async function createCheckoutSession(
   input: CreateCheckoutSessionInput,
 ): Promise<CreateCheckoutSessionResult> {
-  const { metadata, amountCents, description } = buildLineItem(input);
+  // ADR 043: both branches read the household's billing flags so the
+  // amount Stripe sees is exactly what the parent sees on the balance
+  // card. Package purchases are gated to the effective usual group size
+  // (the one tile the parent sees). Top-ups collapse to the 1-kid rate
+  // under always_charge_one_kid_rate. 4-kid is gated at both sites.
+  const pricing = await loadHouseholdPricing(input.householdId);
+
+  if (input.body.kind === "package") {
+    if (input.body.swimmerCount === 4 && !pricing.allowFourKidLessons) {
+      throw new FourKidLessonsNotAllowedError();
+    }
+    if (input.body.swimmerCount !== pricing.effectiveUsualGroupSize) {
+      throw new InvalidPackageGroupError(
+        input.body.swimmerCount,
+        pricing.effectiveUsualGroupSize,
+      );
+    }
+  } else {
+    const requested = input.body.lessonTopup.swimmerCount;
+    if (requested === 4 && !pricing.allowFourKidLessons) {
+      throw new FourKidLessonsNotAllowedError();
+    }
+  }
+
+  const { metadata, amountCents, description } = buildLineItem(input, pricing);
 
   // The browser can suggest a relative path to return to after Checkout
   // (via `body.successReturnTo`); the Zod schema already forbids a scheme
@@ -93,16 +142,28 @@ interface LineItem {
   description: string;
 }
 
-function buildLineItem(input: CreateCheckoutSessionInput): LineItem {
+function buildLineItem(
+  input: CreateCheckoutSessionInput,
+  pricing: { alwaysChargeOneKidRate: boolean },
+): LineItem {
   if (input.body.kind === "topup") {
     const { durationMinutes, swimmerCount, quantity } = input.body.lessonTopup;
+    // ADR 043: the 1-kid-rate override applies at every charge site,
+    // so a family on that flag always pays the 1-kid price even if the
+    // top-up body names a larger group. The metadata records the
+    // effective count so the webhook re-validation recomputes the same
+    // amount Stripe collected.
+    const effectiveSwimmerCount: SwimmerCount = pricing.alwaysChargeOneKidRate
+      ? 1
+      : swimmerCount;
     // ADR 036 Phase 8 Part B Stop 3 piece 8: multi-lesson top-up —
     // amount is quantity × per-lesson price. The webhook recomputes
     // the same product from metadata before crediting the balance,
     // so a caller that forges `quantity` or `amount_total` in flight
     // lands in amount_mismatch and never writes to the ledger.
-    const amountCents = priceForLesson(durationMinutes, swimmerCount) * quantity;
-    const swimmerLabel = `${swimmerCount} swimmer${swimmerCount === 1 ? "" : "s"}`;
+    const amountCents =
+      priceForLesson(durationMinutes, effectiveSwimmerCount) * quantity;
+    const swimmerLabel = `${effectiveSwimmerCount} swimmer${effectiveSwimmerCount === 1 ? "" : "s"}`;
     const quantityLabel = `${quantity} × ${durationMinutes} min`;
     return {
       amountCents,
@@ -112,7 +173,7 @@ function buildLineItem(input: CreateCheckoutSessionInput): LineItem {
         householdId: input.householdId,
         actorId: input.actorId,
         durationMinutes,
-        swimmerCount,
+        swimmerCount: effectiveSwimmerCount,
         quantity,
       },
     };

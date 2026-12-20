@@ -190,12 +190,41 @@ export const passwordChangeEvents = pgTable(
 
 // ── Households ────────────────────────────────────────────────────────────────
 
-export const households = pgTable("households", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
-}).enableRLS();
+export const households = pgTable(
+  "households",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    // Coach override for the household's normal lesson size. When null the
+    // app derives it from the active swimmer count (capped at 3, or 4 when
+    // allow_four_kid_lessons is true). Pricing and package validation use
+    // the effective value, not the raw column. See packages/shared pricing.
+    usualGroupSize: integer("usual_group_size"),
+    // Charge every lesson at the 1-swimmer private rate regardless of how
+    // many kids are in the slot. Collapses the effective group size to 1
+    // for package rows shown, package checkout validation, and the balance
+    // card hours grid.
+    alwaysChargeOneKidRate: boolean("always_charge_one_kid_rate")
+      .notNull()
+      .default(false),
+    // Opt-in to 4-kid lessons for this household. Without it, the default
+    // usual group tops out at 3 even when the family has 4 active swimmers.
+    allowFourKidLessons: boolean("allow_four_kid_lessons")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check(
+      "usual_group_size_valid",
+      sql`${table.usualGroupSize} IS NULL OR (${table.usualGroupSize} BETWEEN 1 AND 4)`,
+    ),
+  ],
+).enableRLS();
 
 // ── Swimmers ──────────────────────────────────────────────────────────────────
 
@@ -1993,6 +2022,10 @@ export const balanceEntryTypeEnum = pgEnum("balance_entry_type", [
   // a live Stripe payment. Negative amount; carries nothing else (no
   // Stripe ids, no refund target, no lesson, no reason).
   "balance_writeoff",
+  // ADR 043: coach-initiated credit for a legacy out-of-band package.
+  // Positive amount = hours × 12000 cents (1-kid rate per directive).
+  // Written together with an householdAuditLog row in the same tx.
+  "legacy_hours_import",
 ]);
 
 // Append-only per ADR 036: a BEFORE UPDATE OR DELETE trigger (installed by a
@@ -2058,6 +2091,9 @@ export const householdBalanceLedger = pgTable(
         -- Stripe (cash_refund) or zero out unrefundable residual
         -- (balance_writeoff). Both land as negative amounts.
         OR (${table.entryType} IN ('cash_refund', 'balance_writeoff') AND ${table.amountCents} < 0)
+        -- ADR 043: coach-written credit for a legacy out-of-band package.
+        -- Positive amount (hours × 1-kid rate).
+        OR (${table.entryType} = 'legacy_hours_import' AND ${table.amountCents} > 0)
       )`,
     ),
     // lesson_id must be NULL for non-lesson-scoped entry types; the
@@ -2094,14 +2130,15 @@ export const householdBalanceLedger = pgTable(
         OR (${table.entryType} NOT IN ('card_topup', 'package_purchase', 'package_bonus', 'cash_refund') AND ${table.stripeCheckoutSessionId} IS NULL)
       )`,
     ),
-    // Coach adjustments carry a required non-empty reason; other entry types
-    // leave reason null (keeps the audit story crisp — no stray notes on
-    // automated rows).
+    // Coach adjustments carry a required non-empty reason; legacy_hours_import
+    // rows may carry an optional coach note; other entry types leave reason
+    // null (keeps the audit story crisp — no stray notes on automated rows).
     check(
       "balance_ledger_adjustment_reason_valid",
       sql`(
         (${table.entryType} = 'coach_adjustment' AND ${table.reason} IS NOT NULL AND length(trim(${table.reason})) > 0)
-        OR (${table.entryType} <> 'coach_adjustment' AND ${table.reason} IS NULL)
+        OR (${table.entryType} = 'legacy_hours_import')
+        OR (${table.entryType} NOT IN ('coach_adjustment', 'legacy_hours_import') AND ${table.reason} IS NULL)
       )`,
     ),
     // Refund rows must name the charge they offset; non-refund rows must

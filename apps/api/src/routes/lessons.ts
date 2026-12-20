@@ -36,6 +36,7 @@ import {
   UpcomingLessonsQuerySchema,
   bookingWindowEnd,
   isAfterBookingWindow,
+  isParentBookableLength,
   priceForLesson,
   type LessonDurationMinutes,
   type SwimmerCount,
@@ -50,6 +51,7 @@ import {
   bookingBatches,
   householdAuditLog,
   householdMembers,
+  households,
   lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
@@ -769,12 +771,13 @@ lessonsRouter.post(
       return;
     }
 
-    // Authoritative price for this booking (ADR 036). swimmerIds is capped
-    // at 4 by CreateLessonBodySchema; durationMinutes is validated against
-    // LESSON_DURATION_MINUTES. The casts are safe at the schema boundary.
+    // swimmerIds is capped at 4 by CreateLessonBodySchema; durationMinutes
+    // is validated against LESSON_DURATION_MINUTES. The casts are safe at
+    // the schema boundary. The effective count for *pricing* is computed
+    // inside the tx below once we've loaded the household's billing flags
+    // (ADR 043): always_charge_one_kid_rate collapses it to 1.
     const swimmerCount = body.swimmerIds.length as SwimmerCount;
     const durationMinutes = body.durationMinutes as LessonDurationMinutes;
-    const priceCents = priceForLesson(durationMinutes, swimmerCount);
 
     // ── Transact: advisory lock → re-validate slot → insert ──────────────────
     const newLesson = await db.transaction(async (tx) => {
@@ -790,6 +793,32 @@ lessonsRouter.post(
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
+
+      // Household billing flags (ADR 043). Loaded under the balance lock
+      // so a concurrent coach toggle can't race the price we compute
+      // below. Null column → derive from active-swimmer count; alwaysChargeOneKidRate
+      // collapses pricing to 1. allowFourKidLessons gates a 4-kid parent
+      // booking (the handler enforces; the lesson_swimmers insert would
+      // otherwise go through at the 4-kid rate).
+      const householdRows = await tx
+        .select({
+          allowFourKidLessons: households.allowFourKidLessons,
+          alwaysChargeOneKidRate: households.alwaysChargeOneKidRate,
+        })
+        .from(households)
+        .where(eq(households.id, householdId))
+        .limit(1);
+      const householdRow = householdRows[0];
+      if (!householdRow) {
+        return { kind: "household_missing" as const };
+      }
+      if (swimmerCount === 4 && !householdRow.allowFourKidLessons) {
+        return { kind: "four_kid_not_allowed" as const };
+      }
+      const effectiveCount: SwimmerCount = householdRow.alwaysChargeOneKidRate
+        ? 1
+        : swimmerCount;
+      const priceCents = priceForLesson(durationMinutes, effectiveCount);
 
       // Fetch fresh state inside the lock.
       const [blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] = await Promise.all([
@@ -950,6 +979,17 @@ lessonsRouter.post(
         priceCents: newLesson.priceCents,
         shortfallCents: newLesson.priceCents - newLesson.balanceCents,
       });
+      return;
+    }
+    if (newLesson.kind === "four_kid_not_allowed") {
+      // ADR 043 parent gate — the household has not opted in to 4-swimmer
+      // bookings. Coach can still book 4; parents need an OK.
+      res.status(422).json({ error: "four_kid_lessons_not_allowed" });
+      return;
+    }
+    if (newLesson.kind === "household_missing") {
+      // Shouldn't reach here under requireHouseholdMember; defensive.
+      res.status(404).json({ error: "household_not_found" });
       return;
     }
     const {
@@ -1853,11 +1893,28 @@ lessonsRouter.patch(
 
     const newStartsAt = body.startsAt !== undefined ? new Date(body.startsAt) : existingLesson.startsAt;
     const newDurationMinutes = (body.durationMinutes ?? existingLesson.durationMinutes) as 30 | 45 | 60;
-    // Whether the reschedule changes the price (ADR 036 §2 was revised:
-    // duration CAN change on reschedule. If it does, we refund the old
-    // charge and write a new one at the new price inside the same tx).
+    // Whether the reschedule changes the price (ADR 036 §2 revised, ADR
+    // 043 §4): duration CAN change on reschedule. When it does, we refund
+    // the old charge and write a new one pro-rated from the stored amount
+    // (never recomputed at the current rate card) inside the same tx.
     const durationChanged = newDurationMinutes !== existingLesson.durationMinutes;
     const newLocationId = body.locationId ?? existingLesson.locationId;
+
+    // Parent-only length-for-group gate (ADR 043 §2). Runs only when the
+    // parent is changing the duration: a time-only move of a legacy shape
+    // (e.g. a pre-cutover 2-kid 30 min) is grandfathered. Coach reschedules
+    // bypass the check — Jason can reshape any lesson.
+    if (!isCoach && durationChanged) {
+      const swimmerCountRowsForGate = await db
+        .select({ swimmerId: lessonSwimmers.swimmerId })
+        .from(lessonSwimmers)
+        .where(eq(lessonSwimmers.lessonId, id));
+      const parentSwimmerCount = swimmerCountRowsForGate.length as 1 | 2 | 3 | 4;
+      if (!isParentBookableLength(newDurationMinutes, parentSwimmerCount)) {
+        res.status(422).json({ error: "invalid_length_for_group_size" });
+        return;
+      }
+    }
     const nowUtc = getNowUtc();
 
     // Compute LA calendar date — needed for the advisory lock key and computeAvailableSlots.
@@ -1990,12 +2047,6 @@ lessonsRouter.patch(
       // duration with no money movement, matching Jason's "free stays
       // free" rule.
       if (durationChanged) {
-        const swimmerCountRows = await tx
-          .select({ swimmerId: lessonSwimmers.swimmerId })
-          .from(lessonSwimmers)
-          .where(eq(lessonSwimmers.lessonId, id));
-        const swimmerCount = swimmerCountRows.length as 1 | 2 | 3 | 4;
-
         // Find the current outstanding lesson_charge row — a lesson may
         // accumulate several lesson_charge rows over its lifetime (prior
         // reprice), but only one is outstanding at a time.
@@ -2022,7 +2073,15 @@ lessonsRouter.patch(
           : null;
 
         if (outstanding) {
-          const newPriceCents = priceForLesson(newDurationMinutes, swimmerCount);
+          // ADR 043 §4: pro-rate from the stored charge, never recompute at
+          // the current rate card. This preserves the booking-time hourly
+          // rate and any then-active per-family toggles (always_charge_
+          // one_kid_rate was baked in when the lesson was first charged).
+          // Math.round is a safety net; every current-card combo is exact.
+          const newPriceCents = Math.round(
+            (Math.abs(outstanding.amountCents) * newDurationMinutes) /
+              existingLesson.durationMinutes,
+          );
           const currentBalance = await getHouseholdBalance(
             existingLesson.householdId,
             tx,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isParentBookableLength } from "../lib/pricing";
 import { isQuarterHour } from "../lib/quarterHour";
 
 // ── Lesson location ───────────────────────────────────────────────────────────
@@ -416,12 +417,29 @@ export const LessonDurationMinutesSchema = z.union([
 ]);
 export type LessonDurationMinutes = z.infer<typeof LessonDurationMinutesSchema>;
 
-export const CreateLessonBodySchema = z.object({
-  startsAt: z.string().datetime({ offset: true }),
-  durationMinutes: LessonDurationMinutesSchema,
-  locationId: z.string().uuid(),
-  swimmerIds: z.array(z.string().uuid()).min(1).max(4),
-});
+export const CreateLessonBodySchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+    durationMinutes: LessonDurationMinutesSchema,
+    locationId: z.string().uuid(),
+    swimmerIds: z.array(z.string().uuid()).min(1).max(4),
+  })
+  .superRefine((value, ctx) => {
+    // ADR 043 length-for-group rule — parent-only. The handler re-checks
+    // the household's allow_four_kid_lessons flag before pricing. Guard
+    // against counts the base .min(1).max(4) will reject so this
+    // refinement doesn't blow up on out-of-range input.
+    const count = value.swimmerIds.length;
+    if (count < 1 || count > 4) return;
+    if (!isParentBookableLength(value.durationMinutes, count as 1 | 2 | 3 | 4)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["durationMinutes"],
+        params: { tag: "invalid_length_for_group_size" },
+        message: `A ${count}-swimmer lesson can't be ${value.durationMinutes} minutes.`,
+      });
+    }
+  });
 export type CreateLessonBody = z.infer<typeof CreateLessonBodySchema>;
 
 // Coach-only query flag that disables the min-advance notice filter on
@@ -1169,15 +1187,30 @@ export const BATCH_LESSON_MAX = 20;
 export const BatchModeSchema = z.enum(["manual", "weekly"]);
 export type BatchMode = z.infer<typeof BatchModeSchema>;
 
-export const BatchPickSchema = z.object({
-  startsAt: z.string().datetime({ offset: true }),
-  durationMinutes: LessonDurationMinutesSchema,
-  // Per-pick swimmers (ADR 030 phase 2 update). Each pick captures the
-  // swimmer set the parent chose at tap time, so a Multiple batch can
-  // interleave different kids and the server books each lesson against
-  // the pick's own list rather than a batch-wide one.
-  swimmerIds: z.array(z.string().uuid()).min(1).max(4),
-});
+export const BatchPickSchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+    durationMinutes: LessonDurationMinutesSchema,
+    // Per-pick swimmers (ADR 030 phase 2 update). Each pick captures the
+    // swimmer set the parent chose at tap time, so a Multiple batch can
+    // interleave different kids and the server books each lesson against
+    // the pick's own list rather than a batch-wide one.
+    swimmerIds: z.array(z.string().uuid()).min(1).max(4),
+  })
+  .superRefine((value, ctx) => {
+    // ADR 043 length-for-group rule — per-pick parent-only check. Guard
+    // against counts the base .min(1).max(4) rejects.
+    const count = value.swimmerIds.length;
+    if (count < 1 || count > 4) return;
+    if (!isParentBookableLength(value.durationMinutes, count as 1 | 2 | 3 | 4)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["durationMinutes"],
+        params: { tag: "invalid_length_for_group_size" },
+        message: `A ${count}-swimmer lesson can't be ${value.durationMinutes} minutes.`,
+      });
+    }
+  });
 export type BatchPick = z.infer<typeof BatchPickSchema>;
 
 // Shape of each returned pick in the preview response. `index` is the

@@ -24,6 +24,7 @@ import {
   balanceDisplayType,
   BalanceHistoryQuerySchema,
   CheckoutSessionBodySchema,
+  hourlyRateCents,
   type BalanceHistoryEntry,
   type BalanceHistoryQuery,
   type BalanceHistoryResponse,
@@ -35,6 +36,7 @@ import {
 import { db } from "../db/client";
 import { householdBalanceLedger } from "../db/schema";
 import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
+import { loadHouseholdPricing } from "../lib/householdPricing";
 import { isPackageTier } from "../lib/ledgerFieldTypes";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -44,7 +46,11 @@ import { requireParent } from "../middleware/requireParent";
 import { requireUser } from "../middleware/requireUser";
 import { validate } from "../middleware/validate";
 import { getHouseholdBalance } from "../services/balance";
-import { createCheckoutSession } from "../services/stripe";
+import {
+  createCheckoutSession,
+  FourKidLessonsNotAllowedError,
+  InvalidPackageGroupError,
+} from "../services/stripe";
 
 export const paymentsRouter = Router();
 export const balanceRouter = Router();
@@ -62,18 +68,34 @@ paymentsRouter.post(
   asyncHandler(async (req, res) => {
     const body = req.body as CheckoutSessionBody;
 
-    const result = await createCheckoutSession({
-      householdId: req.householdId,
-      actorId: req.profile.id,
-      siteUrl: getEnv().siteUrl,
-      body,
-    });
+    try {
+      const result = await createCheckoutSession({
+        householdId: req.householdId,
+        actorId: req.profile.id,
+        siteUrl: getEnv().siteUrl,
+        body,
+      });
 
-    const response: CheckoutSessionResponse = {
-      url: result.url,
-      sessionId: result.sessionId,
-    };
-    res.status(201).json(response);
+      const response: CheckoutSessionResponse = {
+        url: result.url,
+        sessionId: result.sessionId,
+      };
+      res.status(201).json(response);
+    } catch (err) {
+      if (err instanceof InvalidPackageGroupError) {
+        res.status(422).json({
+          error: "invalid_package_group",
+          expectedSwimmerCount: err.expectedSwimmerCount,
+          requestedSwimmerCount: err.requestedSwimmerCount,
+        });
+        return;
+      }
+      if (err instanceof FourKidLessonsNotAllowedError) {
+        res.status(422).json({ error: "four_kid_lessons_not_allowed" });
+        return;
+      }
+      throw err;
+    }
   }),
 );
 
@@ -86,10 +108,22 @@ balanceRouter.get(
   requireHouseholdMember,
   validate({}),
   asyncHandler(async (req, res) => {
-    const balanceCents = await getHouseholdBalance(req.householdId);
+    const [balanceCents, pricing] = await Promise.all([
+      getHouseholdBalance(req.householdId),
+      loadHouseholdPricing(req.householdId),
+    ]);
+    // ADR 043: the balance card "≈ N hours" line uses the family's
+    // effective-group hourly rate so the hours reflect what they actually
+    // buy. The grid below uses priceForLesson directly per cell.
     const response: BalanceResponse = {
       balanceCents,
-      approximatePrivateHours: approximatePrivateHours(balanceCents),
+      approximatePrivateHours: approximatePrivateHours(
+        balanceCents,
+        hourlyRateCents(pricing.effectiveUsualGroupSize),
+      ),
+      effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
+      alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
+      allowFourKidLessons: pricing.allowFourKidLessons,
     };
     res.json(response);
   }),
@@ -240,6 +274,7 @@ balanceRouter.get(
           createdAt: row.createdAt.toISOString(),
           displayType: balanceDisplayType({
             entryType: row.entryType,
+            amountCents: row.amountCents,
             reason: row.reason,
             lessonStartsAt: meta?.lessonStartsAt ?? null,
             lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,

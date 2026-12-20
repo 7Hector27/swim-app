@@ -31,6 +31,9 @@ const HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 const BASE_BALANCE: BalanceResponse = {
   balanceCents: 10_000, // $100
   approximatePrivateHours: 0.5,
+  effectiveUsualGroupSize: 1,
+  alwaysChargeOneKidRate: false,
+  allowFourKidLessons: false,
 };
 
 const BASE_HISTORY: BalanceHistoryResponse = {
@@ -222,7 +225,7 @@ describe("Adjust balance modal — successful save updates the headline balance"
     });
     mockRefreshBalance.mockResolvedValue({
       ok: true,
-      data: { balanceCents: 12_500, approximatePrivateHours: 0.5 },
+      data: { balanceCents: 12_500, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false },
     });
 
     renderDetail();

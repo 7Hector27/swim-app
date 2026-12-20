@@ -18,14 +18,21 @@ export type {
   LedgerTone,
 } from "./lib/balanceHistoryView";
 
-export type { PackagePriceResult } from "./lib/pricing";
+export type { PackagePriceResult, HouseholdGroupInput } from "./lib/pricing";
 export {
   SWIMMER_COUNTS,
   PACKAGE_TIERS,
+  LESSON_DURATION_MINUTES_ORDERED,
+  LENGTHS_ALLOWED_BY_GROUP,
   hourlyRateCents,
   priceForLesson,
   packagePrice,
   approximatePrivateHours,
+  effectiveUsualGroupSize,
+  isParentBookableLength,
+  lessonsCoveredBy,
+  shortestAllowedLength,
+  clampSwimmerCount,
 } from "./lib/pricing";
 
 export type {
@@ -231,6 +238,10 @@ export type {
   TransferOwnershipBody,
   PendingInvite,
   ListInviteResponse,
+  CoachUpdateHouseholdBillingBody,
+  HouseholdBillingSummary,
+  CoachLegacyHoursImportBody,
+  CoachLegacyHoursImportResponse,
 } from "./schemas/households";
 export {
   HouseholdRoleSchema,
@@ -242,6 +253,10 @@ export {
   TransferOwnershipBodySchema,
   PendingInviteSchema,
   ListInviteResponseSchema,
+  CoachUpdateHouseholdBillingBodySchema,
+  HouseholdBillingSummarySchema,
+  CoachLegacyHoursImportBodySchema,
+  CoachLegacyHoursImportResponseSchema,
 } from "./schemas/households";
 
 export type { InviteStatus, InviteStatusResponse, GenerateInviteResponse, AcceptInviteResponse } from "./schemas/invites";

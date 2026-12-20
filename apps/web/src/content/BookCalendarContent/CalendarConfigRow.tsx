@@ -35,6 +35,14 @@ interface Props {
   closedLocationIds?: ReadonlySet<string>;
   durationMinutes: 30 | 45 | 60;
   swimmerIds: string[];
+  // ADR 043 parent length-for-group rule. Durations outside the set
+  // render disabled with a hint under the chips. When undefined the
+  // UI treats every duration as allowed (fallback for tests that
+  // don't exercise the rule).
+  allowedLengths?: ReadonlySet<30 | 45 | 60>;
+  // Family-level opt-in gate. False = parent can't book a 4-swimmer
+  // lesson here; show "message Coach Jason" copy when swimmerIds hits 4.
+  allowFourKidLessons?: boolean;
   // Nonce that increments every time the parent asks us to replay the
   // "no swimmer picked" feedback. Each new value re-fires the scroll +
   // highlight + focus side effects so repeated taps on Confirm or Review
@@ -69,6 +77,59 @@ const CHIP_INACTIVE = "border-border text-text hover:bg-surface-soft";
 // animation cleanly, respecting prefers-reduced-motion via the CSS
 // transition-shadow + motion-reduce guard below.
 const HIGHLIGHT_MS = 1600;
+
+// Hint under the duration chips explaining the parent-only
+// length-for-group rule (ADR 043). The copy mirrors the shared
+// LENGTHS_ALLOWED_BY_GROUP table plus the 4-swimmer gate.
+function LengthForGroupHint({
+  swimmerCount,
+  allowFourKidLessons,
+}: {
+  swimmerCount: number;
+  allowFourKidLessons: boolean;
+}) {
+  if (swimmerCount === 2) {
+    return (
+      <p
+        className="text-xs text-text-secondary mt-2"
+        data-testid="length-for-group-hint"
+      >
+        With 2 swimmers you can book 45 or 60 min.
+      </p>
+    );
+  }
+  if (swimmerCount === 3) {
+    return (
+      <p
+        className="text-xs text-text-secondary mt-2"
+        data-testid="length-for-group-hint"
+      >
+        3 swimmers: 60 min only.
+      </p>
+    );
+  }
+  if (swimmerCount >= 4) {
+    if (!allowFourKidLessons) {
+      return (
+        <p
+          className="text-xs text-text-secondary mt-2"
+          data-testid="length-for-group-hint"
+        >
+          4-swimmer lessons are by arrangement. Message Coach Jason to set one up.
+        </p>
+      );
+    }
+    return (
+      <p
+        className="text-xs text-text-secondary mt-2"
+        data-testid="length-for-group-hint"
+      >
+        4 swimmers: 60 min only.
+      </p>
+    );
+  }
+  return null;
+}
 
 function CheckIcon() {
   return (
@@ -114,6 +175,8 @@ export default function CalendarConfigRow({
   closedLocationIds,
   durationMinutes,
   swimmerIds,
+  allowedLengths,
+  allowFourKidLessons = true,
   swimmerErrorNonce,
   swimmerLabel = "Who\u2019s swimming",
   durationLabel = "Length",
@@ -244,18 +307,28 @@ export default function CalendarConfigRow({
       >
         <p className={LABEL}>{durationLabel}</p>
         <div className="flex flex-wrap gap-2">
-          {DURATIONS.map((minutes) => (
-            <button
-              key={minutes}
-              type="button"
-              onClick={() => onDurationChange(minutes)}
-              disabled={isLoading}
-              className={`${CHIP_BASE} ${durationMinutes === minutes ? CHIP_ACTIVE : CHIP_INACTIVE}`}
-            >
-              {minutes} min
-            </button>
-          ))}
+          {DURATIONS.map((minutes) => {
+            const lengthBlocked =
+              allowedLengths !== undefined && !allowedLengths.has(minutes);
+            return (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => onDurationChange(minutes)}
+                disabled={isLoading || lengthBlocked}
+                aria-disabled={lengthBlocked}
+                data-blocked={lengthBlocked ? "true" : undefined}
+                className={`${CHIP_BASE} ${durationMinutes === minutes ? CHIP_ACTIVE : CHIP_INACTIVE}`}
+              >
+                {minutes} min
+              </button>
+            );
+          })}
         </div>
+        <LengthForGroupHint
+          swimmerCount={swimmerIds.length}
+          allowFourKidLessons={allowFourKidLessons}
+        />
       </div>
 
       {showPoolRow && (

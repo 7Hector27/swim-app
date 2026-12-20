@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { formatDollars } from "@/lib/formatDollars";
 import { siteLinks } from "@/lib/siteLinks";
+import FaqLengthsGrid from "./FaqLengthsGrid";
 
 import {
   FAQ_PRICING_ROWS,
@@ -107,15 +108,21 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "How long is a lesson, and what does it cost?",
     answer: (
       <p className={txt}>
-        Book 30, 45 or 60 minutes. Lessons are {formatDollars(PRIVATE_HOURLY_CENTS)}/hour, billed by
-        the minute: {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
-        {formatDollars(LESSON_45_MIN_CENTS)} for 45. Two prepaid packages save you money and never
-        expire: <strong>Cannonball</strong> (pay {formatDollars(PACKAGE_10H_PRICE_CENTS)}, get{" "}
-        {formatDollars(PACKAGE_10H_CREDIT_CENTS)} of lesson credit, 10% off) and{" "}
-        <strong>Deep End</strong> (pay {formatDollars(PACKAGE_20H_PRICE_CENTS)}, get{" "}
-        {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of lesson credit, 20% off). Credit never expires.
+        Book 30, 45 or 60 minutes. Lessons are {formatDollars(PRIVATE_HOURLY_CENTS)}/hour for one
+        swimmer, billed by the minute: {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
+        {formatDollars(LESSON_45_MIN_CENTS)} for 45. Prices for 2 or more kids from the same
+        household are in &ldquo;Do you teach group lessons?&rdquo; below. Two prepaid packages save
+        you money and never expire: <strong>Cannonball</strong> (pay{" "}
+        {formatDollars(PACKAGE_10H_PRICE_CENTS)}, get {formatDollars(PACKAGE_10H_CREDIT_CENTS)} of
+        lesson credit, 10% off) and <strong>Deep End</strong> (pay{" "}
+        {formatDollars(PACKAGE_20H_PRICE_CENTS)}, get {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of
+        lesson credit, 20% off). Credit never expires.
       </p>
     ),
+  },
+  {
+    question: "Which lesson lengths work for which group sizes?",
+    answer: <FaqLengthsGrid />,
   },
   {
     question: "How does the balance work?",

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FAQ mock: lesson lengths by group size</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<style>
+  /* Mock colors only. Build with the app's own tokens. */
+  :root { --surface: #ffffff; --page: #F5F7FB; --border: #D9DFEC; --text: #141B2D; --text-2: #4A5470; --muted: #8A93A8; --accent: #1F45F0; --accent-tint: #E3E9FD; }
+  body { margin: 0; padding: 24px; background: var(--page); color: var(--text); font-family: Figtree, system-ui, sans-serif; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 620px; margin: 0 auto; }
+  .q { font-size: 15px; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+  .lead { font-size: 14px; color: var(--text-2); margin: 0 0 14px; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 6px; font-size: 14px; }
+  .head { text-align: center; color: var(--text-2); font-size: 13px; padding-bottom: 4px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+  .row i { font-size: 16px; color: var(--text-2); }
+  .yes { background: var(--accent-tint); border-radius: 8px; padding: 10px 4px; text-align: center; color: var(--accent); }
+  .yes i { font-size: 16px; }
+  .price { font-size: 12px; }
+  .no { border: 1px dashed #B8C0D2; border-radius: 8px; padding: 10px 4px; text-align: center; color: var(--muted); }
+  .ask { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 4px; text-align: center; color: var(--accent); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 12px; color: var(--text-2); }
+  .legend i { color: var(--accent); vertical-align: -2px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="q">Which lesson lengths work for which group sizes?</div>
+  <p class="lead">Siblings from the same family can share a lesson. Here's what you can book online.</p>
+  <div class="grid">
+    <div></div><div class="head">30 min</div><div class="head">45 min</div><div class="head">60 min</div>
+
+    <div class="row"><i class="ti ti-user"></i>1 swimmer</div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$60</div></div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$90</div></div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$120</div></div>
+
+    <div class="row"><i class="ti ti-users"></i>2 swimmers</div>
+    <div class="no"><i class="ti ti-minus"></i></div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$120</div></div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$160</div></div>
+
+    <div class="row"><i class="ti ti-users-group"></i>3 swimmers</div>
+    <div class="no"><i class="ti ti-minus"></i></div>
+    <div class="no"><i class="ti ti-minus"></i></div>
+    <div class="yes"><i class="ti ti-check"></i><div class="price">$216</div></div>
+
+    <div class="row"><i class="ti ti-users-plus"></i>4 swimmers</div>
+    <div class="no"><i class="ti ti-minus"></i></div>
+    <div class="no"><i class="ti ti-minus"></i></div>
+    <div class="ask"><i class="ti ti-message-circle"></i><div class="price">$288</div></div>
+  </div>
+  <div class="legend">
+    <span><i class="ti ti-check"></i> Book online</span>
+    <span><i class="ti ti-message-circle"></i> By arrangement, message Coach Jason</span>
+    <span><i class="ti ti-minus" style="color:#8A93A8"></i> Not available</span>
+  </div>
+</div>
+</body>
+</html>

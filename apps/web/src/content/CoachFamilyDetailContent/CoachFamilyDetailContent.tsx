@@ -9,6 +9,7 @@ import type {
   CashOutBreakdown,
   CoachSwimmer,
   HomePoolHideBlockedBody,
+  HouseholdBillingSummary,
   League,
   LessonLocation,
   NeedsManualRefundJob,
@@ -29,8 +30,10 @@ import {
   submitCoachAdjustmentAction,
   unhideCoachFamilyHomePoolAction,
 } from "./actions";
+import BillingSettingsCard from "./BillingSettingsCard";
 import HomePoolDialog from "./HomePoolDialog";
 import HomePoolHideBlockedDialog from "./HomePoolHideBlockedDialog";
+import LegacyHoursDialog from "./LegacyHoursDialog";
 
 const LOW_BALANCE_THRESHOLD_CENTS = 6_000;
 
@@ -54,6 +57,10 @@ interface Props {
   // instead of crashing the whole page. Optional for pre-ADR-040 test
   // fixtures that don't need the section (defaults to an empty ok list).
   initialHomePools?: { ok: true; data: LessonLocation[] } | { ok: false };
+  // ADR 043: billing settings (per-family toggles + derived effective
+  // group). Optional for pre-ADR-043 test fixtures; when absent the
+  // Billing settings card + legacy-hours action are hidden.
+  initialBilling?: { ok: true; data: HouseholdBillingSummary } | { ok: false };
 }
 
 const LEAGUE_LABELS: Record<League, string> = {
@@ -103,6 +110,9 @@ export default function CoachFamilyDetailContent(props: Props) {
   );
   const [cashOutOpen, setCashOutOpen] = useState(false);
   const [markHandledForJobId, setMarkHandledForJobId] = useState<string | null>(null);
+  const [legacyHoursOpen, setLegacyHoursOpen] = useState(false);
+  const billing =
+    props.initialBilling?.ok === true ? props.initialBilling.data : null;
 
   // Home pools (ADR 040) — client-managed list. We hot-swap rows on
   // create/patch/hide so the page doesn't need a server refresh.
@@ -374,6 +384,14 @@ export default function CoachFamilyDetailContent(props: Props) {
           >
             Adjust balance
           </button>
+          <button
+            type="button"
+            onClick={() => setLegacyHoursOpen(true)}
+            data-testid="legacy-hours-open"
+            className="min-h-[44px] px-4 rounded-full border-2 border-button-outline text-button-outline text-sm font-bold"
+          >
+            Add old-package hours
+          </button>
           {balance.balanceCents > 0 && (
             <button
               type="button"
@@ -386,6 +404,38 @@ export default function CoachFamilyDetailContent(props: Props) {
           )}
         </div>
       </section>
+
+      {billing ? (
+        <BillingSettingsCard
+          householdId={props.householdId}
+          initial={billing}
+        />
+      ) : props.initialBilling?.ok === false ? (
+        <InlineError
+          message="Couldn't load billing settings."
+          reloadOnRetry
+        />
+      ) : null}
+
+      <LegacyHoursDialog
+        open={legacyHoursOpen}
+        householdId={props.householdId}
+        onClose={() => setLegacyHoursOpen(false)}
+        onSuccess={async (newBalanceCents) => {
+          setLegacyHoursOpen(false);
+          setBalance((prev) => ({ ...prev, balanceCents: newBalanceCents }));
+          const refreshed = await refreshFamilyBalanceAction(props.householdId);
+          if (refreshed.ok) setBalance(refreshed.data);
+          const historyReload = await fetchMoreFamilyHistoryAction(
+            props.householdId,
+            "",
+          );
+          if (historyReload.ok) {
+            setEntries(historyReload.data.entries);
+            setNextCursor(historyReload.data.nextCursor);
+          }
+        }}
+      />
 
       <section
         aria-label="Swimmers"

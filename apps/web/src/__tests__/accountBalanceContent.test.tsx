@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 // Mock the server actions so the render doesn't try to reach the DB.
 // Checkout + history actions are not exercised in these tests — they
@@ -42,7 +42,7 @@ describe("AccountBalanceContent — balance card", () => {
   it("renders the balance in dollars with the approximate hours line", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 24_000, approximatePrivateHours: 2 }}
+        balance={{ balanceCents: 24_000, approximatePrivateHours: 2, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -77,7 +77,7 @@ describe("AccountBalanceContent — hours line threshold", () => {
   it("at $45 (below one 30-minute lesson) shows the 'not quite enough' copy, not an hours estimate", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 4_500, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 4_500, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -94,7 +94,7 @@ describe("AccountBalanceContent — hours line threshold", () => {
   it("at $60 (exactly one 30-minute lesson) shows ≈ 0.5 hours", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5 }}
+        balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -115,7 +115,7 @@ describe("AccountBalanceContent — hours line threshold", () => {
   it("at $130 (one 60-minute lesson plus change) shows ≈ 1 hour, floored", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 13_000, approximatePrivateHours: 1 }}
+        balance={{ balanceCents: 13_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -134,7 +134,7 @@ describe("AccountBalanceContent — history signs", () => {
   it("renders a package_purchase row with a + prefix (money arriving)", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 10_800, approximatePrivateHours: 1 }}
+        balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={{
           entries: [
             {
@@ -173,7 +173,7 @@ describe("AccountBalanceContent — history signs", () => {
   it("renders a lesson_charge with a bare - prefix (money leaving)", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={{
           entries: [
             {
@@ -209,7 +209,7 @@ describe("AccountBalanceContent — history signs", () => {
   it("renders a refund_to_balance with a + prefix", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5 }}
+        balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={{
           entries: [
             {
@@ -245,7 +245,7 @@ describe("AccountBalanceContent — history signs", () => {
   it("shows the empty-state copy when there are no entries", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -260,7 +260,7 @@ describe("AccountBalanceContent — topup result banner", () => {
   it("shows the success banner when topupState is 'success'", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 10_800, approximatePrivateHours: 1 }}
+        balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState="success"
@@ -273,7 +273,7 @@ describe("AccountBalanceContent — topup result banner", () => {
   it("shows the cancelled banner when topupState is 'cancelled'", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState="cancelled"
@@ -285,25 +285,32 @@ describe("AccountBalanceContent — topup result banner", () => {
   });
 });
 
-describe("AccountBalanceContent — package swimmer-count highlight", () => {
-  it("marks the household's active swimmer count as the default on every package card", () => {
+describe("AccountBalanceContent — package group lock (ADR 043)", () => {
+  it("renders the two package tiles at the household's effective group only — no swimmer-count radiogroup", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{
+          balanceCents: 0,
+          approximatePrivateHours: 0,
+          effectiveUsualGroupSize: 2,
+          alwaysChargeOneKidRate: false,
+          allowFourKidLessons: false,
+        }}
         initialHistory={emptyHistory}
         activeSwimmerCount={2}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
     );
-    // Each package card (Cannonball + Deep End) renders its own
-    // swimmer-count radiogroup with the household's count pre-checked.
-    const groups = screen.getAllByRole("radiogroup", { name: /Swimmer count for/i });
-    expect(groups.length).toBe(2);
-    for (const group of groups) {
-      const selected = within(group).getByRole("radio", { checked: true });
-      expect(selected.textContent?.trim()).toBe("2");
-    }
+    // The package cards used to carry their own swimmer-count picker.
+    // ADR 043 locks packages to the family's effectiveUsualGroupSize,
+    // so the picker is gone; each tile labels its group inline instead.
+    expect(
+      screen.queryAllByRole("radiogroup", { name: /Swimmer count for/i }),
+    ).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: /^Cannonball$/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Deep End$/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/2-kid/i).length).toBeGreaterThan(0);
   });
 });
 
@@ -311,7 +318,7 @@ describe("AccountBalanceContent — resume-booking banner", () => {
   it("shows the resume-aware status copy when resumeBookingReturnTo is set", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}
@@ -327,7 +334,7 @@ describe("AccountBalanceContent — resume-booking banner", () => {
   it("does not render the resume banner when resumeBookingReturnTo is null", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0 }}
+        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
         activeSwimmerCount={1}
         topupState={null}

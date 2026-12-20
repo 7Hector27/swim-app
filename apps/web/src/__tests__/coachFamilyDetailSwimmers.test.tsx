@@ -33,6 +33,9 @@ const HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 const BASE_BALANCE: BalanceResponse = {
   balanceCents: 10_000,
   approximatePrivateHours: 0.5,
+  effectiveUsualGroupSize: 1,
+  alwaysChargeOneKidRate: false,
+  allowFourKidLessons: false,
 };
 const BASE_HISTORY: BalanceHistoryResponse = { entries: [], nextCursor: null };
 

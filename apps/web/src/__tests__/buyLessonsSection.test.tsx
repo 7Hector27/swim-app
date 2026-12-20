@@ -27,7 +27,16 @@ const emptyHistory = { entries: [], nextCursor: null };
 function renderAt(swimmerCount: 1 | 2 | 3 | 4 = 1) {
   render(
     <AccountBalanceContent
-      balance={{ balanceCents: 10_000, approximatePrivateHours: 0.5 }}
+      balance={{
+        balanceCents: 10_000,
+        approximatePrivateHours: 0.5,
+        // ADR 043: BuyLessonsSection now defaults the swimmer-count pill
+        // to the balance's effectiveUsualGroupSize (what the family
+        // normally books), not to the active-swimmer count prop.
+        effectiveUsualGroupSize: swimmerCount,
+        alwaysChargeOneKidRate: false,
+        allowFourKidLessons: swimmerCount === 4,
+      }}
       initialHistory={emptyHistory}
       activeSwimmerCount={swimmerCount}
       topupState={null}
@@ -45,14 +54,14 @@ beforeEach(() => {
 });
 
 describe("Buy single lessons — quantity-aware form", () => {
-  it("renders the summary line 'N × D-minute lessons for S swimmer' alongside the Total figure", () => {
+  it("renders the summary line 'N × D-minute <group> lesson(s)' alongside the Total figure (ADR 043 copy)", () => {
     renderAt(1);
     // Default: 30-minute, 1 swimmer, quantity 1 → $60.00. The redesign
     // splits the summary narrative from the big Total figure so the
     // two live in separate elements. Assert both.
     const summary = screen.getByTestId("buy-lessons-total");
     expect(summary.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "1 × 30-minute lesson for 1 swimmer",
+      "1 × 30-minute private lesson",
     );
     expect(screen.getByText("$60.00")).toBeInTheDocument();
   });
@@ -64,7 +73,7 @@ describe("Buy single lessons — quantity-aware form", () => {
     fireEvent.change(input, { target: { value: "4" } });
     // 4 × 45 min × 1 swimmer × $120/h = $360
     expect(screen.getByTestId("buy-lessons-total").textContent).toMatch(
-      /4 × 45-minute lessons for 1 swimmer/,
+      /4 × 45-minute private lessons/,
     );
     expect(screen.getByText("$360.00")).toBeInTheDocument();
   });
