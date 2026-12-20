@@ -12,6 +12,7 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
 } from "./helpers";
@@ -21,7 +22,6 @@ import {
   bulkCancellations,
   householdAuditLog,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -151,15 +151,9 @@ beforeAll(async () => {
   parentA = await createTestUser("bulk-cancel-parentA");
   parentB = await createTestUser("bulk-cancel-parentB");
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id, name: lessonLocations.name })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true));
-  if (locs.length < 2) {
-    throw new Error("Need at least two active named pools in the local DB for bulk cancel tests");
-  }
-  primaryLocationId = locs[0]!.id;
-  secondaryLocationId = locs[1]!.id;
+  const pickedLocationIds = await pickActiveSharedLocationIds(2);
+  primaryLocationId = pickedLocationIds[0]!;
+  secondaryLocationId = pickedLocationIds[1]!;
 
   const [sA] = await adminDb()
     .insert(swimmers)

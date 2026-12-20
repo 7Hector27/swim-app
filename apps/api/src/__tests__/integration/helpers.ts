@@ -12,8 +12,10 @@ import {
   householdBalanceLedger,
   householdMembers,
   households,
+  lessonLocations,
   lessons,
   meetSwims,
+  poolClosuresYearly,
   profiles,
   standardSets,
   swimmerClubs,
@@ -24,8 +26,10 @@ import {
   PAYMENTS_REFUND_VERSION,
   PRIVACY_VERSION,
   TERMS_VERSION,
+  yearlyClosureCoversDate,
 } from "@swim-app/shared";
 import { __settlePendingCoachAlertsForTests } from "../../lib/lessonApproval";
+import { getDateInLA } from "../../lib/slots";
 
 // All env vars are validated in setup.ts before any test code runs.
 // These getters use non-null assertions since setup.ts guarantees presence.
@@ -68,6 +72,62 @@ export async function closeAdminDb(): Promise<void> {
     adminPool = null;
     adminDbSingleton = null;
   }
+}
+
+// Returns active shared pools (household_id IS NULL) that are NOT covered
+// by a yearly closure on today's LA calendar date, ordered by priority
+// then name for determinism. Tests should prefer this over selecting
+// `.limit(1)` from lesson_locations directly: the seeded Egret Park has
+// a Nov 1 to Feb 28 yearly closure (migration 0110), and tests that just
+// take the first shared pool bump into "no slot within 10 weeks" the
+// moment the calendar rolls into that window. Filtering the closed pool
+// out at the fixture level keeps the slot-pickers honest and makes the
+// tests independent of when they run.
+export async function pickActiveSharedLocationIds(count: number): Promise<string[]> {
+  const today = getDateInLA(new Date());
+  const rows = await adminDb()
+    .select({
+      id: lessonLocations.id,
+      priority: lessonLocations.priority,
+      name: lessonLocations.name,
+      startMonth: poolClosuresYearly.startMonth,
+      startDay: poolClosuresYearly.startDay,
+      endMonth: poolClosuresYearly.endMonth,
+      endDay: poolClosuresYearly.endDay,
+    })
+    .from(lessonLocations)
+    .leftJoin(poolClosuresYearly, eq(poolClosuresYearly.locationId, lessonLocations.id))
+    .where(
+      sql`${lessonLocations.isActive} = true AND ${lessonLocations.householdId} IS NULL`,
+    );
+
+  const closedToday = new Set<string>();
+  for (const row of rows) {
+    if (row.startMonth === null || row.startDay === null || row.endMonth === null || row.endDay === null) continue;
+    const rule = {
+      startMonth: row.startMonth,
+      startDay: row.startDay,
+      endMonth: row.endMonth,
+      endDay: row.endDay,
+    };
+    if (yearlyClosureCoversDate(rule, today)) closedToday.add(row.id);
+  }
+
+  const seen = new Set<string>();
+  const open: Array<{ id: string; priority: number; name: string }> = [];
+  for (const row of rows) {
+    if (seen.has(row.id) || closedToday.has(row.id)) continue;
+    seen.add(row.id);
+    open.push({ id: row.id, priority: row.priority, name: row.name });
+  }
+  open.sort((left, right) => (left.priority - right.priority) || left.name.localeCompare(right.name));
+
+  if (open.length < count) {
+    throw new Error(
+      `pickActiveSharedLocationIds: needed ${count} shared pool(s) open on ${today}, found ${open.length}`,
+    );
+  }
+  return open.slice(0, count).map((row) => row.id);
 }
 
 /**

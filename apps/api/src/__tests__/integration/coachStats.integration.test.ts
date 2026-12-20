@@ -24,12 +24,12 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
 } from "./helpers";
 import {
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -114,12 +114,7 @@ beforeAll(async () => {
   await makeCoach(coach.userId);
   parent = await createTestUser("coach-stats-parent");
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true))
-    .limit(1);
-  locationId = locs[0]!.id;
+  locationId = (await pickActiveSharedLocationIds(1))[0]!;
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
