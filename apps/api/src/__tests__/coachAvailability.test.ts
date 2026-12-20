@@ -83,6 +83,11 @@ const namedLocationRow = {
   householdId: null as string | null,
   isActive: true,
   priority: 1,
+  isDefaultHomePool: false,
+  approvalStatus: "approved" as const,
+  approvalReason: null as string | null,
+  driveTimeFailedAt: null as Date | null,
+  driveTimeFailedReason: null as string | null,
   createdAt: now,
   updatedAt: now,
 };

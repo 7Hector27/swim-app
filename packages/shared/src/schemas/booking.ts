@@ -5,6 +5,16 @@ import { isQuarterHour } from "../lib/quarterHour";
 
 // ── Lesson location ───────────────────────────────────────────────────────────
 
+// ADR 044. 'approved' is the default for coach-created rows and for
+// parent-added rows that auto-qualify (minimum google drive to a shared
+// pool within the coach's max_family_pool_drive_minutes setting).
+// 'pending' is parent-added rows beyond that limit — coach approves on
+// the family page. 'rejected' is visible to the family with the reason
+// but filtered out of the booking resolver. Shared pools are always
+// 'approved' (DB CHECK).
+export const PoolApprovalStatusSchema = z.enum(["approved", "pending", "rejected"]);
+export type PoolApprovalStatus = z.infer<typeof PoolApprovalStatusSchema>;
+
 export const LessonLocationSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -22,6 +32,13 @@ export const LessonLocationSchema = z.object({
   // resolver over the shared top-priority pool on that family's booking
   // flows. At most one active per household (partial unique index).
   isDefaultHomePool: z.boolean(),
+  // ADR 044.
+  approvalStatus: PoolApprovalStatusSchema,
+  approvalReason: z.string().nullable(),
+  // Last drive-time compute failure for this pool (if any). The UI shows
+  // a "Drive times unavailable — retry" chip when set. Cleared on a
+  // successful recompute.
+  driveTimeFailedAt: z.string().datetime({ offset: true }).nullable(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
 
@@ -70,6 +87,52 @@ export const HomePoolHideBlockedBodySchema = z.object({
   lessons: z.array(HomePoolHideBlockedLessonSchema),
 });
 export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
+
+// ADR 044 — parent-added home pool routes. The parent POSTs name + address;
+// the server calls Google Routes BEFORE opening the transaction, uses the
+// min drive to any shared pool to decide approval_status, and rejects the
+// create with 422 if Google can't route to the address at all.
+export const CreateParentHomePoolBodySchema = z.object({
+  name: z.string().min(1),
+  address: z.string().min(1),
+  city: z.string().min(1),
+  state: z.string().min(1).max(2).default("CA"),
+  zip: z.string().min(1),
+  isDefault: z.boolean().default(false),
+});
+export type CreateParentHomePoolBody = z.infer<typeof CreateParentHomePoolBodySchema>;
+
+export const ParentHomePoolCreateResponseSchema = z.object({
+  pool: LessonLocationSchema,
+  // Null when no active shared pool exists to measure against (rare — a
+  // fresh install) or when Google skipped the pair. The slot engine
+  // falls back to the 30-min default in that case and the pool stays
+  // pending.
+  driveMinutesToNearestSharedPool: z.number().int().min(0).nullable(),
+});
+export type ParentHomePoolCreateResponse = z.infer<typeof ParentHomePoolCreateResponseSchema>;
+
+// Rename-only patch for parents. Address edits are deferred (coach-only).
+export const PatchParentHomePoolBodySchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    isDefault: z.boolean().optional(),
+  })
+  .strict();
+export type PatchParentHomePoolBody = z.infer<typeof PatchParentHomePoolBodySchema>;
+
+// Coach approve/reject body (ADR 044). Reject requires a reason that is
+// shown to the family in the rejection email + UI. Approve reason is
+// optional ("looks fine, thanks") — captured in audit log but not emailed.
+export const ApproveParentHomePoolBodySchema = z
+  .object({ reason: z.string().max(500).optional() })
+  .strict();
+export type ApproveParentHomePoolBody = z.infer<typeof ApproveParentHomePoolBodySchema>;
+
+export const RejectParentHomePoolBodySchema = z
+  .object({ reason: z.string().min(1).max(500) })
+  .strict();
+export type RejectParentHomePoolBody = z.infer<typeof RejectParentHomePoolBodySchema>;
 
 export const CreateLocationBodySchema = z.object({
   name: z.string().min(1),

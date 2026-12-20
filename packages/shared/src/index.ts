@@ -319,10 +319,16 @@ export type {
 
 export type {
   LessonLocation,
+  PoolApprovalStatus,
   CreateHomePoolBody,
   PatchHomePoolBody,
   HomePoolHideBlockedLesson,
   HomePoolHideBlockedBody,
+  CreateParentHomePoolBody,
+  PatchParentHomePoolBody,
+  ParentHomePoolCreateResponse,
+  ApproveParentHomePoolBody,
+  RejectParentHomePoolBody,
   CreateLocationBody,
   PatchLocationBody,
   AvailabilityConfig,
@@ -416,10 +422,16 @@ export type {
 } from "./schemas/booking";
 export {
   LessonLocationSchema,
+  PoolApprovalStatusSchema,
   CreateHomePoolBodySchema,
   PatchHomePoolBodySchema,
   HomePoolHideBlockedLessonSchema,
   HomePoolHideBlockedBodySchema,
+  CreateParentHomePoolBodySchema,
+  PatchParentHomePoolBodySchema,
+  ParentHomePoolCreateResponseSchema,
+  ApproveParentHomePoolBodySchema,
+  RejectParentHomePoolBodySchema,
   CreateLocationBodySchema,
   PatchLocationBodySchema,
   AvailabilityConfigSchema,

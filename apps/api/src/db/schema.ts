@@ -1694,7 +1694,10 @@ export const lessonEmailOutbox = pgTable(
       "lesson_email_outbox_event_valid",
       // ADR 036 Phase 8 Part B: `balance_cashed_out` rides the same
       // household-scoped path as `balance_funded` and `balance_adjusted`.
-      sql`${table.event} IN ('booking_requested', 'lesson_confirmed', 'request_declined', 'request_expired', 'lesson_canceled', 'lesson_rescheduled', 'batch_booked', 'batch_approved', 'batch_canceled', 'coach_booking_request', 'coach_bulk_cancel', 'coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out')`,
+      // ADR 044: `parent_home_pool_decided` is the family-facing email
+      // Jason's approve/reject on a parent-added home pool triggers.
+      // Same household-scoped shape as the balance events.
+      sql`${table.event} IN ('booking_requested', 'lesson_confirmed', 'request_declined', 'request_expired', 'lesson_canceled', 'lesson_rescheduled', 'batch_booked', 'batch_approved', 'batch_canceled', 'coach_booking_request', 'coach_bulk_cancel', 'coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out', 'password_changed', 'coach_linked_swimmer', 'parent_home_pool_decided')`,
     ),
     check(
       "lesson_email_outbox_status_valid",
@@ -1733,7 +1736,7 @@ export const lessonEmailOutbox = pgTable(
       // ADR 036 Phase 8 Part B: balance_cashed_out joins the same
       // household-scoped carve-out.
       sql`(${table.payload} ? '_scrubbed_at')
-        OR (${table.event} IN ('coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out'))
+        OR (${table.event} IN ('coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out', 'password_changed', 'coach_linked_swimmer', 'parent_home_pool_decided'))
         OR ((CASE WHEN ${table.lessonId} IS NOT NULL THEN 1 ELSE 0 END)
           + (CASE WHEN ${table.batchId} IS NOT NULL THEN 1 ELSE 0 END)
           + (CASE WHEN ${table.bulkCancellationId} IS NOT NULL THEN 1 ELSE 0 END) = 1)`,
@@ -1752,7 +1755,7 @@ export const lessonEmailOutbox = pgTable(
       // ADR 036 Phase 8 Part B: balance_cashed_out is the same shape
       // (household_id set, bulk_cancellation_id null).
       sql`(${table.payload} ? '_scrubbed_at')
-        OR (${table.event} IN ('coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out'))
+        OR (${table.event} IN ('coach_account_deleted', 'balance_funded', 'balance_adjusted', 'balance_cashed_out', 'password_changed', 'coach_linked_swimmer', 'parent_home_pool_decided'))
         OR ((${table.bulkCancellationId} IS NULL) = (${table.householdId} IS NULL))`,
     ),
     // Partial index on (next_attempt_at) for the drain's hot path. Includes
