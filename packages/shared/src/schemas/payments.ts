@@ -64,6 +64,14 @@ export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 // effectiveUsualGroupSize (ADR 043) is what the parent balance card labels
 // off (private / 2-kid / 3-kid / 4-kid), and what the "See what this
 // covers" grid defaults to.
+//
+// alwaysChargeOneKidRate and allowFourKidLessons are this family's own
+// per-household flags, returned so the balance card can (a) explain in a
+// tooltip when every lesson is charged at the 1-swimmer rate and (b)
+// offer the 4-kid column in the coverage grid when the family is allowed
+// to self-book 4-kid lessons. They are not coach-only internals — they
+// describe the terms this family is billed under, and the parent sees
+// their effect on every lesson price regardless.
 export const BalanceResponseSchema = z.object({
   balanceCents: z.number().int(),
   approximatePrivateHours: z.number().nonnegative(),
