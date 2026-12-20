@@ -2,7 +2,11 @@
 
 Branch: `feature/pricing-update`. Approved by Hector 2026-12-19.
 
-## Approved changes (Hector's final list)
+> Source plan: `C:\Users\Hector\.claude\plans\frolicking-munching-crab.md`.
+> Hector's merged change list and the progress log live below. This doc is the
+> canonical in-tree copy so the plan survives a context clear.
+
+## Hector's final change list (overrides on the base plan)
 
 1. Balance card "See what this covers": show 60, 45 and 30 min for every group size. Don't hide lengths parents can't book — they're estimates.
 2. Labels say "private" for 1 and "2-kid", "3-kid", "4-kid" for 2/3/4. Not "sibling", not "semi-private".
@@ -12,95 +16,191 @@ Branch: `feature/pricing-update`. Approved by Hector 2026-12-19.
 6. No em dashes anywhere in new copy. Example replacement: "4 swimmers by arrangement. Ask your coach."
 7. After each migration, check `pnpm db:generate` reports no drift. Timeout. No stdin.
 
+Length-for-group rule (confirmed answer to D1):
+```
+1 kid  → 30, 45, 60
+2 kids → 45, 60
+3 kids → 60
+4 kids → 60   (gated on allow_four_kid_lessons)
+```
+Parent booking enforces this. Coach booking ignores it. Lives in shared pricing as `LENGTHS_ALLOWED_BY_GROUP` + `isParentBookableLength(duration, swimmerCount)`.
+
 Work-rule notes from Hector:
 - Backend commits as we go.
 - UI not committed until he reviews.
-- If context gets heavy, update this file, commit backend, and tell him.
+- If context gets heavy, update this file and commit backend before stopping.
 - At the end: run typecheck, lint, related tests, integration tests for booking and payments, web build. Then give him a phone + desktop click list.
 
-## Baseline (snapshot before any changes)
+## Context (from the approved plan)
 
-- Price matrix lives in `packages/shared/src/lib/pricing.ts`. 1/2/3/4 swimmers × 30/45/60 min, 12 price cells. Package tiers `cannonball` (10h, 10% off) and `deep_end` (20h, 20% off).
-- `households` table has only `id`, `name`, timestamps. **No pricing flags exist yet.** `apps/api/src/db/schema.ts:193-198`.
-- Lesson label is "private" / "semi-private" / "N swimmers". `packages/shared/src/lib/lessonTypeLabel.ts`.
-- Balance card hours line floors to 1-swimmer private hours only. `apps/web/src/content/AccountBalanceContent/AccountBalanceContent.tsx:199,219-226`.
-- Package checkout (`apps/api/src/routes/payments.ts` + `services/stripe/checkout.ts`) accepts any `swimmerCount` from the body without checking against household config.
-- Parent reschedule lives in `apps/api/src/routes/lessons.ts` around line 1799. Duration-change already reprices. No length-for-group check exists today.
-- Last migration applied is `0111_fancy_mulholland_black.sql`.
+Jason reset the rate card. We're moving from the current three-tier sibling discount (1=$120, 2=$180, 3=$198, 4=$216 per hour) to a new ladder (1=$120, 2=$160, 3=$216, 4=$288) where every quarter-hour lands on a whole dollar, there's no $148.50 edge case, and the model reads as a cleaner multiplier per swimmer. Two per-family billing rules come in with it: a toggle that forces the 1-kid rate for families like the Wans, and a toggle that gates 4-kid bookings (Jason's explicit OK). The "usual group size" driven off the family's active-swimmer count becomes the lens parents see packages and balance-coverage through. Coach booking stays unconstrained for length and group; parent booking gets length constraints by group size. Packages keep the same 10%/20% discounts, so the dollar amounts update automatically through the shared formula. The one real risk is old lessons: cancels, no-show undos and reschedules must not silently re-price them against the new card.
+
+User-confirmed choices:
+- Re-price basis: derive from stored charge (pro-rate on duration change; mirror the refund amount on no-show undo).
+- 1-kid-rate override applies on coach-booked lessons too.
+- New ledger entry type is `legacy_hours_import`.
+
+## New rate card
+
+| kids | 30 min | 45 min | 60 min | 10-hr credit / price | 20-hr credit / price |
+|------|--------|--------|--------|----------------------|----------------------|
+| 1    | 6000   | 9000   | 12000  | 120000 / 108000      | 240000 / 192000      |
+| 2    | 8000   | 12000  | 16000  | 160000 / 144000      | 320000 / 256000      |
+| 3    | 10800  | 16200  | 21600  | 216000 / 194400      | 432000 / 345600      |
+| 4    | 14400  | 21600  | 28800  | 288000 / 259200      | 576000 / 460800      |
 
 ## Phases
 
-### A — DB + schema (backend, commit)
-- Drizzle schema: add `usual_group_size` (int, nullable, CHECK 1..4), `always_charge_one_kid_rate` (boolean, default false), `allow_four_kid_lessons` (boolean, default false) to `households`.
-- `pnpm db:generate` to produce a migration (no hand-writing).
-- `pnpm db:generate` second run must report no drift.
-- `pnpm db:migrate` locally, note that it ran.
+### Phase 0 — ADR 043
+`docs/decisions/043-pricing-model.md` covers: new rate card + per-minute formula, length-for-group parent-only rule, three toggles (`usual_group_size`, `allow_four_kid_lessons`, `always_charge_one_kid_rate`), re-pricing rule (cancel unchanged; no-show undo mirrors refund magnitude; reschedule pro-rates `oldAmount × newDur / oldDur`), packages derived from rate card and gated on effective group, legacy-package import via new `legacy_hours_import` ledger entry type at 12000 cents/hour, slot grid already 15-minute, amendments to ADRs 036/029/030/041.
 
-### B — Shared helpers + tests
-- Add `effectiveUsualGroupSize({ usualGroupSize, alwaysChargeOneKidRate, allowFourKidLessons }, activeSwimmerCount)`:
-  - If `alwaysChargeOneKidRate` → 1.
-  - Else if `usualGroupSize` is set → that value.
-  - Else → `min(activeSwimmerCount, allowFourKidLessons ? 4 : 3)` clamped to ≥ 1.
-- Update `lessonTypeLabel` to `private` / `2-kid` / `3-kid` / `4-kid`. Update all callers' snapshots/tests.
-- Add a shared helper that returns, given a balance in cents, the floor-hours (half-hour step) for each of the 12 duration×group cells. Used by the balance card "See what this covers" grid.
-- Unit tests for all three.
+### Phase 1 — Shared pricing module
+- Replace `HOURLY_RATE_CENTS` → `{ 1: 12_000, 2: 16_000, 3: 21_600, 4: 28_800 }`.
+- Update leading comment block (remove sibling-rate-ladder preamble; remove half-dollar line).
+- Keep existing signatures (`priceForLesson`, `hourlyRateCents`, `packagePrice`, `approximatePrivateHours`).
+- Add `LENGTHS_ALLOWED_BY_GROUP = { 1: [30,45,60], 2: [45,60], 3: [60], 4: [60] }` with the 4-kid flag note.
+- Add `isParentBookableLength(duration, swimmerCount): boolean`.
+- Rewrite `pricing.test.ts`: 12 `priceForLesson` cases, 8 `packagePrice` cases, keep `credit = price + bonus` + discount-ratio invariants, drop half-dollar test, add whole-dollar check, add `isParentBookableLength` block.
+- Update `priceDisplayParity.test.ts` (apps/web) with the new expected display strings.
 
-### C — Package checkout validation
-- In `createCheckoutSession` + webhook re-check: for a package, require `body.swimmerCount === effectiveUsualGroupSize(household, activeSwimmerCount)`.
-- Top-up stays unrestricted (parent can buy any single-lesson credit).
-- Integration test: 4-swimmer family with `allow_four_kid_lessons = false` → default effective = 3 → `swimmerCount: 3` succeeds, `swimmerCount: 4` is rejected.
-- Integration test: `always_charge_one_kid_rate = true` forces effective = 1 even for a 3-swimmer family.
+### Phase 2 — DB schema + shared schemas
+**DB (Drizzle, two migrations):**
+- Standard migration: three new household columns (done in commit d1df222 — migration 0112).
+- Custom migration (`db:generate --custom`): `ALTER TYPE balance_entry_type ADD VALUE 'legacy_hours_import';` (not in a BEGIN/COMMIT).
 
-### D — Parent reschedule
-- Where reschedule enforces duration/group rules, only run the length-for-group check when `durationMinutes` changes; a time-only move keeps the lesson's existing duration/group.
-- Integration test: pre-existing 2-kid 30 min lesson (grandfathered) can be time-moved by the parent even if new rules would reject that length for that group.
+**Shared schemas:**
+- `BalanceEntryTypeSchema` gets `"legacy_hours_import"`.
+- New `packages/shared/src/schemas/households.ts` (billing):
+  - `CoachUpdateHouseholdBillingBodySchema` — optional `usualGroupSize` (1-4 or null to clear), `allowFourKidLessons`, `alwaysChargeOneKidRate`.
+  - `CoachLegacyHoursImportBodySchema` — `hours` (positive, max 200), optional `note` (≤500 chars).
+  - `HouseholdBillingSummarySchema` — `usualGroupSize` nullable, `effectiveUsualGroupSize`, `allowFourKidLessons`, `alwaysChargeOneKidRate`, `activeSwimmerCount`.
+- `CreateLessonBodySchema` gets a `.superRefine` with `isParentBookableLength`, returning `invalid_length_for_group_size`.
+- Parent `BatchPickSchema` gets the same refinement.
+- Coach create/batch schemas stay unconstrained on length-per-group.
 
-### E — Expose household flags via API
-- `/me/balance` (or sibling `/me/household/pricing`) returns:
-  - `usualGroupSize`
-  - `alwaysChargeOneKidRate`
-  - `allowFourKidLessons`
-  - `effectiveUsualGroupSize` (computed server-side)
-  - `activeSwimmerCount` (already available at the page layer)
-- Shared Zod schema updated.
+### Phase 3 — API handlers
 
-### F — Balance card grid (UI, no commit until review)
-- Replace the single "≈ X hours of private lessons" line with a 4×3 grid (or 3×4, whichever fits phone): group sizes 1/2/3/4 × durations 60/45/30.
-- Each cell shows an approximate count ("≈ 4 lessons", or "≈ 2.5 hours", pick one and be consistent).
-- Honor `always_charge_one_kid_rate`: compute every cell at the 1-kid price.
-- Labels on the group axis use "private"/"2-kid"/"3-kid"/"4-kid".
-- Copy: no em dashes.
+**Parent POST /lessons (`apps/api/src/routes/lessons.ts`, around line 779):**
+- Load household (with the three new columns) inside the balance-locking tx.
+- `rawCount = lesson_swimmers.length`; `effectiveCount = household.alwaysChargeOneKidRate ? 1 : rawCount`.
+- Reject `rawCount === 4 && !allowFourKidLessons` → 422 `four_kid_lessons_not_allowed`.
+- Price = `priceForLesson(durationMinutes, effectiveCount)`.
 
-### G — Package card + buy-lessons labels (UI, no commit until review)
-- Package cards' "Swimmers" pills → use the new labels.
-- Buy-lessons section → same.
-- `BuyLessonsSection` summary line ("6 × 60-minute lessons for 2 swimmers") → rework to use "2-kid lesson" phrasing without em dashes.
+**Coach POST /coach/lessons (`apps/api/src/routes/coachLessons.ts`):**
+- Same `effectiveCount` rule. No 4-kid gate (coach can always book 4).
 
-### H — Coach-facing settings for the new flags
-- Coach can toggle `usual_group_size`, `always_charge_one_kid_rate`, `allow_four_kid_lessons` on a household.
-- Backend route (parent-only on self? or coach-only? decide; expect coach-only per plan item 4's phrasing).
-- UI on the family/household detail page.
+**Reschedule — duration change (`lessons.ts`, lines 1992-2061):**
+- Replace `priceForLesson(newDur, swimmerCount)` with pro-ration from the outstanding charge:
+  `newPriceCents = Math.round(|outstanding.amountCents| × newDur / oldDur)`.
+- Insufficient-balance check uses the pro-rated value.
+- Add parent-only length-for-group refinement — reject with 422 `invalid_length_for_group_size` when duration changes to a shape disallowed for the current `lesson_swimmers.length`. Grandfather time-only moves.
 
-### I — Final checks
-- `pnpm typecheck`
-- `pnpm lint`
-- Related web + api unit tests
-- `pnpm --filter api test:integration` (booking + payments)
-- `pnpm --filter web build`
-- Click list for Hector: phone + desktop.
+**No-show undo recharge (`coachLessons.ts`, lines 1395-1497):**
+- Fetch the matching `refund_to_balance` row's amount for this lesson (partial UNIQUE on `refund_of_ledger_id`), use its magnitude as `recharge`. Balance check unchanged. Fallback to `priceForLesson` only when no refund row exists.
+
+**Package checkout + top-up (`services/stripe/checkout.ts`):**
+- Package: existing `effectiveUsualGroupSize` check (landed commit 93185d6). Add explicit 4-kid gate against `allowFourKidLessons` so the error surfaces separately from a generic "group mismatch".
+- Top-up: apply the same `effectiveCount` for pricing and the 4-kid gate. Keeps a parent who turned on `always_charge_one_kid_rate` from accidentally funding at the wrong rate.
+
+**Coach endpoints (`apps/api/src/routes/coachHouseholds.ts` or new file):**
+- `PATCH /coach/households/:id/billing` → applies `CoachUpdateHouseholdBillingBodySchema`. One audit-log row per changed field in the same tx. Returns `HouseholdBillingSummary`.
+- `POST /coach/households/:id/balance/legacy-hours` → applies `CoachLegacyHoursImportBodySchema`. In one tx: `amountCents = Math.round(hours * 12000)`; insert `legacy_hours_import` ledger row (positive amount, actor = coach, reason = note); insert `householdAuditLog` row. Returns `{ ledgerId, amountCents, newBalanceCents }`.
+- Balance-history displayType for `legacy_hours_import`: `"Old-package hours · N hrs"` (N = amount_cents / 12000, half-hour precision).
+
+**GET /me/balance (`routes/payments.ts`):**
+- Load household + active-swimmer count.
+- Compute `effectiveUsualGroupSize`.
+- Return it + the "hours at effective group rate" (floored to half-hour). Either extend `approximatePrivateHours` with an optional `hourlyRateCents` arg, or add `approximateHoursAtRate(balance, hourly)`.
+
+### Phase 4 — Web: family detail page (coach) — UI
+- "Billing settings" card on `CoachFamilyDetailContent`: usual group size dropdown (1-4 + Auto), toggles for allow-4-kid and always-1-kid. Save → `PATCH /coach/households/:id/billing`.
+- "Add old-package hours" action: modal with `hours` (0.25 step) + optional `note`; preview "N hrs × $120 = $X"; submit → `POST /coach/households/:id/balance/legacy-hours`.
+- Server page fetches `HouseholdBillingSummary` and passes down.
+
+### Phase 5 — Web: parent surfaces — UI
+- Balance card hours line: "≈ N hours of {groupLabel} lessons" using new labels ("private" / "2-kid" / "3-kid" / "4-kid").
+- Collapsed "See what this covers" row: group-size dropdown (1..4, 4 hidden when flag off, default = effective group). Below: "about N lessons" for every allowed duration at that group. Per Hector's rule 1: show 30/45/60 for every group even if parent can't book — they're estimates, not booking links.
+- `CalendarConfigRow`: `allowedLengths` set gates duration chips; hint under row: "With 2 swimmers you can book 45 or 60 min." / "3 or 4 swimmers: 60 min only." / "4 swimmers available by arrangement. Ask us."
+- Weekly/Multiple pick list reuses the same helper per-pick.
+
+### Phase 6 — Public copy
+- `faqPricing.ts`: no edit (derives from shared).
+- `faqItems.tsx`: add "How long is a lesson?" row with the length table copy.
+- `RefundPolicyContent.tsx`: scan + update any hardcoded prices.
+- Email templates: grep to confirm no hardcoded prices.
+
+### Phase 7 — Re-pricing summary
+| Flow | Today | Proposed |
+|------|-------|----------|
+| Cancel refund | Reads stored, flips sign. | Unchanged. |
+| No-show undo recharge | Calls `priceForLesson` at current rates. | Mirror the magnitude of the matching `refund_to_balance` row. |
+| Reschedule (time/location only) | No ledger touch. | Unchanged. |
+| Reschedule (duration change) | Refund + charge at current `priceForLesson(newDur)`. | Refund + charge at `round(oldAmount × newDur / oldDur)`. |
+| Parent length-for-group gate | Not enforced. | Enforced in Zod + handler + UI. Coach bypasses. |
+| 4-kid gate | Not enforced. | Server check against `household.allowFourKidLessons`, parent-only. |
+| 1-kid-rate override | n/a | `effectiveCount = alwaysChargeOneKidRate ? 1 : rawCount` at every charge site. |
+
+### Phase 8 — Tests
+See the base plan for specifics. Highlights: parent 2-kid 30 → 422; parent 4-kid gating; `alwaysChargeOneKidRate` case; reschedule pro-rate preserves pre-cutover rate; no-show undo mirrors stored refund (survives rate-card change); coach bypass cases; legacy-hours import inserts ledger+audit; package checkout mismatch; `priceDisplayParity` updated.
+
+### Phase 9 — Verification
+1. `pnpm db:test:up` + `pnpm db:test:migrate`.
+2. `pnpm db:generate` — exactly the expected migrations landed, no drift after.
+3. `pnpm --filter @swim-app/shared test`.
+4. `pnpm --filter api test`.
+5. `pnpm test:integration` (full suite).
+6. `pnpm --filter web test`.
+7. `pnpm typecheck` + `pnpm lint`.
+8. `pnpm dev` manual QA on phone + desktop.
+
+## Risks and callouts
+- **Pro-rated reschedule arithmetic.** `Math.round(oldCents × newDur / oldDur)` is exact for every new-card combo. Old-card exact for every combo except the $148.50 one (3-kid × 45), which pro-rates to $99 or $198 — both whole cents. Round is a safety net.
+- **`approximatePrivateHours` signature.** Adding an optional `hourlyRateCents` arg stays backwards-compatible. One live caller (`routes/payments.ts`).
+- **Package group lock-in.** Server-side mismatch returns 422; the UI must only offer the family's own tile.
+- **Enum migration ordering.** `ALTER TYPE … ADD VALUE` outside a transaction. Verify no `BEGIN` in the generated SQL file.
+- **Active-swimmer count sourcing.** Reuse `swimmers.household_id = :id AND archived_at IS NULL`.
+- **ADR 038 coach-created swimmers.** Lesson's `swimmerCount` at book-time is the source of truth.
+
+## Critical files (checklist)
+
+Shared pricing (edits):
+- `packages/shared/src/lib/pricing.ts`
+- `packages/shared/src/__tests__/pricing.test.ts`
+- `packages/shared/src/schemas/payments.ts`
+- `packages/shared/src/schemas/booking.ts`
+- `packages/shared/src/schemas/households.ts` (new file for billing schemas — keep separate from existing households schemas)
+- `packages/shared/src/index.ts`
+
+DB:
+- `apps/api/src/db/schema.ts`
+- `apps/api/src/db/migrations/0112_*.sql` (DONE)
+- `apps/api/src/db/migrations/00XX_balance_entry_type_legacy_hours_import.sql` (custom)
+
+API handlers:
+- `apps/api/src/routes/lessons.ts` (parent charge; reschedule pro-rate + length-for-group)
+- `apps/api/src/routes/coachLessons.ts` (coach charge + no-show undo refund-mirror)
+- `apps/api/src/routes/coachHouseholds.ts` (billing PATCH + legacy-hours POST)
+- `apps/api/src/routes/payments.ts` (GET /me/balance returns effectiveUsualGroupSize; checkout 4-kid gate + topup effectiveCount)
+- `apps/api/src/services/stripe/checkout.ts`
+- `apps/api/src/services/balance/ledger.ts` (new entry-type shape)
+- `apps/api/src/lib/householdPricing.ts` (DONE — shared loader)
+
+Web (edits):
+- `apps/web/src/content/CoachFamilyDetailContent/CoachFamilyDetailContent.tsx`
+- `apps/web/src/content/CoachFamilyDetailContent/actions.ts`
+- `apps/web/src/app/coach/families/[id]/page.tsx`
+- `apps/web/src/content/AccountBalanceContent/AccountBalanceContent.tsx`
+- `apps/web/src/content/AccountBalanceContent/formatters.ts`
+- `apps/web/src/content/BookCalendarContent/CalendarConfigRow.tsx` (+ multi/weekly pickers)
+- `apps/web/src/content/HomepageContent/faqItems.tsx`
+
+Docs:
+- `docs/decisions/043-pricing-model.md` (new)
 
 ## Progress log
 
-- 2026-12-19: Plan written. Starting Phase A.
-- 2026-12-19: Phase A landed (commit d1df222). Migration 0112 adds the three columns, applied locally, no drift.
-- 2026-12-19: Phase B landed (commit 0fda227). Shared helpers + 2-kid labels. Shared suite 368/368.
-- 2026-12-19: Phase C: backend validation + integration tests green (6 new cases, 704/704 integration tests pass). Ready to commit.
-- 2026-12-19: Phase D blocked on a question — what exactly is the "length-for-group" rule? See "Open questions" below.
-
-## Open questions
-
-- **D1: What is the length-for-group rule?** The plan says the check applies on parent reschedules "when the duration changes" and that a legacy 2-kid 30 min can still be time-moved. That implies some duration × group combos are not valid under the new rules. The rule itself isn't spelled out — options I can think of:
-  - (a) 30 min only for 1 kid; 2-kid+ requires 45 or 60; 4-kid requires 60.
-  - (b) Rule keyed off household flags somehow.
-  - (c) Coach-set minimum duration per group size.
-  Pausing Phase D until the user confirms the table.
+- 2026-12-19: Local pricing-update plan written (change list only).
+- 2026-12-19: Phase A landed (commit d1df222). Migration 0112 adds the three household columns, applied locally, no drift.
+- 2026-12-19: Phase B landed (commit 0fda227). `effectiveUsualGroupSize`, `lessonsCoveredBy`, 2-kid labels. Shared suite 368/368.
+- 2026-12-19: Phase C landed (commit 93185d6). Package checkout group validation + 6 new integration cases; 704/704 integration tests pass.
+- 2026-12-19: Full plan loaded from `C:\Users\Hector\.claude\plans\frolicking-munching-crab.md`; D1 answered (fixed length-for-group table). Restarting backend plan from Phase 0 (ADR) through Phase 3 (API), then UI.
