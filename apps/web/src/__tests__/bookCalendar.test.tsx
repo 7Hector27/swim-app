@@ -21,34 +21,7 @@ import {
   isInSelectionSpan,
   firstAvailableDayInWeek,
 } from "../content/BookCalendarContent/helpers";
-import { lessonPrice, PRICING_ROWS } from "../lib/pricing";
 import type { WeekDayAvailability } from "@swim-app/shared";
-
-// ---------------------------------------------------------------------------
-// pricing.ts
-// ---------------------------------------------------------------------------
-
-describe("lessonPrice", () => {
-  it("30 min · 1 swimmer = $60", () => {
-    expect(lessonPrice(30, 1)).toBe(60);
-  });
-
-  it("45 min · 1 swimmer = $90", () => {
-    expect(lessonPrice(45, 1)).toBe(90);
-  });
-
-  it("60 min · 1 swimmer = $120", () => {
-    expect(lessonPrice(60, 1)).toBe(120);
-  });
-
-  it("60 min · 2 swimmers = $180", () => {
-    expect(lessonPrice(60, 2)).toBe(180);
-  });
-
-  it("PRICING_ROWS has 4 rows", () => {
-    expect(PRICING_ROWS).toHaveLength(4);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // helpers.ts
@@ -261,11 +234,12 @@ describe("BottomBar", () => {
         swimmerIds={["s-1"]}
         needsApproval={false}
         bookingMinAdvanceHours={16}
+        totalPriceCents={6_000}
         onConfirm={noop}
         isConfirming={false}
       />,
     );
-    expect(screen.getByText("$60")).toBeInTheDocument();
+    expect(screen.getByText("$60.00")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /confirm booking/i })).not.toBeDisabled();
   });
 

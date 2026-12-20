@@ -35,6 +35,7 @@ const basePayload: LessonEmailPayload = {
   initiatedBy: null,
   refundAmountCents: null,
   newBalanceCents: null,
+  movedForClosure: null,
 };
 
 const fixedNow = new Date("2026-10-20T15:00:00.000Z");

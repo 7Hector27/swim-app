@@ -39,6 +39,7 @@ const BASE_LESSON_PAYLOAD: LessonEmailPayload = {
   initiatedBy: null,
   refundAmountCents: null,
   newBalanceCents: null,
+  movedForClosure: null,
 };
 
 const BASE_BULK_PAYLOAD: BulkCancelEmailPayload = {

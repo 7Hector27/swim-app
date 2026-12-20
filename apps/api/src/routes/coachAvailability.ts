@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, eq, gt, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type {
   LessonLocation,
   AvailabilityConfig,
@@ -14,13 +14,16 @@ import type {
   CreateLocationBody,
   CreateOverrideBody,
   CreatePoolClosureBody,
+  CreatePoolClosureYearlyBody,
   CreateSeasonBody,
   OverrideDeleteResponse,
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
   PatchLocationBody,
+  PatchLocationsOrderBody,
   PatchOverrideBody,
   PatchPoolClosureBody,
+  PatchPoolClosureYearlyBody,
   PatchSeasonBody,
   PoolClosure,
   PoolClosureDeleteResponse,
@@ -28,6 +31,8 @@ import type {
   PoolClosureImpactPreviewBody,
   PoolClosureImpactResponse,
   PoolClosureMutationResponse,
+  PoolClosureYearly,
+  PoolClosureYearlyMutationResponse,
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
@@ -40,15 +45,19 @@ import {
   CreateLocationBodySchema,
   CreateOverrideBodySchema,
   CreatePoolClosureBodySchema,
+  CreatePoolClosureYearlyBodySchema,
   CreateSeasonBodySchema,
   PatchAvailabilityConfigBodySchema,
   PatchLocationBodySchema,
+  PatchLocationsOrderBodySchema,
   PatchOverrideBodySchema,
   PatchPoolClosureBodySchema,
+  PatchPoolClosureYearlyBodySchema,
   PatchSeasonBodySchema,
   PoolClosureImpactPreviewBodySchema,
   UpsertTravelBufferBodySchema,
   closureCoversDate,
+  yearlyClosureCoversDate,
   findActiveSeasonId,
 } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -62,6 +71,7 @@ import {
   lessonLocations,
   lessonSwimmers,
   poolClosures,
+  poolClosuresYearly,
   swimmers,
   travelBufferOverrides,
 } from "../db/schema";
@@ -76,8 +86,31 @@ import {
   dstStartDate,
   type UpcomingLessonForWarning,
 } from "../lib/availabilityWarnings";
+import {
+  autoMoveLessonsForClosure,
+  autoMoveLessonsForHide,
+  autoMoveLessonsForYearlyClosure,
+  type PoolAutoMoveResult as EnginePoolAutoMoveResult,
+} from "../services/poolAutoMove";
+import { syncLessonToGoogle } from "../services/googleCalendarSync";
+import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 
 export const coachAvailabilityRouter = Router();
+
+// Post-commit fan-out shared by every endpoint that runs the auto-move
+// engine. Google Calendar sync + outbox email send each run as their
+// own microtask so the HTTP response returns immediately after the tx
+// commits; retries and error handling live inside each service.
+function fanOutAutoMove(result: EnginePoolAutoMoveResult): void {
+  for (const moved of result.moved) {
+    queueMicrotask(() => {
+      void syncLessonToGoogle(moved.lessonId);
+    });
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(moved.outboxId);
+    });
+  }
+}
 
 // ── Locations ─────────────────────────────────────────────────────────────────
 
@@ -89,7 +122,7 @@ coachAvailabilityRouter.get(
       .select()
       .from(lessonLocations)
       .where(isNull(lessonLocations.householdId))
-      .orderBy(lessonLocations.sortOrder);
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
 
     const body: LessonLocation[] = rows.map((row) => ({
       id: row.id,
@@ -100,8 +133,8 @@ coachAvailabilityRouter.get(
       zip: row.zip,
       isHomePool: false,
       isActive: row.isActive,
-      isDefault: row.isDefault,
-      sortOrder: row.sortOrder,
+      priority: row.priority,
+      isDefaultHomePool: false,
     }));
 
     res.json(body);
@@ -114,21 +147,31 @@ coachAvailabilityRouter.post(
   asyncHandler(async (req, res) => {
     const body = req.body as CreateLocationBody;
 
-    const rows = await db
-      .insert(lessonLocations)
-      .values({
-        name: body.name,
-        address: body.address,
-        city: body.city,
-        state: body.state,
-        zip: body.zip,
-        householdId: null,
-        isActive: true,
-        sortOrder: body.sortOrder,
-      })
-      .returning();
+    // New shared pools land at the bottom of the priority list. Jason can
+    // reorder via PATCH /coach/locations/order; the resolver and pickers
+    // will treat the pool as low-priority until he drags it.
+    const newLocation = await db.transaction(async (tx) => {
+      const maxRow = await tx
+        .select({ max: sql<number | null>`MAX(${lessonLocations.priority})` })
+        .from(lessonLocations)
+        .where(isNull(lessonLocations.householdId));
+      const nextPriority = (maxRow[0]?.max ?? 0) + 1;
 
-    const newLocation = rows[0]!;
+      const rows = await tx
+        .insert(lessonLocations)
+        .values({
+          name: body.name,
+          address: body.address,
+          city: body.city,
+          state: body.state,
+          zip: body.zip,
+          householdId: null,
+          isActive: true,
+          priority: nextPriority,
+        })
+        .returning();
+      return rows[0]!;
+    });
 
     const responseBody: LessonLocation = {
       id: newLocation.id,
@@ -139,8 +182,8 @@ coachAvailabilityRouter.post(
       zip: newLocation.zip,
       isHomePool: false,
       isActive: newLocation.isActive,
-      isDefault: newLocation.isDefault,
-      sortOrder: newLocation.sortOrder,
+      priority: newLocation.priority,
+      isDefaultHomePool: false,
     };
 
     res.status(201).json(responseBody);
@@ -156,16 +199,26 @@ coachAvailabilityRouter.patch(
     const { id } = req.params as { id: string };
     const body = req.body as PatchLocationBody;
 
-    // When isDefault flips to true, clear it from every other named pool in
-    // the same transaction so the partial unique index on named pools never
-    // sees two rows with is_default = true.
-    const updated = await db.transaction(async (tx) => {
-      if (body.isDefault === true) {
-        await tx
-          .update(lessonLocations)
-          .set({ isDefault: false })
-          .where(and(isNull(lessonLocations.householdId), ne(lessonLocations.id, id)));
+    const hiding = body.isActive === false;
+    const result = await db.transaction(async (tx) => {
+      // When hiding, auto-move all upcoming lessons at the pool first.
+      // If any lesson can't be moved, bail out WITHOUT flipping
+      // is_active so the coach's UI can show the dialog and Jason
+      // either frees up a destination or reschedules by hand. The
+      // engine's writes are still safe to rollback because everything
+      // happens inside this tx.
+      let autoMove: EnginePoolAutoMoveResult | null = null;
+      if (hiding) {
+        autoMove = await autoMoveLessonsForHide({
+          tx,
+          locationId: id,
+          actorId: req.profile.id,
+        });
+        if (autoMove.needsAttention.length > 0) {
+          return { kind: "blocked" as const, needsAttention: autoMove.needsAttention };
+        }
       }
+
       const rows = await tx
         .update(lessonLocations)
         .set({
@@ -175,20 +228,29 @@ coachAvailabilityRouter.patch(
           ...(body.state !== undefined && { state: body.state }),
           ...(body.zip !== undefined && { zip: body.zip }),
           ...(body.isActive !== undefined && { isActive: body.isActive }),
-          ...(body.isDefault !== undefined && { isDefault: body.isDefault }),
-          ...(body.sortOrder !== undefined && { sortOrder: body.sortOrder }),
         })
         .where(and(eq(lessonLocations.id, id), isNull(lessonLocations.householdId)))
         .returning();
-      return rows[0];
+      return { kind: "ok" as const, updated: rows[0], autoMove };
     });
 
-    if (!updated) {
-      res.status(404).json({ error: "Location not found" });
+    if (result.kind === "blocked") {
+      res.status(409).json({
+        error: "pool_hide_blocked",
+        needsAttention: result.needsAttention,
+      });
       return;
     }
 
-    const responseBody: LessonLocation = {
+    if (!result.updated) {
+      res.status(404).json({ error: "Location not found" });
+      return;
+    }
+    const updated = result.updated;
+
+    if (result.autoMove) fanOutAutoMove(result.autoMove);
+
+    const responseBody: LessonLocation & { autoMove?: EnginePoolAutoMoveResult } = {
       id: updated.id,
       name: updated.name,
       address: updated.address,
@@ -197,8 +259,9 @@ coachAvailabilityRouter.patch(
       zip: updated.zip,
       isHomePool: updated.householdId !== null,
       isActive: updated.isActive,
-      isDefault: updated.isDefault,
-      sortOrder: updated.sortOrder,
+      priority: updated.priority,
+      isDefaultHomePool: updated.isDefaultHomePool,
+      ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
 
     res.json(responseBody);
@@ -1473,7 +1536,7 @@ coachAvailabilityRouter.post(
       return;
     }
 
-    const created = await db.transaction(async (tx) => {
+    const { inserted, autoMove } = await db.transaction(async (tx) => {
       const rows = await tx
         .insert(poolClosures)
         .values({
@@ -1483,31 +1546,45 @@ coachAvailabilityRouter.post(
           ...(body.note !== undefined && { note: body.note }),
         })
         .returning();
-      const inserted = rows[0]!;
+      const insertedRow = rows[0]!;
       await tx.insert(coachAuditLog).values({
         coachId,
         actorId: coachId,
         action: "pool_closure_created",
         payload: {
-          closureId: inserted.id,
-          locationId: inserted.locationId,
-          startDate: inserted.startDate,
-          endDate: inserted.endDate,
-          note: inserted.note,
+          closureId: insertedRow.id,
+          locationId: insertedRow.locationId,
+          startDate: insertedRow.startDate,
+          endDate: insertedRow.endDate,
+          note: insertedRow.note,
         },
       });
-      return inserted;
+      // Move every impacted lesson to the next-priority open pool in
+      // the same transaction so audit, lesson update, email outbox and
+      // the closure itself commit together.
+      const autoMoveResult = await autoMoveLessonsForClosure({
+        tx,
+        closureId: insertedRow.id,
+        locationId: insertedRow.locationId,
+        startDate: insertedRow.startDate,
+        endDate: insertedRow.endDate,
+        actorId: coachId,
+      });
+      return { inserted: insertedRow, autoMove: autoMoveResult };
     });
 
+    fanOutAutoMove(autoMove);
+
     const impactedLessons = await fetchPoolClosureImpactLessons(
-      created.locationId,
-      created.startDate,
-      created.endDate,
+      inserted.locationId,
+      inserted.startDate,
+      inserted.endDate,
     );
 
-    const responseBody: PoolClosureMutationResponse = {
-      closure: mapPoolClosureRow(created),
+    const responseBody: PoolClosureMutationResponse & { autoMove?: EnginePoolAutoMoveResult } = {
+      closure: mapPoolClosureRow(inserted),
       impactedLessons,
+      autoMove,
     };
     res.status(201).json(responseBody);
   }),
@@ -1547,7 +1624,15 @@ coachAvailabilityRouter.patch(
       return;
     }
 
-    const updated = await db.transaction(async (tx) => {
+    // Auto-move fires only when the edit covers NEW dates (startDate moved
+     // earlier or endDate moved later). The engine is one-directional —
+     // narrowing a closure never moves anything back, because selectAffected
+     // Lessons only picks lessons still at the closed pool and earlier dates
+     // either had their lessons already moved away or were never covered.
+    const expandsCoverage =
+      nextStart < existing.startDate || nextEnd > existing.endDate;
+
+    const { updated, autoMove } = await db.transaction(async (tx) => {
       const rows = await tx
         .update(poolClosures)
         .set({
@@ -1577,8 +1662,20 @@ coachAvailabilityRouter.patch(
           },
         },
       });
-      return next;
+      const autoMoveResult = expandsCoverage
+        ? await autoMoveLessonsForClosure({
+            tx,
+            closureId: next.id,
+            locationId: next.locationId,
+            startDate: next.startDate,
+            endDate: next.endDate,
+            actorId: coachId,
+          })
+        : null;
+      return { updated: next, autoMove: autoMoveResult };
     });
+
+    if (autoMove) fanOutAutoMove(autoMove);
 
     const impactedLessons = await fetchPoolClosureImpactLessons(
       updated.locationId,
@@ -1586,9 +1683,12 @@ coachAvailabilityRouter.patch(
       updated.endDate,
     );
 
-    const responseBody: PoolClosureMutationResponse = {
+    const responseBody: PoolClosureMutationResponse & {
+      autoMove?: EnginePoolAutoMoveResult;
+    } = {
       closure: mapPoolClosureRow(updated),
       impactedLessons,
+      ...(autoMove ? { autoMove } : {}),
     };
     res.json(responseBody);
   }),
@@ -1631,6 +1731,417 @@ coachAvailabilityRouter.delete(
     }
 
     const responseBody: PoolClosureDeleteResponse = { id: deleted.id };
+    res.json(responseBody);
+  }),
+);
+
+// ── Yearly pool closures ─────────────────────────────────────────────────────
+
+// Checks each pending/approved lesson at `locationId` against a yearly
+// rule using the shared yearlyClosureCoversDate helper. The plan is
+// explicit about the ~10-week booking horizon — iterating the rule
+// against the calendar year would be busywork; checking each lesson's
+// LA date is the direct approach.
+async function fetchYearlyClosureImpactLessons(
+  locationId: string,
+  rule: { startMonth: number; startDay: number; endMonth: number; endDay: number },
+): Promise<PoolClosureImpactLesson[]> {
+  const lessonRows = await db
+    .select({
+      id: lessons.id,
+      startsAt: lessons.startsAt,
+      durationMinutes: lessons.durationMinutes,
+      status: lessons.status,
+      poolName: lessonLocations.name,
+    })
+    .from(lessons)
+    .innerJoin(lessonLocations, eq(lessons.locationId, lessonLocations.id))
+    .where(
+      and(
+        eq(lessons.locationId, locationId),
+        inArray(lessons.status, ["pending", "approved"]),
+        gt(lessons.startsAt, new Date()),
+      ),
+    );
+
+  const inRange = lessonRows.filter((row) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(row.startsAt);
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    const laDate = `${get("year")}-${get("month")}-${get("day")}`;
+    return yearlyClosureCoversDate(rule, laDate);
+  });
+
+  if (inRange.length === 0) return [];
+
+  const swimmerRows = await db
+    .select({ lessonId: lessonSwimmers.lessonId, firstName: swimmers.firstName })
+    .from(lessonSwimmers)
+    .innerJoin(swimmers, eq(lessonSwimmers.swimmerId, swimmers.id))
+    .where(
+      and(
+        inArray(lessonSwimmers.lessonId, inRange.map((row) => row.id)),
+        isNull(swimmers.archivedAt),
+      ),
+    );
+
+  const firstNamesByLesson = new Map<string, string[]>();
+  for (const row of swimmerRows) {
+    const list = firstNamesByLesson.get(row.lessonId) ?? [];
+    list.push(row.firstName);
+    firstNamesByLesson.set(row.lessonId, list);
+  }
+
+  return inRange
+    .map((row) => ({
+      lessonId: row.id,
+      startsAt: row.startsAt.toISOString(),
+      durationMinutes: row.durationMinutes as 30 | 45 | 60,
+      swimmerFirstNames: firstNamesByLesson.get(row.id) ?? [],
+      poolName: row.poolName,
+      status: row.status as "pending" | "approved",
+    }))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+function mapYearlyClosureRow(row: typeof poolClosuresYearly.$inferSelect): PoolClosureYearly {
+  return {
+    id: row.id,
+    locationId: row.locationId,
+    startMonth: row.startMonth,
+    startDay: row.startDay,
+    endMonth: row.endMonth,
+    endDay: row.endDay,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+const YearlyClosureIdParamsSchema = z.object({ id: z.string().uuid() });
+
+coachAvailabilityRouter.get(
+  "/pool-closures-yearly",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const rows = await db
+      .select()
+      .from(poolClosuresYearly)
+      .orderBy(asc(poolClosuresYearly.locationId), asc(poolClosuresYearly.startMonth), asc(poolClosuresYearly.startDay));
+    res.json(rows.map(mapYearlyClosureRow));
+  }),
+);
+
+coachAvailabilityRouter.post(
+  "/pool-closures-yearly",
+  validate({ body: CreatePoolClosureYearlyBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as CreatePoolClosureYearlyBody;
+    const coachId = req.profile.id;
+
+    const locationRows = await db
+      .select({ id: lessonLocations.id, householdId: lessonLocations.householdId })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, body.locationId))
+      .limit(1);
+    const location = locationRows[0];
+    if (!location) {
+      res.status(404).json({ error: "Location not found" });
+      return;
+    }
+    if (location.householdId !== null) {
+      res.status(422).json({ error: "pool_closures_yearly_shared_pools_only" });
+      return;
+    }
+
+    const { created, autoMove } = await db.transaction(async (tx) => {
+      const rows = await tx
+        .insert(poolClosuresYearly)
+        .values({
+          locationId: body.locationId,
+          startMonth: body.startMonth,
+          startDay: body.startDay,
+          endMonth: body.endMonth,
+          endDay: body.endDay,
+          note: body.note ?? null,
+        })
+        .returning();
+      const row = rows[0]!;
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_yearly_created",
+        payload: {
+          closureId: row.id,
+          locationId: row.locationId,
+          startMonth: row.startMonth,
+          startDay: row.startDay,
+          endMonth: row.endMonth,
+          endDay: row.endDay,
+          note: row.note,
+        },
+      });
+      const autoMoveResult = await autoMoveLessonsForYearlyClosure({
+        tx,
+        closureYearlyId: row.id,
+        locationId: row.locationId,
+        rule: {
+          startMonth: row.startMonth,
+          startDay: row.startDay,
+          endMonth: row.endMonth,
+          endDay: row.endDay,
+        },
+        actorId: coachId,
+      });
+      return { created: row, autoMove: autoMoveResult };
+    });
+
+    fanOutAutoMove(autoMove);
+
+    const impactedLessons = await fetchYearlyClosureImpactLessons(created.locationId, {
+      startMonth: created.startMonth,
+      startDay: created.startDay,
+      endMonth: created.endMonth,
+      endDay: created.endDay,
+    });
+
+    const responseBody: PoolClosureYearlyMutationResponse & { autoMove?: EnginePoolAutoMoveResult } = {
+      closure: mapYearlyClosureRow(created),
+      impactedLessons,
+      autoMove,
+    };
+    res.status(201).json(responseBody);
+  }),
+);
+
+coachAvailabilityRouter.patch(
+  "/pool-closures-yearly/:id",
+  validate({ params: YearlyClosureIdParamsSchema, body: PatchPoolClosureYearlyBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as PatchPoolClosureYearlyBody;
+    const coachId = req.profile.id;
+
+    const result = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(poolClosuresYearly)
+        .where(eq(poolClosuresYearly.id, id))
+        .limit(1);
+      const existing = existingRows[0];
+      if (!existing) return null;
+
+      const nextValues = {
+        ...(body.startMonth !== undefined && { startMonth: body.startMonth }),
+        ...(body.startDay !== undefined && { startDay: body.startDay }),
+        ...(body.endMonth !== undefined && { endMonth: body.endMonth }),
+        ...(body.endDay !== undefined && { endDay: body.endDay }),
+        ...(body.note !== undefined && { note: body.note }),
+      };
+      const rows = Object.keys(nextValues).length === 0
+        ? [existing]
+        : await tx
+            .update(poolClosuresYearly)
+            .set(nextValues)
+            .where(eq(poolClosuresYearly.id, id))
+            .returning();
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_yearly_updated",
+        payload: {
+          closureId: existing.id,
+          locationId: existing.locationId,
+          before: {
+            startMonth: existing.startMonth,
+            startDay: existing.startDay,
+            endMonth: existing.endMonth,
+            endDay: existing.endDay,
+            note: existing.note,
+          },
+          after: {
+            startMonth: rows[0]!.startMonth,
+            startDay: rows[0]!.startDay,
+            endMonth: rows[0]!.endMonth,
+            endDay: rows[0]!.endDay,
+            note: rows[0]!.note,
+          },
+        },
+      });
+
+      // Yearly rules can wrap the new year, and comparing "new covers a
+      // date old didn't" against two four-field rules is fiddly. Always
+      // run auto-move when any date field changed and let the engine be
+      // the arbiter: it only picks lessons still at the closed pool, so
+      // narrowing is a no-op and expansion catches the new dates.
+      const dateFieldsChanged =
+        body.startMonth !== undefined ||
+        body.startDay !== undefined ||
+        body.endMonth !== undefined ||
+        body.endDay !== undefined;
+      const next = rows[0]!;
+      const autoMoveResult = dateFieldsChanged
+        ? await autoMoveLessonsForYearlyClosure({
+            tx,
+            closureYearlyId: next.id,
+            locationId: next.locationId,
+            rule: {
+              startMonth: next.startMonth,
+              startDay: next.startDay,
+              endMonth: next.endMonth,
+              endDay: next.endDay,
+            },
+            actorId: coachId,
+          })
+        : null;
+      return { updated: next, autoMove: autoMoveResult };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: "Yearly closure not found" });
+      return;
+    }
+
+    if (result.autoMove) fanOutAutoMove(result.autoMove);
+
+    const impactedLessons = await fetchYearlyClosureImpactLessons(result.updated.locationId, {
+      startMonth: result.updated.startMonth,
+      startDay: result.updated.startDay,
+      endMonth: result.updated.endMonth,
+      endDay: result.updated.endDay,
+    });
+
+    const responseBody: PoolClosureYearlyMutationResponse & {
+      autoMove?: EnginePoolAutoMoveResult;
+    } = {
+      closure: mapYearlyClosureRow(result.updated),
+      impactedLessons,
+      ...(result.autoMove ? { autoMove: result.autoMove } : {}),
+    };
+    res.json(responseBody);
+  }),
+);
+
+coachAvailabilityRouter.delete(
+  "/pool-closures-yearly/:id",
+  validate({ params: YearlyClosureIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const coachId = req.profile.id;
+
+    const deleted = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(poolClosuresYearly)
+        .where(eq(poolClosuresYearly.id, id))
+        .limit(1);
+      const existing = existingRows[0];
+      if (!existing) return null;
+      await tx.delete(poolClosuresYearly).where(eq(poolClosuresYearly.id, id));
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_closure_yearly_deleted",
+        payload: {
+          closureId: existing.id,
+          locationId: existing.locationId,
+          startMonth: existing.startMonth,
+          startDay: existing.startDay,
+          endMonth: existing.endMonth,
+          endDay: existing.endDay,
+          note: existing.note,
+        },
+      });
+      return existing;
+    });
+
+    if (!deleted) {
+      res.status(404).json({ error: "Yearly closure not found" });
+      return;
+    }
+
+    res.json({});
+  }),
+);
+
+// ── Bulk pool reorder ────────────────────────────────────────────────────────
+
+// PATCH /coach/locations/order — the Pools page sends the entire ordered
+// list of shared pool ids. The server rewrites priority = index + 1 in a
+// single transaction so there are never ties or gaps. Rejects on any id
+// that isn't a known shared pool so a stale client page can't scramble
+// the order.
+coachAvailabilityRouter.patch(
+  "/locations/order",
+  validate({ body: PatchLocationsOrderBodySchema }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as PatchLocationsOrderBody;
+    const coachId = req.profile.id;
+
+    const updated = await db.transaction(async (tx) => {
+      const sharedRows = await tx
+        .select({ id: lessonLocations.id })
+        .from(lessonLocations)
+        .where(isNull(lessonLocations.householdId));
+      const sharedIds = new Set(sharedRows.map((row) => row.id));
+
+      // Every id the client sent must be a shared pool; and the client
+      // must have sent every shared pool. Prevents a race where a new
+      // pool was added between page load and save from silently
+      // demoting it below the last reordered id.
+      if (body.orderedIds.length !== sharedIds.size) {
+        return { ok: false as const, reason: "incomplete_order" };
+      }
+      for (const id of body.orderedIds) {
+        if (!sharedIds.has(id)) {
+          return { ok: false as const, reason: "unknown_location" };
+        }
+      }
+
+      for (let index = 0; index < body.orderedIds.length; index += 1) {
+        const id = body.orderedIds[index]!;
+        await tx
+          .update(lessonLocations)
+          .set({ priority: index + 1 })
+          .where(eq(lessonLocations.id, id));
+      }
+
+      await tx.insert(coachAuditLog).values({
+        coachId,
+        actorId: coachId,
+        action: "pool_priority_reordered",
+        payload: { orderedIds: body.orderedIds },
+      });
+
+      return { ok: true as const };
+    });
+
+    if (!updated.ok) {
+      res.status(422).json({ error: updated.reason });
+      return;
+    }
+
+    const rows = await db
+      .select()
+      .from(lessonLocations)
+      .where(isNull(lessonLocations.householdId))
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
+    const responseBody: LessonLocation[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      city: row.city,
+      state: row.state,
+      zip: row.zip,
+      isHomePool: false,
+      isActive: row.isActive,
+      priority: row.priority,
+      isDefaultHomePool: false,
+    }));
     res.json(responseBody);
   }),
 );

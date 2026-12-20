@@ -39,3 +39,6 @@
 | [037](037-parent-progress-data-surfaces.md) | Parent progress data surfaces |
 | [038](038-coach-created-swimmers.md) | Coach-created (unlinked) swimmers and family claim |
 | [039](039-multi-set-time-standards.md) | Multi-set time standards, meets reshape, and DQ flag |
+| [040](040-household-home-pools.md) | Household home pools (multi-pool, coach-managed, GCal full address) |
+| [041](041-coach-batch-booking.md) | Coach batch booking (Multiple + Weekly) |
+| [042](042-pool-priority-and-closures.md) | Pool priority, yearly closures, and auto-move |

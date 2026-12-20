@@ -5,16 +5,26 @@ import { fetchCoachWeekSchedule, fetchRangeAvailability } from "@/lib/api/lesson
 import {
   WeekAvailabilityResponseSchema,
   type BalanceResponse,
+  type CoachBatchPreviewBody,
+  type CoachBatchSubmitBody,
   type CoachCreateLessonBody,
   type CoachHouseholdSearchResponse,
+  type LessonLocation,
   type WeekAvailabilityResponse,
 } from "@swim-app/shared";
 import {
   createCoachLesson,
   fetchCoachHouseholds,
+  previewCoachBatch,
+  submitCoachBatch,
+  type CoachBatchPreviewResult,
+  type CoachBatchSubmitResult,
   type CoachCreateLessonResult,
 } from "@/lib/api/coachBooking";
-import { fetchCoachFamilyBalance } from "@/lib/api/coachHouseholds";
+import {
+  fetchCoachFamilyBalance,
+  fetchCoachFamilyHomePools,
+} from "@/lib/api/coachHouseholds";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 
 // Flat shape used by the custom-time overlap check. Captures the minimum
@@ -118,4 +128,40 @@ export async function fetchFamilyBalanceAction(
   if ("kind" in result) return null;
   if (!result.ok) return null;
   return result.data;
+}
+
+// ADR 040 — fetch the selected family's home pools (active + hidden) so
+// the booking picker can list them alongside shared pools. Called from
+// the client whenever the selected household changes.
+export async function fetchFamilyHomePoolsAction(
+  householdId: string,
+): Promise<LessonLocation[]> {
+  const token = await getAccessToken();
+  if (!token) return [];
+  const result = await fetchCoachFamilyHomePools(token, householdId);
+  if ("kind" in result && result.kind === "not_found") return [];
+  if (!("ok" in result) || !result.ok) return [];
+  return result.data;
+}
+
+// ── Coach batch booking (preview + submit) ────────────────────────────────
+
+export async function previewCoachBatchAction(
+  body: CoachBatchPreviewBody,
+): Promise<CoachBatchPreviewResult> {
+  const token = await getAccessToken();
+  if (!token) {
+    return { kind: "error", message: "Session expired. Please sign in again." };
+  }
+  return previewCoachBatch(token, body);
+}
+
+export async function submitCoachBatchAction(
+  body: CoachBatchSubmitBody,
+): Promise<CoachBatchSubmitResult> {
+  const token = await getAccessToken();
+  if (!token) {
+    return { kind: "error", message: "Session expired. Please sign in again." };
+  }
+  return submitCoachBatch(token, body);
 }

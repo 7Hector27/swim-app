@@ -4,8 +4,9 @@ import type {
   AvailabilitySeason,
   SlotState,
   SlotWithState,
+  YearlyClosureRule,
 } from "@swim-app/shared";
-import { bookingWindowEnd } from "@swim-app/shared";
+import { bookingWindowEnd, yearlyClosureCoversDate } from "@swim-app/shared";
 import { effectiveHours } from "./effectiveHours";
 
 export interface SlotParams {
@@ -27,6 +28,10 @@ export interface SlotParams {
   // the slot engine does not filter by pool here. Omit entirely when no
   // closures apply so existing callers don't need to pass an empty array.
   poolClosures?: { startDate: string; endDate: string }[];
+  // Recurring closures at `locationId`, same filter rule as poolClosures.
+  // Each rule applies every year — the shared `yearlyClosureCoversDate`
+  // helper handles year wrap and leap-year Feb 29. Omit when none apply.
+  yearlyClosures?: YearlyClosureRule[];
   travelBufferOverrides: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
   config: AvailabilityConfig;
   seasons: AvailabilitySeason[];
@@ -200,16 +205,26 @@ function resolveWindows(
   ]);
 }
 
-// Returns true when any pool closure in `poolClosures` covers `date`
-// (inclusive). Used by the slot engine to short-circuit closed days and by
-// the booking API (through `diagnoseSlotRejection`) to emit a dedicated
-// error code.
+// Returns true when any one-off closure in `poolClosures` OR any yearly
+// closure in `yearlyClosures` covers `date` (inclusive). Used by the slot
+// engine to short-circuit closed days and by the booking API (through
+// `diagnoseSlotRejection`) to emit a dedicated error code.
 function dateIsPoolClosed(
   date: string,
   poolClosures: SlotParams["poolClosures"],
+  yearlyClosures: SlotParams["yearlyClosures"],
 ): boolean {
-  if (poolClosures === undefined) return false;
-  return poolClosures.some((c) => c.startDate <= date && date <= c.endDate);
+  if (poolClosures !== undefined) {
+    if (poolClosures.some((c) => c.startDate <= date && date <= c.endDate)) {
+      return true;
+    }
+  }
+  if (yearlyClosures !== undefined) {
+    if (yearlyClosures.some((rule) => yearlyClosureCoversDate(rule, date))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function computeAvailableSlots(params: SlotParams): Slot[] {
@@ -220,6 +235,7 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
     existingLessons,
     blockedTimes,
     poolClosures,
+    yearlyClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -229,7 +245,7 @@ export function computeAvailableSlots(params: SlotParams): Slot[] {
     skipMinAdvance,
   } = params;
 
-  if (dateIsPoolClosed(date, poolClosures)) return [];
+  if (dateIsPoolClosed(date, poolClosures, yearlyClosures)) return [];
 
   const windows = resolveWindows(date, seasons, overrides, config);
   if (windows.length === 0) return [];
@@ -328,6 +344,7 @@ export function diagnoseSlotRejection(
     existingLessons,
     blockedTimes,
     poolClosures,
+    yearlyClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -340,7 +357,7 @@ export function diagnoseSlotRejection(
   // Pool closures take precedence over season/override reasoning so parents
   // and the coach see a dedicated "Pool closed" message instead of a generic
   // outside-hours or blocked-time one.
-  if (dateIsPoolClosed(date, poolClosures)) return "pool_closed";
+  if (dateIsPoolClosed(date, poolClosures, yearlyClosures)) return "pool_closed";
 
   const slotEndMs = slotStartMs + durationMinutes * MIN_MS;
   const windows = resolveWindows(date, seasons, overrides, config);
@@ -413,6 +430,7 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     existingLessons,
     blockedTimes,
     poolClosures,
+    yearlyClosures,
     travelBufferOverrides,
     config,
     seasons,
@@ -422,7 +440,7 @@ export function classifyDaySlots(params: SlotParams): SlotWithState[] {
     skipMinAdvance,
   } = params;
 
-  if (dateIsPoolClosed(date, poolClosures)) return [];
+  if (dateIsPoolClosed(date, poolClosures, yearlyClosures)) return [];
 
   const windows = resolveWindows(date, seasons, overrides, config);
   if (windows.length === 0) return [];

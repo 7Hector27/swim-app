@@ -33,6 +33,7 @@ import {
   MarkNoShowBodySchema,
   UndoNoShowBodySchema,
   closureCoversDate,
+  yearlyClosureCoversDate,
   priceForLesson,
   type LessonDurationMinutes,
   type SwimmerCount,
@@ -72,6 +73,7 @@ import {
   notifyLessonDeclined,
   queueCoachNotificationSend,
 } from "../lib/lessonApproval";
+import { autoMoveOneLesson } from "../services/poolAutoMove";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
@@ -84,7 +86,12 @@ import {
   SYSTEM_ACTOR_ID,
 } from "../services/balance";
 import { computeAvailableSlots, mergeSlotWindows } from "../lib/slots";
-import { fetchPoolClosures, selectClosuresForLocation } from "../lib/availabilityQueries";
+import {
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+  selectClosuresForLocation,
+  selectYearlyClosuresForLocation,
+} from "../lib/availabilityQueries";
 import { z } from "zod";
 
 export const coachLessonsRouter = Router();
@@ -113,6 +120,11 @@ coachLessonsRouter.get(
         householdId: lessons.householdId,
         locationId: lessons.locationId,
         locationName: lessonLocations.name,
+        locationAddress: lessonLocations.address,
+        locationCity: lessonLocations.city,
+        locationState: lessonLocations.state,
+        locationZip: lessonLocations.zip,
+        locationHouseholdId: lessonLocations.householdId,
         startsAt: lessons.startsAt,
         durationMinutes: lessons.durationMinutes,
         type: lessons.type,
@@ -184,7 +196,7 @@ coachLessonsRouter.get(
     }
 
     // 3. Load config + buffers + blocked times + closures + existing lessons + seasons + overrides for slot computation.
-    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows] =
+    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows, yearlyClosureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(travelBufferOverrides),
@@ -208,6 +220,7 @@ coachLessonsRouter.get(
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
         fetchPoolClosures(),
+        fetchPoolClosuresYearly(),
       ]);
 
     // 4. Build schedule items.
@@ -267,6 +280,11 @@ coachLessonsRouter.get(
         type: "lesson",
         lesson: coachLessonResponse,
         locationName: anonymized ? row.locationSnapshot ?? "" : row.locationName ?? "",
+        isHomePool: !anonymized && row.locationHouseholdId !== null,
+        locationAddress: anonymized ? null : row.locationAddress ?? null,
+        locationCity: anonymized ? null : row.locationCity ?? null,
+        locationState: anonymized ? null : row.locationState ?? null,
+        locationZip: anonymized ? null : row.locationZip ?? null,
         householdId: row.householdId,
         ...(anonymized && { householdName: "Deleted family" }),
         ...(poolClosed && { poolClosed: true }),
@@ -359,6 +377,7 @@ coachLessonsRouter.get(
           })),
           blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
           poolClosures: selectClosuresForLocation(closureRows, pool.id),
+          yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, pool.id),
           travelBufferOverrides: bufferRows.map((row) => ({
             fromLocationId: row.fromLocationId,
             toLocationId: row.toLocationId,
@@ -429,6 +448,11 @@ coachLessonsRouter.get(
         householdId: lessons.householdId,
         locationId: lessons.locationId,
         locationName: lessonLocations.name,
+        locationAddress: lessonLocations.address,
+        locationCity: lessonLocations.city,
+        locationState: lessonLocations.state,
+        locationZip: lessonLocations.zip,
+        locationHouseholdId: lessonLocations.householdId,
         startsAt: lessons.startsAt,
         durationMinutes: lessons.durationMinutes,
         type: lessons.type,
@@ -564,6 +588,11 @@ coachLessonsRouter.get(
             swimmerCount: row.swimmerCount ?? null,
           },
           locationName: anonymized ? row.locationSnapshot ?? "" : row.locationName ?? "",
+          isHomePool: !anonymized && row.locationHouseholdId !== null,
+          locationAddress: anonymized ? null : row.locationAddress ?? null,
+          locationCity: anonymized ? null : row.locationCity ?? null,
+          locationState: anonymized ? null : row.locationState ?? null,
+          locationZip: anonymized ? null : row.locationZip ?? null,
           householdId: row.householdId,
           ...(anonymized && { householdName: "Deleted family" }),
           ...(poolClosed && { poolClosed: true }),
@@ -1844,7 +1873,7 @@ coachLessonsRouter.post(
     const laDateStr = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
 
     // ── Fetch availability data for warning computation ───────────────────────
-    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows] =
+    const [configRows, seasonRows, overrideRows, blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(availabilitySeasons),
@@ -1863,6 +1892,7 @@ coachLessonsRouter.post(
           // narrow per ADR 034.
           .then((rows) => rows.map(requireLiveLocationId)),
         fetchPoolClosures(),
+        fetchPoolClosuresYearly(),
       ]);
     const config = configRows[0];
     if (!config) {
@@ -1877,9 +1907,12 @@ coachLessonsRouter.post(
     // travel-buffer warnings, not a pool that is physically closed. Any
     // overlap short-circuits with a 422 before the balance lock + insert.
     const laClosures = selectClosuresForLocation(closureRows, body.locationId);
-    if (laClosures.some((closure) =>
+    const laYearlyClosures = selectYearlyClosuresForLocation(yearlyClosureRows, body.locationId);
+    const closedOneOff = laClosures.some((closure) =>
       closureCoversDate({ startDate: closure.startDate, endDate: closure.endDate }, laDateStr),
-    )) {
+    );
+    const closedYearly = laYearlyClosures.some((rule) => yearlyClosureCoversDate(rule, laDateStr));
+    if (closedOneOff || closedYearly) {
       res.status(422).json({ error: "pool_closed" });
       return;
     }
@@ -2271,3 +2304,48 @@ coachLessonsRouter.get(
   }),
 );
 
+// POST /coach/lessons/:id/auto-move
+//
+// One-shot auto-move for a single lesson — exposed for the "Move to
+// next open pool" button on the Pools page's "Needs attention" list.
+// Uses the same engine as the closure / hide paths; price and balance
+// stay unchanged, Google Calendar sync and the family email fan out
+// post-commit.
+const AutoMoveLessonParamsSchema = z.object({ id: z.string().uuid() });
+
+coachLessonsRouter.post(
+  "/lessons/:id/auto-move",
+  validate({ params: AutoMoveLessonParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const coachId = req.profile.id;
+
+    const result = await db.transaction(async (tx) => {
+      return autoMoveOneLesson({
+        tx,
+        lessonId: id,
+        actorId: coachId,
+        // "pool_hidden" is the catch-all reason for manual invocations
+        // — the user clicked "Move to next open pool" on the flagged
+        // list. Closure id isn't needed because the trigger wasn't a
+        // specific closure row.
+        reason: { kind: "pool_hidden" },
+      });
+    });
+
+    if (result === null) {
+      res.status(404).json({ error: "lesson_not_auto_moveable" });
+      return;
+    }
+
+    if ("outboxId" in result) {
+      // Post-commit fan-out for the one moved lesson.
+      queueMicrotask(() => void syncLessonToGoogle(result.lessonId));
+      queueMicrotask(() => void sendLessonEmailOutboxRow(result.outboxId));
+      res.json({ moved: result });
+      return;
+    }
+
+    res.json({ needsAttention: result });
+  }),
+);

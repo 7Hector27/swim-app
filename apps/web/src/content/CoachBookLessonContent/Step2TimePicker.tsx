@@ -4,9 +4,16 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import type {
   CoachHouseholdSearchResult,
   LessonLocation,
+  PoolClosure,
+  PoolClosureYearly,
   WeekAvailabilityResponse,
 } from "@swim-app/shared";
-import { LESSON_DURATION_MINUTES } from "@swim-app/shared";
+import {
+  LESSON_DURATION_MINUTES,
+  closureCoversDate,
+  resolveDefaultPool,
+  yearlyClosureCoversDate,
+} from "@swim-app/shared";
 import WeekGrid from "@/content/BookCalendarContent/WeekGrid";
 import PhoneDayStrip from "@/content/BookCalendarContent/PhoneDayStrip";
 import PhoneTimeList from "@/content/BookCalendarContent/PhoneTimeList";
@@ -37,9 +44,19 @@ interface Props {
   household: CoachHouseholdSearchResult;
   swimmerIds: string[];
   namedPools: LessonLocation[];
+  // ADR 040 — family's active home pools, fetched by the parent whenever
+  // the selected household changes. Merged into the picker ahead of the
+  // shared pools.
+  homePools?: LessonLocation[];
   // Coach's default pool for preselection. Null falls back to the first
-  // option in the built list (home pool then named pools).
+  // option in the built list (home pools first, then named pools).
   defaultLocationId?: string | null;
+  // Closure data for the resolver. When the coach shifts the viewed week,
+  // the picker re-resolves against the new Monday unless they manually
+  // picked a pool. Pools closed on that date get a Closed note and can't
+  // be selected.
+  oneOffClosures?: PoolClosure[];
+  yearlyClosures?: PoolClosureYearly[];
   // Called when the coach taps Confirm. Receives the selected slot's UTC ISO
   // string plus the current overrideWindow intent + duration + locationId.
   onConfirm: (args: {
@@ -96,15 +113,18 @@ export default function Step2TimePicker({
   household,
   swimmerIds,
   namedPools,
+  homePools = [],
   defaultLocationId = null,
+  oneOffClosures = [],
+  yearlyClosures = [],
   onConfirm,
   onBack,
 }: Props) {
   const today = todayLA();
 
   const locationOptions: SelectedLocation[] = useMemo(
-    () => buildLocationOptions(household, namedPools),
-    [household, namedPools],
+    () => buildLocationOptions(household, namedPools, homePools),
+    [household, namedPools, homePools],
   );
 
   const [locationId, setLocationId] = useState<string | null>(() => {
@@ -113,9 +133,16 @@ export default function Step2TimePicker({
     }
     return locationOptions[0]?.id ?? null;
   });
+  // Any manual tab tap marks the pool as user-picked so subsequent week
+  // navigation doesn't bounce the choice back to the resolver.
+  const [pickedByUser, setPickedByUser] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
   const [mondayStr, setMondayStr] = useState<string>(getMondayOfWeek(today));
   const [selectedPhoneDay, setSelectedPhoneDay] = useState<string | null>(today);
+  // Auto-jump to the first week with an open slot runs exactly once on
+  // mount. Any manual week navigation (prev/next/today/jump) sets this
+  // true so the user's choice isn't yanked out from under them.
+  const [initialWeekSettled, setInitialWeekSettled] = useState(false);
 
   const [weekData, setWeekData] = useState<WeekAvailabilityResponse | null>(null);
   // All pending/approved lessons in the current week, across every location.
@@ -237,29 +264,109 @@ export default function Step2TimePicker({
   function handleWeekPrev() {
     setMondayStr((prev) => addDaysToDateStr(prev, -7));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleWeekNext() {
     setMondayStr((prev) => addDaysToDateStr(prev, 7));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleWeekToday() {
     setMondayStr(getMondayOfWeek(today));
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
 
   function handleJumpToMonday(monday: string) {
     if (monday === mondayStr) return;
     setMondayStr(monday);
     setSelectedStartsAt(null);
+    setInitialWeekSettled(true);
   }
+
+  // After the first week's hasOpen flag lands (via the prefetch map), if
+  // the current week has no open slot and some future week does, jump the
+  // user forward to that first open week. Runs once per mount; manual
+  // nav above cancels future auto-jumps. The map is populated as weeks
+  // are fetched / prefetched, so this effect reruns as more data arrives.
+  useEffect(() => {
+    if (initialWeekSettled) return;
+    const currentHasOpen = weekPrefetch.hasOpenByMonday.get(mondayStr);
+    // Wait until the current week's answer is known one way or the other.
+    if (currentHasOpen === undefined) return;
+    if (currentHasOpen === true) {
+      setInitialWeekSettled(true);
+      return;
+    }
+    // Current week has no open slots. Find the first future week with an
+    // open slot. Only act once we have a definitive hit — if the only
+    // answers so far are "no", give the prefetch more time to report a yes.
+    const nextOpenMonday = weekMondays.find((monday) => {
+      if (monday <= mondayStr) return false;
+      return weekPrefetch.hasOpenByMonday.get(monday) === true;
+    });
+    if (nextOpenMonday !== undefined) {
+      setMondayStr(nextOpenMonday);
+      setInitialWeekSettled(true);
+    }
+  }, [initialWeekSettled, mondayStr, weekMondays, weekPrefetch.hasOpenByMonday]);
 
   function handleLocationChange(id: string) {
     weekPrefetch.reset();
     setLocationId(id);
+    setPickedByUser(true);
     setSelectedStartsAt(null);
   }
+
+  // Resolver follows the viewed Monday. Home pools pass through so this
+  // family's default home pool (ADR 040) can win over the shared
+  // top-priority pool; non-default home pools fall out in the resolver's
+  // shared-fallback step.
+  const resolvablePools = useMemo(
+    () =>
+      locationOptions.map((option) => ({
+        id: option.id,
+        isActive: true,
+        isHomePool: option.isHomePool,
+        isDefaultHomePool: option.isDefaultHomePool,
+        priority: option.priority ?? 999,
+      })),
+    [locationOptions],
+  );
+  const defaultForDate = useMemo(
+    () =>
+      resolveDefaultPool({
+        pools: resolvablePools,
+        oneOffClosures,
+        yearlyClosures,
+        forDateLA: mondayStr,
+      }),
+    [resolvablePools, oneOffClosures, yearlyClosures, mondayStr],
+  );
+  const closedLocationIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const closure of oneOffClosures) {
+      if (closureCoversDate(closure, mondayStr)) set.add(closure.locationId);
+    }
+    for (const closure of yearlyClosures) {
+      if (yearlyClosureCoversDate(closure, mondayStr)) set.add(closure.locationId);
+    }
+    return set;
+  }, [oneOffClosures, yearlyClosures, mondayStr]);
+
+  useEffect(() => {
+    if (pickedByUser) return;
+    if (defaultForDate === null) return;
+    if (defaultForDate === locationId) return;
+    weekPrefetch.reset();
+    setLocationId(defaultForDate);
+    setSelectedStartsAt(null);
+    // weekPrefetch is referentially unstable between renders; tying this
+    // effect to it would re-fire every week fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultForDate, pickedByUser]);
 
   function handleDurationChange(d: 30 | 45 | 60) {
     weekPrefetch.reset();
@@ -367,24 +474,42 @@ export default function Step2TimePicker({
               No pools available. Set a home pool or add a named pool.
             </p>
           )}
-          {!locationOptions.some((option) => option.isHomePool) && (
-            <span className="min-h-[40px] px-3 inline-flex items-center rounded-button border border-dashed border-border text-text-secondary text-sm">
-              Home pool: not set for this family
-            </span>
-          )}
-          {locationOptions.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => handleLocationChange(option.id)}
-              aria-pressed={option.id === locationId}
-              className={`min-h-[40px] px-4 rounded-button border text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] ${
-                option.id === locationId ? activeTabClass : inactiveTabClass
-              }`}
-            >
-              {option.name}
-            </button>
-          ))}
+          {locationOptions.map((option) => {
+            const isActive = option.id === locationId;
+            const isDefault = option.id === defaultForDate;
+            const isClosed = closedLocationIds.has(option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleLocationChange(option.id)}
+                aria-pressed={isActive}
+                aria-disabled={isClosed}
+                disabled={isClosed}
+                title={isClosed ? "Closed on this date" : undefined}
+                className={`min-h-[40px] px-4 rounded-button border text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] inline-flex items-center gap-2 ${
+                  isActive ? activeTabClass : inactiveTabClass
+                } ${isClosed ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                {option.name}
+                {option.isHomePool && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    Home pool
+                  </span>
+                )}
+                {isDefault && !isClosed && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    Default
+                  </span>
+                )}
+                {isClosed && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    Closed
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -591,8 +716,11 @@ export default function Step2TimePicker({
         </div>
       )}
 
-      {/* Bottom bar */}
-      <div className="sticky bottom-4 flex items-center gap-3 justify-end flex-wrap pt-2 bg-background">
+      {/* Bottom bar. Sticky above the mobile bottom nav (which the parent
+          page's main-nav places at the viewport bottom) with safe-area
+          padding. On tablet+ the nav disappears and we just float above
+          the fold like the parent batch BottomBar. */}
+      <div className="sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px)_+_1rem)] tablet:bottom-4 z-10 flex items-center gap-3 justify-end flex-wrap pt-2 pb-2 bg-background">
         <button
           type="button"
           onClick={onBack}

@@ -24,6 +24,11 @@ const privateItem: CoachScheduleLessonItem = {
   type: "lesson",
   householdId: "dddddddd-0000-4000-8000-000000000004",
   locationName: "Egret Park",
+  isHomePool: false,
+  locationAddress: "1 Egret Way",
+  locationCity: "Riverside",
+  locationState: "CA",
+  locationZip: "92501",
   lesson: {
     id: LESSON_ID,
     householdId: "dddddddd-0000-4000-8000-000000000004",

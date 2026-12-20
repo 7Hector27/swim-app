@@ -1,7 +1,13 @@
 import { redirect } from "next/navigation";
+import { resolveDefaultPool, todayLA } from "@swim-app/shared";
+
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachHouseholds, fetchCoachLocations } from "@/lib/api/coachBooking";
-import { fetchAvailabilityConfig } from "@/lib/api/coachAvailability";
+import {
+  fetchAvailabilityConfig,
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+} from "@/lib/api/coachAvailability";
 import CoachBookLessonContent from "@/content/CoachBookLessonContent";
 import { computeInitialSwimmerIds } from "@/content/CoachBookLessonContent/helpers";
 
@@ -32,12 +38,20 @@ export default async function CoachBookPage({ searchParams }: Props) {
   }
 
   const params = await searchParams;
-  const [coachLocationsResult, prefilledResult, availabilityConfigResult] = await Promise.all([
+  const [
+    coachLocationsResult,
+    prefilledResult,
+    availabilityConfigResult,
+    poolClosuresResult,
+    yearlyClosuresResult,
+  ] = await Promise.all([
     fetchCoachLocations(auth.accessToken),
     params.household
       ? fetchCoachHouseholds(auth.accessToken, { householdId: params.household })
       : Promise.resolve(null),
     fetchAvailabilityConfig(auth.accessToken),
+    fetchPoolClosures(auth.accessToken),
+    fetchPoolClosuresYearly(auth.accessToken),
   ]);
   // Write page — the coach picks a pool and a household here. Throw on load
   // failure so the route error boundary renders instead of a form that can't
@@ -64,28 +78,41 @@ export default async function CoachBookPage({ searchParams }: Props) {
   const initialSwimmerIds = computeInitialSwimmerIds(initialHousehold, params.swimmer);
 
   // /coach/locations returns every named pool (including deactivated ones).
-  // Drop inactive pools here, and sort the coach's default to the top so
-  // Step2TimePicker's chip row leads with it under the home-pool entry.
+  // Drop inactive pools here, and keep them in priority order so the
+  // booking picker leads with the top-priority shared pool (migration
+  // 0109). Date-aware default selection runs in the picker itself.
   const namedPools = coachLocationsResult.data
     .filter((pool) => pool.isActive)
-    .sort((a, b) => {
-      if (a.isDefault && !b.isDefault) return -1;
-      if (!a.isDefault && b.isDefault) return 1;
-      return a.sortOrder - b.sortOrder;
-    });
-  // Coach booking always preselects the coach's default pool when one is
-  // set. Null falls back to the picker's own first-option fallback.
-  const defaultLocationId = namedPools.find((pool) => pool.isDefault)?.id ?? null;
+    .sort((a, b) => a.priority - b.priority);
+  // Server-side first-pass default: run resolveDefaultPool against today so
+  // the picker opens on a pool that isn't closed on today's date. The picker
+  // can re-resolve when the coach changes the week if closure data is
+  // threaded down to the client. On no survivor (every shared pool closed),
+  // fall back to the top-priority pool; the slot engine will still reject
+  // bookings on closed days.
+  const closureData =
+    poolClosuresResult.ok && yearlyClosuresResult.ok
+      ? { oneOff: poolClosuresResult.data, yearly: yearlyClosuresResult.data }
+      : { oneOff: [], yearly: [] };
+  const resolvedDefault = resolveDefaultPool({
+    pools: namedPools,
+    oneOffClosures: closureData.oneOff,
+    yearlyClosures: closureData.yearly,
+    forDateLA: todayLA(),
+  });
+  const defaultLocationId = resolvedDefault ?? namedPools[0]?.id ?? null;
 
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-8 pb-20 tablet:pt-12 tablet:pb-32">
+        <div className="mx-auto max-w-content px-page pt-8 pb-tab-safe tablet:pt-12 tablet:pb-32">
           <CoachBookLessonContent
             initialHousehold={initialHousehold}
             initialSwimmerIds={initialSwimmerIds}
             namedPools={namedPools}
             defaultLocationId={defaultLocationId}
+            oneOffClosures={closureData.oneOff}
+            yearlyClosures={closureData.yearly}
             bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
           />
         </div>

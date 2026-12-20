@@ -55,6 +55,10 @@ export interface EnqueueLessonEmailInput {
   // land in the frozen payload so the renderer stays pure.
   refundAmountCents?: number | null;
   newBalanceCents?: number | null;
+  // Pool-auto-move engine sets this to true when it enqueues a
+  // lesson_rescheduled event for a location-only move. Omit / false on
+  // normal reschedules so the standard copy stands.
+  movedForClosure?: boolean;
   // Override which lesson state the payload describes. Used by the
   // approved→pending parent-reschedule case to emit a CANCEL row that
   // describes the OLD approved slot (status/startsAt/locationId from
@@ -240,6 +244,7 @@ export async function enqueueLessonEmail(
     initiatedBy: input.initiatedBy ?? null,
     refundAmountCents: input.refundAmountCents ?? null,
     newBalanceCents: input.newBalanceCents ?? null,
+    movedForClosure: input.movedForClosure ? true : null,
   };
 
   const insertedRows = await tx

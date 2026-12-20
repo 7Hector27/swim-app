@@ -24,6 +24,15 @@ interface Props {
   locations: Location[];
   swimmers: Swimmer[];
   locationId: string | null;
+  // Resolver-picked default for the currently viewed date. Tagged in the
+  // picker with a DEFAULT badge so the family can see where new bookings
+  // will land by default without committing to a specific pool.
+  defaultLocationId?: string | null;
+  // Pool ids that are closed on the currently viewed date (one-off closure
+  // or yearly closure covers the LA date). Disabled in the picker with a
+  // "Closed" note so parents don't attempt to book a pool the slot engine
+  // would reject anyway.
+  closedLocationIds?: ReadonlySet<string>;
   durationMinutes: 30 | 45 | 60;
   swimmerIds: string[];
   // Nonce that increments every time the parent asks us to replay the
@@ -101,6 +110,8 @@ export default function CalendarConfigRow({
   locations,
   swimmers,
   locationId,
+  defaultLocationId = null,
+  closedLocationIds,
   durationMinutes,
   swimmerIds,
   swimmerErrorNonce,
@@ -303,7 +314,10 @@ export default function CalendarConfigRow({
             >
               {locations.map((location) => {
                 const active = location.id === locationId;
+                const isDefault = location.id === defaultLocationId;
+                const isClosed = closedLocationIds?.has(location.id) ?? false;
                 function selectPool() {
+                  if (isClosed) return;
                   onLocationChange(location.id);
                   setPoolPickerOpen(false);
                 }
@@ -312,15 +326,22 @@ export default function CalendarConfigRow({
                     key={location.id}
                     role="option"
                     aria-selected={active}
-                    tabIndex={0}
+                    aria-disabled={isClosed}
+                    tabIndex={isClosed ? -1 : 0}
                     onClick={selectPool}
                     onKeyDown={(event) => {
+                      if (isClosed) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
                         selectPool();
                       }
                     }}
-                    className="w-full min-h-[48px] px-3 py-3 flex items-center gap-3 text-left rounded-md transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    className={[
+                      "w-full min-h-[48px] px-3 py-3 flex items-center gap-3 text-left rounded-md transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                      isClosed
+                        ? "opacity-50 cursor-not-allowed"
+                        : "hover:bg-surface-soft cursor-pointer",
+                    ].join(" ")}
                   >
                     <span
                       aria-hidden="true"
@@ -340,6 +361,16 @@ export default function CalendarConfigRow({
                       <span className="text-sm font-semibold text-text truncate">
                         {location.name}
                       </span>
+                      {isDefault && !isClosed && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
+                          Default
+                        </span>
+                      )}
+                      {isClosed && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
+                          Closed
+                        </span>
+                      )}
                       {location.isHomePool && (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
                           Home

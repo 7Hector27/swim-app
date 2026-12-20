@@ -1,7 +1,6 @@
 "use client";
 
 import PendingLabel from "@/components/PendingLabel";
-import { lessonPrice } from "@/lib/pricing";
 import { formatDollars } from "@/lib/formatDollars";
 
 interface Swimmer {
@@ -126,10 +125,11 @@ export default function BottomBar({
     ? `${swimmerIds.length} swimmer${swimmerIds.length === 1 ? "" : "s"}`
     : null;
   const swimmerLabel = firstNamesLabel ?? swimmerCountFallback;
+  // Price shown in the bar is the server-computed `totalPriceCents` from the
+  // parent, formatted the same way every other money value in the app is —
+  // so what the parent sees here always matches what gets charged.
   const priceLabel =
-    hasSelection && !tooSoon && hasSwimmers
-      ? `$${lessonPrice(durationMinutes, swimmerIds.length)}`
-      : null;
+    hasSelection && !tooSoon && hasSwimmers ? formatDollars(totalPriceCents) : null;
 
   // Soft hint shown next to the Confirm button. When no swimmer is picked
   // the button stays enabled; clicking scrolls to Who's swimming instead.

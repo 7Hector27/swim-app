@@ -40,7 +40,6 @@ import {
   coachAuditLog,
   coachCalendarIntegrations,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -57,6 +56,7 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -294,12 +294,7 @@ beforeAll(async () => {
   await pauseOtherCoaches(coach.userId);
   await parkOtherLessons(owner.householdId);
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true))
-    .limit(1);
-  locationId = locs[0]!.id;
+  locationId = (await pickActiveSharedLocationIds(1))[0]!;
 
   const alex = await adminDb()
     .insert(swimmers)

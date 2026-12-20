@@ -143,8 +143,45 @@ export const BalanceHistoryEntrySchema = z.object({
   createdAt: z.string().datetime({ offset: true }),
   // Plain-language short label — server-rendered so the client doesn't
   // have to reproduce the "Package: Cannonball (2 swimmers)" / "Jason
-  // adjusted" phrasing from ledger fields.
+  // adjusted" phrasing from ledger fields. For lesson-tied rows this
+  // already includes the swimmer names and the LA-formatted lesson
+  // date/time, so one row renders as "Lesson · Lily, Aldito · Dec 16,
+  // 4:30 PM" without the client doing any composition.
   displayType: z.string(),
+  // Raw lesson metadata for the UI to use if it wants its own layout
+  // (e.g. a two-line row with swimmers and time stacked, or linking the
+  // row to the lesson detail page). Non-null only for lesson-tied
+  // entries (lesson_charge, refund_to_balance, free_lesson) whose
+  // lesson is still joinable (not deleted, not anonymized). Everything
+  // else is null.
+  //
+  // lessonId: linkable identifier so the coach surface can route to
+  //   /coach/lessons/{lessonId}. Null if the lesson was deleted.
+  // lessonType: "private" or "family" so the coach row can show
+  //   "45 min family" alongside the time.
+  // lessonLocationName: pool name. Null if the pool was deleted (the
+  //   lesson row survives with a nulled location_id).
+  lessonId: z.string().uuid().nullable(),
+  lessonStartsAt: z.string().datetime({ offset: true }).nullable(),
+  lessonDurationMinutes: z.number().int().positive().nullable(),
+  lessonType: z.enum(["private", "family"]).nullable(),
+  // Number of swimmers on the lesson. Needed so the UI can pick the right
+  // size-aware label ("semi-private" / "3 swimmers" / "4 swimmers")
+  // instead of folding every family lesson into one "family" copy.
+  lessonSwimmerCount: z.number().int().positive().nullable(),
+  lessonSwimmerNames: z.string().nullable(),
+  lessonLocationName: z.string().nullable(),
+  // Package + card snapshot for card_topup / package_purchase /
+  // package_bonus rows. Null elsewhere, and null on rows written
+  // before migration 0108 (historic topups and packages). packageTier
+  // is only set for package rows; cardLast4 is a 4-digit string for
+  // any Stripe-paid row whose payment method resolved as a card.
+  packageTier: z.enum(["cannonball", "deep_end"]).nullable(),
+  cardLast4: z.string().regex(/^\d{4}$/).nullable(),
+  // Required on coach_adjustment rows (the DB check constraint enforces
+  // that), null everywhere else. Surfaced so the UI can show the reason
+  // as a row detail instead of baking it into displayType.
+  reason: z.string().nullable(),
 });
 export type BalanceHistoryEntry = z.infer<typeof BalanceHistoryEntrySchema>;
 

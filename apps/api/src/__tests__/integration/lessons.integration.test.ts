@@ -8,6 +8,7 @@ import {
   closeAdminDb,
   createTestUser,
   createTestUserInHousehold,
+  pickActiveSharedLocationIds,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -15,7 +16,6 @@ import {
 import {
   availabilitySeasons,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   swimmers,
@@ -69,13 +69,7 @@ beforeAll(async () => {
   });
   viewer = await createTestUserInHousehold("lessons-viewer", owner.householdId, "viewer");
 
-  // Get the first named location.
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true))
-    .limit(1);
-  locationId = locs[0]?.id ?? "";
+  locationId = (await pickActiveSharedLocationIds(1))[0]!;
 
   // Create a swimmer for the owner's household.
   const swimmerRows = await adminDb()

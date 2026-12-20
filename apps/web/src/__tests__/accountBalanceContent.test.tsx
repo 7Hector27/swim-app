@@ -144,6 +144,16 @@ describe("AccountBalanceContent — history signs", () => {
               runningBalanceCents: 10_800,
               createdAt: "2026-11-09T18:00:00+00:00",
               displayType: "Package purchased",
+              lessonId: null,
+              lessonStartsAt: null,
+              lessonDurationMinutes: null,
+              lessonType: null,
+              lessonSwimmerCount: null,
+              lessonSwimmerNames: null,
+              lessonLocationName: null,
+              packageTier: null,
+              cardLast4: null,
+              reason: null,
             },
           ],
           nextCursor: null,
@@ -155,7 +165,7 @@ describe("AccountBalanceContent — history signs", () => {
     );
     // The row label survives, and the amount renders as +$108.00 — not
     // -$108.00 (regression guard for the sign of balance entries).
-    expect(screen.getByText("Package purchased")).toBeInTheDocument();
+    expect(screen.getByText("Added funds")).toBeInTheDocument();
     expect(screen.getByText("+$108.00")).toBeInTheDocument();
     expect(screen.queryByText("-$108.00")).not.toBeInTheDocument();
   });
@@ -173,6 +183,16 @@ describe("AccountBalanceContent — history signs", () => {
               runningBalanceCents: 0,
               createdAt: "2026-11-09T18:00:00+00:00",
               displayType: "Lesson",
+              lessonId: null,
+              lessonStartsAt: null,
+              lessonDurationMinutes: null,
+              lessonType: null,
+              lessonSwimmerCount: null,
+              lessonSwimmerNames: null,
+              lessonLocationName: null,
+              packageTier: null,
+              cardLast4: null,
+              reason: null,
             },
           ],
           nextCursor: null,
@@ -199,6 +219,16 @@ describe("AccountBalanceContent — history signs", () => {
               runningBalanceCents: 6_000,
               createdAt: "2026-11-09T18:00:00+00:00",
               displayType: "Refund",
+              lessonId: null,
+              lessonStartsAt: null,
+              lessonDurationMinutes: null,
+              lessonType: null,
+              lessonSwimmerCount: null,
+              lessonSwimmerNames: null,
+              lessonLocationName: null,
+              packageTier: null,
+              cardLast4: null,
+              reason: null,
             },
           ],
           nextCursor: null,

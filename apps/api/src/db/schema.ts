@@ -452,25 +452,48 @@ export const leagueRegistrations = pgTable(
 
 // ── Lesson locations ──────────────────────────────────────────────────────────
 
-export const lessonLocations = pgTable("lesson_locations", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  address: text("address").notNull(),
-  city: text("city").notNull(),
-  state: text("state").notNull().default("CA"),
-  zip: text("zip").notNull(),
-  // null = named pool (visible to all authenticated users)
-  // non-null = home pool (visible only to coach and that household)
-  householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
-  isActive: boolean("is_active").notNull().default(true),
-  // Coach's default pool for new bookings — only meaningful on named pools
-  // (householdId IS NULL). A partial unique index at the DB level enforces
-  // at most one default across named pools.
-  isDefault: boolean("is_default").notNull().default(false),
-  sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
-}).enableRLS();
+export const lessonLocations = pgTable(
+  "lesson_locations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    city: text("city").notNull(),
+    state: text("state").notNull().default("CA"),
+    zip: text("zip").notNull(),
+    // null = named pool / shared across the roster
+    // non-null = family's home pool (visible only to coach and that household)
+    // The default-pool resolver only ever considers household_id IS NULL rows
+    // for the shared fallback; a family's own default home pool (flag below)
+    // is picked on its own household's booking flows (ADR 040). Home pools
+    // are never an auto-move target.
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
+    isActive: boolean("is_active").notNull().default(true),
+    // Named-pool priority order — the lower the number the higher the pool
+    // sits in the booking picker and the resolver's "first open pool"
+    // search. Replaces the old is_default flag (migration 0109). Home-pool
+    // rows carry priority but it's unused because the resolver filters them
+    // out. Ties resolve by created_at ascending.
+    priority: integer("priority").notNull().default(999),
+    // ADR 040: a family can mark one of its home pools as the default;
+    // when set, the resolver picks it over the shared top-priority pool
+    // on that family's booking flows. Only home pools may carry the flag
+    // (CHECK below); at most one default active home pool per household
+    // (partial unique index below).
+    isDefaultHomePool: boolean("is_default_home_pool").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check(
+      "lesson_locations_default_home_pool_requires_household",
+      sql`NOT ${table.isDefaultHomePool} OR ${table.householdId} IS NOT NULL`,
+    ),
+    uniqueIndex("lesson_locations_one_default_home_pool_per_household")
+      .on(table.householdId)
+      .where(sql`${table.isDefaultHomePool} AND ${table.isActive}`),
+  ],
+).enableRLS();
 
 // ── Availability config (single row) ─────────────────────────────────────────
 
@@ -622,6 +645,38 @@ export const poolClosures = pgTable(
     check("pool_closures_end_on_or_after_start", sql`${table.endDate} >= ${table.startDate}`),
     check("pool_closures_note_length", sql`${table.note} IS NULL OR char_length(${table.note}) <= 500`),
     index("pool_closures_location_dates_idx").on(table.locationId, table.startDate, table.endDate),
+  ],
+).enableRLS();
+
+// Recurring closure of a named pool keyed on month+day pairs so the rule
+// survives year boundaries without the coach re-entering it. A row where
+// (start_month, start_day) <= (end_month, end_day) covers a single-year
+// window (e.g. Jun 1 to Sep 30). A row where the pair wraps (e.g.
+// Nov 1 to Feb 28) covers Nov 1 through Dec 31 of one year AND Jan 1
+// through Feb 28 of the next; the shared `yearlyClosureCoversDate`
+// helper owns that semantic + the leap-year clamp. Same home-pool rule
+// as one-off closures: the API rejects inserts that point at a
+// household-scoped location.
+export const poolClosuresYearly = pgTable(
+  "pool_closures_yearly",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    locationId: uuid("location_id").notNull().references(() => lessonLocations.id, { onDelete: "cascade" }),
+    startMonth: integer("start_month").notNull(),
+    startDay: integer("start_day").notNull(),
+    endMonth: integer("end_month").notNull(),
+    endDay: integer("end_day").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (table) => [
+    check("pool_closures_yearly_start_month_valid", sql`${table.startMonth} BETWEEN 1 AND 12`),
+    check("pool_closures_yearly_start_day_valid", sql`${table.startDay} BETWEEN 1 AND 31`),
+    check("pool_closures_yearly_end_month_valid", sql`${table.endMonth} BETWEEN 1 AND 12`),
+    check("pool_closures_yearly_end_day_valid", sql`${table.endDay} BETWEEN 1 AND 31`),
+    check("pool_closures_yearly_note_length", sql`${table.note} IS NULL OR char_length(${table.note}) <= 500`),
+    index("pool_closures_yearly_location_idx").on(table.locationId),
   ],
 ).enableRLS();
 
@@ -1975,6 +2030,18 @@ export const householdBalanceLedger = pgTable(
     // this refund offsets. NULL for every other entry type. The partial
     // UNIQUE below enforces "one refund per charge".
     refundOfLedgerId: uuid("refund_of_ledger_id").references((): AnyPgColumn => householdBalanceLedger.id),
+    // Human-readable package name on package_purchase / package_bonus
+    // rows ("cannonball" or "deep_end"). NULL on every other entry type,
+    // and NULL on package rows written before this column existed. The
+    // check below enforces the scope.
+    packageTier: text("package_tier"),
+    // Last four digits of the card that funded a card_topup /
+    // package_purchase / package_bonus row, read from the expanded
+    // payment method on the webhook's session retrieve. NULL when the
+    // card wasn't resolvable (non-card payment method, retrieve did not
+    // expand it, or the row pre-dates this column). Non-Stripe entry
+    // types must be NULL.
+    cardLast4: text("card_last4"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -2085,6 +2152,25 @@ export const householdBalanceLedger = pgTable(
     uniqueIndex("balance_ledger_refund_of_uq")
       .on(table.refundOfLedgerId)
       .where(sql`entry_type = 'refund_to_balance'`),
+    // package_tier is set only on package rows. NULL is always allowed
+    // because historical rows pre-date the column.
+    check(
+      "balance_ledger_package_tier_scope_valid",
+      sql`(
+        ${table.packageTier} IS NULL
+        OR ${table.entryType} IN ('package_purchase', 'package_bonus')
+      )`,
+    ),
+    // card_last4 is set only on Stripe-paid rows; must be four digits
+    // when present. NULL is always allowed (historical rows and non-
+    // card payment methods).
+    check(
+      "balance_ledger_card_last4_scope_valid",
+      sql`(
+        ${table.cardLast4} IS NULL
+        OR (${table.entryType} IN ('card_topup', 'package_purchase', 'package_bonus') AND ${table.cardLast4} ~ '^[0-9]{4}$')
+      )`,
+    ),
   ],
 ).enableRLS();
 

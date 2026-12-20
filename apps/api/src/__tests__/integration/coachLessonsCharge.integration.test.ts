@@ -17,6 +17,7 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -25,7 +26,6 @@ import {
   availabilitySeasons,
   householdBalanceLedger,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -126,14 +126,7 @@ beforeAll(async () => {
   await makeCoach(coach.userId);
   owner = await createTestUser("coach-charge-owner");
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true))
-    .limit(1);
-  const found = locs[0]?.id;
-  if (!found) throw new Error("no active location in test stack");
-  locationId = found;
+  locationId = (await pickActiveSharedLocationIds(1))[0]!;
 
   const swimmerRows = await adminDb()
     .insert(swimmers)

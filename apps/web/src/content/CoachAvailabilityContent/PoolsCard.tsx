@@ -1,38 +1,66 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import type { LessonLocation, PoolClosure } from "@swim-app/shared";
+import { useMemo } from "react";
+import Link from "next/link";
+import {
+  resolveDefaultPool,
+  type LessonLocation,
+  type PoolClosure,
+  type PoolClosureYearly,
+} from "@swim-app/shared";
 
-import { setDefaultPoolAction } from "./actions";
 import { formatDateRangeLA } from "./availabilityFormat";
 
 interface Props {
   initialLocations: LessonLocation[];
   closures: PoolClosure[];
+  yearlyClosures: PoolClosureYearly[];
   todayIso: string;
-  onAddClosure: (locationId: string) => void;
-  onEditClosure: (closure: PoolClosure) => void;
-  onDeleteClosure: (closure: PoolClosure) => void;
+}
+
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatYearly(closure: PoolClosureYearly): string {
+  const start = `${MONTH_LABELS[closure.startMonth - 1]} ${closure.startDay}`;
+  const end = `${MONTH_LABELS[closure.endMonth - 1]} ${closure.endDay}`;
+  return `Every year: ${start} to ${end}`;
 }
 
 export default function PoolsCard({
   initialLocations,
   closures,
+  yearlyClosures,
   todayIso,
-  onAddClosure,
-  onEditClosure,
-  onDeleteClosure,
 }: Props) {
-  const [locations, setLocations] = useState(initialLocations);
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  // Managing pools lives on /coach/pools. This card is read-only: it shows
+  // the current priority order, which pool is today's resolver winner, and
+  // every upcoming closure (one-off + yearly) so Jason sees the full shape
+  // of the schedule without leaving Availability.
+  const defaultForToday = useMemo(
+    () =>
+      resolveDefaultPool({
+        pools: initialLocations,
+        oneOffClosures: closures,
+        yearlyClosures,
+        forDateLA: todayIso,
+      }),
+    [initialLocations, closures, yearlyClosures, todayIso],
+  );
 
-  const defaultId = locations.find((loc) => loc.isDefault)?.id ?? null;
-
-  // Only upcoming closures per pool — past ones are hidden to keep the list
-  // focused on what still needs follow-up. "Upcoming" means end_date >= today
-  // (an ongoing closure counts as upcoming until its last covered day).
-  const closuresByPool = useMemo(() => {
+  const oneOffsByPool = useMemo(() => {
     const map = new Map<string, PoolClosure[]>();
     for (const closure of closures) {
       if (closure.endDate < todayIso) continue;
@@ -46,23 +74,22 @@ export default function PoolsCard({
     return map;
   }, [closures, todayIso]);
 
-  function handleSelect(id: string) {
-    if (id === defaultId || pending) return;
-    setError(null);
-    const previous = locations;
-    setLocations((prev) =>
-      prev.map((loc) => ({ ...loc, isDefault: loc.id === id })),
-    );
-    startTransition(async () => {
-      const result = await setDefaultPoolAction(id);
-      if (!result.ok) {
-        setLocations(previous);
-        setError("Couldn't update the default pool. Try again.");
-      }
-    });
-  }
+  const yearlyByPool = useMemo(() => {
+    const map = new Map<string, PoolClosureYearly[]>();
+    for (const closure of yearlyClosures) {
+      const list = map.get(closure.locationId) ?? [];
+      list.push(closure);
+      map.set(closure.locationId, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) =>
+        a.startMonth === b.startMonth ? a.startDay - b.startDay : a.startMonth - b.startMonth,
+      );
+    }
+    return map;
+  }, [yearlyClosures]);
 
-  if (locations.length === 0) {
+  if (initialLocations.length === 0) {
     return null;
   }
 
@@ -71,104 +98,68 @@ export default function PoolsCard({
       aria-labelledby="pools-heading"
       className="rounded-card border border-border bg-background p-5 flex flex-col gap-4"
     >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="pools-heading"
-          className="text-base font-heading font-semibold text-heading"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="flex flex-col gap-1">
+          <h2
+            id="pools-heading"
+            className="text-base font-heading font-semibold text-heading"
+            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+          >
+            Pools
+          </h2>
+          <p className="text-sm text-text-secondary">
+            Priority order with upcoming closures.
+          </p>
+        </div>
+        <Link
+          href="/coach/pools"
+          className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
         >
-          Pools
-        </h2>
-        <p className="text-sm text-text-secondary">
-          Your default pool is preselected when parents and you start a new
-          booking. Add a closure to block bookings at a pool for a date range.
-        </p>
+          Manage pools
+        </Link>
       </div>
 
       <ul className="flex flex-col divide-y divide-border">
-        {locations.map((location) => {
-          const active = location.id === defaultId;
-          const poolClosures = closuresByPool.get(location.id) ?? [];
+        {initialLocations.map((location) => {
+          const onePool = oneOffsByPool.get(location.id) ?? [];
+          const yearlyPool = yearlyByPool.get(location.id) ?? [];
+          const isDefaultToday = location.id === defaultForToday;
           return (
-            <li key={location.id} className="py-3 flex flex-col gap-3">
-              <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleSelect(location.id)}
-                  aria-pressed={active}
-                  disabled={pending}
-                  className="min-h-[44px] flex items-center gap-3 text-left transition-colors duration-150 motion-reduce:transition-none disabled:opacity-60 disabled:cursor-default"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={[
-                      "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      active ? "border-accent" : "border-border",
-                    ].join(" ")}
-                  >
-                    <span
-                      className={[
-                        "block w-2.5 h-2.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                        active ? "bg-accent scale-100" : "scale-0",
-                      ].join(" ")}
-                    />
+            <li key={location.id} className="py-3 flex flex-col gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-semibold text-text truncate">
+                  {location.name}
+                </span>
+                {isDefaultToday && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    Default for today
                   </span>
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold text-text truncate">
-                      {location.name}
-                    </span>
-                    {active && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
-                        Default
-                      </span>
-                    )}
+                )}
+                {!location.isActive && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary bg-surface-soft rounded-full px-2 py-0.5">
+                    Hidden
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAddClosure(location.id)}
-                  className="ml-auto inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                >
-                  + Add closure
-                </button>
+                )}
               </div>
 
-              {poolClosures.length > 0 && (
-                <ul className="flex flex-col gap-2 pl-8">
-                  {poolClosures.map((closure) => (
+              {(onePool.length > 0 || yearlyPool.length > 0) && (
+                <ul className="flex flex-col gap-1 pl-4">
+                  {onePool.map((closure) => (
                     <li
                       key={closure.id}
-                      className="rounded-card border border-border bg-surface-soft p-3 flex items-start gap-3"
+                      className="text-xs text-text-secondary"
                     >
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-text">
-                          {formatDateRangeLA(closure.startDate, closure.endDate)}
-                        </p>
-                        {closure.note !== null && closure.note.length > 0 && (
-                          <p className="text-xs text-text-secondary mt-0.5">
-                            {closure.note}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onEditClosure(closure)}
-                          className="text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150"
-                        >
-                          Edit
-                        </button>
-                        <span aria-hidden="true" className="text-text-secondary">
-                          ·
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteClosure(closure)}
-                          className="text-xs font-semibold text-danger hover:opacity-80 transition-opacity duration-150"
-                        >
-                          Delete
-                        </button>
-                      </div>
+                      {formatDateRangeLA(closure.startDate, closure.endDate)}
+                      {closure.note && closure.note.length > 0 ? ` · ${closure.note}` : ""}
+                    </li>
+                  ))}
+                  {yearlyPool.map((closure) => (
+                    <li
+                      key={closure.id}
+                      className="text-xs text-text-secondary"
+                    >
+                      {formatYearly(closure)}
+                      {closure.note && closure.note.length > 0 ? ` · ${closure.note}` : ""}
                     </li>
                   ))}
                 </ul>
@@ -177,12 +168,6 @@ export default function PoolsCard({
           );
         })}
       </ul>
-
-      {error !== null && (
-        <p role="alert" className="text-sm font-semibold text-danger">
-          {error}
-        </p>
-      )}
     </section>
   );
 }

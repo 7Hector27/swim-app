@@ -7,6 +7,7 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -14,7 +15,6 @@ import {
 import {
   availabilitySeasons,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -123,12 +123,7 @@ beforeAll(async () => {
   coach = await createTestUser("reschedule-sibling-coach");
   await makeCoach(coach.userId);
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(eq(lessonLocations.isActive, true))
-    .limit(1);
-  locationId = locs[0]?.id ?? "";
+  locationId = (await pickActiveSharedLocationIds(1))[0]!;
 
   const [aRow] = await adminDb()
     .insert(swimmers)

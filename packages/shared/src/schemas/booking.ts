@@ -13,24 +13,62 @@ export const LessonLocationSchema = z.object({
   zip: z.string(),
   isHomePool: z.boolean(),
   isActive: z.boolean(),
-  // Coach-only field: the coach's default pool for new bookings. Omitted
-  // from GET /locations (parent-facing) because parents have no use for
-  // the flag — the parent response is already sorted default-first by
-  // the server so the picker and preselect lead with it. GET
-  // /coach/locations includes it so the availability editor can mark
-  // and flip the default.
-  isDefault: z.boolean().optional(),
-  sortOrder: z.number().int(),
+  // Named-pool display + resolver order (migration 0109). Home pools
+  // carry a value but it's unused — the shared-pool resolver fallback
+  // only ever looks at household_id IS NULL rows.
+  priority: z.number().int(),
+  // ADR 040. True only on a family's default home pool — picked by the
+  // resolver over the shared top-priority pool on that family's booking
+  // flows. At most one active per household (partial unique index).
+  isDefaultHomePool: z.boolean(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
 
-export const SetHomePoolBodySchema = z.object({
+// ADR 040 — coach-facing (parents are read-only). Create a home pool for
+// a specific household. `isDefault` flips any other default home pool
+// in the household off inside the same transaction.
+export const CreateHomePoolBodySchema = z.object({
+  name: z.string().min(1),
   address: z.string().min(1),
   city: z.string().min(1),
-  state: z.string().min(1).max(2),
+  state: z.string().min(1).max(2).default("CA"),
   zip: z.string().min(1),
+  isDefault: z.boolean().default(false),
 });
-export type SetHomePoolBody = z.infer<typeof SetHomePoolBodySchema>;
+export type CreateHomePoolBody = z.infer<typeof CreateHomePoolBodySchema>;
+
+// Hide and unhide go through dedicated routes (DELETE for hide, so the
+// blocking-lesson check lives in one place; POST /unhide for unhide), so
+// isActive is intentionally absent here. `.strict()` makes a stray
+// `isActive` (or any typo) fail validation with 422 rather than being
+// silently ignored — the hide-bypass can't come back through a drift.
+export const PatchHomePoolBodySchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    address: z.string().min(1).optional(),
+    city: z.string().min(1).optional(),
+    state: z.string().min(1).max(2).optional(),
+    zip: z.string().min(1).optional(),
+    isDefault: z.boolean().optional(),
+  })
+  .strict();
+export type PatchHomePoolBody = z.infer<typeof PatchHomePoolBodySchema>;
+
+// 409 body returned when a coach tries to hide a home pool that still
+// has upcoming lessons. The coach reschedules each one manually before
+// retrying (no auto-move for home pools — ADR 040).
+export const HomePoolHideBlockedLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+  swimmerFirstNames: z.array(z.string()),
+});
+export type HomePoolHideBlockedLesson = z.infer<typeof HomePoolHideBlockedLessonSchema>;
+
+export const HomePoolHideBlockedBodySchema = z.object({
+  error: z.literal("home_pool_hide_blocked"),
+  lessons: z.array(HomePoolHideBlockedLessonSchema),
+});
+export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
 
 export const CreateLocationBodySchema = z.object({
   name: z.string().min(1),
@@ -38,7 +76,6 @@ export const CreateLocationBodySchema = z.object({
   city: z.string().min(1),
   state: z.string().min(1).max(2).default("CA"),
   zip: z.string().min(1),
-  sortOrder: z.number().int().default(0),
 });
 export type CreateLocationBody = z.infer<typeof CreateLocationBodySchema>;
 
@@ -49,10 +86,16 @@ export const PatchLocationBodySchema = z.object({
   state: z.string().min(1).max(2).optional(),
   zip: z.string().min(1).optional(),
   isActive: z.boolean().optional(),
-  isDefault: z.boolean().optional(),
-  sortOrder: z.number().int().optional(),
 });
 export type PatchLocationBody = z.infer<typeof PatchLocationBodySchema>;
+
+// Bulk reorder — the Pools page sends the entire ordered list of
+// shared-pool ids. The server rewrites priority = index + 1 inside a
+// transaction so there are never gaps or ties.
+export const PatchLocationsOrderBodySchema = z.object({
+  orderedIds: z.array(z.string().uuid()).min(1),
+});
+export type PatchLocationsOrderBody = z.infer<typeof PatchLocationsOrderBodySchema>;
 
 // ── Availability config ───────────────────────────────────────────────────────
 
@@ -206,6 +249,100 @@ export const PoolClosureImpactResponseSchema = z.object({
 export type PoolClosureImpactResponse = z.infer<
   typeof PoolClosureImpactResponseSchema
 >;
+
+// ── Yearly pool closures ─────────────────────────────────────────────────────
+
+const MonthSchema = z.number().int().min(1).max(12);
+const DaySchema = z.number().int().min(1).max(31);
+
+// Keyed on (month, day) pairs so Jason enters the rule once and the
+// shared yearlyClosureCoversDate helper rolls it forward every year.
+// Allows (start_month, start_day) > (end_month, end_day) to express a
+// wrap closure like Nov 1 → Feb 28.
+export const PoolClosureYearlySchema = z.object({
+  id: z.string().uuid(),
+  locationId: z.string().uuid(),
+  startMonth: MonthSchema,
+  startDay: DaySchema,
+  endMonth: MonthSchema,
+  endDay: DaySchema,
+  note: z.string().nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type PoolClosureYearly = z.infer<typeof PoolClosureYearlySchema>;
+
+export const CreatePoolClosureYearlyBodySchema = z.object({
+  locationId: z.string().uuid(),
+  startMonth: MonthSchema,
+  startDay: DaySchema,
+  endMonth: MonthSchema,
+  endDay: DaySchema,
+  note: z.string().max(500).optional(),
+});
+export type CreatePoolClosureYearlyBody = z.infer<typeof CreatePoolClosureYearlyBodySchema>;
+
+export const PatchPoolClosureYearlyBodySchema = z.object({
+  startMonth: MonthSchema.optional(),
+  startDay: DaySchema.optional(),
+  endMonth: MonthSchema.optional(),
+  endDay: DaySchema.optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+export type PatchPoolClosureYearlyBody = z.infer<typeof PatchPoolClosureYearlyBodySchema>;
+
+export const PoolClosureYearlyMutationResponseSchema = z.object({
+  closure: PoolClosureYearlySchema,
+  impactedLessons: z.array(PoolClosureImpactLessonSchema),
+});
+export type PoolClosureYearlyMutationResponse = z.infer<
+  typeof PoolClosureYearlyMutationResponseSchema
+>;
+
+export const PoolClosureYearlyDeleteResponseSchema = z.object({});
+export type PoolClosureYearlyDeleteResponse = z.infer<
+  typeof PoolClosureYearlyDeleteResponseSchema
+>;
+
+// ── Pool auto-move result (closure POST/PATCH + hide pool) ──────────────────
+
+// Summary of what the auto-move engine did inside a closure create /
+// yearly create / pool hide transaction. The coach surfaces render a
+// "5 lessons moved to Swallows Park. 0 need attention." toast from
+// this, and the hide-pool 409 response ships the same list so the
+// dialog can list lessons that couldn't move.
+export const PoolAutoMoveMovedLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerFirstNames: z.array(z.string()),
+  startsAt: z.string().datetime({ offset: true }),
+  fromLocationId: z.string().uuid(),
+  fromLocationName: z.string(),
+  toLocationId: z.string().uuid(),
+  toLocationName: z.string(),
+});
+export type PoolAutoMoveMovedLesson = z.infer<typeof PoolAutoMoveMovedLessonSchema>;
+
+export const PoolAutoMoveNeedsAttentionLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerFirstNames: z.array(z.string()),
+  startsAt: z.string().datetime({ offset: true }),
+  locationId: z.string().uuid(),
+  locationName: z.string(),
+});
+export type PoolAutoMoveNeedsAttentionLesson = z.infer<
+  typeof PoolAutoMoveNeedsAttentionLessonSchema
+>;
+
+export const PoolAutoMoveResultSchema = z.object({
+  moved: z.array(PoolAutoMoveMovedLessonSchema),
+  needsAttention: z.array(PoolAutoMoveNeedsAttentionLessonSchema),
+});
+export type PoolAutoMoveResult = z.infer<typeof PoolAutoMoveResultSchema>;
+
+export const PoolHideBlockedResponseSchema = z.object({
+  error: z.literal("pool_hide_blocked"),
+  needsAttention: z.array(PoolAutoMoveNeedsAttentionLessonSchema),
+});
+export type PoolHideBlockedResponse = z.infer<typeof PoolHideBlockedResponseSchema>;
 
 // Dry-run body: ask which pending/approved lessons would overlap this closure
 // if it were created or edited to these dates. Used by the form's "save
@@ -447,6 +584,15 @@ export const UpcomingLessonSchema = LessonResponseSchema
     // ADR 034.
     locationId: z.string().uuid(),
     locationName: z.string(),
+    // True when the lesson's pool is a household home pool (lesson_locations
+    // with a non-null household_id). Parent /lessons lets the dashboard
+    // flag home pools and surface the street address + Directions link.
+    // Optional on the wire so older cached responses still parse.
+    isHomePool: z.boolean().optional(),
+    locationAddress: z.string().nullable().optional(),
+    locationCity: z.string().nullable().optional(),
+    locationState: z.string().nullable().optional(),
+    locationZip: z.string().nullable().optional(),
     // Set when the lesson was booked as part of a multi-lesson or weekly batch.
     // Dashboard uses `batchMode` to render a small "Weekly" / "Multi-booking"
     // label next to the lesson.
@@ -769,6 +915,18 @@ export const CoachScheduleLessonItemSchema = z.object({
   type: z.literal("lesson"),
   lesson: CoachLessonResponseSchema,
   locationName: z.string(),
+  // True when the lesson's pool is a household home pool (lesson_locations
+  // with a non-null household_id). The coach schedule flags these so the
+  // coach can see at a glance which stops are family driveways and tap a
+  // Directions link for the street address.
+  isHomePool: z.boolean(),
+  // Street address + city/state/zip for the lesson's pool. Non-null for
+  // live rows; null on anonymized rows per ADR 034, where locationId is
+  // NULL and only the snapshot name survives.
+  locationAddress: z.string().nullable(),
+  locationCity: z.string().nullable(),
+  locationState: z.string().nullable(),
+  locationZip: z.string().nullable(),
   // Nullable on anonymized rows per ADR 034. The lesson itself carries
   // `anonymizedAt` so the client can distinguish; this field stays here
   // for existing consumers that need the household context.
@@ -1229,6 +1387,82 @@ export const BatchSubmitConflictResponseSchema = z.object({
   conflicts: z.array(BatchConflictPickSchema).min(1),
 });
 export type BatchSubmitConflictResponse = z.infer<typeof BatchSubmitConflictResponseSchema>;
+
+// ── Coach batch booking (ADR TODO coach-batch) ────────────────────────────
+//
+// POST /coach/batches/preview and POST /coach/batches. Same pipeline as
+// parent batch (one tx, one email, parent-style flagging for unavailable
+// slots in Multiple + Weekly). Coach differences: bypass the 16-hour notice
+// window, book straight to approved, per-batch chargeType (balance | free),
+// and per-pick pool fallback when the chosen shared pool is closed on a
+// given date. Home pool is never swapped (ADR 040).
+
+const coachBatchManualPreviewBase = batchManualBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+});
+const coachBatchWeeklyPreviewBase = batchWeeklyBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+});
+
+export const CoachBatchPreviewBodySchema = z
+  .discriminatedUnion("mode", [coachBatchManualPreviewBase, coachBatchWeeklyPreviewBase])
+  .superRefine(applyBatchInvariants);
+export type CoachBatchPreviewBody = z.infer<typeof CoachBatchPreviewBodySchema>;
+
+// A single pick's pool-fallback decision from preview, echoed back on
+// submit so the server can verify the closure state hasn't drifted since
+// the coach saw the swap.
+export const CoachBatchConfirmedPoolMoveSchema = z.object({
+  pickIndex: z.number().int().nonnegative(),
+  resolvedLocationId: z.string().uuid(),
+});
+export type CoachBatchConfirmedPoolMove = z.infer<
+  typeof CoachBatchConfirmedPoolMoveSchema
+>;
+
+const coachBatchManualSubmitBase = batchManualBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+  confirmedPoolMoves: z
+    .array(CoachBatchConfirmedPoolMoveSchema)
+    .max(BATCH_LESSON_MAX)
+    .default([]),
+});
+const coachBatchWeeklySubmitBase = batchWeeklySubmitBase.extend({
+  chargeType: CoachChargeTypeSchema.default("balance"),
+  confirmedPoolMoves: z
+    .array(CoachBatchConfirmedPoolMoveSchema)
+    .max(BATCH_LESSON_MAX)
+    .default([]),
+});
+
+export const CoachBatchSubmitBodySchema = z
+  .discriminatedUnion("mode", [coachBatchManualSubmitBase, coachBatchWeeklySubmitBase])
+  .superRefine(applyBatchInvariants);
+export type CoachBatchSubmitBody = z.infer<typeof CoachBatchSubmitBodySchema>;
+
+// Preview pick extension for coach: carries the resolved location for this
+// specific pick (may differ from body.locationId when the server moves a
+// closed-pool pick to the household's shared default), a flag the Review
+// sheet uses to render the "Pool: X → Y" marker, and the per-pick price so
+// the Review total matches the server's balance check.
+export const CoachBatchPreviewPickSchema = BatchPreviewPickSchema.extend({
+  resolvedLocationId: z.string().uuid(),
+  poolMoved: z.boolean(),
+  priceCents: z.number().int().nonnegative(),
+});
+export type CoachBatchPreviewPick = z.infer<typeof CoachBatchPreviewPickSchema>;
+
+export const CoachBatchPreviewResponseSchema = z.object({
+  picks: z.array(CoachBatchPreviewPickSchema),
+  // Sum of per-pick prices. Clients display this on the Review sheet; the
+  // server computes it again at submit time under the balance lock.
+  totalCents: z.number().int().nonnegative(),
+  balanceCents: z.number().int(),
+  insufficientBalance: z.boolean(),
+  // Set only when insufficientBalance === true and chargeType === "balance".
+  shortfallCents: z.number().int().positive().optional(),
+});
+export type CoachBatchPreviewResponse = z.infer<typeof CoachBatchPreviewResponseSchema>;
 
 // ── Coach approve-pending (ADR 030 phase 3) ───────────────────────────────
 //

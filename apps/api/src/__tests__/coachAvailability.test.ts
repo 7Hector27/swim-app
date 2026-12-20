@@ -82,8 +82,7 @@ const namedLocationRow = {
   zip: "92620",
   householdId: null as string | null,
   isActive: true,
-  isDefault: false,
-  sortOrder: 1,
+  priority: 1,
   createdAt: now,
   updatedAt: now,
 };
@@ -97,8 +96,7 @@ const _homeLocationRow = {
   zip: "92620",
   householdId: "ffffffff-0000-0000-0000-000000000010" as string | null,
   isActive: true,
-  isDefault: false,
-  sortOrder: 99,
+  priority: 999,
   createdAt: now,
   updatedAt: now,
 };
@@ -232,7 +230,7 @@ describe("GET /coach/locations", () => {
       id: "cccccccc-0000-0000-0000-00000000000a",
       name: "Swallows Park (retired)",
       isActive: false,
-      sortOrder: 2,
+      priority: 2,
     };
 
     authAs(coachProfile);

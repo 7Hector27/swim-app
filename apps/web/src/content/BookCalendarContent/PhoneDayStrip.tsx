@@ -3,8 +3,10 @@
 import { useRef, useEffect } from "react";
 import type { WeekDayAvailability } from "@swim-app/shared";
 
-// pb-4 (16 px) clears the native horizontal scrollbar on Windows (≤17 px); pt/px-1 protect the focus ring.
-const STRIP_PADDING = "pt-1 pb-4 px-1" as const;
+// Padding protects the focus ring on the top and bottom edges. We used to
+// clear a horizontal scrollbar but the strip now fills the row evenly (7
+// columns) so no horizontal overflow exists.
+const STRIP_PADDING = "py-1" as const;
 
 interface Props {
   days: WeekDayAvailability[];
@@ -62,14 +64,14 @@ export default function PhoneDayStrip({
   }, [selectedDayDate]);
 
   return (
-    <div ref={containerRef} className={`flex overflow-x-auto gap-2 snap-x snap-mandatory scroll-pl-1 ${STRIP_PADDING}`}>
+    <div ref={containerRef} className={`grid grid-cols-7 gap-1 ${STRIP_PADDING}`}>
       {days.map((day) => {
         const isSelected = day.date === selectedDayDate;
         const isToday = day.date === todayStr;
         const unavailable = isUnavailable(day);
 
         const base =
-          "relative min-h-[64px] min-w-[64px] flex flex-col items-center justify-center gap-0.5 rounded-[14px] border px-2 py-1.5 text-xs flex-shrink-0 snap-start transition-colors duration-100 motion-reduce:transition-none";
+          "relative min-h-[64px] flex flex-col items-center justify-center gap-0.5 rounded-[14px] border px-1 py-1.5 text-xs transition-colors duration-100 motion-reduce:transition-none";
 
         let stateClasses: string;
         if (isSelected) {

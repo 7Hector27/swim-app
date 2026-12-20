@@ -87,14 +87,7 @@ export default function SeasonsTable({ seasons, onEdit, onDelete }: SeasonsTable
                     onClick={() => onEdit(season)}
                     className="flex flex-col items-start gap-0.5 text-left min-h-[44px] justify-center active:scale-[0.99] transition-transform duration-150"
                   >
-                    <span className="font-semibold text-text inline-flex items-center gap-2">
-                      {season.name}
-                      {season.isCurrent && (
-                        <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-accent text-on-accent">
-                          Now
-                        </span>
-                      )}
-                    </span>
+                    <span className="font-semibold text-text">{season.name}</span>
                     <span className="text-xs text-text-secondary">
                       {formatMonthDay(season.startDate)} to {formatMonthDay(season.endDate)}
                     </span>

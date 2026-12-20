@@ -32,4 +32,56 @@ describe("balanceDisplayType", () => {
       balanceDisplayType({ entryType: "balance_writeoff", reason: null }),
     ).toBe("Unused bonus credit forfeited");
   });
+
+  it("appends swimmer names and LA lesson time to lesson-tied entries", () => {
+    // Dec 16, 2026 at 00:30 UTC → 4:30 PM PST on Dec 15, then Dec 16 PST
+    // in the LA calendar below. Pick a clearly-afternoon-LA timestamp so
+    // the AM/PM assertion isn't ambiguous.
+    const startsAt = "2026-12-17T00:30:00.000Z"; // 4:30 PM PST on Dec 16
+    expect(
+      balanceDisplayType({
+        entryType: "lesson_charge",
+        reason: null,
+        lessonStartsAt: startsAt,
+        lessonSwimmerNames: "Lily, Aldito",
+      }),
+    ).toBe("Lesson · Lily, Aldito · Dec 16, 4:30 PM");
+    expect(
+      balanceDisplayType({
+        entryType: "refund_to_balance",
+        reason: null,
+        lessonStartsAt: startsAt,
+        lessonSwimmerNames: "Lily",
+      }),
+    ).toBe("Refund · Lily · Dec 16, 4:30 PM");
+    expect(
+      balanceDisplayType({
+        entryType: "free_lesson",
+        reason: null,
+        lessonStartsAt: startsAt,
+        lessonSwimmerNames: "Aldito",
+      }),
+    ).toBe("Free lesson · Aldito · Dec 16, 4:30 PM");
+  });
+
+  it("falls back to the base label when the lesson can't be joined", () => {
+    // Deleted or anonymized lesson: the row has no metadata, so the
+    // enhanced label gracefully degrades to the plain word.
+    expect(
+      balanceDisplayType({
+        entryType: "lesson_charge",
+        reason: null,
+        lessonStartsAt: null,
+        lessonSwimmerNames: null,
+      }),
+    ).toBe("Lesson");
+    expect(
+      balanceDisplayType({
+        entryType: "refund_to_balance",
+        reason: null,
+        lessonStartsAt: null,
+        lessonSwimmerNames: null,
+      }),
+    ).toBe("Refund");
+  });
 });

@@ -134,13 +134,76 @@ describe("Past lessons render on the parent lessons page", () => {
     expect(screen.getByRole("heading", { name: /^past$/i })).toBeInTheDocument();
     // The row links to /dashboard/lessons/:id. Finding the one with THIS
     // lesson's id proves the past row rendered (not an empty-state fallback).
-    const row = screen
+    const link = screen
       .getAllByRole("link")
-      .find((link) => link.getAttribute("href") === `/dashboard/lessons/${pastLesson.id}`);
-    expect(row).toBeDefined();
-    // Swimmer name appears in the row metadata.
+      .find((element) => element.getAttribute("href") === `/dashboard/lessons/${pastLesson.id}`);
+    expect(link).toBeDefined();
+    // The link is an absolute-positioned overlay so the Directions anchor can
+    // live as a sibling; the swimmer name appears in the surrounding row.
+    const row = link?.closest("li");
     expect(row?.textContent).toMatch(/Maya/);
     expect(screen.queryByText(/No past lessons yet/i)).toBeNull();
+  });
+});
+
+describe("Parent lessons — pool name, address, and Directions link", () => {
+  const sharedPoolLesson: UpcomingLesson = {
+    ...pastLesson,
+    id: "44444444-4444-4444-8444-444444444444",
+    locationName: "Rose Bowl Aquatics Center",
+    isHomePool: false,
+    locationAddress: "360 N Arroyo Blvd",
+    locationCity: "Pasadena",
+    locationState: "CA",
+    locationZip: "91103",
+  };
+  const homePoolLesson: UpcomingLesson = {
+    ...pastLesson,
+    id: "55555555-5555-4555-8555-555555555555",
+    locationName: "Rivera home pool",
+    isHomePool: true,
+    locationAddress: "12 Dove Court",
+    locationCity: "Pasadena",
+    locationState: "CA",
+    locationZip: "91104",
+  };
+
+  it("for a shared pool: shows pool name, address, and a Google Maps Directions link; no 'Home pool' chip", () => {
+    render(
+      <ParentLessonsContent
+        initialLessons={[]}
+        initialHasMore={false}
+        initialPast={[sharedPoolLesson]}
+        initialPastCursor={null}
+      />,
+    );
+    expect(screen.getByText(/Rose Bowl Aquatics Center/)).toBeInTheDocument();
+    expect(screen.getByText(/360 N Arroyo Blvd, Pasadena, CA 91103/)).toBeInTheDocument();
+    expect(screen.queryByText("Home pool")).toBeNull();
+    const directions = screen.getByRole("link", { name: /Directions to Rose Bowl Aquatics Center/ });
+    expect(directions).toHaveAttribute(
+      "href",
+      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+        "360 N Arroyo Blvd, Pasadena, CA 91103",
+      )}`,
+    );
+    expect(directions).toHaveAttribute("target", "_blank");
+    expect(directions).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("for a home pool: shows pool name, 'Home pool' chip, and the address but NO Directions link", () => {
+    render(
+      <ParentLessonsContent
+        initialLessons={[]}
+        initialHasMore={false}
+        initialPast={[homePoolLesson]}
+        initialPastCursor={null}
+      />,
+    );
+    expect(screen.getByText(/Rivera home pool/)).toBeInTheDocument();
+    expect(screen.getByText("Home pool")).toBeInTheDocument();
+    expect(screen.getByText(/12 Dove Court, Pasadena, CA 91104/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Directions/ })).toBeNull();
   });
 });
 

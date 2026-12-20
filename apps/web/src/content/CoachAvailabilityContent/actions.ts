@@ -8,7 +8,6 @@ import type {
   CreatePoolClosureBody,
   CreateSeasonBody,
   CopyNextYearResponse,
-  LessonLocation,
   OverrideDeleteResponse,
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
@@ -18,12 +17,11 @@ import type {
   PoolClosureDeleteResponse,
   PoolClosureImpactPreviewBody,
   PoolClosureImpactResponse,
-  PoolClosureMutationResponse,
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
 } from "@swim-app/shared";
-import type { ApiResult } from "@/lib/api/coachAvailability";
+import type { ApiResult, PoolClosureCreateResponse } from "@/lib/api/coachAvailability";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 import {
   copyNextYear,
@@ -43,7 +41,6 @@ import {
   patchPoolClosure,
   patchSeason,
 } from "@/lib/api/coachAvailability";
-import { patchCoachLocation } from "@/lib/api/coachBooking";
 
 async function getToken(): Promise<string | null> {
   const supabase = await createClient();
@@ -140,14 +137,6 @@ export async function patchAvailabilityConfigAction(
   return patchAvailabilityConfig(token, body);
 }
 
-export async function setDefaultPoolAction(
-  locationId: string,
-): Promise<LoadResult<LessonLocation>> {
-  const token = await getToken();
-  if (!token) return loadError("server");
-  return patchCoachLocation(token, locationId, { isDefault: true });
-}
-
 // ── Pool closures ────────────────────────────────────────────────────────────
 
 export async function fetchPoolClosureImpactAction(
@@ -168,7 +157,7 @@ export async function previewPoolClosureImpactAction(
 
 export async function createPoolClosureAction(
   body: CreatePoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return createPoolClosure(token, body);
@@ -177,7 +166,7 @@ export async function createPoolClosureAction(
 export async function patchPoolClosureAction(
   id: string,
   body: PatchPoolClosureBody,
-): Promise<ApiResult<PoolClosureMutationResponse>> {
+): Promise<ApiResult<PoolClosureCreateResponse>> {
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return patchPoolClosure(token, id, body);

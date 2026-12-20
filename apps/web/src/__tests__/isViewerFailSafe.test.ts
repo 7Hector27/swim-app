@@ -20,6 +20,8 @@ const {
   mockFetchParentSwimmerSummaries,
   mockFetchLocations,
   mockFetchBatchCancelableLessons,
+  mockFetchParentPoolClosures,
+  mockFetchParentPoolClosuresYearly,
 } = vi.hoisted(() => ({
   mockNotFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
@@ -36,6 +38,8 @@ const {
   mockFetchParentSwimmerSummaries: vi.fn(),
   mockFetchLocations: vi.fn(),
   mockFetchBatchCancelableLessons: vi.fn(),
+  mockFetchParentPoolClosures: vi.fn(() => ({ ok: true, data: [] })),
+  mockFetchParentPoolClosuresYearly: vi.fn(() => ({ ok: true, data: [] })),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -49,6 +53,8 @@ vi.mock("@/lib/api/lessons", () => ({
   fetchLesson: mockFetchLesson,
   fetchLocations: mockFetchLocations,
   fetchBatchCancelableLessons: mockFetchBatchCancelableLessons,
+  fetchParentPoolClosures: mockFetchParentPoolClosures,
+  fetchParentPoolClosuresYearly: mockFetchParentPoolClosuresYearly,
 }));
 vi.mock("@/lib/api/households", () => ({ fetchHousehold: mockFetchHousehold }));
 vi.mock("@/lib/api/clubs", () => ({ fetchClubs: mockFetchClubs }));

@@ -68,3 +68,7 @@ Known crash gap: if the API crashes between `runLightSyncPass` returning its res
 - Lesson routes gain a hook call, but no transactional dependency on Google — fully reversible if we ever remove the integration.
 - Dev `localhost` entry in Google Cloud now points at port 3001 (the API's default `PORT`). No dev-env override is required.
 - Coaches whose tokens are revoked out-of-band don't lose their calendar id, scope, or settings — only reconnect is required. Explicit disconnect is still destructive by design.
+
+## Amendment — 2026-12-18 (superseded for home pools by ADR 040)
+
+The paragraph that reads "Home-pool addresses are never sent to Google in the event's `location` field" is superseded. ADR 040 authorizes the full street address for home pools on Jason's dedicated Axiom calendar: `formatLocation()` now returns `"<name>, <address>, <city>, <state> <zip>"` for home-pool rows, matching the shared-pool format. The coach's "View map" link is a genuine navigation convenience, the calendar is coach-only (no external sharing), and the address was already visible to Jason inside the app. The first-name disclosure rule for `summary` is unchanged.

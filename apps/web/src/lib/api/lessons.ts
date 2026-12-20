@@ -9,6 +9,8 @@ import {
   LessonLocationSchema,
   LessonResponseSchema,
   MonthAvailabilityResponseSchema,
+  PoolClosureSchema,
+  PoolClosureYearlySchema,
   UpcomingLessonSchema,
   UpcomingLessonsResponseSchema,
   WeekAvailabilityResponseSchema,
@@ -22,6 +24,8 @@ import {
   type LessonLocation,
   type LessonResponse,
   type MonthAvailabilityResponse,
+  type PoolClosure,
+  type PoolClosureYearly,
   type UpcomingLesson,
   type UpcomingLessonsResponse,
   type WeekAvailabilityResponse,
@@ -44,6 +48,46 @@ export async function fetchLocations(accessToken: string): Promise<LoadResult<Le
       console.warn(`fetchLocations: response shape mismatch — ${detail}`);
       return loadError("schema");
     }
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+// Parent-facing closures lists. Both endpoints return shared-pool closures
+// only and strip the coach's internal note (note === null). The booking +
+// reschedule pickers use these to run resolveDefaultPool against the
+// selected date and disable pools that are closed on that date.
+export async function fetchParentPoolClosures(
+  accessToken: string,
+): Promise<LoadResult<PoolClosure[]>> {
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/pool-closures`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = PoolClosureSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export async function fetchParentPoolClosuresYearly(
+  accessToken: string,
+): Promise<LoadResult<PoolClosureYearly[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/pool-closures-yearly`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
+    );
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = PoolClosureYearlySchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
     return loadOk(parsed.data);
   } catch {
     return loadError("network");

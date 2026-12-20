@@ -7,6 +7,7 @@ import { coachAvailabilityRouter } from "./coachAvailability";
 import { coachBatchesRouter } from "./coachBatches";
 import { coachBulkCancelRouter } from "./coachBulkCancel";
 import { coachCalendarRouter } from "./coachCalendar";
+import { coachHomePoolsRouter } from "./coachHomePools";
 import { coachHouseholdsRouter } from "./coachHouseholds";
 import { coachLessonsRouter } from "./coachLessons";
 import { coachStatsRouter } from "./coachStats";
@@ -40,6 +41,10 @@ coachRouter.use(coachBulkCancelRouter);
 // views. Mount it before coachLessonsRouter (which hosts GET
 // /coach/households search) so the specific /balances suffix matches first.
 coachRouter.use(coachHouseholdsRouter);
+// coachHomePoolsRouter hosts /coach/households/:id/home-pools (ADR 040).
+// Mount before coachLessonsRouter so the home-pool path doesn't collide
+// with the generic /coach/households/:id/... paths that lessons router owns.
+coachRouter.use(coachHomePoolsRouter);
 coachRouter.use(coachLessonsRouter);
 coachRouter.use(coachStatsRouter);
 coachRouter.use(coachCategoriesRouter);

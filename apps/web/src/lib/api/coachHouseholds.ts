@@ -8,6 +8,8 @@ import {
   CoachHouseholdBalanceListResponseSchema,
   CoachHouseholdBalanceSummaryResponseSchema,
   CoachSwimmerSchema,
+  HomePoolHideBlockedBodySchema,
+  LessonLocationSchema,
   NeedsManualRefundListResponseSchema,
   type BalanceHistoryResponse,
   type BalanceResponse,
@@ -20,8 +22,12 @@ import {
   type CoachHouseholdBalanceListResponse,
   type CoachHouseholdBalanceSummaryResponse,
   type CoachSwimmer,
+  type CreateHomePoolBody,
+  type HomePoolHideBlockedBody,
+  type LessonLocation,
   type MarkCashRefundHandledBody,
   type NeedsManualRefundListResponse,
+  type PatchHomePoolBody,
 } from "@swim-app/shared";
 
 import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
@@ -348,4 +354,145 @@ export async function markCashRefundHandled(
   if (status === 404) return { kind: "not_found" };
   if (status === 422) return { kind: "invalid_state" };
   return { kind: "error", message: "Could not mark this refund as handled. Please try again." };
+}
+
+// ── Home pools (ADR 040) ────────────────────────────────────────────────
+
+export async function fetchCoachFamilyHomePools(
+  accessToken: string,
+  householdId: string,
+): Promise<LoadResult<LessonLocation[]> | { kind: "not_found" }> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
+    );
+    if (response.status === 404) return { kind: "not_found" };
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = LessonLocationSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export type CoachHomePoolMutationResult =
+  | { kind: "ok"; data: LessonLocation }
+  | { kind: "error"; message: string };
+
+export async function createCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  body: CreateHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 201) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    return { kind: "error", message: "Could not add the home pool. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
+export async function patchCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+  body: PatchHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 200) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+    return { kind: "error", message: "Could not save the change. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
+export async function unhideCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}/unhide`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+    if (response.status === 200) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+    return { kind: "error", message: "Could not unhide the pool. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
+export type CoachHomePoolHideResult =
+  | { kind: "ok" }
+  | { kind: "blocked"; blocked: HomePoolHideBlockedBody }
+  | { kind: "error"; message: string };
+
+export async function deleteCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolHideResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+  if (response.status === 204) return { kind: "ok" };
+  if (response.status === 409) {
+    const parsed = HomePoolHideBlockedBodySchema.safeParse(await response.json());
+    if (!parsed.success) return { kind: "error", message: "Unexpected server response." };
+    return { kind: "blocked", blocked: parsed.data };
+  }
+  if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+  return { kind: "error", message: "Could not hide the pool. Please try again." };
 }

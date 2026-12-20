@@ -2,7 +2,7 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import type { CoachScheduleLessonItem } from "@swim-app/shared";
+import { lessonTypeLabel, type CoachScheduleLessonItem } from "@swim-app/shared";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import {
@@ -18,7 +18,15 @@ interface Props {
 const initialState: CoachLessonActionState = { status: "idle" };
 
 export default function CoachLessonRow({ item }: Props) {
-  const { lesson, locationName } = item;
+  const {
+    lesson,
+    locationName,
+    isHomePool,
+    locationAddress,
+    locationCity,
+    locationState,
+    locationZip,
+  } = item;
   const declineDialogRef = useRef<HTMLDialogElement>(null);
 
   const approveAction = approveLessonAction.bind(null, lesson.id);
@@ -57,10 +65,24 @@ export default function CoachLessonRow({ item }: Props) {
             .filter((name): name is string => name !== null),
         ),
       ];
-  const lessonTypeLabel = lesson.type === "private" ? "Private" : "Family";
+  // Size-aware label (private / semi-private / 3 swimmers / 4 swimmers).
+  // Capitalized here so it slots in next to the pool name without reading
+  // as a stray lowercase phrase.
+  const rawLabel = lessonTypeLabel(lesson.swimmers.length);
+  const sizeLabel = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
   const isPending = lesson.status === "pending" && !isAnonymized;
   const isCanceled = lesson.status === "canceled" || lesson.status === "declined";
   const showEvaluate = !isCanceled && !isAnonymized && lesson.swimmers.length > 0;
+  // Only show the address line when the pool is a home pool and we actually
+  // have the street address on hand. Anonymized rows always have null here.
+  const showHomePoolAddress =
+    isHomePool && locationAddress !== null && locationCity !== null;
+  const streetLine = showHomePoolAddress
+    ? `${locationAddress}, ${locationCity}${locationState !== null ? `, ${locationState}` : ""}${locationZip !== null ? ` ${locationZip}` : ""}`
+    : null;
+  const directionsHref = streetLine
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(streetLine)}`
+    : null;
   const approveFormId = `approve-${lesson.id}`;
   const declineFormId = `decline-${lesson.id}`;
 
@@ -88,8 +110,30 @@ export default function CoachLessonRow({ item }: Props) {
                 </p>
               )}
               <p className="text-xs text-text-secondary mt-0.5 truncate">
-                {locationName} &middot; {lessonTypeLabel}
+                {locationName} &middot; {sizeLabel}
+                {isHomePool && (
+                  <>
+                    {" "}
+                    <span className="inline-flex items-center h-[18px] px-1.5 ml-1 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border align-middle">
+                      Home pool
+                    </span>
+                  </>
+                )}
               </p>
+              {streetLine !== null && directionsHref !== null && (
+                <p className="text-xs text-text-secondary mt-0.5 flex flex-wrap items-center gap-x-2">
+                  <span className="truncate">{streetLine}</span>
+                  <a
+                    href={directionsHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Directions to ${locationName}`}
+                    className="text-link hover:text-link-hover transition-colors duration-150 font-semibold"
+                  >
+                    Directions
+                  </a>
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2 flex-wrap justify-end">
               {item.poolClosed && !isCanceled && (

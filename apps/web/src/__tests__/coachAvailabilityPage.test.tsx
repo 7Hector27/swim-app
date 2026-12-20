@@ -148,7 +148,7 @@ function renderPage(overrides: {
 }
 
 describe("CoachAvailabilityContent — seasons table", () => {
-  it("renders seasons in start-date order with Now on the current season", () => {
+  it("renders seasons in start-date order", () => {
     renderPage();
     // Exclude gap rows (identified by "Default hours" text).
     const rows = screen
@@ -157,9 +157,7 @@ describe("CoachAvailabilityContent — seasons table", () => {
       .filter((row) => !row.textContent?.includes("Default hours"));
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Mid-Oct");
-    expect(rows[0]).toHaveTextContent("Now");
     expect(rows[1]).toHaveTextContent("Nov");
-    expect(rows[1]).not.toHaveTextContent("Now");
   });
 
   it("marks the weekend start when it differs from the weekday start", () => {
@@ -209,9 +207,7 @@ describe("CoachAvailabilityContent — seasons table", () => {
     await waitFor(() => expect(screen.getByText("Early Dec")).toBeInTheDocument());
   });
 
-  it("adding a future season keeps the current season marked Now", async () => {
-    // Server returns the new (future) season with isCurrent: false; the client
-    // must re-derive isCurrent locally so Mid-Oct stays flagged as Now.
+  it("adding a future season keeps both seasons in the table", async () => {
     mockCreateSeason.mockResolvedValue({
       ok: true,
       data: {
@@ -247,8 +243,8 @@ describe("CoachAvailabilityContent — seasons table", () => {
       .filter((row) => !row.textContent?.includes("Default hours"));
     const midOctRow = rows.find((row) => row.textContent?.includes("Mid-Oct"));
     const earlyDecRow = rows.find((row) => row.textContent?.includes("Early Dec"));
-    expect(midOctRow).toHaveTextContent("Now");
-    expect(earlyDecRow).not.toHaveTextContent("Now");
+    expect(midOctRow).toBeDefined();
+    expect(earlyDecRow).toBeDefined();
   });
 
   it("surfaces the impact warning modal when creating a season returns warnings", async () => {

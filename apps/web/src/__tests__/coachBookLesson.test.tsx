@@ -39,6 +39,7 @@ vi.mock("@/content/CoachBookLessonContent/actions", () => ({
     fetchCoachWeekLessonsSpy(...args),
   fetchHouseholdByIdAction: (...args: unknown[]) => fetchHouseholdByIdSpy(...args),
   fetchFamilyBalanceAction: (...args: unknown[]) => fetchFamilyBalanceSpy(...args),
+  fetchFamilyHomePoolsAction: async () => [],
 }));
 
 vi.mock("next/navigation", () => ({
@@ -76,8 +77,8 @@ const NAMED_POOLS: LessonLocation[] = [
     zip: "92620",
     isHomePool: false,
     isActive: true,
-    isDefault: false,
-    sortOrder: 0,
+    priority: 1,
+    isDefaultHomePool: false,
   },
 ];
 
@@ -398,6 +399,12 @@ describe("Step2TimePicker — availability fetch failure", () => {
         household={HOUSEHOLD}
         swimmerIds={[SWIMMER_ID]}
         namedPools={NAMED_POOLS}
+        // Pre-set the resolver's winner so the date-aware auto-switch
+        // effect doesn't trigger an extra fetch on mount. Without this
+        // the picker would land on the home pool first, then the
+        // resolver would promote Egret, firing a second fetch before
+        // Retry was ever clicked.
+        defaultLocationId={NAMED_POOL_ID}
         onConfirm={vi.fn()}
         onBack={vi.fn()}
       />,

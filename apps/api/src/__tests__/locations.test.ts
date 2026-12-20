@@ -16,15 +16,9 @@ const now = new Date("2025-01-01T00:00:00.000Z");
 const {
   mockGetUser,
   mockDbSelect,
-  mockDbInsert,
-  mockDbUpdate,
-  mockDbTransaction,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
-  mockDbInsert: vi.fn(),
-  mockDbUpdate: vi.fn(),
-  mockDbTransaction: vi.fn(),
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -34,9 +28,6 @@ vi.mock("../lib/supabase", () => ({
 vi.mock("../db/client", () => ({
   db: {
     select: mockDbSelect,
-    insert: mockDbInsert,
-    update: mockDbUpdate,
-    transaction: mockDbTransaction,
   },
 }));
 
@@ -78,23 +69,23 @@ const namedLocationRow = {
   zip: "92620",
   householdId: null as string | null,
   isActive: true,
-  isDefault: false,
-  sortOrder: 1,
+  priority: 1,
+  isDefaultHomePool: false,
   createdAt: now,
   updatedAt: now,
 };
 
 const homeLocationRowA = {
   id: LOCATION_HOME_A_ID,
-  name: "Home pool",
+  name: "Altair community pool",
   address: "123 Main St",
   city: "Irvine",
   state: "CA",
   zip: "92620",
   householdId: HOUSEHOLD_A_ID,
   isActive: true,
-  isDefault: false,
-  sortOrder: 99,
+  priority: 999,
+  isDefaultHomePool: false,
   createdAt: now,
   updatedAt: now,
 };
@@ -137,7 +128,7 @@ beforeEach(() => {
 // ── GET /locations ────────────────────────────────────────────────────────────
 
 describe("GET /locations", () => {
-  it("returns named pools and the caller's home pool", async () => {
+  it("returns shared pools and the caller's home pools (parent read-only, ADR 040)", async () => {
     authAs(parentProfileA);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfileA))
@@ -150,8 +141,36 @@ describe("GET /locations", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
-    expect(res.body[0]).toMatchObject({ id: LOCATION_NAMED_ID, isHomePool: false });
-    expect(res.body[1]).toMatchObject({ id: LOCATION_HOME_A_ID, isHomePool: true });
+    expect(res.body[0]).toMatchObject({
+      id: LOCATION_NAMED_ID,
+      isHomePool: false,
+      isDefaultHomePool: false,
+    });
+    expect(res.body[1]).toMatchObject({
+      id: LOCATION_HOME_A_ID,
+      isHomePool: true,
+      isDefaultHomePool: false,
+    });
+  });
+
+  it("surfaces isDefaultHomePool: true when the caller's home pool carries the flag", async () => {
+    authAs(parentProfileA);
+    const defaultHomeRow = { ...homeLocationRowA, isDefaultHomePool: true };
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfileA))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(true))
+      .mockReturnValueOnce(locationsSelect([namedLocationRow, defaultHomeRow]));
+
+    const res = await request(app)
+      .get("/locations")
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(200);
+    expect(res.body[1]).toMatchObject({
+      id: LOCATION_HOME_A_ID,
+      isHomePool: true,
+      isDefaultHomePool: true,
+    });
   });
 
   it("does not return a different household's home pool", async () => {
@@ -177,121 +196,34 @@ describe("GET /locations", () => {
   });
 });
 
-// ── PUT /households/mine/home-pool ────────────────────────────────────────────
+// ── Retired parent write endpoints (ADR 040) ─────────────────────────────────
 
-describe("PUT /households/mine/home-pool", () => {
-  it("creates a new home pool and returns 201", async () => {
+describe("parent write endpoints retired (ADR 040)", () => {
+  it("PUT /households/mine/home-pool returns 404 — endpoint is retired", async () => {
     authAs(parentProfileA);
-
-    const insertedRow = { ...homeLocationRowA };
-
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfileA))
       .mockReturnValueOnce(requireHouseholdMemberSelect(true));
-
-    mockDbTransaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
-      const updateReturning = vi.fn().mockResolvedValue([]);
-      const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
-      const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
-
-      const insertReturning = vi.fn().mockResolvedValue([insertedRow]);
-      const insertValues = vi.fn().mockReturnValue({ returning: insertReturning });
-
-      const tx = {
-        update: vi.fn().mockReturnValue({ set: updateSet }),
-        insert: vi.fn().mockReturnValue({ values: insertValues }),
-      };
-
-      return callback(tx);
-    });
-
 
     const res = await request(app)
       .put("/households/mine/home-pool")
       .set("Authorization", "Bearer token")
       .send({ address: "123 Main St", city: "Irvine", state: "CA", zip: "92620" });
 
-    expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({
-      id: LOCATION_HOME_A_ID,
-      isHomePool: true,
-      isActive: true,
-    });
+    expect(res.status).toBe(404);
   });
 
-  it("second PUT deactivates prior home pool and creates a new one", async () => {
+  it("DELETE /households/mine/home-pool returns 404 — endpoint is retired", async () => {
     authAs(parentProfileA);
-
-    const newHomeRow = {
-      ...homeLocationRowA,
-      id: "cccccccc-0000-0000-0000-000000000099",
-      address: "456 New St",
-    };
-
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfileA))
       .mockReturnValueOnce(requireHouseholdMemberSelect(true));
-
-    mockDbTransaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
-      const updateReturning = vi.fn().mockResolvedValue([{ id: homeLocationRowA.id }]);
-      const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
-      const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
-
-      const insertReturning = vi.fn().mockResolvedValue([newHomeRow]);
-      const insertValues = vi.fn().mockReturnValue({ returning: insertReturning });
-
-      const mockTx = {
-        update: vi.fn().mockReturnValue({ set: updateSet }),
-        insert: vi.fn().mockReturnValue({ values: insertValues }),
-      };
-
-      return callback(mockTx);
-    });
-
-    const res = await request(app)
-      .put("/households/mine/home-pool")
-      .set("Authorization", "Bearer token")
-      .send({ address: "456 New St", city: "Irvine", state: "CA", zip: "92620" });
-
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ address: "456 New St", isHomePool: true });
-  });
-
-  it("returns 403 when the caller is not a household owner", async () => {
-    authAs(parentProfileA);
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(parentProfileA))
-      .mockReturnValueOnce(requireHouseholdMemberSelect(true, HOUSEHOLD_A_ID, "viewer"));
-
-    const res = await request(app)
-      .put("/households/mine/home-pool")
-      .set("Authorization", "Bearer token")
-      .send({ address: "123 Main St", city: "Irvine", state: "CA", zip: "92620" });
-
-    expect(res.status).toBe(403);
-  });
-});
-
-// ── DELETE /households/mine/home-pool ─────────────────────────────────────────
-
-describe("DELETE /households/mine/home-pool", () => {
-  it("deactivates the active home pool and returns 204", async () => {
-    authAs(parentProfileA);
-
-    const updateReturning = vi.fn().mockResolvedValue([]);
-    const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
-    const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
-
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(parentProfileA))
-      .mockReturnValueOnce(requireHouseholdMemberSelect(true));
-    mockDbUpdate.mockReturnValue({ set: updateSet });
 
     const res = await request(app)
       .delete("/households/mine/home-pool")
       .set("Authorization", "Bearer token");
 
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(404);
   });
 });
 

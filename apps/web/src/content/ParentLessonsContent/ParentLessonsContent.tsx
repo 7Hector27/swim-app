@@ -163,21 +163,67 @@ export default function ParentLessonsContent({
 function LessonRow({ lesson }: { lesson: UpcomingLesson }) {
   const startsAt = new Date(lesson.startsAt);
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
+  const isHomePool = lesson.isHomePool === true;
+  const hasAddress =
+    lesson.locationAddress != null && lesson.locationCity != null;
+  const streetLine = hasAddress
+    ? `${lesson.locationAddress}, ${lesson.locationCity}${
+        lesson.locationState != null ? `, ${lesson.locationState}` : ""
+      }${lesson.locationZip != null ? ` ${lesson.locationZip}` : ""}`
+    : null;
+  // The family lives at its own home pool, so Directions would just send them
+  // to their driveway. Only expose Directions for shared pools.
+  const directionsHref =
+    streetLine && !isHomePool
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(streetLine)}`
+      : null;
 
+  // Absolute-positioned overlay so the Directions link below can be a
+  // sibling (nested anchors are invalid HTML). Everything else stays
+  // non-interactive via `pointer-events-none`.
   return (
-    <li>
+    <li className="group relative rounded-card border border-border hover:border-accent transition-colors duration-150">
       <Link
         href={`/dashboard/lessons/${lesson.id}`}
-        className="flex items-center justify-between rounded-card border border-border px-5 py-4 hover:border-accent transition-colors duration-150"
-      >
-        <div className="min-w-0">
+        aria-label={`Open lesson on ${formatDateLabel(startsAt)}`}
+        className="absolute inset-0 z-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      />
+      <div className="relative z-[1] pointer-events-none flex items-center justify-between px-5 py-4 gap-4">
+        <div className="min-w-0 flex-1">
           <p className="font-semibold text-text">{formatDateLabel(startsAt)}</p>
           <p className="text-sm text-text-secondary mt-0.5 truncate">
             {formatTime(startsAt)} · {lesson.durationMinutes} min
             {swimmerNames ? ` · ${swimmerNames}` : ""}
           </p>
+          <p className="text-sm text-text-secondary mt-0.5 truncate">
+            {lesson.locationName}
+            {isHomePool && (
+              <>
+                {" "}
+                <span className="inline-flex items-center h-[18px] px-1.5 ml-1 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border align-middle">
+                  Home pool
+                </span>
+              </>
+            )}
+          </p>
+          {streetLine !== null && (
+            <p className="text-sm text-text-secondary mt-0.5 flex flex-wrap items-center gap-x-2">
+              <span className="truncate">{streetLine}</span>
+              {directionsHref !== null && (
+                <a
+                  href={directionsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Directions to ${lesson.locationName}`}
+                  className="pointer-events-auto text-link hover:text-link-hover transition-colors duration-150 font-semibold"
+                >
+                  Directions
+                </a>
+              )}
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 ml-4">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <BatchModeBadge mode={lesson.batchMode} />
           <LessonStatusBadge status={lesson.status} viewer="parent" />
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -190,7 +236,7 @@ function LessonRow({ lesson }: { lesson: UpcomingLesson }) {
             />
           </svg>
         </div>
-      </Link>
+      </div>
     </li>
   );
 }

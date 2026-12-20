@@ -154,8 +154,13 @@ async function handleCheckoutCompleted(
     // Retrieve the session from Stripe for authoritative data — the webhook
     // body carries the same values but reading from Stripe eliminates any
     // concern about truncation or trusted-field reshuffling at delivery.
+    // Expand the payment method so we can snapshot the card's last-4 onto
+    // the ledger row (ADR 036 balance-history row detail). A non-card
+    // payment method or an un-expanded response resolves to null and the
+    // ledger row still writes successfully.
     const session = await getStripe().checkout.sessions.retrieve(
       sessionFromEvent.id,
+      { expand: ["payment_intent.payment_method"] },
     );
 
     // checkout.session.completed fires when the Checkout flow terminates in
@@ -256,10 +261,13 @@ async function handleCheckoutCompleted(
         ? session.payment_intent
         : session.payment_intent?.id ?? null;
 
+    const cardLast4 = cardLast4FromSession(session);
+
     const creditResult = await writeCredit(tx, {
       metadata,
       sessionId: session.id,
       paymentIntentId,
+      cardLast4,
       expectedAmount,
     });
 
@@ -340,7 +348,27 @@ interface WriteCreditInput {
   metadata: CheckoutMetadata;
   sessionId: string;
   paymentIntentId: string | null;
+  // Four-digit string extracted from the expanded payment method, or
+  // null when the payment method wasn't a card (ACH, wallet, etc.) or
+  // the expand didn't resolve (older Stripe stub in tests).
+  cardLast4: string | null;
   expectedAmount: number;
+}
+
+// Pull the card's last-4 off an expanded session. Returns null if any
+// link in the chain (payment_intent → payment_method → card) isn't the
+// shape we need. Keeping this narrow and defensive so a Stripe SDK
+// shape drift surfaces as a null card_last4, never a webhook crash.
+function cardLast4FromSession(
+  session: Stripe.Checkout.Session,
+): string | null {
+  const intent = session.payment_intent;
+  if (intent === null || typeof intent === "string") return null;
+  const method = intent.payment_method;
+  if (method === null || typeof method === "string") return null;
+  const card = method.card;
+  if (!card || typeof card.last4 !== "string") return null;
+  return /^[0-9]{4}$/.test(card.last4) ? card.last4 : null;
 }
 
 // ADR 036 Phase 7: writeCredit returns the amount paid + bonus + new
@@ -375,6 +403,7 @@ async function writeCredit(
         stripeCheckoutSessionId: input.sessionId,
         stripePaymentIntentId: input.paymentIntentId,
         actorId: input.metadata.actorId,
+        cardLast4: input.cardLast4,
       })
       .onConflictDoNothing({
         target: householdBalanceLedger.stripeCheckoutSessionId,
@@ -424,6 +453,8 @@ async function writeCredit(
       stripeCheckoutSessionId: input.sessionId,
       stripePaymentIntentId: input.paymentIntentId,
       actorId: input.metadata.actorId,
+      packageTier: input.metadata.packageTier,
+      cardLast4: input.cardLast4,
     })
     .onConflictDoNothing({
       target: householdBalanceLedger.stripeCheckoutSessionId,
@@ -443,6 +474,8 @@ async function writeCredit(
       stripeCheckoutSessionId: input.sessionId,
       stripePaymentIntentId: input.paymentIntentId,
       actorId: input.metadata.actorId,
+      packageTier: input.metadata.packageTier,
+      cardLast4: input.cardLast4,
     })
     .returning({ id: householdBalanceLedger.id });
 

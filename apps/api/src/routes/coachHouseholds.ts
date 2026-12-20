@@ -71,6 +71,8 @@ import {
   swimmers,
 } from "../db/schema";
 import { loadCoachSwimmerList } from "../lib/coachSwimmerList";
+import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
+import { isPackageTier } from "../lib/ledgerFieldTypes";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validate } from "../middleware/validate";
@@ -550,6 +552,9 @@ coachHouseholdsRouter.get(
         entryType: householdBalanceLedger.entryType,
         amountCents: householdBalanceLedger.amountCents,
         reason: householdBalanceLedger.reason,
+        lessonId: householdBalanceLedger.lessonId,
+        packageTier: householdBalanceLedger.packageTier,
+        cardLast4: householdBalanceLedger.cardLast4,
         createdAt: householdBalanceLedger.createdAt,
       })
       .from(householdBalanceLedger)
@@ -565,6 +570,12 @@ coachHouseholdsRouter.get(
       res.json(emptyResponse);
       return;
     }
+
+    // One query per page to pull lesson time + swimmer roster for any
+    // lesson-tied rows. See payments.ts for the parent-side mirror.
+    const lessonMeta = await loadLessonLedgerMeta(
+      pageRows.map((row) => row.lessonId).filter((id): id is string => id !== null),
+    );
 
     // Running-balance-after-each-row: same approach as /me/balance/history.
     // Fetch SUM for everything strictly older than the earliest row on this
@@ -595,14 +606,32 @@ coachHouseholdsRouter.get(
       runningById.set(row.id, acc);
     }
 
-    const entries: BalanceHistoryEntry[] = pageRows.map((row) => ({
-      id: row.id,
-      entryType: row.entryType,
-      amountCents: row.amountCents,
-      runningBalanceCents: runningById.get(row.id) ?? 0,
-      createdAt: row.createdAt.toISOString(),
-      displayType: balanceDisplayType(row),
-    }));
+    const entries: BalanceHistoryEntry[] = pageRows.map((row) => {
+      const meta = row.lessonId ? lessonMeta.get(row.lessonId) ?? null : null;
+      return {
+        id: row.id,
+        entryType: row.entryType,
+        amountCents: row.amountCents,
+        runningBalanceCents: runningById.get(row.id) ?? 0,
+        createdAt: row.createdAt.toISOString(),
+        displayType: balanceDisplayType({
+          entryType: row.entryType,
+          reason: row.reason,
+          lessonStartsAt: meta?.lessonStartsAt ?? null,
+          lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+        }),
+        lessonId: meta ? row.lessonId : null,
+        lessonStartsAt: meta?.lessonStartsAt ?? null,
+        lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
+        lessonType: meta?.lessonType ?? null,
+        lessonSwimmerCount: meta?.lessonSwimmerCount ?? null,
+        lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
+        lessonLocationName: meta?.lessonLocationName ?? null,
+        packageTier: isPackageTier(row.packageTier) ? row.packageTier : null,
+        cardLast4: row.cardLast4,
+        reason: row.reason,
+      };
+    });
     const last = pageRows[pageRows.length - 1]!;
     const response: BalanceHistoryResponse = {
       entries,

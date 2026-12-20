@@ -35,6 +35,7 @@ const basePayload: LessonEmailPayload = {
   initiatedBy: null,
   refundAmountCents: null,
   newBalanceCents: null,
+  movedForClosure: null,
 };
 
 const ALL_EVENTS: LessonEmailEvent[] = [

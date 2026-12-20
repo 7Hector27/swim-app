@@ -29,8 +29,8 @@ const POOL: LessonLocation = {
   zip: "92620",
   isHomePool: false,
   isActive: true,
-  isDefault: false,
-  sortOrder: 0,
+  priority: 1,
+  isDefaultHomePool: false,
 };
 
 function emptyPreview(startDate: string, endDate: string): BulkCancelPreviewResponse {

@@ -13,6 +13,7 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -266,34 +267,9 @@ beforeAll(async () => {
     amountCents: 1_000_000,
   });
 
-  // Named pool (public, shared across all households).
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(and(eq(lessonLocations.isActive, true), eq(lessonLocations.name, "Egret Park")))
-    .limit(1);
-  locationId = locs[0]?.id ?? "";
-  if (!locationId) {
-    const anyLoc = await adminDb()
-      .select({ id: lessonLocations.id })
-      .from(lessonLocations)
-      .where(eq(lessonLocations.isActive, true))
-      .limit(1);
-    locationId = anyLoc[0]!.id;
-  }
-
-  // A second named pool for the travel-buffer / overlap-across-pools test.
-  const secondLocs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(
-      and(
-        eq(lessonLocations.isActive, true),
-        inArray(lessonLocations.name, ["Swallows Park", "The Commons Park"]),
-      ),
-    )
-    .limit(1);
-  secondLocationId = secondLocs[0]?.id ?? locationId;
+  const pickedLocationIds = await pickActiveSharedLocationIds(2);
+  locationId = pickedLocationIds[0]!;
+  secondLocationId = pickedLocationIds[1]!;
 
   // Home pool rows — one per owner household. The coach booking handler
   // checks that `location.household_id` matches the booked household.

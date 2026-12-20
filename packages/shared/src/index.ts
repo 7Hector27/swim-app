@@ -7,6 +7,16 @@ export { LeagueSchema, LeagueRegistrationParamsSchema } from "./schemas/registra
 export { currentSeasonStartYear, CLUB_SEASON_START_MONTH } from "./lib/currentSeasonStartYear";
 export { findActiveSeasonId } from "./lib/findActiveSeasonId";
 export { balanceDisplayType } from "./lib/balanceDisplayType";
+export { lessonTypeLabel } from "./lib/lessonTypeLabel";
+export { viewFromBalanceEntry } from "./lib/balanceHistoryView";
+export type {
+  LedgerDetail,
+  LedgerDetailIcon,
+  LedgerIconKind,
+  LedgerMoneyDirection,
+  LedgerRowView,
+  LedgerTone,
+} from "./lib/balanceHistoryView";
 
 export type { PackagePriceResult } from "./lib/pricing";
 export {
@@ -265,6 +275,15 @@ export {
 } from "./schemas/skills";
 
 export { calculateAge } from "./lib/calculateAge";
+export { yearlyClosureCoversDate } from "./lib/yearlyClosureCoversDate";
+export type { YearlyClosureRule } from "./lib/yearlyClosureCoversDate";
+export { resolveDefaultPool } from "./lib/resolveDefaultPool";
+export type {
+  ResolvablePool,
+  ResolvableClosure,
+  ResolvableYearlyClosure,
+  ResolveDefaultPoolInput,
+} from "./lib/resolveDefaultPool";
 export { todayLA } from "./lib/todayLA";
 export { isSafeReturnTo } from "./lib/isSafeReturnTo";
 export {
@@ -285,7 +304,10 @@ export type {
 
 export type {
   LessonLocation,
-  SetHomePoolBody,
+  CreateHomePoolBody,
+  PatchHomePoolBody,
+  HomePoolHideBlockedLesson,
+  HomePoolHideBlockedBody,
   CreateLocationBody,
   PatchLocationBody,
   AvailabilityConfig,
@@ -303,6 +325,16 @@ export type {
   PoolClosureDeleteResponse,
   PoolClosureImpactResponse,
   PoolClosureImpactPreviewBody,
+  PoolClosureYearly,
+  CreatePoolClosureYearlyBody,
+  PatchPoolClosureYearlyBody,
+  PoolClosureYearlyMutationResponse,
+  PoolClosureYearlyDeleteResponse,
+  PatchLocationsOrderBody,
+  PoolAutoMoveMovedLesson,
+  PoolAutoMoveNeedsAttentionLesson,
+  PoolAutoMoveResult,
+  PoolHideBlockedResponse,
   TravelBufferOverride,
   UpsertTravelBufferBody,
   LessonStatus,
@@ -330,6 +362,7 @@ export type {
   UpdateLessonBody,
   LessonDurationMinutes,
   CoachBookingWarnings,
+  CoachChargeType,
   CoachCreateLessonBody,
   CoachCreateLessonWarningsResponse,
   CoachHouseholdSearchQuery,
@@ -348,6 +381,11 @@ export type {
   BatchSubmitSuccessResponse,
   BatchConflictPick,
   BatchSubmitConflictResponse,
+  CoachBatchPreviewBody,
+  CoachBatchSubmitBody,
+  CoachBatchConfirmedPoolMove,
+  CoachBatchPreviewPick,
+  CoachBatchPreviewResponse,
   CoachBatchApproveResponse,
   BatchCancelRemainingResponse,
   StoredWeeklyPattern,
@@ -362,7 +400,10 @@ export type {
 } from "./schemas/booking";
 export {
   LessonLocationSchema,
-  SetHomePoolBodySchema,
+  CreateHomePoolBodySchema,
+  PatchHomePoolBodySchema,
+  HomePoolHideBlockedLessonSchema,
+  HomePoolHideBlockedBodySchema,
   CreateLocationBodySchema,
   PatchLocationBodySchema,
   AvailabilityConfigSchema,
@@ -380,6 +421,16 @@ export {
   PoolClosureDeleteResponseSchema,
   PoolClosureImpactResponseSchema,
   PoolClosureImpactPreviewBodySchema,
+  PoolClosureYearlySchema,
+  CreatePoolClosureYearlyBodySchema,
+  PatchPoolClosureYearlyBodySchema,
+  PoolClosureYearlyMutationResponseSchema,
+  PoolClosureYearlyDeleteResponseSchema,
+  PatchLocationsOrderBodySchema,
+  PoolAutoMoveMovedLessonSchema,
+  PoolAutoMoveNeedsAttentionLessonSchema,
+  PoolAutoMoveResultSchema,
+  PoolHideBlockedResponseSchema,
   closureCoversDate,
   TravelBufferOverrideSchema,
   UpsertTravelBufferBodySchema,
@@ -410,6 +461,7 @@ export {
   LESSON_DURATION_MINUTES,
   LessonDurationMinutesSchema,
   CoachBookingWarningsSchema,
+  CoachChargeTypeSchema,
   CoachCreateLessonBodySchema,
   CoachCreateLessonWarningsResponseSchema,
   COACH_HOUSEHOLD_SEARCH_MIN_LENGTH,
@@ -431,6 +483,11 @@ export {
   BatchSubmitSuccessResponseSchema,
   BatchConflictPickSchema,
   BatchSubmitConflictResponseSchema,
+  CoachBatchPreviewBodySchema,
+  CoachBatchSubmitBodySchema,
+  CoachBatchConfirmedPoolMoveSchema,
+  CoachBatchPreviewPickSchema,
+  CoachBatchPreviewResponseSchema,
   CoachBatchApproveResponseSchema,
   BatchCancelRemainingResponseSchema,
   BatchPatternPairSchema,

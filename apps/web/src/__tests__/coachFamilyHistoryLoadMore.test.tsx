@@ -44,6 +44,18 @@ function buildFirstPage(): BalanceHistoryResponse {
     runningBalanceCents: 110_000 - index * 10_000, // 110_000, 100_000, 90_000, ...
     createdAt: `2026-11-${String(20 - index).padStart(2, "0")}T18:00:00.000Z`,
     displayType: `Row ${index + 1}`,
+    lessonId: null,
+    lessonStartsAt: null,
+    lessonDurationMinutes: null,
+    lessonType: null,
+    lessonSwimmerCount: null,
+    lessonSwimmerNames: null,
+    lessonLocationName: null,
+    packageTier: null,
+    cardLast4: null,
+    // The redesigned row ignores displayType in favor of entryType-driven
+    // titles — coach_adjustment rows surface `reason` as a detail line.
+    reason: `Row ${index + 1}`,
   }));
   return { entries, nextCursor: "cursor-page-2" };
 }
@@ -59,6 +71,16 @@ function buildSecondPage(): BalanceHistoryResponse {
     runningBalanceCents: 20_000 - index * 10_000 + (index < 3 ? 0 : 50_000),
     createdAt: `2026-11-${String(10 - index).padStart(2, "0")}T18:00:00.000Z`,
     displayType: `Row ${11 + index}`,
+    lessonId: null,
+    lessonStartsAt: null,
+    lessonDurationMinutes: null,
+    lessonType: null,
+    lessonSwimmerCount: null,
+    lessonSwimmerNames: null,
+    lessonLocationName: null,
+    packageTier: null,
+    cardLast4: null,
+    reason: `Row ${11 + index}`,
   }));
   return { entries, nextCursor: null };
 }

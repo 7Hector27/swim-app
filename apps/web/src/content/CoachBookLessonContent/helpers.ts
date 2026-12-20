@@ -12,6 +12,12 @@ export interface SelectedLocation {
   id: string;
   name: string;
   isHomePool: boolean;
+  // ADR 040. When true (home pool only) the resolver picks this id over
+  // the shared top-priority pool on this family's booking flow.
+  isDefaultHomePool: boolean;
+  // Priority sorts shared-pool candidates. Home pools stay at a sentinel
+  // priority so they don't win the shared-fallback leg of the resolver.
+  priority: number;
 }
 
 // Returns the active (non-archived) swimmers from a household search result.
@@ -163,23 +169,36 @@ export function emptyWarnings(): CoachBookingWarnings {
   };
 }
 
-// Builds the location options for step 2's selector. Home pool first (if the
-// household has one), then every active named pool.
+// Builds the location options for step 2's selector. Family's active
+// home pools come first (ADR 040 — any number, each with its own name
+// and default flag), then every active named pool.
 export function buildLocationOptions(
   household: CoachHouseholdSearchResult | null,
   namedPools: LessonLocation[],
+  homePools: LessonLocation[] = [],
 ): SelectedLocation[] {
   const options: SelectedLocation[] = [];
-  if (household?.homePoolLocationId) {
-    options.push({
-      id: household.homePoolLocationId,
-      name: "Home pool",
-      isHomePool: true,
-    });
+  if (household) {
+    for (const pool of homePools) {
+      if (!pool.isActive) continue;
+      options.push({
+        id: pool.id,
+        name: pool.name,
+        isHomePool: true,
+        isDefaultHomePool: pool.isDefaultHomePool,
+        priority: pool.priority,
+      });
+    }
   }
   for (const pool of namedPools) {
     if (!pool.isHomePool) {
-      options.push({ id: pool.id, name: pool.name, isHomePool: false });
+      options.push({
+        id: pool.id,
+        name: pool.name,
+        isHomePool: false,
+        isDefaultHomePool: false,
+        priority: pool.priority,
+      });
     }
   }
   return options;
