@@ -34,6 +34,18 @@ let coach: TestUser;
 let sharedPoolId: string;
 const createdOneOffIds: string[] = [];
 const createdYearlyIds: string[] = [];
+// Yearly rows wiped in beforeAll so the fixture inserts its own clean row
+// without the Egret winter seed (migration 0110) bleeding into assertions.
+// Captured so afterAll can put them back — otherwise later integration
+// files that need Egret closed would see it open on today's date.
+let wipedYearlyRows: Array<{
+  locationId: string;
+  startMonth: number;
+  startDay: number;
+  endMonth: number;
+  endDay: number;
+  note: string | null;
+}> = [];
 
 async function makeCoach(userId: string): Promise<void> {
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
@@ -54,7 +66,19 @@ beforeAll(async () => {
 
   // Wipe any yearly rows the seed migration dropped so the test counts
   // only what it writes itself. The coach winter rule at Egret would
-  // otherwise bleed into these assertions.
+  // otherwise bleed into these assertions. Capture them first so afterAll
+  // can put them back.
+  wipedYearlyRows = await adminDb()
+    .select({
+      locationId: poolClosuresYearly.locationId,
+      startMonth: poolClosuresYearly.startMonth,
+      startDay: poolClosuresYearly.startDay,
+      endMonth: poolClosuresYearly.endMonth,
+      endDay: poolClosuresYearly.endDay,
+      note: poolClosuresYearly.note,
+    })
+    .from(poolClosuresYearly)
+    .where(eq(poolClosuresYearly.locationId, sharedPoolId));
   await adminDb()
     .delete(poolClosuresYearly)
     .where(eq(poolClosuresYearly.locationId, sharedPoolId));
@@ -96,6 +120,9 @@ afterAll(async () => {
     await adminDb()
       .delete(poolClosuresYearly)
       .where(inArray(poolClosuresYearly.id, createdYearlyIds));
+  }
+  if (wipedYearlyRows.length > 0) {
+    await adminDb().insert(poolClosuresYearly).values(wipedYearlyRows);
   }
   await parent.cleanup();
   await coach.cleanup();
