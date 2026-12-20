@@ -252,6 +252,7 @@ balanceRouter.get(
           createdAt: row.createdAt.toISOString(),
           displayType: balanceDisplayType({
             entryType: row.entryType,
+            amountCents: row.amountCents,
             reason: row.reason,
             lessonStartsAt: meta?.lessonStartsAt ?? null,
             lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,

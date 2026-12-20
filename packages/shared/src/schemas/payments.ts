@@ -33,6 +33,10 @@ export const BalanceEntryTypeSchema = z.enum([
   // refunded off-platform. Both are negative amounts in the ledger.
   "cash_refund",
   "balance_writeoff",
+  // ADR 043: coach-initiated credit for a legacy out-of-band package.
+  // Positive amount = hours × 12000 cents (1-kid rate). Written together
+  // with an householdAuditLog row in the same transaction.
+  "legacy_hours_import",
 ]);
 export type BalanceEntryType = z.infer<typeof BalanceEntryTypeSchema>;
 

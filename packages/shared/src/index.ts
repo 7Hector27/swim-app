@@ -236,6 +236,10 @@ export type {
   TransferOwnershipBody,
   PendingInvite,
   ListInviteResponse,
+  CoachUpdateHouseholdBillingBody,
+  HouseholdBillingSummary,
+  CoachLegacyHoursImportBody,
+  CoachLegacyHoursImportResponse,
 } from "./schemas/households";
 export {
   HouseholdRoleSchema,
@@ -247,6 +251,10 @@ export {
   TransferOwnershipBodySchema,
   PendingInviteSchema,
   ListInviteResponseSchema,
+  CoachUpdateHouseholdBillingBodySchema,
+  HouseholdBillingSummarySchema,
+  CoachLegacyHoursImportBodySchema,
+  CoachLegacyHoursImportResponseSchema,
 } from "./schemas/households";
 
 export type { InviteStatus, InviteStatusResponse, GenerateInviteResponse, AcceptInviteResponse } from "./schemas/invites";

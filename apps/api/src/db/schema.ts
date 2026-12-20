@@ -2022,6 +2022,10 @@ export const balanceEntryTypeEnum = pgEnum("balance_entry_type", [
   // a live Stripe payment. Negative amount; carries nothing else (no
   // Stripe ids, no refund target, no lesson, no reason).
   "balance_writeoff",
+  // ADR 043: coach-initiated credit for a legacy out-of-band package.
+  // Positive amount = hours × 12000 cents (1-kid rate per directive).
+  // Written together with an householdAuditLog row in the same tx.
+  "legacy_hours_import",
 ]);
 
 // Append-only per ADR 036: a BEFORE UPDATE OR DELETE trigger (installed by a

@@ -14,6 +14,7 @@ import type { BalanceEntryType } from "../schemas/payments";
 // is returned alone.
 export function balanceDisplayType(row: {
   entryType: BalanceEntryType;
+  amountCents?: number;
   reason: string | null;
   lessonStartsAt?: string | null;
   lessonSwimmerNames?: string | null;
@@ -37,9 +38,18 @@ export function balanceDisplayType(row: {
       return "Refunded to your card";
     case "balance_writeoff":
       return "Unused bonus credit forfeited";
+    case "legacy_hours_import":
+      // ADR 043: hours × 12000 cents, half-hour precision.
+      return `Old-package hours · ${formatLegacyHours(row.amountCents ?? 0)} hrs`;
   }
   const exhaustive: never = row.entryType;
   return exhaustive;
+}
+
+function formatLegacyHours(amountCents: number): string {
+  const halfHours = Math.round((amountCents / 12_000) * 2);
+  const hours = halfHours / 2;
+  return Number.isInteger(hours) ? hours.toFixed(0) : hours.toFixed(1);
 }
 
 function withLessonDetail(
