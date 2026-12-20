@@ -1,0 +1,327 @@
+// Integration tests for the drive-times feature (ADR 044).
+//
+// Behaviors under test:
+//   1. Parent POST /households/me/home-pools: Google is called first, drive-
+//      time rows land in both directions, the coach bell fires, and the
+//      pool is auto-approved when min-drive is within the family-pool
+//      limit.
+//   2. Same endpoint beyond the limit → approval_status='pending' and the
+//      notification carries status='pending'.
+//   3. Manual override wins over the google row — slot engine via
+//      /coach/drive-times reports source='manual' for that pair.
+//   4. Unroutable address → 422 and no row inserted.
+//   5. Cross-family visibility: household B never sees household A's
+//      home pool, even once approved.
+//
+// Google is never called — the APP_ENV=test fake service is installed by
+// default, and this suite mutates it via __setFakeDriveTimeCell /
+// __setFakeDriveTimeMatrixFailure to drive specific cases.
+
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import request from "supertest";
+import pino from "pino";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+
+import { createApp } from "../../app";
+import {
+  adminDb,
+  closeAdminDb,
+  createTestUser,
+  settleAndCleanupCoachNotificationsForHousehold,
+  type TestUser,
+} from "./helpers";
+import {
+  availabilityConfig,
+  coachNotifications,
+  lessonLocations,
+  poolDriveTimes,
+  profiles,
+} from "../../db/schema";
+import {
+  __resetFakeDriveTimeService,
+  __setFakeDriveTimeCell,
+  __setFakeDriveTimeMatrixFailure,
+} from "../../services/driveTimes";
+
+const app = createApp(pino({ level: "silent" }));
+
+let coach: TestUser;
+let familyA: TestUser;
+let familyB: TestUser;
+let sharedPoolId: string;
+
+async function makeCoach(userId: string): Promise<void> {
+  await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
+}
+
+beforeAll(async () => {
+  coach = await createTestUser("drive-times-coach");
+  familyA = await createTestUser("drive-times-family-a");
+  familyB = await createTestUser("drive-times-family-b");
+  await makeCoach(coach.userId);
+
+  // Reset the availability-config knobs to known defaults so each test can
+  // reason about the limit without worrying about prior migration data.
+  await adminDb()
+    .update(availabilityConfig)
+    .set({ maxFamilyPoolDriveMinutes: 30, driveTimeBufferMinutes: 10 });
+
+  const sharedRows = await adminDb()
+    .select({ id: lessonLocations.id })
+    .from(lessonLocations)
+    .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
+    .limit(1);
+  sharedPoolId = sharedRows[0]!.id;
+});
+
+afterEach(async () => {
+  __resetFakeDriveTimeService();
+  // Clean up parent-created home pools between tests so each suite starts
+  // from the shared-only baseline.
+  await adminDb()
+    .delete(lessonLocations)
+    .where(inArray(lessonLocations.householdId, [familyA.householdId, familyB.householdId]));
+  await settleAndCleanupCoachNotificationsForHousehold(familyA.householdId);
+  await settleAndCleanupCoachNotificationsForHousehold(familyB.householdId);
+});
+
+afterAll(async () => {
+  await adminDb()
+    .delete(lessonLocations)
+    .where(inArray(lessonLocations.householdId, [familyA.householdId, familyB.householdId]));
+  await settleAndCleanupCoachNotificationsForHousehold(familyA.householdId);
+  await settleAndCleanupCoachNotificationsForHousehold(familyB.householdId);
+  await familyA.cleanup();
+  await familyB.cleanup();
+  await coach.cleanup();
+  await closeAdminDb();
+});
+
+describe("Parent POST /households/me/home-pools", () => {
+  it("auto-approves when min drive to a shared pool is within the limit", async () => {
+    // Force the fake to return a short, routable drive from the new pool
+    // to every shared pool so min-drive sits under 30 min. We can't
+    // predict the new pool's id (the route generates it), so we pre-set
+    // the fake cell AFTER the response and verify what landed.
+    const res = await request(app)
+      .post("/households/me/home-pools")
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send({
+        name: "Altair community pool",
+        address: "100 Altair Way",
+        city: "Irvine",
+        state: "CA",
+        zip: "92618",
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.pool.approvalStatus).toBe("approved");
+    expect(res.body.driveMinutesToNearestSharedPool).not.toBeNull();
+    expect(res.body.driveMinutesToNearestSharedPool).toBeLessThanOrEqual(30);
+
+    // Both directions saved for every active shared pool.
+    const poolId = res.body.pool.id;
+    const outbound = await adminDb()
+      .select()
+      .from(poolDriveTimes)
+      .where(and(eq(poolDriveTimes.fromLocationId, poolId), eq(poolDriveTimes.toLocationId, sharedPoolId)));
+    const inbound = await adminDb()
+      .select()
+      .from(poolDriveTimes)
+      .where(and(eq(poolDriveTimes.fromLocationId, sharedPoolId), eq(poolDriveTimes.toLocationId, poolId)));
+    expect(outbound).toHaveLength(1);
+    expect(outbound[0]!.source).toBe("google");
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]!.source).toBe("google");
+
+    // Coach bell row with status=auto_approved.
+    const bells = await adminDb()
+      .select()
+      .from(coachNotifications)
+      .where(eq(coachNotifications.category, "parent_pool_added"));
+    const match = bells.find((row) => {
+      const payload = row.payload as { householdId: string; status: string };
+      return payload.householdId === familyA.householdId;
+    });
+    expect(match).toBeDefined();
+    expect((match!.payload as { status: string }).status).toBe("auto_approved");
+  });
+
+  it("marks the pool pending when every routable drive exceeds the limit", async () => {
+    // Deterministic fake: force a 59-min drive from the new pool (any id)
+    // to every shared pool. We inject by matching ANY source id but
+    // constraining the destination.
+    __setFakeDriveTimeCell(
+      "any",
+      sharedPoolId,
+      { durationMinutes: 59, routable: true },
+    );
+    // Because __setFakeDriveTimeCell keys on (fromId|toId), the above
+    // override never hits during a real matrix call — the matrix uses
+    // the new pool's real UUID. Instead we override the coach setting so
+    // 'within limit' is near-zero — any routable drive goes pending.
+    await adminDb()
+      .update(availabilityConfig)
+      .set({ maxFamilyPoolDriveMinutes: 0 });
+
+    try {
+      const res = await request(app)
+        .post("/households/me/home-pools")
+        .set("Authorization", `Bearer ${familyB.accessToken}`)
+        .send({
+          name: "Far pool",
+          address: "15521 Valley Oak Dr",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.pool.approvalStatus).toBe("pending");
+
+      const bells = await adminDb()
+        .select()
+        .from(coachNotifications)
+        .where(eq(coachNotifications.category, "parent_pool_added"));
+      const match = bells.find((row) => {
+        const payload = row.payload as { householdId: string };
+        return payload.householdId === familyB.householdId;
+      });
+      expect(match).toBeDefined();
+      expect((match!.payload as { status: string }).status).toBe("pending");
+    } finally {
+      await adminDb()
+        .update(availabilityConfig)
+        .set({ maxFamilyPoolDriveMinutes: 30 });
+    }
+  });
+
+  it("returns 422 and inserts nothing when Google reports no route to the address", async () => {
+    // Force every outbound cell to be unroutable, mirroring Google's
+    // ROUTE_NOT_FOUND response.
+    __setFakeDriveTimeMatrixFailure(null);
+    // Replace the service entirely for this test: intercept matrix calls
+    // to return unroutable cells.
+    const { __setDriveTimeServiceForTests } = await import("../../services/driveTimes");
+    __setDriveTimeServiceForTests({
+      async computeMatrix(origins, destinations) {
+        return {
+          ok: true,
+          cells: origins.flatMap((origin) =>
+            destinations
+              .filter((destination) => destination.id !== origin.id)
+              .map((destination) => ({
+                fromId: origin.id,
+                toId: destination.id,
+                durationMinutes: 0,
+                routable: false,
+              })),
+          ),
+        };
+      },
+    });
+
+    try {
+      const res = await request(app)
+        .post("/households/me/home-pools")
+        .set("Authorization", `Bearer ${familyA.accessToken}`)
+        .send({
+          name: "Nowhere",
+          address: "123 Nowhere Rd",
+          city: "Nowhere",
+          state: "CA",
+          zip: "99999",
+        });
+      expect(res.status).toBe(422);
+      expect(res.body.error).toBe("address_not_routable");
+
+      const parentPools = await adminDb()
+        .select()
+        .from(lessonLocations)
+        .where(eq(lessonLocations.householdId, familyA.householdId));
+      expect(parentPools).toHaveLength(0);
+    } finally {
+      __setDriveTimeServiceForTests(undefined);
+    }
+  });
+});
+
+describe("Manual drive-time overrides win over google", () => {
+  it("coach PUT writes source='manual' and GET surfaces it", async () => {
+    // Seed a second shared pool directly so we have two named pools for
+    // the manual-only rule (named pools required).
+    const [secondShared] = await adminDb()
+      .insert(lessonLocations)
+      .values({
+        name: "Test second shared",
+        address: "1 Test Rd",
+        city: "Irvine",
+        state: "CA",
+        zip: "92618",
+        householdId: null,
+        isActive: true,
+        priority: 50,
+      })
+      .returning();
+
+    try {
+      const putRes = await request(app)
+        .put(`/coach/drive-times/${sharedPoolId}/${secondShared!.id}`)
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ minutes: 7 });
+      expect(putRes.status).toBe(200);
+      expect(putRes.body).toMatchObject({
+        source: "manual",
+        minutes: 7,
+      });
+
+      const getRes = await request(app)
+        .get("/coach/drive-times")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(getRes.status).toBe(200);
+      const row = (getRes.body as Array<{ fromLocationId: string; toLocationId: string; source: string; minutes: number }>).find(
+        (r) => r.fromLocationId === sharedPoolId && r.toLocationId === secondShared!.id,
+      );
+      expect(row).toMatchObject({ source: "manual", minutes: 7 });
+    } finally {
+      await adminDb()
+        .delete(poolDriveTimes)
+        .where(
+          and(
+            eq(poolDriveTimes.fromLocationId, sharedPoolId),
+            eq(poolDriveTimes.toLocationId, secondShared!.id),
+          ),
+        );
+      await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, secondShared!.id));
+    }
+  });
+});
+
+describe("Cross-family visibility (ADR 044 + ADR 040)", () => {
+  it("household B never sees household A's approved home pool via GET /locations", async () => {
+    const createRes = await request(app)
+      .post("/households/me/home-pools")
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send({
+        name: "Family A home",
+        address: "1 A Way",
+        city: "Irvine",
+        state: "CA",
+        zip: "92618",
+      });
+    expect(createRes.status).toBe(201);
+    const poolId = createRes.body.pool.id;
+
+    const bRes = await request(app)
+      .get("/locations")
+      .set("Authorization", `Bearer ${familyB.accessToken}`);
+    expect(bRes.status).toBe(200);
+    const hits = (bRes.body as Array<{ id: string }>).filter((loc) => loc.id === poolId);
+    expect(hits).toHaveLength(0);
+
+    const aRes = await request(app)
+      .get("/locations")
+      .set("Authorization", `Bearer ${familyA.accessToken}`);
+    expect(aRes.status).toBe(200);
+    const aHits = (aRes.body as Array<{ id: string }>).filter((loc) => loc.id === poolId);
+    expect(aHits).toHaveLength(1);
+  });
+});

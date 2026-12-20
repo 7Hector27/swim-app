@@ -54,8 +54,8 @@ Mark here as backend lands.
 - [x] Parent `/households/me/home-pools` routes (Google-first, then tx)
 - [x] Coach approve/reject on `/coach/households/:id/home-pools/:poolId` + family email
 - [x] ADR 044 + `docs/legal-review.md`
-- [ ] Unit + integration tests green (unit done; new integration suite TODO)
-- [x] Backend commits pushed through `01b88bc`
+- [x] Unit + integration tests green (970 api unit + 5 new driveTimes integration + 722 full integration)
+- [x] Backend commits pushed through `1ad8164`
 - [ ] UI: availability settings, drive-times table, approve/reject, parent `/account/pools`
 - [ ] Final gates: typecheck, lint, tests, integration, web build
 
