@@ -205,17 +205,21 @@ describe("GET /coach/stats", () => {
       anonymized: true,
     });
 
-    // Later this LA week (weekEnd and weekEnd - 1) — count for week but
-    // not today. Compute offsets from today so the dates always land
-    // on the DB's real "today's week" bucket.
-    const weekEndIso = laDates.weekEnd;
-    const weekEndMinus1 = addDaysIso(weekEndIso, -1);
+    // Two other days this LA week — count for week but not today. Walk the
+    // week picking days that aren't today so the test is stable across every
+    // weekday (on Saturday, weekEnd-1 == today, which used to inflate the
+    // today-delta by one).
+    const otherWeekDays: string[] = [];
+    for (let offset = 0; offset < 7 && otherWeekDays.length < 2; offset++) {
+      const candidate = addDaysIso(laDates.weekStart, offset);
+      if (candidate !== laDates.today) otherWeekDays.push(candidate);
+    }
     await insertLesson({
-      startsAt: laNoonUtc(weekEndMinus1),
+      startsAt: laNoonUtc(otherWeekDays[0]!),
       status: "approved",
     });
     await insertLesson({
-      startsAt: laNoonUtc(weekEndIso),
+      startsAt: laNoonUtc(otherWeekDays[1]!),
       status: "approved",
     });
 
