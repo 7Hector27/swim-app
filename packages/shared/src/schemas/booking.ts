@@ -113,6 +113,13 @@ export const AvailabilityConfigSchema = z.object({
   defaultTeachesDays: z.array(z.number().int().min(1).max(7)),
   defaultStartTime: z.string().regex(/^\d{2}:\d{2}$/),
   defaultEndTime: z.string().regex(/^\d{2}:\d{2}$/),
+  // ADR 044: coach knobs that gate parent-added home pools and shape slot
+  // generation. maxFamilyPoolDriveMinutes compares against the pool's
+  // minimum google-sourced drive time to any active shared pool at create
+  // time. driveTimeBufferMinutes is added to google rows at slot-engine
+  // read time (manual rows are used as entered).
+  maxFamilyPoolDriveMinutes: z.number().int().min(0),
+  driveTimeBufferMinutes: z.number().int().min(0),
 });
 export type AvailabilityConfig = z.infer<typeof AvailabilityConfigSchema>;
 
@@ -124,6 +131,8 @@ export const PatchAvailabilityConfigBodySchema = z
     defaultTeachesDays: z.array(z.number().int().min(1).max(7)).min(1).optional(),
     defaultStartTime: QuarterHourTimeStringSchema.optional(),
     defaultEndTime: QuarterHourTimeStringSchema.optional(),
+    maxFamilyPoolDriveMinutes: z.number().int().min(0).max(240).optional(),
+    driveTimeBufferMinutes: z.number().int().min(0).max(60).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.defaultStartTime !== undefined && data.defaultEndTime !== undefined) {
@@ -376,19 +385,35 @@ export function closureCoversDate(
   return closure.startDate <= dateStr && dateStr <= closure.endDate;
 }
 
-// ── Travel buffer overrides ───────────────────────────────────────────────────
+// ── Pool drive times (ADR 044) ────────────────────────────────────────────────
 
-export const TravelBufferOverrideSchema = z.object({
+// Replaces the pre-ADR-044 travel-buffer schemas. One row per directional pool
+// pair in `pool_drive_times`. 'minutes' is stored verbatim. 'google' rows get
+// the coach's drive_time_buffer_minutes added at slot-engine read time;
+// 'manual' rows are used as entered; missing pair → 30-min default. The API
+// reports effective source as 'google' | 'manual' | 'default' at read time
+// — only 'google' | 'manual' are ever stored.
+export const DriveTimeSourceSchema = z.enum(["google", "manual", "default"]);
+export type DriveTimeSource = z.infer<typeof DriveTimeSourceSchema>;
+
+export const DriveTimeSchema = z.object({
   fromLocationId: z.string().uuid(),
   toLocationId: z.string().uuid(),
-  bufferMinutes: z.number().int().min(0),
+  // Raw minutes as stored for google/manual; synthetic 30 for default rows.
+  minutes: z.number().int().min(0),
+  source: DriveTimeSourceSchema,
+  // Null only for synthetic 'default' read-time rows that have never been
+  // computed; otherwise the row's stored computed_at.
+  computedAt: z.string().datetime({ offset: true }).nullable(),
 });
-export type TravelBufferOverride = z.infer<typeof TravelBufferOverrideSchema>;
+export type DriveTime = z.infer<typeof DriveTimeSchema>;
 
-export const UpsertTravelBufferBodySchema = z.object({
-  bufferMinutes: z.number().int().min(0).max(60),
+// Request body for PUT /coach/drive-times/:fromId/:toId — a manual override.
+// Max 60 matches the old travel buffer limit.
+export const UpsertManualDriveTimeBodySchema = z.object({
+  minutes: z.number().int().min(0).max(60),
 });
-export type UpsertTravelBufferBody = z.infer<typeof UpsertTravelBufferBodySchema>;
+export type UpsertManualDriveTimeBody = z.infer<typeof UpsertManualDriveTimeBodySchema>;
 
 // ── Lessons ───────────────────────────────────────────────────────────────────
 

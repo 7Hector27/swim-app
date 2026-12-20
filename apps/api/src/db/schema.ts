@@ -481,6 +481,15 @@ export const leagueRegistrations = pgTable(
 
 // ── Lesson locations ──────────────────────────────────────────────────────────
 
+// ADR 044 — parent-added home pools can be auto-approved (within the coach's
+// max drive-time setting) or sit pending until Jason approves them on the
+// family page. Coach-created rows are always 'approved' from the start.
+export const poolApprovalStatusEnum = pgEnum("pool_approval_status", [
+  "approved",
+  "pending",
+  "rejected",
+]);
+
 export const lessonLocations = pgTable(
   "lesson_locations",
   {
@@ -510,6 +519,20 @@ export const lessonLocations = pgTable(
     // (CHECK below); at most one default active home pool per household
     // (partial unique index below).
     isDefaultHomePool: boolean("is_default_home_pool").notNull().default(false),
+    // ADR 044. 'approved' for coach-created rows and parent-added rows whose
+    // minimum drive time to any active shared pool is within the coach's
+    // max_family_pool_drive_minutes setting. 'pending' for parent-added
+    // rows beyond that limit (invisible to the booking resolver until the
+    // coach approves them on the family page). 'rejected' rows stay visible
+    // to the family (with approval_reason) so they understand what
+    // happened; the booking resolver filters them out.
+    approvalStatus: poolApprovalStatusEnum("approval_status").notNull().default("approved"),
+    approvalReason: text("approval_reason"),
+    // Set when the last Google Routes compute for this pool failed (no key,
+    // non-2xx, timeout, no route). UI surfaces a retry chip. Reset when a
+    // successful recompute lands.
+    driveTimeFailedAt: timestamp("drive_time_failed_at", { withTimezone: true }),
+    driveTimeFailedReason: text("drive_time_failed_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
   },
@@ -517,6 +540,17 @@ export const lessonLocations = pgTable(
     check(
       "lesson_locations_default_home_pool_requires_household",
       sql`NOT ${table.isDefaultHomePool} OR ${table.householdId} IS NOT NULL`,
+    ),
+    // Shared pools (household_id IS NULL) can never be pending or rejected —
+    // only family-scoped home pools carry those states.
+    check(
+      "lesson_locations_approval_scope",
+      sql`${table.approvalStatus} = 'approved' OR ${table.householdId} IS NOT NULL`,
+    ),
+    // approval_reason is only meaningful for non-approved rows.
+    check(
+      "lesson_locations_reason_only_when_not_approved",
+      sql`${table.approvalReason} IS NULL OR ${table.approvalStatus} <> 'approved'`,
     ),
     uniqueIndex("lesson_locations_one_default_home_pool_per_household")
       .on(table.householdId)
@@ -538,6 +572,15 @@ export const availabilityConfig = pgTable(
     defaultTeachesDays: integer("default_teaches_days").array().notNull().default([2, 3, 4, 5]),
     defaultStartTime: time("default_start_time").notNull().default("16:00"),
     defaultEndTime: time("default_end_time").notNull().default("20:00"),
+    // ADR 044. Max drive time from a parent-added home pool to the nearest
+    // active shared pool for the pool to auto-approve. Beyond this, the
+    // parent's pool sits in 'pending' until the coach approves it on the
+    // family page.
+    maxFamilyPoolDriveMinutes: integer("max_family_pool_drive_minutes").notNull().default(30),
+    // Added to google-sourced pool_drive_times rows at slot-engine read time.
+    // Manual rows are used as entered. Changing this is immediate; no
+    // recompute needed.
+    driveTimeBufferMinutes: integer("drive_time_buffer_minutes").notNull().default(10),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
   },
@@ -545,6 +588,14 @@ export const availabilityConfig = pgTable(
     check(
       "availability_config_default_start_before_end",
       sql`${table.defaultStartTime} < ${table.defaultEndTime}`,
+    ),
+    check(
+      "availability_config_max_family_pool_drive_nonneg",
+      sql`${table.maxFamilyPoolDriveMinutes} >= 0`,
+    ),
+    check(
+      "availability_config_drive_time_buffer_nonneg",
+      sql`${table.driveTimeBufferMinutes} >= 0`,
     ),
   ],
 ).enableRLS();
@@ -847,19 +898,32 @@ export const lessonSwimmers = pgTable(
   ],
 ).enableRLS();
 
-// ── Travel buffer overrides ───────────────────────────────────────────────────
+// ── Pool drive times (ADR 044) ────────────────────────────────────────────────
 
-export const travelBufferOverrides = pgTable(
-  "travel_buffer_overrides",
+// One row per directional pool pair. 'google' rows store the Compute Route
+// Matrix duration in minutes verbatim — the slot engine adds the coach's
+// drive_time_buffer_minutes at read time. 'manual' rows are coach-set values
+// used exactly as entered (no buffer added). Missing pair → the slot engine
+// falls back to DEFAULT_TRAVEL_BUFFER_MINUTES (30) and the API reports source
+// as 'default' at read time. Replaces travel_buffer_overrides.
+export const driveTimeSourceEnum = pgEnum("drive_time_source", [
+  "google",
+  "manual",
+]);
+
+export const poolDriveTimes = pgTable(
+  "pool_drive_times",
   {
     fromLocationId: uuid("from_location_id").notNull().references(() => lessonLocations.id, { onDelete: "cascade" }),
     toLocationId: uuid("to_location_id").notNull().references(() => lessonLocations.id, { onDelete: "cascade" }),
-    bufferMinutes: integer("buffer_minutes").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    minutes: integer("minutes").notNull(),
+    source: driveTimeSourceEnum("source").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.fromLocationId, table.toLocationId] }),
-    check("travel_buffer_no_self_loop", sql`${table.fromLocationId} <> ${table.toLocationId}`),
+    check("pool_drive_times_no_self_loop", sql`${table.fromLocationId} <> ${table.toLocationId}`),
+    check("pool_drive_times_minutes_nonneg", sql`${table.minutes} >= 0`),
   ],
 ).enableRLS();
 
@@ -1821,7 +1885,10 @@ export const coachNotifications = pgTable(
       // 'cash_refund_needs_manual_handling' added for ADR 036 Phase 8
       // Part B Stop 2 — the bell row Jason sees when a cash-refund drain
       // can't complete the refund and he needs to settle it off platform.
-      sql`${table.category} IN ('booking_request', 'request_expiring_soon', 'parent_change', 'calendar_disconnected', 'auto_approved_summary', 'daily_summary', 'account_deleted', 'cash_refund_needs_manual_handling')`,
+      // 'parent_pool_added' added for ADR 044 — the bell row Jason sees
+      // when a parent adds a home pool. Auto-approved within the family-
+      // pool drive limit; pending beyond it (payload carries the status).
+      sql`${table.category} IN ('booking_request', 'request_expiring_soon', 'parent_change', 'calendar_disconnected', 'auto_approved_summary', 'daily_summary', 'account_deleted', 'cash_refund_needs_manual_handling', 'parent_pool_added')`,
     ),
     check(
       "coach_notifications_urgency_valid",
@@ -1842,15 +1909,16 @@ export const coachNotifications = pgTable(
       sql`(${table.pushStatus} = 'held') = (${table.releaseAt} IS NOT NULL)`,
     ),
     // Scope rules: per-lesson categories carry lesson_id xor batch_id;
-    // calendar_disconnected, daily_summary, account_deleted, and
-    // cash_refund_needs_manual_handling carry neither.
+    // calendar_disconnected, daily_summary, account_deleted,
+    // cash_refund_needs_manual_handling, and parent_pool_added carry
+    // neither.
     check(
       "coach_notifications_scope_valid",
       sql`(
         (${table.category} IN ('booking_request', 'request_expiring_soon', 'parent_change', 'auto_approved_summary')
          AND ((CASE WHEN ${table.lessonId} IS NOT NULL THEN 1 ELSE 0 END)
             + (CASE WHEN ${table.batchId} IS NOT NULL THEN 1 ELSE 0 END) = 1))
-        OR (${table.category} IN ('calendar_disconnected', 'daily_summary', 'account_deleted', 'cash_refund_needs_manual_handling')
+        OR (${table.category} IN ('calendar_disconnected', 'daily_summary', 'account_deleted', 'cash_refund_needs_manual_handling', 'parent_pool_added')
             AND ${table.lessonId} IS NULL AND ${table.batchId} IS NULL)
       )`,
     ),
