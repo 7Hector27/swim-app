@@ -166,8 +166,8 @@ export const BalanceHistoryEntrySchema = z.object({
   lessonDurationMinutes: z.number().int().positive().nullable(),
   lessonType: z.enum(["private", "family"]).nullable(),
   // Number of swimmers on the lesson. Needed so the UI can pick the right
-  // size-aware label ("semi-private" / "3 swimmers" / "4 swimmers")
-  // instead of folding every family lesson into one "family" copy.
+  // size-aware label ("2-kid" / "3-kid" / "4-kid") instead of folding
+  // every family lesson into one "family" copy.
   lessonSwimmerCount: z.number().int().positive().nullable(),
   lessonSwimmerNames: z.string().nullable(),
   lessonLocationName: z.string().nullable(),

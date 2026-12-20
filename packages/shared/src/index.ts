@@ -18,14 +18,17 @@ export type {
   LedgerTone,
 } from "./lib/balanceHistoryView";
 
-export type { PackagePriceResult } from "./lib/pricing";
+export type { PackagePriceResult, HouseholdGroupInput } from "./lib/pricing";
 export {
   SWIMMER_COUNTS,
   PACKAGE_TIERS,
+  LESSON_DURATION_MINUTES_ORDERED,
   hourlyRateCents,
   priceForLesson,
   packagePrice,
   approximatePrivateHours,
+  effectiveUsualGroupSize,
+  lessonsCoveredBy,
 } from "./lib/pricing";
 
 export type {

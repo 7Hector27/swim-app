@@ -65,9 +65,9 @@ export default function CoachLessonRow({ item }: Props) {
             .filter((name): name is string => name !== null),
         ),
       ];
-  // Size-aware label (private / semi-private / 3 swimmers / 4 swimmers).
-  // Capitalized here so it slots in next to the pool name without reading
-  // as a stray lowercase phrase.
+  // Size-aware label (private / 2-kid / 3-kid / 4-kid). Capitalized here
+  // so it slots in next to the pool name without reading as a stray
+  // lowercase phrase.
   const rawLabel = lessonTypeLabel(lesson.swimmers.length);
   const sizeLabel = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
   const isPending = lesson.status === "pending" && !isAnonymized;

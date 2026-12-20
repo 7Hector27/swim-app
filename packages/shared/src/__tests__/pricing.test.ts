@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   approximatePrivateHours,
+  effectiveUsualGroupSize,
   hourlyRateCents,
+  lessonsCoveredBy,
   packagePrice,
   priceForLesson,
 } from "../lib/pricing";
@@ -94,6 +96,76 @@ describe("packagePrice", () => {
       const deep = packagePrice("deep_end", swimmers);
       expect(deep.bonusCents * 5).toBe(deep.creditCents);
     }
+  });
+});
+
+describe("effectiveUsualGroupSize", () => {
+  const baseline = {
+    usualGroupSize: null,
+    alwaysChargeOneKidRate: false,
+    allowFourKidLessons: false,
+  };
+
+  it("honors the coach override when set", () => {
+    expect(
+      effectiveUsualGroupSize({ ...baseline, usualGroupSize: 2 }, 4),
+    ).toBe(2);
+    expect(
+      effectiveUsualGroupSize({ ...baseline, usualGroupSize: 1 }, 3),
+    ).toBe(1);
+  });
+
+  it("collapses to 1 under always_charge_one_kid_rate regardless of other inputs", () => {
+    expect(
+      effectiveUsualGroupSize(
+        { usualGroupSize: 3, alwaysChargeOneKidRate: true, allowFourKidLessons: true },
+        4,
+      ),
+    ).toBe(1);
+  });
+
+  it("defaults to active swimmers capped at 3 when the 4-kid flag is off", () => {
+    expect(effectiveUsualGroupSize(baseline, 1)).toBe(1);
+    expect(effectiveUsualGroupSize(baseline, 2)).toBe(2);
+    expect(effectiveUsualGroupSize(baseline, 3)).toBe(3);
+    // A 4-swimmer family without allow_four_kid_lessons tops out at 3.
+    expect(effectiveUsualGroupSize(baseline, 4)).toBe(3);
+  });
+
+  it("caps at 4 only when the 4-kid flag is on", () => {
+    const fourKidOk = { ...baseline, allowFourKidLessons: true };
+    expect(effectiveUsualGroupSize(fourKidOk, 4)).toBe(4);
+    expect(effectiveUsualGroupSize(fourKidOk, 5)).toBe(4);
+  });
+
+  it("falls back to 1 when active swimmer count is 0 (edge case: no active swimmers)", () => {
+    expect(effectiveUsualGroupSize(baseline, 0)).toBe(1);
+  });
+
+  it("clamps a coach override above the allowed range into 1..4", () => {
+    expect(
+      effectiveUsualGroupSize({ ...baseline, usualGroupSize: 7 }, 2),
+    ).toBe(4);
+    expect(
+      effectiveUsualGroupSize({ ...baseline, usualGroupSize: 0 }, 2),
+    ).toBe(1);
+  });
+});
+
+describe("lessonsCoveredBy", () => {
+  it("returns 0 for a non-positive balance", () => {
+    expect(lessonsCoveredBy(0, 30, 1)).toBe(0);
+    expect(lessonsCoveredBy(-1, 60, 2)).toBe(0);
+  });
+
+  it("floors to whole lessons at each cell's price", () => {
+    // $60 for a 30-min private; $180 balance → 3 lessons, with no change
+    // left over.
+    expect(lessonsCoveredBy(18_000, 30, 1)).toBe(3);
+    // One cent short of a 30-min private → 2 lessons.
+    expect(lessonsCoveredBy(17_999, 30, 1)).toBe(2);
+    // $216 for a 60-min 4-kid → $600 balance → 2 full lessons.
+    expect(lessonsCoveredBy(60_000, 60, 4)).toBe(2);
   });
 });
 

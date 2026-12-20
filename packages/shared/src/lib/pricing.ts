@@ -1,6 +1,10 @@
 import type { LessonDurationMinutes } from "../schemas/booking";
 import type { PackageTier, SwimmerCount } from "../schemas/payments";
 
+export const LESSON_DURATION_MINUTES_ORDERED: readonly LessonDurationMinutes[] = [
+  60, 45, 30,
+];
+
 // All public amounts in integer cents. The rate card is the single source of
 // truth for lesson and package pricing; API callers compute amounts via these
 // functions and never trust an amount passed in by the browser.
@@ -68,4 +72,51 @@ export function approximatePrivateHours(balanceCents: number): number {
   if (balanceCents <= 0) return 0;
   const halfHourCents = HOURLY_RATE_CENTS[1] / 2;
   return Math.floor(balanceCents / halfHourCents) / 2;
+}
+
+// Inputs for deriving a household's effective usual group size for pricing.
+export interface HouseholdGroupInput {
+  // Coach-set override. When null, the default is computed from active
+  // swimmers with the 3/4 cap.
+  usualGroupSize: number | null;
+  alwaysChargeOneKidRate: boolean;
+  allowFourKidLessons: boolean;
+}
+
+// Effective usual group size for pricing. Collapses to 1 whenever the
+// household is on the "always charge the 1-kid rate" flag. Otherwise
+// honors the coach override, and otherwise falls back to the active
+// swimmer count capped at 3 (or 4 when the four-kid flag is on).
+export function effectiveUsualGroupSize(
+  household: HouseholdGroupInput,
+  activeSwimmerCount: number,
+): SwimmerCount {
+  if (household.alwaysChargeOneKidRate) return 1;
+  if (household.usualGroupSize !== null) {
+    return clampSwimmerCount(household.usualGroupSize);
+  }
+  const cap = household.allowFourKidLessons ? 4 : 3;
+  const base = activeSwimmerCount >= 1 ? activeSwimmerCount : 1;
+  return clampSwimmerCount(Math.min(base, cap));
+}
+
+function clampSwimmerCount(value: number): SwimmerCount {
+  if (value <= 1) return 1;
+  if (value >= 4) return 4;
+  return value as SwimmerCount;
+}
+
+// For the balance card "See what this covers" grid: given a balance in
+// cents and a group size + duration, how many whole lessons could be
+// bought at that cell's price? Floor to a whole lesson so the UI doesn't
+// promise a half-slot.
+export function lessonsCoveredBy(
+  balanceCents: number,
+  durationMinutes: LessonDurationMinutes,
+  swimmerCount: SwimmerCount,
+): number {
+  if (balanceCents <= 0) return 0;
+  const perLesson = priceForLesson(durationMinutes, swimmerCount);
+  if (perLesson <= 0) return 0;
+  return Math.floor(balanceCents / perLesson);
 }
