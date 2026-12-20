@@ -2098,14 +2098,14 @@ async function sendParentHomePoolDecidedInner(outboxId: string): Promise<void> {
   const { decision, poolName, reason, deepLink, coachFirstName } = claimed.payload;
   const subject =
     decision === "approved"
-      ? `Your home pool \"${poolName}\" is approved`
-      : `Your home pool \"${poolName}\" was not approved`;
+      ? `Your home pool "${poolName}" is approved`
+      : `Your home pool "${poolName}" was not approved`;
   const signoff = coachFirstName ? `Thanks,\n${coachFirstName}` : "Thanks";
   const reasonLine = reason ? `\nReason: ${reason}\n` : "";
   const bodyLine =
     decision === "approved"
-      ? `Your home pool \"${poolName}\" has been approved. You can now book lessons at that pool from your account.${reasonLine}`
-      : `Your home pool \"${poolName}\" was not approved.${reasonLine}You can review the details and add a different pool from your account.`;
+      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.${reasonLine}`
+      : `Your home pool "${poolName}" was not approved.${reasonLine}You can review the details and add a different pool from your account.`;
   const text = `${bodyLine}\n\nManage your pools: ${deepLink}\n\n${signoff}\n`;
 
   const emailEnv = getEnv().email!;

@@ -55,9 +55,68 @@ Mark here as backend lands.
 - [x] Coach approve/reject on `/coach/households/:id/home-pools/:poolId` + family email
 - [x] ADR 044 + `docs/legal-review.md`
 - [x] Unit + integration tests green (970 api unit + 5 new driveTimes integration + 722 full integration)
-- [x] Backend commits pushed through `1ad8164`
+- [x] Backend commits pushed through `57f5b95`
 - [ ] UI: availability settings, drive-times table, approve/reject, parent `/account/pools`
 - [ ] Final gates: typecheck, lint, tests, integration, web build
+
+## Backend hand-off — what's shippable without UI
+
+Backend is end-to-end green and committed. Jason can exercise the feature entirely through API calls in the meantime:
+
+**Parent — add a home pool** (as the parent user):
+```
+POST /households/me/home-pools
+Body: { name, address, city, state, zip, isDefault? }
+→ 201 { pool: LessonLocation, driveMinutesToNearestSharedPool }
+→ 422 address_not_routable when Google can't route
+```
+
+**Coach — approve / reject a pending pool:**
+```
+POST /coach/households/:id/home-pools/:poolId/approve   Body: { reason? }
+POST /coach/households/:id/home-pools/:poolId/reject    Body: { reason }
+```
+Both enqueue the `parent_home_pool_decided` email to the family.
+
+**Coach — tune the drive-time knobs:**
+```
+PATCH /coach/availability-config
+Body: { maxFamilyPoolDriveMinutes?, driveTimeBufferMinutes? }
+```
+
+**Coach — drive-times CRUD:**
+```
+GET    /coach/drive-times
+PUT    /coach/drive-times/:fromId/:toId    Body: { minutes }  (manual override)
+DELETE /coach/drive-times/:fromId/:toId
+POST   /coach/drive-times/recalculate      (full-matrix recompute + persist)
+```
+
+Pending parent pools show up in Jason's bell feed as `parent_pool_added` category with `status: 'pending'` in the payload. His /coach/alerts page already renders bell rows — he can click through to `/coach/families/:householdId` (which exists) and call the approve/reject endpoints via the browser dev tools until the UI ships.
+
+## UI remaining (not committed; do in a fresh session)
+
+1. **`apps/web/src/content/CoachAvailabilityContent/`** — add a small card (mirror `BookingNoticeCard.tsx`) with two number inputs (`maxFamilyPoolDriveMinutes`, `driveTimeBufferMinutes`), wired to the existing `updateAvailabilityConfig` server action in that folder's `actions.ts`.
+2. **`apps/web/src/content/CoachPoolsContent/`** — add a drive-times section below the pool list:
+   - Table: one row per directional pair across active pools; columns Pool A → Pool B | minutes | source badge (`google` / `manual` / `default`) | computed-at | "Override" button.
+   - "Recalculate drive times" button that `POST /coach/drive-times/recalculate` and shows the returned cellCount.
+   - Per-pool "Drive times unavailable — retry" chip when `driveTimeFailedAt` is set; click retries the single-pool recompute.
+3. **`apps/web/src/content/CoachFamilyDetailContent/`** (routes under `/coach/families/[id]`) — list the family's home pools; for rows with `approvalStatus === 'pending'`, render Approve (optional reason) + Reject (required reason) buttons. Hit the endpoints above.
+4. **`apps/web/src/app/account/pools/`** (new) — `/account/pools` page + content folder:
+   - List this family's home pools via `GET /households/me/home-pools` (new route).
+   - "Add a home pool" form (name + address) → `POST /households/me/home-pools`; show the returned status ("Active — drive time X min" or "Pending Jason's approval").
+   - Rejected rows show `approvalReason` verbatim.
+   - Add a link from `/account` to `/account/pools` in `AccountContent.tsx`.
+
+## Final gates (run before the PR)
+
+```
+pnpm typecheck         # currently green
+pnpm lint              # currently green
+pnpm --filter api test # currently green (970 tests)
+pnpm test:integration  # currently green (722 tests including the 5 new driveTimes)
+pnpm --filter web build
+```
 
 ## Google Cloud + API notes
 
