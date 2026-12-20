@@ -39,19 +39,22 @@ Revisions in the approval message:
 Mark here as backend lands.
 
 - [x] Plan doc copied, approved changes folded in
-- [ ] Baseline `pnpm db:generate` — no drift on dev
-- [ ] Schema + migration applied locally, no drift after
-- [ ] `GOOGLE_ROUTES_API_KEY` wired in `env.ts` + `.env.example`
-- [ ] `services/driveTimes/*` written (types, google, fake, index)
-- [ ] Slot engine on new `driveTimes` shape; buffer applied at read time
-- [ ] Coach pool CRUD triggers recompute (Google-first, then tx)
-- [ ] `/coach/drive-times` CRUD replaces `/travel-buffers`
+- [x] Baseline `pnpm db:generate` — no drift on dev
+- [x] Schema + migration applied locally, no drift after
+- [x] `GOOGLE_ROUTES_API_KEY` wired in `env.ts` + `.env.example`
+- [x] `services/driveTimes/*` written (types, google, fake, index)
+- [x] Slot engine on new `driveTimes` shape; buffer applied at read time
+- [x] `/coach/drive-times` CRUD replaces `/travel-buffers` + tests updated
+- [x] Shared schemas: `DriveTime`, `UpsertManualDriveTimeBody`, `AvailabilityConfig` knobs
+- [x] Notification category `parent_pool_added` added to coach_notifications check
+- [ ] `services/driveTimes/compute.ts` — matrix orchestration + persistence
+- [ ] Coach pool create/edit triggers recompute (Google-first, then tx)
+- [ ] `/coach/pools/recalculate-drive-times` + backfill endpoints
 - [ ] Parent `/households/me/home-pools` routes
-- [ ] Coach approve/reject on `/coach/families/:id/home-pools/:poolId`
-- [ ] Shared schemas + notification category
+- [ ] Coach approve/reject on `/coach/families/:id/home-pools/:poolId` + email
 - [ ] ADR 044 + `docs/legal-review.md`
 - [ ] Unit + integration tests green
-- [ ] Backend commit(s) pushed
+- [ ] Backend commits pushed
 - [ ] UI: availability settings, drive-times table, approve/reject, parent `/account/pools`
 - [ ] Final gates: typecheck, lint, tests, integration, web build
 
