@@ -221,11 +221,36 @@ Docs:
 6. `77629dd` — migration 0113 enum, new household billing schemas, parent length-for-group superRefine.
 7. `ddba04d` — parent + coach booking charge sites, reschedule pro-rate + parent length gate, no-show undo mirror, balance endpoint returns effective group.
 8. `dcbace5` — coach billing endpoints (GET/PATCH/legacy-hours), migration 0114 CHECK relaxes, checkout 4-kid gate + top-up always-1 collapse.
+9. `c87d34c` — plan doc progress log + backend close-out note.
+10. `1f7d5ab` — Phase 8 integration tests + 15-min slot grid regression (13 new integration cases; `pricingAdr043.integration.test.ts`). 717/717 integration tests pass.
+11. `bc4ff78` — align the Phase C "4-kid family can still buy 3-kid" test expectation to the new `four_kid_lessons_not_allowed` error code (Phase 3g gate runs before the generic group-mismatch check).
 
-## Still pending (UI, not committed per Hector's instruction)
+## UI status (not committed per Hector's instruction)
 
-- Phase 4 — coach family detail page: Billing settings card + legacy-hours modal.
-- Phase 5 — parent balance card: "See what this covers" grid + group-label swap. Parent calendar config row: disabled chips per `LENGTHS_ALLOWED_BY_GROUP` with hint copy.
-- Phase 6 — public copy: FAQ "How long is a lesson?" row; refund-policy price scan; email template price scan.
-- Phase 8 — integration tests still to add: parent length-for-group paths (`invalid_length_for_group_size`), reschedule pro-rate (including a pre-cutover $180 lesson's 60→45 pro-rate preserving $135, which the current card wouldn't produce), no-show undo mirror across a rate-card change, coach bypass, legacy-hours insert + audit, package group-gate rejections, slot grid 15-min regression assertion.
-- Phase I — final checks + phone/desktop click list.
+- Phase 4 — coach family detail (uncommitted, ready for review):
+  - `BillingSettingsCard.tsx` with usual-group dropdown (Auto + 1/2/3/4), 4-kid toggle, 1-kid-rate toggle; Save calls `patchFamilyBillingAction`.
+  - `LegacyHoursDialog.tsx` with hours (0.25 step), optional note, live preview "N hrs × $120 = $X"; submits via `addFamilyLegacyHoursAction`.
+  - Coach family page fetches `fetchCoachFamilyBilling` and passes it into the content as `initialBilling`.
+  - Three new server actions in `CoachFamilyDetailContent/actions.ts`: patch billing, add legacy hours, refresh billing.
+- Phase 5 — parent balance + calendar chips (uncommitted):
+  - Balance card hours line now reads "≈ N hours of {private|2-kid|3-kid|4-kid} lessons" off `balance.effectiveUsualGroupSize`.
+  - New "See what this covers" expandable inside the balance card: group selector (1/2/3, +4 when flag on), three cells showing lesson counts at 60/45/30. Durations the parent can't self-book are tagged "Coach-booked only" so they stay visible as estimates.
+  - Package tiles now lock to `effectiveUsualGroupSize` — no swimmer-count picker; each tile labels its group inline.
+  - Buy-lessons swimmer pills shrink to the family's bookable range (1-kid only under always_charge_one_kid_rate; 1/2/3 by default; 1/2/3/4 when the four-kid flag is on). Summary line uses "N × D-minute {group-label} lesson(s)".
+  - `CalendarConfigRow.tsx` accepts `allowedLengths` + `allowFourKidLessons`; disabled chips outside the set; `LengthForGroupHint` emits the per-group copy, including the 4-swimmer "Message Coach Jason to set one up." line.
+  - `BookCalendarContent.tsx` derives `allowedLengths` from the current swimmer-count selection and forwards `allowFourKidLessons` from the server page.
+  - Server booking page reads `allowFourKidLessons` from `/me/balance`.
+- Phase 6 — FAQ + copy audit (uncommitted):
+  - New FAQ row in `faqItems.tsx`: "Which lesson lengths work for which group sizes?" with the 1/2/3/4 table + the 4-swimmer "by arrangement. Message Coach Jason" copy.
+  - Refund policy + email templates audited — no hardcoded user-facing prices to update; all new copy is em-dash-free.
+
+Checks on the UI so far:
+- `pnpm typecheck` clean.
+- `pnpm lint` clean.
+- `pnpm --filter web test -- --run`: 1917/1917 pass. Two existing BuyLessons tests updated for the new copy; one package test rewritten to assert the new group-lock behavior.
+- `pnpm --filter web build` succeeds.
+
+Still pending once Hector signs off on the UI:
+- Commit the UI changes (Phase 4/5/6).
+- Final `pnpm test:integration` across the full suite end-to-end.
+- Phone + desktop click list (produced in the hand-off message).

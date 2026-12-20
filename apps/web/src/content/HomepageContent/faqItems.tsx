@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { formatDollars } from "@/lib/formatDollars";
 import { siteLinks } from "@/lib/siteLinks";
+import FaqLengthsGrid from "./FaqLengthsGrid";
 
 import {
   FAQ_PRICING_ROWS,
@@ -116,6 +117,10 @@ export const FAQ_ITEMS: FaqItem[] = [
         {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of lesson credit, 20% off). Credit never expires.
       </p>
     ),
+  },
+  {
+    question: "Which lesson lengths work for which group sizes?",
+    answer: <FaqLengthsGrid />,
   },
   {
     question: "How does the balance work?",

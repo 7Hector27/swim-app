@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 // Mock the server actions so the render doesn't try to reach the DB.
 // Checkout + history actions are not exercised in these tests — they
@@ -285,25 +285,32 @@ describe("AccountBalanceContent — topup result banner", () => {
   });
 });
 
-describe("AccountBalanceContent — package swimmer-count highlight", () => {
-  it("marks the household's active swimmer count as the default on every package card", () => {
+describe("AccountBalanceContent — package group lock (ADR 043)", () => {
+  it("renders the two package tiles at the household's effective group only — no swimmer-count radiogroup", () => {
     render(
       <AccountBalanceContent
-        balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        balance={{
+          balanceCents: 0,
+          approximatePrivateHours: 0,
+          effectiveUsualGroupSize: 2,
+          alwaysChargeOneKidRate: false,
+          allowFourKidLessons: false,
+        }}
         initialHistory={emptyHistory}
         activeSwimmerCount={2}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
     );
-    // Each package card (Cannonball + Deep End) renders its own
-    // swimmer-count radiogroup with the household's count pre-checked.
-    const groups = screen.getAllByRole("radiogroup", { name: /Swimmer count for/i });
-    expect(groups.length).toBe(2);
-    for (const group of groups) {
-      const selected = within(group).getByRole("radio", { checked: true });
-      expect(selected.textContent?.trim()).toBe("2");
-    }
+    // The package cards used to carry their own swimmer-count picker.
+    // ADR 043 locks packages to the family's effectiveUsualGroupSize,
+    // so the picker is gone; each tile labels its group inline instead.
+    expect(
+      screen.queryAllByRole("radiogroup", { name: /Swimmer count for/i }),
+    ).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: /^Cannonball$/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Deep End$/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/2-kid/i).length).toBeGreaterThan(0);
   });
 });
 

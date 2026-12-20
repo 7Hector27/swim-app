@@ -85,6 +85,9 @@ beforeEach(() => {
   mockFetchBalance.mockResolvedValue({
     balanceCents: 12_000,
     approximatePrivateHours: 1,
+    effectiveUsualGroupSize: 1,
+    alwaysChargeOneKidRate: false,
+    allowFourKidLessons: false,
   });
 });
 
@@ -114,7 +117,12 @@ describe("Parent dashboard balance tile", () => {
     expect(tiles.length).toBeGreaterThan(0);
     const dollars = queryAllByTestId("dashboard-balance-dollars");
     expect(dollars[0]?.textContent).toBe("$120.00");
-    const hours = queryAllByTestId("dashboard-balance-hours");
+    // ADR 043: the dashboard tile now embeds the shared BalanceCoverage
+    // component (same hours line + "See what this covers" expandable as
+    // /account/balance), so the hours line is tagged `balance-hours-line`
+    // from the shared component. Group label defaults to "private" for
+    // effectiveUsualGroupSize=1.
+    const hours = queryAllByTestId("balance-hours-line");
     expect(hours[0]?.textContent).toBe("≈ 1 hour of private lessons");
     // Link to /account/balance for history + top-ups.
     const link = getAllByText("Add funds and see history")[0]!;

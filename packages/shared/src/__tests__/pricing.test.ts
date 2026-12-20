@@ -9,6 +9,7 @@ import {
   lessonsCoveredBy,
   packagePrice,
   priceForLesson,
+  shortestAllowedLength,
 } from "../lib/pricing";
 
 describe("hourlyRateCents (ADR 043 rate card)", () => {
@@ -133,6 +134,25 @@ describe("LENGTHS_ALLOWED_BY_GROUP + isParentBookableLength", () => {
       expect(isParentBookableLength(duration, swimmers)).toBe(expected);
     });
   }
+});
+
+describe("shortestAllowedLength (ADR 043 auto-switch)", () => {
+  // UI uses this to snap the parent's current duration back to the
+  // shortest valid shape whenever the swimmer count changes to a group
+  // that doesn't allow the previous choice (e.g. 30-min selected, then
+  // 2 kids picked — switch to 45).
+  it("returns 30 for 1 kid", () => {
+    expect(shortestAllowedLength(1)).toBe(30);
+  });
+  it("returns 45 for 2 kids", () => {
+    expect(shortestAllowedLength(2)).toBe(45);
+  });
+  it("returns 60 for 3 kids", () => {
+    expect(shortestAllowedLength(3)).toBe(60);
+  });
+  it("returns 60 for 4 kids", () => {
+    expect(shortestAllowedLength(4)).toBe(60);
+  });
 });
 
 describe("effectiveUsualGroupSize", () => {

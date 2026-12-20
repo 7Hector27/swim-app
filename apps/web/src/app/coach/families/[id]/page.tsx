@@ -5,6 +5,7 @@ import CoachFamilyDetailContent from "@/content/CoachFamilyDetailContent";
 import {
   fetchCoachFamilyBalance,
   fetchCoachFamilyBalanceHistory,
+  fetchCoachFamilyBilling,
   fetchCoachFamilyHomePools,
   fetchCoachFamilyNeedsManualRefund,
   fetchCoachFamilySummary,
@@ -29,15 +30,23 @@ export default async function CoachFamilyDetailPage(props: {
   // in parallel. The roster list is now paged, so the detail page can't
   // assume a given id lives on page 1 — the summary endpoint serves this
   // lookup directly.
-  const [summaryResult, balanceResult, historyResult, swimmersResult, needsManualResult, homePoolsResult] =
-    await Promise.all([
-      fetchCoachFamilySummary(auth.accessToken, id),
-      fetchCoachFamilyBalance(auth.accessToken, id),
-      fetchCoachFamilyBalanceHistory(auth.accessToken, id),
-      fetchCoachFamilySwimmers(auth.accessToken, id),
-      fetchCoachFamilyNeedsManualRefund(auth.accessToken, id),
-      fetchCoachFamilyHomePools(auth.accessToken, id),
-    ]);
+  const [
+    summaryResult,
+    balanceResult,
+    historyResult,
+    swimmersResult,
+    needsManualResult,
+    homePoolsResult,
+    billingResult,
+  ] = await Promise.all([
+    fetchCoachFamilySummary(auth.accessToken, id),
+    fetchCoachFamilyBalance(auth.accessToken, id),
+    fetchCoachFamilyBalanceHistory(auth.accessToken, id),
+    fetchCoachFamilySwimmers(auth.accessToken, id),
+    fetchCoachFamilyNeedsManualRefund(auth.accessToken, id),
+    fetchCoachFamilyHomePools(auth.accessToken, id),
+    fetchCoachFamilyBilling(auth.accessToken, id),
+  ]);
 
   if ("kind" in summaryResult && summaryResult.kind === "not_found") notFound();
   if ("kind" in balanceResult && balanceResult.kind === "not_found") notFound();
@@ -81,6 +90,13 @@ export default async function CoachFamilyDetailPage(props: {
       ? { ok: true as const, data: homePoolsResult.data }
       : { ok: false as const };
 
+  // Billing settings — non-critical. If the fetch fails the section
+  // hides itself (coach can still adjust balance / refund / etc).
+  const initialBilling =
+    "ok" in billingResult && billingResult.ok
+      ? { ok: true as const, data: billingResult.data }
+      : { ok: false as const };
+
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
@@ -95,6 +111,7 @@ export default async function CoachFamilyDetailPage(props: {
             initialHistory={historyResult.data}
             initialNeedsManualJobs={initialNeedsManualJobs}
             initialHomePools={initialHomePools}
+            initialBilling={initialBilling}
           />
         </div>
       </main>

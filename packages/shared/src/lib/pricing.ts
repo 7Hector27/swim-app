@@ -52,6 +52,18 @@ export function isParentBookableLength(
   return LENGTHS_ALLOWED_BY_GROUP[swimmerCount].includes(durationMinutes);
 }
 
+// Shortest parent-bookable length for a given group size. Used by the
+// book calendar + reschedule UIs: when the parent changes swimmer count
+// and the current length isn't valid for the new group, auto-switch to
+// the shortest shape so the slot grid stays in sync with what the
+// server will actually accept. 1 → 30, 2 → 45, 3 or 4 → 60.
+export function shortestAllowedLength(
+  swimmerCount: SwimmerCount,
+): LessonDurationMinutes {
+  const list = LENGTHS_ALLOWED_BY_GROUP[swimmerCount];
+  return list[0] ?? 60;
+}
+
 // Package definition: hours of credit and the percentage discount applied to
 // the matching hourly rate. Price = credit × (1 − discountPct/100), always an
 // integer-cent value for the four supported discount × swimmer-count combos.

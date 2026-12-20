@@ -16,9 +16,9 @@ import { fetchHousehold } from "@/lib/api/households";
 import { fetchLesson, fetchUpcomingLessons } from "@/lib/api/lessons";
 import { fetchParentSwimmerSummaries } from "@/lib/api/parentProgress";
 import { fetchSwimmers } from "@/lib/api/swimmers";
+import BalanceCoverage from "@/components/BalanceCoverage";
 import InlineError from "@/components/InlineError";
 import { BookLink } from "@/components/BookGate";
-import { formatApproxHours } from "@/content/AccountBalanceContent/formatters";
 import { formatDollars } from "@/lib/formatDollars";
 import { removeSwimmer } from "./actions";
 import BookingConfirmDialog from "./BookingConfirmDialog";
@@ -331,12 +331,7 @@ function BalanceCard({ balance }: BalanceCardProps) {
       >
         {formatDollars(balance.balanceCents)}
       </p>
-      <p
-        data-testid="dashboard-balance-hours"
-        className="text-sm text-text-secondary mt-1"
-      >
-        {formatApproxHours(balance.approximatePrivateHours)} of private lessons
-      </p>
+      <BalanceCoverage balance={balance} />
       <Link
         href="/account/balance"
         className="mt-3 inline-block text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"

@@ -7,8 +7,10 @@ import {
   CoachAdjustBalanceResponseSchema,
   CoachHouseholdBalanceListResponseSchema,
   CoachHouseholdBalanceSummaryResponseSchema,
+  CoachLegacyHoursImportResponseSchema,
   CoachSwimmerSchema,
   HomePoolHideBlockedBodySchema,
+  HouseholdBillingSummarySchema,
   LessonLocationSchema,
   NeedsManualRefundListResponseSchema,
   type BalanceHistoryResponse,
@@ -21,9 +23,13 @@ import {
   type CoachFamiliesSortKey,
   type CoachHouseholdBalanceListResponse,
   type CoachHouseholdBalanceSummaryResponse,
+  type CoachLegacyHoursImportBody,
+  type CoachLegacyHoursImportResponse,
   type CoachSwimmer,
+  type CoachUpdateHouseholdBillingBody,
   type CreateHomePoolBody,
   type HomePoolHideBlockedBody,
+  type HouseholdBillingSummary,
   type LessonLocation,
   type MarkCashRefundHandledBody,
   type NeedsManualRefundListResponse,
@@ -495,4 +501,105 @@ export async function deleteCoachFamilyHomePool(
   }
   if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
   return { kind: "error", message: "Could not hide the pool. Please try again." };
+}
+
+// ── Billing settings (ADR 043) ──────────────────────────────────────────
+
+export async function fetchCoachFamilyBilling(
+  accessToken: string,
+  householdId: string,
+): Promise<LoadResult<HouseholdBillingSummary> | { kind: "not_found" }> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/billing`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
+    );
+    if (response.status === 404) return { kind: "not_found" };
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = HouseholdBillingSummarySchema.safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export type PatchCoachFamilyBillingResult =
+  | { kind: "ok"; data: HouseholdBillingSummary }
+  | { kind: "error"; message: string };
+
+export async function patchCoachFamilyBilling(
+  accessToken: string,
+  householdId: string,
+  body: CoachUpdateHouseholdBillingBody,
+): Promise<PatchCoachFamilyBillingResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/billing`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 404) {
+      return { kind: "error", message: "That family is gone." };
+    }
+    if (!response.ok) {
+      return { kind: "error", message: "Couldn't save billing settings. Please try again." };
+    }
+    const json: unknown = await response.json();
+    const parsed = HouseholdBillingSummarySchema.safeParse(json);
+    if (!parsed.success) {
+      return { kind: "error", message: "Unexpected response from server." };
+    }
+    return { kind: "ok", data: parsed.data };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
+export type LegacyHoursImportResult =
+  | { kind: "ok"; data: CoachLegacyHoursImportResponse }
+  | { kind: "error"; message: string };
+
+export async function addCoachFamilyLegacyHours(
+  accessToken: string,
+  householdId: string,
+  body: CoachLegacyHoursImportBody,
+): Promise<LegacyHoursImportResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/balance/legacy-hours`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 404) {
+      return { kind: "error", message: "That family is gone." };
+    }
+    if (response.status === 422) {
+      return { kind: "error", message: "Hours must be between 0.25 and 200." };
+    }
+    if (!response.ok) {
+      return { kind: "error", message: "Couldn't add the hours. Please try again." };
+    }
+    const json: unknown = await response.json();
+    const parsed = CoachLegacyHoursImportResponseSchema.safeParse(json);
+    if (!parsed.success) {
+      return { kind: "error", message: "Unexpected response from server." };
+    }
+    return { kind: "ok", data: parsed.data };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
 }

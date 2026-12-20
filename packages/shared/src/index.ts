@@ -31,6 +31,7 @@ export {
   effectiveUsualGroupSize,
   isParentBookableLength,
   lessonsCoveredBy,
+  shortestAllowedLength,
 } from "./lib/pricing";
 
 export type {

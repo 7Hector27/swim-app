@@ -6,12 +6,15 @@ import type {
   CashOutBreakdown,
   CashOutResponse,
   CoachAdjustBalanceBody,
+  CoachLegacyHoursImportBody,
+  CoachUpdateHouseholdBillingBody,
   CreateHomePoolBody,
   MarkCashRefundHandledBody,
   PatchHomePoolBody,
 } from "@swim-app/shared";
 
 import {
+  addCoachFamilyLegacyHours,
   adjustCoachFamilyBalance,
   createCoachFamilyHomePool,
   deleteCoachFamilyHomePool,
@@ -19,13 +22,17 @@ import {
   fetchCashOutPreview,
   fetchCoachFamilyBalance,
   fetchCoachFamilyBalanceHistory,
+  fetchCoachFamilyBilling,
   markCashRefundHandled,
+  patchCoachFamilyBilling,
   patchCoachFamilyHomePool,
   unhideCoachFamilyHomePool,
   type AdjustBalanceResult,
   type CoachHomePoolHideResult,
   type CoachHomePoolMutationResult,
+  type LegacyHoursImportResult,
   type MarkCashRefundHandledResult,
+  type PatchCoachFamilyBillingResult,
 } from "@/lib/api/coachHouseholds";
 import { createClient } from "@/lib/supabase/server";
 
@@ -154,4 +161,33 @@ export async function unhideCoachFamilyHomePoolAction(
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
   return unhideCoachFamilyHomePool(t, householdId, poolId);
+}
+
+// ── Billing settings + legacy hours (ADR 043) ──────────────────────────
+
+export async function patchFamilyBillingAction(
+  householdId: string,
+  body: CoachUpdateHouseholdBillingBody,
+): Promise<PatchCoachFamilyBillingResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return patchCoachFamilyBilling(t, householdId, body);
+}
+
+export async function addFamilyLegacyHoursAction(
+  householdId: string,
+  body: CoachLegacyHoursImportBody,
+): Promise<LegacyHoursImportResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return addCoachFamilyLegacyHours(t, householdId, body);
+}
+
+export async function refreshFamilyBillingAction(householdId: string) {
+  const t = await token();
+  if (!t) return { ok: false as const };
+  const result = await fetchCoachFamilyBilling(t, householdId);
+  if ("kind" in result) return { ok: false as const };
+  if (!result.ok) return { ok: false as const };
+  return { ok: true as const, data: result.data };
 }

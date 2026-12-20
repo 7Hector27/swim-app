@@ -7,10 +7,13 @@ import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 import {
   BATCH_LESSON_MAX,
   BATCH_LESSON_MIN,
+  LENGTHS_ALLOWED_BY_GROUP,
   LESSON_DURATION_MINUTES,
   closureCoversDate,
+  isParentBookableLength,
   priceForLesson,
   resolveDefaultPool,
+  shortestAllowedLength,
   todayLA,
   yearlyClosureCoversDate,
   type BatchPatternPair,
@@ -121,6 +124,10 @@ interface Props {
   // callers that pre-date the resolver.
   oneOffClosures?: PoolClosure[];
   yearlyClosures?: PoolClosureYearly[];
+  // ADR 043: household billing flag. When false, a parent who selects
+  // 4 swimmers sees a hint pointing them to Coach Jason; the
+  // length-for-group chips still apply.
+  allowFourKidLessons?: boolean;
 }
 
 type CalendarView = "week" | "month";
@@ -160,6 +167,7 @@ export default function BookCalendarContent({
   preselectedLocationId,
   oneOffClosures = [],
   yearlyClosures = [],
+  allowFourKidLessons = true,
 }: Props) {
   const router = useRouter();
   const today = todayLA();
@@ -1057,11 +1065,22 @@ export default function BookCalendarContent({
           // Remove button is the escape hatch to drop the pick entirely.
           return pick;
         }
+        const nextSwimmerIds = has
+          ? pick.swimmerIds.filter((id) => id !== swimmerId)
+          : [...pick.swimmerIds, swimmerId];
+        // ADR 043 auto-switch: if the new count doesn't allow the
+        // pick's current length, snap to the shortest valid length
+        // for that group.
+        const count = nextSwimmerIds.length;
+        const typed = count as 1 | 2 | 3 | 4;
+        const nextDuration =
+          count >= 1 && count <= 4 && !isParentBookableLength(pick.durationMinutes, typed)
+            ? shortestAllowedLength(typed)
+            : pick.durationMinutes;
         return {
           ...pick,
-          swimmerIds: has
-            ? pick.swimmerIds.filter((id) => id !== swimmerId)
-            : [...pick.swimmerIds, swimmerId],
+          swimmerIds: nextSwimmerIds,
+          durationMinutes: nextDuration,
         };
       }),
     );
@@ -1087,11 +1106,22 @@ export default function BookCalendarContent({
         if (has && existing.swimmerIds.length === 1) {
           return existing;
         }
+        const nextSwimmerIds = has
+          ? existing.swimmerIds.filter((id) => id !== swimmerId)
+          : [...existing.swimmerIds, swimmerId];
+        // ADR 043 auto-switch: Weekly pair's duration follows the new
+        // count's shortest valid length if the current one is no longer
+        // allowed for that group.
+        const count = nextSwimmerIds.length;
+        const typed = count as 1 | 2 | 3 | 4;
+        const nextDuration =
+          count >= 1 && count <= 4 && !isParentBookableLength(existing.durationMinutes, typed)
+            ? shortestAllowedLength(typed)
+            : existing.durationMinutes;
         return {
           ...existing,
-          swimmerIds: has
-            ? existing.swimmerIds.filter((id) => id !== swimmerId)
-            : [...existing.swimmerIds, swimmerId],
+          swimmerIds: nextSwimmerIds,
+          durationMinutes: nextDuration,
         };
       }),
     );
@@ -1471,6 +1501,18 @@ export default function BookCalendarContent({
     return set;
   }, [oneOffClosures, yearlyClosures, currentDate]);
 
+  // ADR 043: which lesson lengths the parent can self-book right now.
+  // Derived from the current swimmer-count selection. When 0 or >4
+  // swimmers are selected we fall back to allowing all three — the
+  // swimmer count isn't a valid booking shape at that point, so the
+  // chip gating would be misleading. The Zod refinement + handler
+  // still catch anything invalid at submit.
+  const allowedLengthsForSelection = useMemo<ReadonlySet<30 | 45 | 60> | undefined>(() => {
+    const count = swimmerIds.length;
+    if (count < 1 || count > 4) return undefined;
+    return new Set(LENGTHS_ALLOWED_BY_GROUP[count as 1 | 2 | 3 | 4]);
+  }, [swimmerIds]);
+
   useEffect(() => {
     if (pickedByUser) return;
     if (defaultForDate === null) return;
@@ -1559,6 +1601,18 @@ export default function BookCalendarContent({
 
   function handleSwimmersChange(ids: string[]) {
     setSwimmerIds(ids);
+    // ADR 043 auto-switch: when the swimmer count moves to a group that
+    // doesn't allow the current duration, snap to the shortest valid
+    // length and refresh the slot grid so the calendar never shows
+    // slots the server would reject. For 0 or >4 swimmers the chip
+    // gating takes over; no shape to switch to.
+    const count = ids.length;
+    if (count >= 1 && count <= 4) {
+      const typed = count as 1 | 2 | 3 | 4;
+      if (!isParentBookableLength(durationMinutes, typed)) {
+        handleDurationChange(shortestAllowedLength(typed));
+      }
+    }
   }
 
   function handleConfirmSingle() {
@@ -1745,6 +1799,10 @@ export default function BookCalendarContent({
         closedLocationIds={closedLocationIds}
         durationMinutes={durationMinutes}
         swimmerIds={swimmerIds}
+        {...(allowedLengthsForSelection !== undefined && {
+          allowedLengths: allowedLengthsForSelection,
+        })}
+        allowFourKidLessons={allowFourKidLessons}
         isLoading={isFetching}
         swimmerErrorNonce={swimmerErrorNonce}
         swimmerLabel={
