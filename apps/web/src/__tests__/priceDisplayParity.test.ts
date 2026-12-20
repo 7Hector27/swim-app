@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { priceForLesson, type LessonDurationMinutes, type SwimmerCount } from "@swim-app/shared";
 import { formatDollars } from "@/lib/formatDollars";
 
-// Guards the fix for the "bar shows $149, server charges $148.50" bug. The
-// web app renders prices by passing the server-pricing cents through
-// formatDollars; this verifies that every duration x swimmer-count renders
-// the exact same string the user would see on their balance line, with the
-// 45 min x 3 case called out explicitly because it is the only half-dollar
-// combination in the rate card.
+// Guards the "bar must show the exact dollar the server will charge" rule
+// from ADR 043: the web app renders prices by passing the server-pricing
+// cents through formatDollars, and every duration × swimmer-count should
+// render identically on the balance line and in the Stripe session line
+// item. Under the new rate card every combination is a whole-dollar
+// amount — there is no half-dollar edge case.
 
 describe("displayed lesson price equals the server price", () => {
   const durations: LessonDurationMinutes[] = [30, 45, 60];
@@ -16,17 +16,17 @@ describe("displayed lesson price equals the server price", () => {
 
   const expected: Record<string, string> = {
     "30-1": "$60.00",
-    "30-2": "$90.00",
-    "30-3": "$99.00",
-    "30-4": "$108.00",
+    "30-2": "$80.00",
+    "30-3": "$108.00",
+    "30-4": "$144.00",
     "45-1": "$90.00",
-    "45-2": "$135.00",
-    "45-3": "$148.50",
-    "45-4": "$162.00",
+    "45-2": "$120.00",
+    "45-3": "$162.00",
+    "45-4": "$216.00",
     "60-1": "$120.00",
-    "60-2": "$180.00",
-    "60-3": "$198.00",
-    "60-4": "$216.00",
+    "60-2": "$160.00",
+    "60-3": "$216.00",
+    "60-4": "$288.00",
   };
 
   for (const duration of durations) {
@@ -38,7 +38,11 @@ describe("displayed lesson price equals the server price", () => {
     }
   }
 
-  it("45 min x 3 swimmers renders $148.50 (the only half-dollar price)", () => {
-    expect(formatDollars(priceForLesson(45, 3))).toBe("$148.50");
+  it("every cell is a whole-dollar amount under the new rate card", () => {
+    for (const duration of durations) {
+      for (const swimmers of swimmerCounts) {
+        expect(priceForLesson(duration, swimmers) % 100).toBe(0);
+      }
+    }
   });
 });

@@ -23,11 +23,13 @@ export {
   SWIMMER_COUNTS,
   PACKAGE_TIERS,
   LESSON_DURATION_MINUTES_ORDERED,
+  LENGTHS_ALLOWED_BY_GROUP,
   hourlyRateCents,
   priceForLesson,
   packagePrice,
   approximatePrivateHours,
   effectiveUsualGroupSize,
+  isParentBookableLength,
   lessonsCoveredBy,
 } from "./lib/pricing";
 

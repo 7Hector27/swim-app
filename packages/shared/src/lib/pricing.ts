@@ -9,24 +9,48 @@ export const LESSON_DURATION_MINUTES_ORDERED: readonly LessonDurationMinutes[] =
 // truth for lesson and package pricing; API callers compute amounts via these
 // functions and never trust an amount passed in by the browser.
 //
-// Base rate: $120/hour private. Sibling-rate ladder, per hour of one household
-// (one coach, one slot, multiple kids):
-//   1 swimmer → $120   (12000 cents)
-//   2 swimmers → $180  (18000 cents)
-//   3 swimmers → $198  (19800 cents)
-//   4 swimmers → $216  (21600 cents)
+// Rate card (ADR 043), per hour of one household (one coach, one slot,
+// multiple kids):
+//   1 swimmer  → $120   (12000 cents)
+//   2 swimmers → $160   (16000 cents)
+//   3 swimmers → $216   (21600 cents)
+//   4 swimmers → $288   (28800 cents)
 //
-// The only half-dollar price in the system is (3 swimmers, 45 min) = $148.50.
+// Every quarter-hour lands on a whole dollar; priceForLesson never returns a
+// half-dollar value. Packages inherit their numbers from this map via the
+// 10% / 20% discounts in PACKAGE_SPEC.
 
 export const SWIMMER_COUNTS: readonly SwimmerCount[] = [1, 2, 3, 4];
 export const PACKAGE_TIERS: readonly PackageTier[] = ["cannonball", "deep_end"];
 
 const HOURLY_RATE_CENTS: Record<SwimmerCount, number> = {
   1: 12_000,
-  2: 18_000,
-  3: 19_800,
-  4: 21_600,
+  2: 16_000,
+  3: 21_600,
+  4: 28_800,
 };
+
+// Parent-only: which lesson lengths a parent can self-book for each
+// swimmer count. Coach booking ignores this map; Jason can book any
+// combination. 4-kid is additionally gated at the household level on
+// allow_four_kid_lessons — this map alone doesn't say "this family can
+// book 4-kid", only "4-kid, if allowed, must be 60 min".
+export const LENGTHS_ALLOWED_BY_GROUP: Record<
+  SwimmerCount,
+  readonly LessonDurationMinutes[]
+> = {
+  1: [30, 45, 60],
+  2: [45, 60],
+  3: [60],
+  4: [60],
+};
+
+export function isParentBookableLength(
+  durationMinutes: LessonDurationMinutes,
+  swimmerCount: SwimmerCount,
+): boolean {
+  return LENGTHS_ALLOWED_BY_GROUP[swimmerCount].includes(durationMinutes);
+}
 
 // Package definition: hours of credit and the percentage discount applied to
 // the matching hourly rate. Price = credit × (1 − discountPct/100), always an
@@ -64,13 +88,18 @@ export function packagePrice(
   return { creditCents, priceCents, bonusCents };
 }
 
-// Floor the balance to the nearest half-hour of a 1-swimmer private lesson, so
-// the balance page can say "≈ 3 hours" or "≈ 3.5 hours" rather than exposing
-// the raw cents. Uses the single-swimmer private rate ($120/hr) because mixed-
-// sibling bookings vary; a single conservative estimate is the honest option.
-export function approximatePrivateHours(balanceCents: number): number {
+// Floor the balance to the nearest half-hour of a lesson at the given hourly
+// rate (cents). Defaults to the 1-swimmer private rate ($120/hr) so existing
+// callers keep their behavior; the balance endpoint passes the household's
+// effective-group rate in so the "≈ N hours" line reflects what parents
+// actually buy.
+export function approximatePrivateHours(
+  balanceCents: number,
+  hourlyRateCentsOverride: number = HOURLY_RATE_CENTS[1],
+): number {
   if (balanceCents <= 0) return 0;
-  const halfHourCents = HOURLY_RATE_CENTS[1] / 2;
+  const halfHourCents = hourlyRateCentsOverride / 2;
+  if (halfHourCents <= 0) return 0;
   return Math.floor(balanceCents / halfHourCents) / 2;
 }
 

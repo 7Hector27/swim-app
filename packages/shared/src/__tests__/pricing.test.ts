@@ -1,40 +1,41 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  LENGTHS_ALLOWED_BY_GROUP,
   approximatePrivateHours,
   effectiveUsualGroupSize,
   hourlyRateCents,
+  isParentBookableLength,
   lessonsCoveredBy,
   packagePrice,
   priceForLesson,
 } from "../lib/pricing";
 
-describe("hourlyRateCents", () => {
-  it("returns $120 / $180 / $198 / $216 for 1–4 swimmers", () => {
+describe("hourlyRateCents (ADR 043 rate card)", () => {
+  it("returns $120 / $160 / $216 / $288 for 1–4 swimmers", () => {
     expect(hourlyRateCents(1)).toBe(12_000);
-    expect(hourlyRateCents(2)).toBe(18_000);
-    expect(hourlyRateCents(3)).toBe(19_800);
-    expect(hourlyRateCents(4)).toBe(21_600);
+    expect(hourlyRateCents(2)).toBe(16_000);
+    expect(hourlyRateCents(3)).toBe(21_600);
+    expect(hourlyRateCents(4)).toBe(28_800);
   });
 });
 
 describe("priceForLesson", () => {
-  // Enumerates all 12 supported combinations of duration × swimmer count. Every
-  // case must land on an integer-cent value — the only half-dollar price in the
-  // system is covered explicitly in its own test below.
+  // Every duration × swimmer-count cell. Under the new rate card every
+  // quarter-hour lands on a whole dollar — there is no half-dollar case.
   const cases: Array<{ duration: 30 | 45 | 60; swimmers: 1 | 2 | 3 | 4; cents: number }> = [
     { duration: 30, swimmers: 1, cents: 6_000 },
-    { duration: 30, swimmers: 2, cents: 9_000 },
-    { duration: 30, swimmers: 3, cents: 9_900 },
-    { duration: 30, swimmers: 4, cents: 10_800 },
+    { duration: 30, swimmers: 2, cents: 8_000 },
+    { duration: 30, swimmers: 3, cents: 10_800 },
+    { duration: 30, swimmers: 4, cents: 14_400 },
     { duration: 45, swimmers: 1, cents: 9_000 },
-    { duration: 45, swimmers: 2, cents: 13_500 },
-    { duration: 45, swimmers: 3, cents: 14_850 },
-    { duration: 45, swimmers: 4, cents: 16_200 },
+    { duration: 45, swimmers: 2, cents: 12_000 },
+    { duration: 45, swimmers: 3, cents: 16_200 },
+    { duration: 45, swimmers: 4, cents: 21_600 },
     { duration: 60, swimmers: 1, cents: 12_000 },
-    { duration: 60, swimmers: 2, cents: 18_000 },
-    { duration: 60, swimmers: 3, cents: 19_800 },
-    { duration: 60, swimmers: 4, cents: 21_600 },
+    { duration: 60, swimmers: 2, cents: 16_000 },
+    { duration: 60, swimmers: 3, cents: 21_600 },
+    { duration: 60, swimmers: 4, cents: 28_800 },
   ];
 
   for (const { duration, swimmers, cents } of cases) {
@@ -43,22 +44,16 @@ describe("priceForLesson", () => {
     });
   }
 
-  it("is the only half-dollar combination: 3 swimmers × 45 min = $148.50", () => {
-    expect(priceForLesson(45, 3)).toBe(14_850);
-  });
-
-  it("every other combination is a whole-dollar amount", () => {
-    for (const { duration, swimmers, cents } of cases) {
-      if (duration === 45 && swimmers === 3) continue;
+  it("every combination is a whole-dollar amount", () => {
+    for (const { cents } of cases) {
       expect(cents % 100).toBe(0);
     }
   });
 });
 
 describe("packagePrice", () => {
-  // All 8 package variants (2 tiers × 4 swimmer counts). Each must land on an
-  // integer-cent price and bonus — there are no half-cent edge cases here
-  // because the 10% / 20% discounts fall on cleanly-divisible hourly rates.
+  // 2 tiers × 4 swimmer counts. 10% off Cannonball, 20% off Deep End. All
+  // combinations land on integer-cent values under the new rate card.
   const cases: Array<{
     tier: "cannonball" | "deep_end";
     swimmers: 1 | 2 | 3 | 4;
@@ -67,13 +62,13 @@ describe("packagePrice", () => {
     bonusCents: number;
   }> = [
     { tier: "cannonball", swimmers: 1, creditCents: 120_000, priceCents: 108_000, bonusCents: 12_000 },
-    { tier: "cannonball", swimmers: 2, creditCents: 180_000, priceCents: 162_000, bonusCents: 18_000 },
-    { tier: "cannonball", swimmers: 3, creditCents: 198_000, priceCents: 178_200, bonusCents: 19_800 },
-    { tier: "cannonball", swimmers: 4, creditCents: 216_000, priceCents: 194_400, bonusCents: 21_600 },
+    { tier: "cannonball", swimmers: 2, creditCents: 160_000, priceCents: 144_000, bonusCents: 16_000 },
+    { tier: "cannonball", swimmers: 3, creditCents: 216_000, priceCents: 194_400, bonusCents: 21_600 },
+    { tier: "cannonball", swimmers: 4, creditCents: 288_000, priceCents: 259_200, bonusCents: 28_800 },
     { tier: "deep_end", swimmers: 1, creditCents: 240_000, priceCents: 192_000, bonusCents: 48_000 },
-    { tier: "deep_end", swimmers: 2, creditCents: 360_000, priceCents: 288_000, bonusCents: 72_000 },
-    { tier: "deep_end", swimmers: 3, creditCents: 396_000, priceCents: 316_800, bonusCents: 79_200 },
-    { tier: "deep_end", swimmers: 4, creditCents: 432_000, priceCents: 345_600, bonusCents: 86_400 },
+    { tier: "deep_end", swimmers: 2, creditCents: 320_000, priceCents: 256_000, bonusCents: 64_000 },
+    { tier: "deep_end", swimmers: 3, creditCents: 432_000, priceCents: 345_600, bonusCents: 86_400 },
+    { tier: "deep_end", swimmers: 4, creditCents: 576_000, priceCents: 460_800, bonusCents: 115_200 },
   ];
 
   for (const { tier, swimmers, creditCents, priceCents, bonusCents } of cases) {
@@ -97,6 +92,47 @@ describe("packagePrice", () => {
       expect(deep.bonusCents * 5).toBe(deep.creditCents);
     }
   });
+
+  it("every combination is a whole-dollar price and bonus", () => {
+    for (const { priceCents, bonusCents } of cases) {
+      expect(priceCents % 100).toBe(0);
+      expect(bonusCents % 100).toBe(0);
+    }
+  });
+});
+
+describe("LENGTHS_ALLOWED_BY_GROUP + isParentBookableLength", () => {
+  it("exposes the fixed table 1→30/45/60, 2→45/60, 3→60, 4→60", () => {
+    expect(LENGTHS_ALLOWED_BY_GROUP[1]).toEqual([30, 45, 60]);
+    expect(LENGTHS_ALLOWED_BY_GROUP[2]).toEqual([45, 60]);
+    expect(LENGTHS_ALLOWED_BY_GROUP[3]).toEqual([60]);
+    expect(LENGTHS_ALLOWED_BY_GROUP[4]).toEqual([60]);
+  });
+
+  const cases: Array<{
+    duration: 30 | 45 | 60;
+    swimmers: 1 | 2 | 3 | 4;
+    expected: boolean;
+  }> = [
+    { duration: 30, swimmers: 1, expected: true },
+    { duration: 30, swimmers: 2, expected: false },
+    { duration: 30, swimmers: 3, expected: false },
+    { duration: 30, swimmers: 4, expected: false },
+    { duration: 45, swimmers: 1, expected: true },
+    { duration: 45, swimmers: 2, expected: true },
+    { duration: 45, swimmers: 3, expected: false },
+    { duration: 45, swimmers: 4, expected: false },
+    { duration: 60, swimmers: 1, expected: true },
+    { duration: 60, swimmers: 2, expected: true },
+    { duration: 60, swimmers: 3, expected: true },
+    { duration: 60, swimmers: 4, expected: true },
+  ];
+
+  for (const { duration, swimmers, expected } of cases) {
+    it(`${duration}-min × ${swimmers}-swimmer → ${expected ? "parent-bookable" : "parent-blocked"}`, () => {
+      expect(isParentBookableLength(duration, swimmers)).toBe(expected);
+    });
+  }
 });
 
 describe("effectiveUsualGroupSize", () => {
@@ -152,20 +188,22 @@ describe("effectiveUsualGroupSize", () => {
   });
 });
 
-describe("lessonsCoveredBy", () => {
+describe("lessonsCoveredBy (new rate card)", () => {
   it("returns 0 for a non-positive balance", () => {
     expect(lessonsCoveredBy(0, 30, 1)).toBe(0);
     expect(lessonsCoveredBy(-1, 60, 2)).toBe(0);
   });
 
   it("floors to whole lessons at each cell's price", () => {
-    // $60 for a 30-min private; $180 balance → 3 lessons, with no change
-    // left over.
+    // $60 for a 30-min private; $180 balance → 3 lessons, no change.
     expect(lessonsCoveredBy(18_000, 30, 1)).toBe(3);
     // One cent short of a 30-min private → 2 lessons.
     expect(lessonsCoveredBy(17_999, 30, 1)).toBe(2);
-    // $216 for a 60-min 4-kid → $600 balance → 2 full lessons.
+    // $288 for a 60-min 4-kid; $600 balance → 2 full lessons ($576).
     expect(lessonsCoveredBy(60_000, 60, 4)).toBe(2);
+    // $120 for a 45-min 2-kid; $500 balance → 4 lessons ($480), with
+    // $20 left over.
+    expect(lessonsCoveredBy(50_000, 45, 2)).toBe(4);
   });
 });
 
@@ -175,7 +213,7 @@ describe("approximatePrivateHours", () => {
     expect(approximatePrivateHours(-100)).toBe(0);
   });
 
-  it("floors to the nearest half-hour of a single-swimmer private lesson", () => {
+  it("floors to the nearest half-hour of a single-swimmer private lesson by default", () => {
     // $120 / hr = 12000 cents; $60 / half-hour = 6000 cents.
     expect(approximatePrivateHours(5_999)).toBe(0);
     expect(approximatePrivateHours(6_000)).toBe(0.5);
@@ -183,9 +221,17 @@ describe("approximatePrivateHours", () => {
     expect(approximatePrivateHours(12_000)).toBe(1);
     expect(approximatePrivateHours(18_000)).toBe(1.5);
     expect(approximatePrivateHours(120_000)).toBe(10);
-    // Cannonball-sized balance ($1,200) → 10 hours even.
-    expect(approximatePrivateHours(120_000)).toBe(10);
-    // A Deep End buyer at $2,400 credit → 20 hours even.
+    // Deep End buyer at $2,400 credit → 20 hours even.
     expect(approximatePrivateHours(240_000)).toBe(20);
+  });
+
+  it("accepts a rate override so the balance endpoint can show hours at the effective group rate", () => {
+    // 2-kid rate is $160/hr = 16000 cents; half-hour = 8000 cents.
+    // $240 → exactly 1.5 hours of 2-kid lessons.
+    expect(approximatePrivateHours(24_000, 16_000)).toBe(1.5);
+    // $319.99 just under 2 hours → 1.5.
+    expect(approximatePrivateHours(31_999, 16_000)).toBe(1.5);
+    // $320 → exactly 2 hours.
+    expect(approximatePrivateHours(32_000, 16_000)).toBe(2);
   });
 });
