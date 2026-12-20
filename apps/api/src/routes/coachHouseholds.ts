@@ -959,6 +959,16 @@ coachHouseholdsRouter.patch(
     const { id } = req.params as unknown as IdParams;
     const body = req.body as CoachUpdateHouseholdBillingBody;
 
+    const householdRows = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, id))
+      .limit(1);
+    if (householdRows.length === 0) {
+      res.status(404).json({ error: "household_not_found" });
+      return;
+    }
+
     await db.transaction(async (tx) => {
       const rows = await tx
         .select({
