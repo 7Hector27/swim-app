@@ -501,6 +501,32 @@ coachHomePoolsRouter.post(
       res.status(404).json({ error: "Not found" });
       return;
     }
+
+    // ADR 044: pool landed in 'pending' because the drive-time
+    // compute failed at create time → it has no pool_drive_times
+    // rows and drive_time_failed_at is set. Approving alone would
+    // leave the slot engine falling back to the 30-min default and
+    // the retry chip visible on /coach/pools. Re-run the single-pool
+    // recompute after the tx commits (never inside — ADR 044 keeps
+    // Google I/O off the hot txn path). Scope by the failure flag
+    // so pools approved for the "beyond the limit" reason (rows
+    // already exist) don't pay for a redundant matrix call. Re-read
+    // the pool after recompute so the response reflects the fresh
+    // driveTimeFailedAt state (recomputePoolDriveTimes clears the
+    // flag on success).
+    if (updated.driveTimeFailedAt !== null) {
+      await recomputePoolDriveTimes(updated.id);
+      const refreshedRows = await db
+        .select()
+        .from(lessonLocations)
+        .where(eq(lessonLocations.id, updated.id))
+        .limit(1);
+      if (refreshedRows[0]) {
+        res.json(toApi(refreshedRows[0]));
+        return;
+      }
+    }
+
     res.json(toApi(updated));
   }),
 );

@@ -20,7 +20,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { createApp } from "../../app";
 import {
@@ -33,6 +33,7 @@ import {
 import {
   availabilityConfig,
   coachNotifications,
+  lessonEmailOutbox,
   lessonLocations,
   poolDriveTimes,
   profiles,
@@ -77,7 +78,11 @@ beforeAll(async () => {
 afterEach(async () => {
   __resetFakeDriveTimeService();
   // Clean up parent-created home pools between tests so each suite starts
-  // from the shared-only baseline.
+  // from the shared-only baseline. parent_home_pool_decided outbox rows
+  // reference the household with ON DELETE RESTRICT, so they go first.
+  await adminDb()
+    .delete(lessonEmailOutbox)
+    .where(inArray(lessonEmailOutbox.householdId, [familyA.householdId, familyB.householdId]));
   await adminDb()
     .delete(lessonLocations)
     .where(inArray(lessonLocations.householdId, [familyA.householdId, familyB.householdId]));
@@ -86,6 +91,9 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await adminDb()
+    .delete(lessonEmailOutbox)
+    .where(inArray(lessonEmailOutbox.householdId, [familyA.householdId, familyB.householdId]));
   await adminDb()
     .delete(lessonLocations)
     .where(inArray(lessonLocations.householdId, [familyA.householdId, familyB.householdId]));
@@ -191,6 +199,66 @@ describe("Parent POST /households/me/home-pools", () => {
       await adminDb()
         .update(availabilityConfig)
         .set({ maxFamilyPoolDriveMinutes: 30 });
+    }
+  });
+
+  it("saves pending with drive_time_failed_at when the matrix service is unavailable", async () => {
+    // Mirrors the dev/prod no-key path and any transient Google outage:
+    // the matrix call fails outright. The parent create must still land
+    // the pool (pending + flag) and notify Jason — never 502 the parent.
+    __setFakeDriveTimeMatrixFailure({
+      ok: false,
+      failure: { reason: "timeout", detail: "test" },
+    });
+
+    try {
+      const res = await request(app)
+        .post("/households/me/home-pools")
+        .set("Authorization", `Bearer ${familyA.accessToken}`)
+        .send({
+          name: "Fallback pool",
+          address: "1 Fallback Ave",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.pool.approvalStatus).toBe("pending");
+      expect(res.body.pool.driveTimeFailedAt).not.toBeNull();
+      expect(res.body.driveMinutesToNearestSharedPool).toBeNull();
+
+      const poolId = res.body.pool.id;
+
+      // Matrix failure means no rows were persisted in either direction.
+      const driveRows = await adminDb()
+        .select()
+        .from(poolDriveTimes)
+        .where(
+          or(
+            eq(poolDriveTimes.fromLocationId, poolId),
+            eq(poolDriveTimes.toLocationId, poolId),
+          ),
+        );
+      expect(driveRows).toHaveLength(0);
+
+      // Coach bell carries status='pending' so Jason reviews manually.
+      // Match this test's specific pool to avoid picking up stale
+      // parent_pool_added bells from earlier tests in the same file
+      // (settleAndCleanupCoachNotificationsForHousehold only cleans
+      // lesson-scoped rows).
+      const bells = await adminDb()
+        .select()
+        .from(coachNotifications)
+        .where(eq(coachNotifications.category, "parent_pool_added"));
+      const match = bells.find((row) => {
+        const payload = row.payload as { poolId: string };
+        return payload.poolId === poolId;
+      });
+      expect(match).toBeDefined();
+      expect((match!.payload as { status: string }).status).toBe("pending");
+      expect((match!.payload as { driveMinutes: number | null }).driveMinutes).toBeNull();
+    } finally {
+      __setFakeDriveTimeMatrixFailure(null);
     }
   });
 
@@ -323,5 +391,68 @@ describe("Cross-family visibility (ADR 044 + ADR 040)", () => {
     expect(aRes.status).toBe(200);
     const aHits = (aRes.body as Array<{ id: string }>).filter((loc) => loc.id === poolId);
     expect(aHits).toHaveLength(1);
+  });
+});
+
+describe("Coach approve recovery path (ADR 044)", () => {
+  it("recomputes drive times after approve when the pool had a prior compute failure", async () => {
+    // Seed a pending pool that landed in the compute-failure branch:
+    // no drive-time rows, drive_time_failed_at set.
+    __setFakeDriveTimeMatrixFailure({
+      ok: false,
+      failure: { reason: "timeout", detail: "seeding" },
+    });
+    const createRes = await request(app)
+      .post("/households/me/home-pools")
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send({
+        name: "Recovery pool",
+        address: "1 Recovery Way",
+        city: "Irvine",
+        state: "CA",
+        zip: "92618",
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.pool.approvalStatus).toBe("pending");
+    expect(createRes.body.pool.driveTimeFailedAt).not.toBeNull();
+    const poolId = createRes.body.pool.id;
+    __setFakeDriveTimeMatrixFailure(null);
+
+    const preRows = await adminDb()
+      .select()
+      .from(poolDriveTimes)
+      .where(
+        or(
+          eq(poolDriveTimes.fromLocationId, poolId),
+          eq(poolDriveTimes.toLocationId, poolId),
+        ),
+      );
+    expect(preRows).toHaveLength(0);
+
+    const approveRes = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/approve`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({});
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.approvalStatus).toBe("approved");
+    // The recompute after commit cleared the failure flag.
+    expect(approveRes.body.driveTimeFailedAt).toBeNull();
+
+    const postRows = await adminDb()
+      .select()
+      .from(poolDriveTimes)
+      .where(
+        or(
+          eq(poolDriveTimes.fromLocationId, poolId),
+          eq(poolDriveTimes.toLocationId, poolId),
+        ),
+      );
+    // Fake service produced rows against every other active pool,
+    // both directions. There's at least one shared pool seeded, so
+    // we expect ≥ 2 rows (outbound + inbound).
+    expect(postRows.length).toBeGreaterThanOrEqual(2);
+    for (const row of postRows) {
+      expect(row.source).toBe("google");
+    }
   });
 });
