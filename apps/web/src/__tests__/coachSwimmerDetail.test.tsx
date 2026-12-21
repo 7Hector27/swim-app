@@ -253,8 +253,8 @@ describe("CoachSwimmerDetailContent — Best times tab DQ display", () => {
 });
 
 describe("CoachSwimmerDetailContent — initialTab deep link", () => {
-  // Driven by ?tab=times from /coach/times. The default lands on
-  // Evaluations; the Times & cuts board should open the Times tab
+  // Driven by ?tab=times from the /coach/meets Times tab. The default
+  // lands on Evaluations; the Times board should open the Times tab
   // directly so the coach sees the thing they tapped on.
   it("renders with the Times tab selected when initialTab=times", () => {
     render(

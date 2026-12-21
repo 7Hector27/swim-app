@@ -86,8 +86,8 @@ interface CoachSwimmerDetailContentProps {
   // renders a one-shot confirmation banner. The flag disappears on
   // the next navigation.
   showAddedConfirmation?: boolean;
-  // Deep link: ?tab=times from the /coach/times board opens the Times
-  // tab directly. Falls back to the Evaluations default when absent.
+  // Deep link: ?tab=times from the /coach/meets Times tab opens the Times
+  // tab here directly. Falls back to the Evaluations default when absent.
   initialTab?: TabId;
 }
 

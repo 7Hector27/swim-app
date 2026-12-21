@@ -8,8 +8,9 @@ export type FetchCoachTimesBoardResult =
   | { ok: true; data: CoachTimesBoardResponse }
   | { ok: false; status: number };
 
-// Server-side fetcher for the /coach/times page. Returns a soft-failure
-// shape so the page can render an inline error instead of throwing.
+// Server-side fetcher for the Times tab of /coach/meets. Returns a
+// soft-failure shape so the panel can render an inline error instead of
+// taking the whole page down.
 export async function fetchCoachTimesBoard(
   accessToken: string,
   query: CoachTimesBoardQuery = {},

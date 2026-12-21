@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Meets with Times, Meets and Cuts tabs</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors from styles/tokens.css (light). Build with the app's own tokens. */
+  :root {
+    --bg: #F5F7FA; --soft: #EBEFF5; --surface: #FFFFFF; --border: #DDE3EC;
+    --heading: #141A2E; --text: #1E2433; --text-2: #4A5468; --muted: #8A93A8;
+    --accent: #1440F0; --accent-tint: #E3E9FD; --warn: #9A5B00; --warn-tint: #FFF3DC;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: Figtree, system-ui, sans-serif; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1, h2 { font-family: Fraunces, Georgia, serif; color: var(--heading); margin: 0; font-weight: 600; }
+  h1 { font-size: 34px; }
+  h2 { font-size: 17px; }
+  .sub { color: var(--text-2); margin: 6px 0 0; line-height: 1.5; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin: 24px 0 20px; border-bottom: 1px solid var(--border); }
+  .tab { appearance: none; background: none; border: 0; padding: 10px 14px 12px; font: inherit; font-size: 15px; font-weight: 600; color: var(--text-2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .panel { display: flex; flex-direction: column; gap: 16px; }
+  .panel[hidden] { display: none; }
+  .bar { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
+  .link { color: var(--accent); font-weight: 600; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+  .muted { color: var(--text-2); }
+  .small { font-size: 12px; }
+  .rows { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; }
+  .rows dt { color: var(--text-2); } .rows dd { margin: 0; }
+  .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--text-2); }
+  .chip.accent { background: var(--accent-tint); color: var(--accent); }
+  .chip.warn { background: var(--warn-tint); color: var(--warn); }
+
+  /* Pools */
+  .pool { display: flex; gap: 12px; align-items: flex-start; }
+  .grip { color: var(--muted); font-size: 18px; line-height: 22px; cursor: grab; user-select: none; }
+  .rank { width: 24px; height: 24px; border-radius: 999px; background: var(--soft); color: var(--text-2); font-size: 12px; font-weight: 600; display: grid; place-items: center; flex: none; }
+  .pool-main { flex: 1; min-width: 0; }
+  .pool-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .closures { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 4px; }
+  .pool-actions { display: flex; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+
+  /* Drive times */
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 16px; }
+  .field label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .input { display: flex; align-items: center; height: 40px; border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; background: var(--surface); justify-content: space-between; }
+  .hint { font-size: 12px; color: var(--text-2); margin-top: 4px; line-height: 1.4; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--text-2); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 6px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Week preview */
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .day { background: var(--soft); border-radius: 8px; padding: 8px 6px; text-align: center; font-size: 12px; }
+  .day b { display: block; font-size: 13px; color: var(--heading); }
+  .day.off { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
+
+  .note { max-width: 760px; margin: 0 auto 24px; padding: 0 20px; font-size: 12px; color: var(--muted); }
+
+  @media (max-width: 560px) {
+    h1 { font-size: 28px; }
+    .settings { grid-template-columns: 1fr; }
+    .hide-phone { display: none; }
+    .tabs { margin-top: 18px; }
+    .tab { flex: 1; text-align: center; }
+  }
+
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tile .big { font-family: Fraunces, Georgia, serif; font-size: 30px; color: var(--heading); font-weight: 600; line-height: 1.1; }
+  .list { display: flex; flex-direction: column; }
+  .li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .li:last-child { border-bottom: 0; }
+  .gap { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .seg span { padding: 7px 12px; font-weight: 600; font-size: 13px; color: var(--text-2); }
+  .seg span.on { background: var(--accent-tint); color: var(--accent); }
+  .select { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; font-size: 13px; }
+  td.cut { font-variant-numeric: tabular-nums; text-align: right; }
+  @media (max-width: 560px) { .tiles { grid-template-columns: 1fr; } .tabs { overflow-x: auto; } .tab { flex: none; padding-left: 10px; padding-right: 10px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <div>
+      <h1>Meets</h1>
+      <p class="sub">Times, meets and cuts in one place.</p>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="meets">Meets</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="times">Times</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="cuts">Cuts</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="boards">Leaderboards</button>
+  </div>
+
+  <!-- ───────────── MEETS TAB (today's Meets page) ───────────── -->
+  <section class="panel" id="meets">
+    <div class="bar"><button class="btn primary">+ Create meet</button></div>
+    <div class="card">
+      <div class="list">
+        <div class="li"><div><b>Winter Invite</b><div class="muted small">Dec 13 · SCY · 6 swimmers</div></div><span class="chip accent">18 results</span></div>
+        <div class="li"><div><b>Fall Classic</b><div class="muted small">Nov 8 · SCY · 5 swimmers</div></div><span class="chip accent">14 results</span></div>
+        <div class="li"><div><b>Time Trial</b><div class="muted small">Oct 4 · SCY · 3 swimmers</div></div><span class="chip">No results yet</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── TIMES TAB (today's Times & cuts board) ───────────── -->
+  <section class="panel" id="times" hidden>
+    <div class="bar" style="justify-content:flex-start">
+      <span class="select">Checking against: Current standards ▾</span>
+    </div>
+    <div class="tiles">
+      <div class="card tile"><div class="big">4</div><div class="muted">new cuts hit since September, across 3 swimmers</div></div>
+      <div class="card tile"><div class="big">5</div><div class="muted">swimmers within 1 s of a cut</div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Closest to a cut</h2></div>
+      <p class="muted small" style="margin:-4px 0 6px">Smallest gap first. Tap a swimmer for their times.</p>
+      <div class="list">
+        <div class="li"><div><b>Maya R.</b><div class="muted small">50 Free · 32.41 vs 32.19 (BB)</div></div><span class="gap">0.22 s</span></div>
+        <div class="li"><div><b>Leo T.</b><div class="muted small">100 Back · 1:18.90 vs 1:18.29 (B)</div></div><span class="gap">0.61 s</span></div>
+        <div class="li"><div><b>Ava S.</b><div class="muted small">50 Breast · 44.05 vs 43.29 (B)</div></div><span class="gap">0.76 s</span></div>
+      </div>
+      <button class="link" style="margin-top:8px">Show more</button>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Aging up soon</h2></div>
+      <p class="muted small" style="margin:-4px 0 6px">Their cuts get faster on their birthday.</p>
+      <div class="list">
+        <div class="li"><div><b>Leo T.</b><div class="muted small">10 → 11 on Jan 14</div></div><span class="chip">24 days</span></div>
+      </div>
+    </div>
+    <p class="muted small" style="margin:0">Recent meets moves to the Meets tab, so it isn't shown twice.</p>
+  </section>
+
+  <!-- ───────────── CUTS TAB (today's Standards page) ───────────── -->
+  <section class="panel" id="cuts" hidden>
+    <div class="bar" style="justify-content:space-between;align-items:center">
+      <span class="select">Current standards ▾</span>
+      <span class="muted small">Valid Sep 1, 2026 to Aug 31, 2027</span>
+    </div>
+    <div class="filters">
+      <div class="seg"><span class="on">Girls</span><span>Boys</span></div>
+      <div class="seg"><span class="on">SCY</span><span>SCM</span><span>LCM</span></div>
+      <span class="select">10 &amp; under ▾</span>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Cuts</h2><span class="muted small">Tap a time to edit</span></div>
+      <table>
+        <thead><tr><th>Event</th><th class="num">B</th><th class="num">BB</th><th class="num">A</th></tr></thead>
+        <tbody>
+          <tr><td>50 Free</td><td class="cut">35.19</td><td class="cut">32.19</td><td class="cut">30.09</td></tr>
+          <tr><td>100 Free</td><td class="cut">1:17.89</td><td class="cut">1:10.79</td><td class="cut">1:05.99</td></tr>
+          <tr><td>50 Back</td><td class="cut">41.49</td><td class="cut">37.69</td><td class="cut">35.19</td></tr>
+          <tr><td>50 Breast</td><td class="cut">43.29</td><td class="cut">39.69</td><td class="cut">37.09</td></tr>
+        </tbody>
+      </table>
+      <button class="link" style="margin-top:10px">View edit history</button>
+    </div>
+  </section>
+  <!-- ───────────── LEADERBOARDS TAB (today's /leaderboard landing) ───────────── -->
+  <section class="panel" id="boards" hidden>
+    <p class="muted" style="margin:0">Personal bests across every swimmer whose family opted in. Parents see these boards too.</p>
+    <div class="card"><div class="card-head"><h2>Club Swim</h2><button class="link">View board →</button></div><p class="muted small" style="margin:0">Fastest times by event and age group.</p></div>
+    <div class="card"><div class="card-head"><h2>Irvine Summer Swim League</h2><button class="link">View board →</button></div><p class="muted small" style="margin:0">Summer league times.</p></div>
+    <div class="card"><div class="card-head"><h2>Master Board</h2><button class="link">View board →</button></div><p class="muted small" style="margin:0">Everything in one list.</p></div>
+    <p class="muted small" style="margin:0">Only boards with enough swimmers show. If none qualify yet, the tab says so instead of disappearing.</p>
+  </section>
+</main>
+<p class="note">Mock only, sample swimmers and times. Times tab is today's Times &amp; cuts board, Meets tab is today's Meets page, Cuts tab is today's Standards page, Leaderboards tab is today's /leaderboard landing (board pages stay at /leaderboard/*). URL: /coach/meets (Meets tab), ?tab=times, ?tab=cuts. /coach/times and /coach/standards redirect to their tabs. Meet detail pages (/coach/meets/[id]) stay as they are.</p>
+<script>
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
+    document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== t.dataset.tab);
+  }));
+</script>
+</body>
+</html>

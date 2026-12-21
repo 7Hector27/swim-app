@@ -1,22 +1,6 @@
 import type { LeaderboardBoardId } from "@swim-app/shared";
 
-const BOARD_CARDS: Record<LeaderboardBoardId, { title: string; href: string; description: string }> = {
-  club: {
-    title: "Club Swim",
-    href: "/leaderboard/club",
-    description: "Top times from the current club season, age-grouped and ranked.",
-  },
-  isl: {
-    title: "Irvine Summer Swim League",
-    href: "/leaderboard/isl",
-    description: "Times from league registration, with age calculated at first entry.",
-  },
-  master: {
-    title: "Master Board",
-    href: "/leaderboard/master",
-    description: "Personal bests across every swimmer whose family opted in.",
-  },
-};
+import { BOARD_CARDS } from "./boardCards";
 
 interface LeaderboardLandingContentProps {
   qualifying: LeaderboardBoardId[];

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
   Course,
@@ -20,7 +19,7 @@ import type {
   FetchCoachStandardsSetsResult,
 } from "@/lib/api/coachStandards";
 
-interface CoachStandardsContentProps {
+interface CutsPanelProps {
   setsResult: FetchCoachStandardsSetsResult;
   gridResult: FetchCoachStandardsGridResult | null;
   activeSetId: string | null;
@@ -55,18 +54,24 @@ function formatChangedAt(iso: string): string {
   return `${month} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-export default function CoachStandardsContent(props: CoachStandardsContentProps) {
+export default function CutsPanel(props: CutsPanelProps) {
   if (!props.setsResult.ok) {
-    return <ErrorState />;
+    return (
+      <p className="text-sm text-text-secondary">
+        Couldn&apos;t load this. Refresh to try again.
+      </p>
+    );
   }
   if (props.setsResult.data.sets.length === 0) {
-    return <EmptyState />;
+    return (
+      <p className="text-sm text-text-secondary">No standards sets loaded yet.</p>
+    );
   }
   const { setsResult: _setsResult, ...rest } = props;
   return <StandardsBody {...rest} sets={_setsResult.data.sets} />;
 }
 
-interface StandardsBodyProps extends Omit<CoachStandardsContentProps, "setsResult"> {
+interface StandardsBodyProps extends Omit<CutsPanelProps, "setsResult"> {
   sets: StandardsAdminSetSummary[];
 }
 
@@ -99,6 +104,8 @@ function StandardsBody({
 
   const navigate = useCallback(
     (overrides: Partial<Record<"setId" | "course" | "ageGroupId" | "sex", string>>) => {
+      // Preserve other params (?tab=cuts, sister-tab filters) so the user
+      // stays on the Cuts tab and doesn't lose unrelated state.
       const params = new URLSearchParams(searchParams?.toString() ?? "");
       for (const [key, value] of Object.entries(overrides)) {
         if (value === undefined) params.delete(key);
@@ -112,11 +119,15 @@ function StandardsBody({
 
   function handleSetChange(nextSetId: string) {
     // When the set changes, the current course / age group may not apply.
-    // Reset those fields so the server can pick fresh defaults.
+    // Reset those fields so the server can pick fresh defaults, while
+    // keeping the tab param so we don't bounce back to Meets.
     const next = sets.find((set) => set.id === nextSetId);
     if (!next) return;
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
     params.set("setId", nextSetId);
+    params.delete("course");
+    params.delete("ageGroupId");
+    params.delete("sex");
     router.push(`${pathname}?${params.toString()}`);
   }
 
@@ -151,40 +162,39 @@ function StandardsBody({
     ageGroupOptions[0];
 
   return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-8 pb-tab-safe tablet:py-12">
-        <div className="mx-auto max-w-content flex flex-col gap-8">
-          <Header activeSet={activeSet} />
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <SetPills
+          sets={sets}
+          activeSetId={activeSet.id}
+          onSelect={handleSetChange}
+        />
+        <p className="text-xs text-text-secondary">
+          Valid {formatIsoDate(activeSet.validFrom)} to {formatIsoDate(activeSet.validTo)}
+        </p>
+      </div>
 
-          <SetPills
-            sets={sets}
-            activeSetId={activeSet.id}
-            onSelect={handleSetChange}
-          />
+      <FilterBar
+        activeSet={activeSet}
+        activeCourse={activeCourse}
+        activeAgeGroup={activeAgeGroup ?? null}
+        activeSex={activeSex}
+        onChangeCourse={(course) => navigate({ course })}
+        onChangeAgeGroup={(ageGroupId) => navigate({ ageGroupId })}
+        onChangeSex={(sex) => navigate({ sex })}
+      />
 
-          <FilterBar
-            activeSet={activeSet}
-            activeCourse={activeCourse}
-            activeAgeGroup={activeAgeGroup ?? null}
-            activeSex={activeSex}
-            onChangeCourse={(course) => navigate({ course })}
-            onChangeAgeGroup={(ageGroupId) => navigate({ ageGroupId })}
-            onChangeSex={(sex) => navigate({ sex })}
-          />
-
-          {grid !== null ? (
-            <Grid
-              data={grid}
-              onEdit={(cell) => setEditingCutId(cell.id)}
-              onShowHistory={(cell) => setHistoryCutId(cell.id)}
-            />
-          ) : (
-            <EmptyCard>
-              No cuts for this filter. Try a different course or age group.
-            </EmptyCard>
-          )}
-        </div>
-      </main>
+      {grid !== null ? (
+        <Grid
+          data={grid}
+          onEdit={(cell) => setEditingCutId(cell.id)}
+          onShowHistory={(cell) => setHistoryCutId(cell.id)}
+        />
+      ) : (
+        <EmptyCard>
+          No cuts for this filter. Try a different course or age group.
+        </EmptyCard>
+      )}
 
       {editingCutId !== null && grid !== null && (
         <EditCutModal
@@ -215,36 +225,6 @@ function StandardsBody({
           }}
         />
       )}
-    </div>
-  );
-}
-
-// ── Header ───────────────────────────────────────────────────────────────────
-
-function Header({ activeSet }: { activeSet: StandardsAdminSetSummary }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <Link
-        href="/coach/times"
-        className="text-xs font-semibold text-link hover:text-link-hover"
-      >
-        &lsaquo; Times &amp; cuts
-      </Link>
-      <div className="flex flex-col gap-1">
-        <h1
-          className="text-heading font-heading font-semibold text-3xl tablet:text-4xl"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-        >
-          Time standards
-        </h1>
-        <p className="text-sm text-text-secondary">
-          Tap a cut to edit it. Every change is audited and takes effect
-          everywhere cuts are used.
-        </p>
-        <p className="text-xs text-text-secondary">
-          Valid {formatIsoDate(activeSet.validFrom)} to {formatIsoDate(activeSet.validTo)}
-        </p>
-      </div>
     </div>
   );
 }
@@ -614,9 +594,6 @@ function EditCutModal({
         )}
 
         <div className="flex items-center justify-between gap-2">
-          {/* The marker is gated on "current != original", so a cut that was
-              edited then reset shows no marker on the grid — this link keeps
-              the history reachable from the edit modal. */}
           {context.cell.originalCutHundredths !== null ? (
             <button
               type="button"
@@ -879,46 +856,6 @@ function EmptyCard({ children }: { children: React.ReactNode }) {
   return (
     <div className="bg-surface-soft rounded-card p-4 text-sm text-text-secondary">
       {children}
-    </div>
-  );
-}
-
-function ErrorState() {
-  return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-12">
-        <div className="mx-auto max-w-content flex flex-col gap-3">
-          <h1
-            className="text-heading font-heading font-semibold text-3xl"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            Time standards
-          </h1>
-          <p className="text-sm text-text-secondary">
-            Could not load the standards. Refresh to try again.
-          </p>
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function EmptyState() {
-  return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-12">
-        <div className="mx-auto max-w-content flex flex-col gap-3">
-          <h1
-            className="text-heading font-heading font-semibold text-3xl"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            Time standards
-          </h1>
-          <p className="text-sm text-text-secondary">
-            No standards sets loaded yet.
-          </p>
-        </div>
-      </main>
     </div>
   );
 }

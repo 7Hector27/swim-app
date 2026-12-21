@@ -1,20 +1,19 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
-const { mockReplace, searchParamsRef } = vi.hoisted(() => ({
-  mockReplace: vi.fn(),
+const { searchParamsRef } = vi.hoisted(() => ({
   searchParamsRef: { current: new URLSearchParams() },
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace, push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/coach/availability",
   useSearchParams: () => searchParamsRef.current,
 }));
 
-// Stub the tab bodies — this test is about the shell (URL state, aria,
-// keyboard), not the inner forms. The real tabs pull in server actions
-// that would reach Supabase without these stubs.
+// Stub the tab bodies — this test is about the Availability shell wiring,
+// not the inner forms. The real tabs pull in server actions that would
+// reach Supabase without these stubs.
 vi.mock("../HoursTab", () => ({
   default: () => <div data-testid="hours-body">Hours body</div>,
 }));
@@ -50,7 +49,6 @@ const seasons: SeasonWithIsCurrent[] = [];
 
 function renderShell(tab: string | null = null) {
   searchParamsRef.current = new URLSearchParams(tab === null ? "" : `tab=${tab}`);
-  mockReplace.mockClear();
   return render(
     <CoachAvailabilityContent
       initialSeasons={seasons}
@@ -65,10 +63,10 @@ function renderShell(tab: string | null = null) {
 }
 
 beforeEach(() => {
-  mockReplace.mockClear();
+  searchParamsRef.current = new URLSearchParams();
 });
 
-describe("CoachAvailabilityContent — tab shell", () => {
+describe("CoachAvailabilityContent — tabs integration", () => {
   it("renders the page header and both tabs", () => {
     renderShell();
     expect(screen.getByRole("heading", { name: "Availability" })).toBeInTheDocument();
@@ -76,15 +74,11 @@ describe("CoachAvailabilityContent — tab shell", () => {
     expect(screen.getByRole("tab", { name: "Pools" })).toBeInTheDocument();
   });
 
-  it("defaults to the Hours tab when no ?tab is present", () => {
+  it("defaults to Hours when no ?tab is present", () => {
     renderShell();
     expect(screen.getByRole("tab", { name: "Hours" })).toHaveAttribute(
       "aria-selected",
       "true",
-    );
-    expect(screen.getByRole("tab", { name: "Pools" })).toHaveAttribute(
-      "aria-selected",
-      "false",
     );
   });
 
@@ -102,102 +96,16 @@ describe("CoachAvailabilityContent — tab shell", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("tab", { name: "Hours" })).toHaveAttribute(
-      "aria-selected",
-      "false",
-    );
   });
 
-  it("clicking Pools calls router.replace with ?tab=pools, scroll:false", () => {
-    renderShell();
-    fireEvent.click(screen.getByRole("tab", { name: "Pools" }));
-    expect(mockReplace).toHaveBeenCalledWith("/coach/availability?tab=pools", {
-      scroll: false,
-    });
-  });
-
-  it("clicking Hours from Pools drops the tab param (clean URL for default)", () => {
-    renderShell("pools");
-    fireEvent.click(screen.getByRole("tab", { name: "Hours" }));
-    expect(mockReplace).toHaveBeenCalledWith("/coach/availability", {
-      scroll: false,
-    });
-  });
-
-  it("the inactive tab panel has the `hidden` attribute set", () => {
-    renderShell();
-    const hoursPanel = document.getElementById("panel-hours");
-    const poolsPanel = document.getElementById("panel-pools");
-    expect(hoursPanel).not.toBeNull();
-    expect(poolsPanel).not.toBeNull();
-    expect(hoursPanel!.hasAttribute("hidden")).toBe(false);
-    expect(poolsPanel!.hasAttribute("hidden")).toBe(true);
-  });
-
-  it("Pools tab body is not mounted until the Pools tab is selected (lazy mount)", () => {
+  it("Pools body is not mounted until the Pools tab is active (lazy mount)", () => {
     renderShell();
     expect(screen.queryByTestId("pools-body")).not.toBeInTheDocument();
     expect(screen.getByTestId("hours-body")).toBeInTheDocument();
   });
 
-  it("Pools tab body mounts when ?tab=pools on first render", () => {
+  it("Pools body mounts when ?tab=pools on first render", () => {
     renderShell("pools");
     expect(screen.getByTestId("pools-body")).toBeInTheDocument();
-  });
-
-  it("tab buttons are wired with role, aria-controls, aria-labelledby, roving tabindex", () => {
-    renderShell();
-    const hoursTab = screen.getByRole("tab", { name: "Hours" });
-    const poolsTab = screen.getByRole("tab", { name: "Pools" });
-    expect(hoursTab).toHaveAttribute("id", "tab-hours");
-    expect(hoursTab).toHaveAttribute("aria-controls", "panel-hours");
-    expect(hoursTab).toHaveAttribute("tabindex", "0");
-    expect(poolsTab).toHaveAttribute("id", "tab-pools");
-    expect(poolsTab).toHaveAttribute("aria-controls", "panel-pools");
-    expect(poolsTab).toHaveAttribute("tabindex", "-1");
-
-    const hoursPanel = document.getElementById("panel-hours")!;
-    const poolsPanel = document.getElementById("panel-pools")!;
-    expect(hoursPanel.getAttribute("role")).toBe("tabpanel");
-    expect(hoursPanel.getAttribute("aria-labelledby")).toBe("tab-hours");
-    expect(poolsPanel.getAttribute("role")).toBe("tabpanel");
-    expect(poolsPanel.getAttribute("aria-labelledby")).toBe("tab-pools");
-  });
-
-  it("ArrowRight on the active tab selects the next tab", () => {
-    renderShell();
-    const hoursTab = screen.getByRole("tab", { name: "Hours" });
-    fireEvent.keyDown(hoursTab, { key: "ArrowRight" });
-    expect(mockReplace).toHaveBeenCalledWith("/coach/availability?tab=pools", {
-      scroll: false,
-    });
-  });
-
-  it("ArrowLeft wraps from the first tab to the last", () => {
-    renderShell();
-    const hoursTab = screen.getByRole("tab", { name: "Hours" });
-    fireEvent.keyDown(hoursTab, { key: "ArrowLeft" });
-    expect(mockReplace).toHaveBeenCalledWith("/coach/availability?tab=pools", {
-      scroll: false,
-    });
-  });
-
-  it("End jumps to the last tab", () => {
-    renderShell();
-    const hoursTab = screen.getByRole("tab", { name: "Hours" });
-    fireEvent.keyDown(hoursTab, { key: "End" });
-    expect(mockReplace).toHaveBeenLastCalledWith(
-      "/coach/availability?tab=pools",
-      { scroll: false },
-    );
-  });
-
-  it("Home jumps back to the first tab", () => {
-    renderShell("pools");
-    const poolsTab = screen.getByRole("tab", { name: "Pools" });
-    fireEvent.keyDown(poolsTab, { key: "Home" });
-    expect(mockReplace).toHaveBeenLastCalledWith("/coach/availability", {
-      scroll: false,
-    });
   });
 });

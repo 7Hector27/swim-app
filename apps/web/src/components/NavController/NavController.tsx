@@ -16,6 +16,6 @@ export default function NavController({ hasAnyBoard }: NavControllerProps) {
   const { isSignedIn, role } = useSession();
   if (!isSignedIn) return <SiteNav />;
   if (role === "parent") return <ParentNav hasAnyBoard={hasAnyBoard} />;
-  if (role === "coach") return <CoachNav hasAnyBoard={hasAnyBoard} />;
+  if (role === "coach") return <CoachNav />;
   return <SiteNav />;
 }
