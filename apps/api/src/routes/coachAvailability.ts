@@ -642,15 +642,21 @@ coachAvailabilityRouter.post(
     if (!outcome.computed) {
       // Log server-side so Jason can see the Google error in the API
       // logs during local dev. The response carries the same reason +
-      // detail so the UI can surface it in the network tab / toast.
+      // truncated detail so the UI can surface it in the network tab
+      // / toast. Cap at 200 chars to match markPoolDriveTimeFailure —
+      // Google's error text can occasionally echo contextual bits of
+      // the request, and the client-facing 502 body shouldn't carry
+      // more than the short reason summary.
       req.log.warn(
         { reason: outcome.reason?.reason, detail: outcome.reason?.detail },
         "drive-times recalculate failed",
       );
+      const rawDetail = outcome.reason?.detail ?? "";
+      const detail = rawDetail.length > 200 ? `${rawDetail.slice(0, 200)}…` : rawDetail;
       res.status(502).json({
         error: "drive_times_recalculate_failed",
         reason: outcome.reason?.reason ?? "unknown",
-        detail: outcome.reason?.detail ?? "",
+        detail,
       });
       return;
     }

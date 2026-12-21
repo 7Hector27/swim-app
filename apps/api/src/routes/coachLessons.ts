@@ -223,6 +223,15 @@ coachLessonsRouter.get(
         fetchPoolClosuresYearly(),
       ]);
 
+    // Availability config is required for drive-time buffer math. Matches
+    // the 503 pattern in parentHomePools and other routes — silently
+    // defaulting to 0 buffer would hide a broken install.
+    if (!configRows[0]) {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+    const driveTimeBufferMinutes = configRows[0].driveTimeBufferMinutes;
+
     // 4. Build schedule items.
     const items: CoachScheduleItem[] = [];
 
@@ -314,7 +323,7 @@ coachLessonsRouter.get(
         bufferOverride === undefined
           ? 30
           : bufferOverride.source === "google"
-            ? bufferOverride.minutes + (configRows[0]?.driveTimeBufferMinutes ?? 0)
+            ? bufferOverride.minutes + driveTimeBufferMinutes
             : bufferOverride.minutes;
       const bufferEnd = new Date(currentEnd.getTime() + bufferMinutes * 60_000);
 
