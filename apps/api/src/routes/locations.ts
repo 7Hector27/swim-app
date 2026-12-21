@@ -51,6 +51,9 @@ locationsRouter.get(
       isActive: row.isActive,
       priority: row.priority,
       isDefaultHomePool: row.isDefaultHomePool,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
     }));
 
     res.json(body);

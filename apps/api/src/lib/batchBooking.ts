@@ -42,8 +42,8 @@ import {
   lessonLocations,
   lessonSwimmers,
   lessons,
+  poolDriveTimes,
   swimmers,
-  travelBufferOverrides,
 } from "../db/schema";
 import {
   computeAvailableSlots,
@@ -107,7 +107,12 @@ export interface BatchContext {
   // fallback can route different picks to different pools).
   closures: PoolClosureForSlots[];
   yearlyClosures: PoolClosureYearlyForSlots[];
-  buffers: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
+  driveTimes: {
+    fromLocationId: string;
+    toLocationId: string;
+    minutes: number;
+    source: "google" | "manual";
+  }[];
   dbLessons: { startsAt: Date; durationMinutes: number; locationId: string }[];
   nowUtc: Date;
 }
@@ -168,7 +173,7 @@ export function classifyBatchPick(
     blockedTimes: ctx.blocked,
     poolClosures: selectClosuresForLocation(ctx.closures, locationId),
     yearlyClosures: selectYearlyClosuresForLocation(ctx.yearlyClosures, locationId),
-    travelBufferOverrides: ctx.buffers,
+    driveTimes: ctx.driveTimes,
     config: mapConfigRow(ctx.config),
     seasons: ctx.seasons,
     overrides: ctx.overrides,
@@ -223,7 +228,7 @@ export function suggestionsForPick(
     blockedTimes: ctx.blocked,
     poolClosures: selectClosuresForLocation(ctx.closures, locationId),
     yearlyClosures: selectYearlyClosuresForLocation(ctx.yearlyClosures, locationId),
-    travelBufferOverrides: ctx.buffers,
+    driveTimes: ctx.driveTimes,
     config: mapConfigRow(ctx.config),
     seasons: ctx.seasons,
     overrides: ctx.overrides,
@@ -351,7 +356,7 @@ async function loadBatchCtx(nowUtc: Date): Promise<BatchContext | null> {
     db.select().from(availabilitySeasons),
     db.select().from(availabilityOverrides),
     db.select().from(blockedTimes),
-    db.select().from(travelBufferOverrides),
+    db.select().from(poolDriveTimes),
     db
       .select({
         startsAt: lessons.startsAt,
@@ -374,10 +379,11 @@ async function loadBatchCtx(nowUtc: Date): Promise<BatchContext | null> {
     blocked: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
     closures: closureRows,
     yearlyClosures: yearlyClosureRows,
-    buffers: bufferRows.map((row) => ({
+    driveTimes: bufferRows.map((row) => ({
       fromLocationId: row.fromLocationId,
       toLocationId: row.toLocationId,
-      bufferMinutes: row.bufferMinutes,
+      minutes: row.minutes,
+      source: row.source,
     })),
     dbLessons: existingLessonRows.map((row) => ({
       startsAt: row.startsAt,
@@ -690,7 +696,7 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
 
       const [blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] = await Promise.all([
         tx.select().from(blockedTimes),
-        tx.select().from(travelBufferOverrides),
+        tx.select().from(poolDriveTimes),
         tx
           .select({
             startsAt: lessons.startsAt,
@@ -712,10 +718,11 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
         blocked: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
         closures: closureRows,
         yearlyClosures: yearlyClosureRows,
-        buffers: bufferRows.map((row) => ({
+        driveTimes: bufferRows.map((row) => ({
           fromLocationId: row.fromLocationId,
           toLocationId: row.toLocationId,
-          bufferMinutes: row.bufferMinutes,
+          minutes: row.minutes,
+          source: row.source,
         })),
         dbLessons: existingLessonRows.map((row) => ({
           startsAt: row.startsAt,

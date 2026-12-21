@@ -56,10 +56,10 @@ import {
   lessonLocations,
   lessonSwimmers,
   lessons,
+  poolDriveTimes,
   profiles,
   swimmers,
   swimmerClubs,
-  travelBufferOverrides,
 } from "../db/schema";
 import type { BatchEmailLesson, BatchEmailPayload } from "../services/emails/batchTypes";
 import { validate } from "../middleware/validate";
@@ -199,7 +199,7 @@ coachLessonsRouter.get(
     const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows, yearlyClosureRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
-        db.select().from(travelBufferOverrides),
+        db.select().from(poolDriveTimes),
         db.select().from(blockedTimes),
         db
           .select({
@@ -222,6 +222,15 @@ coachLessonsRouter.get(
         fetchPoolClosures(),
         fetchPoolClosuresYearly(),
       ]);
+
+    // Availability config is required for drive-time buffer math. Matches
+    // the 503 pattern in parentHomePools and other routes — silently
+    // defaulting to 0 buffer would hide a broken install.
+    if (!configRows[0]) {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+    const driveTimeBufferMinutes = configRows[0].driveTimeBufferMinutes;
 
     // 4. Build schedule items.
     const items: CoachScheduleItem[] = [];
@@ -308,7 +317,14 @@ coachLessonsRouter.get(
       const bufferOverride = bufferRows.find(
         (row) => row.fromLocationId === current.locationId && row.toLocationId === next.locationId,
       );
-      const bufferMinutes = bufferOverride !== undefined ? bufferOverride.bufferMinutes : 30;
+      // 'google' rows need the coach's drive-time buffer applied at read time;
+      // 'manual' rows are used as entered; no row → 30-min default (ADR 044).
+      const bufferMinutes =
+        bufferOverride === undefined
+          ? 30
+          : bufferOverride.source === "google"
+            ? bufferOverride.minutes + driveTimeBufferMinutes
+            : bufferOverride.minutes;
       const bufferEnd = new Date(currentEnd.getTime() + bufferMinutes * 60_000);
 
       // Only insert if the buffer window doesn't exceed the next lesson's start.
@@ -378,10 +394,11 @@ coachLessonsRouter.get(
           blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
           poolClosures: selectClosuresForLocation(closureRows, pool.id),
           yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, pool.id),
-          travelBufferOverrides: bufferRows.map((row) => ({
+          driveTimes: bufferRows.map((row) => ({
             fromLocationId: row.fromLocationId,
             toLocationId: row.toLocationId,
-            bufferMinutes: row.bufferMinutes,
+            minutes: row.minutes,
+            source: row.source,
           })),
           config: mapConfigRow(config),
           seasons,
@@ -1901,7 +1918,7 @@ coachLessonsRouter.post(
         db.select().from(availabilitySeasons),
         db.select().from(availabilityOverrides),
         db.select().from(blockedTimes),
-        db.select().from(travelBufferOverrides),
+        db.select().from(poolDriveTimes),
         db
           .select({
             startsAt: lessons.startsAt,
@@ -1953,7 +1970,7 @@ coachLessonsRouter.post(
       seasons,
       overrides,
       blocked: blockedRows,
-      buffers: bufferRows,
+      driveTimes: bufferRows,
       existingLessons: existingLessonRows,
     });
 

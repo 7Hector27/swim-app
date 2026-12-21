@@ -37,7 +37,9 @@ import {
   patchCoachLocationAction,
   patchLocationsOrderAction,
   patchPoolClosureYearlyAction,
+  refreshCoachLocationsAction,
 } from "./actions";
+import DriveTimesSection from "./DriveTimesSection";
 import HideBlockedDialog from "./HideBlockedDialog";
 import PoolFormModal from "./PoolFormModal";
 import YearlyClosureFormModal from "./YearlyClosureFormModal";
@@ -660,6 +662,15 @@ export default function CoachPoolsContent({
     });
   }
 
+  async function refreshLocations() {
+    // Refresh after a full recalculate so each pool's driveTimeFailedAt
+    // flag updates. Non-critical: on failure keep the current list.
+    const result = await refreshCoachLocationsAction();
+    if (!result.ok) return;
+    const sharedOnly = result.data.filter((pool) => !pool.isHomePool);
+    setLocations([...sharedOnly].sort((a, b) => a.priority - b.priority));
+  }
+
   async function handleMoveLesson(pool: LessonLocation, lessonId: string) {
     const result = await autoMoveLessonAction(lessonId);
     if (!result.ok) {
@@ -912,6 +923,8 @@ export default function CoachPoolsContent({
             + Add pool
           </button>
         </div>
+
+        <DriveTimesSection pools={locations} onPoolRefresh={refreshLocations} />
 
         {hiddenPools.length > 0 && (
           <section

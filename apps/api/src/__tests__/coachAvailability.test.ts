@@ -83,6 +83,11 @@ const namedLocationRow = {
   householdId: null as string | null,
   isActive: true,
   priority: 1,
+  isDefaultHomePool: false,
+  approvalStatus: "approved" as const,
+  approvalReason: null as string | null,
+  driveTimeFailedAt: null as Date | null,
+  driveTimeFailedReason: null as string | null,
   createdAt: now,
   updatedAt: now,
 };
@@ -109,6 +114,8 @@ const availabilityConfigRow = {
   defaultTeachesDays: [2, 3, 4, 5],
   defaultStartTime: "16:00:00",
   defaultEndTime: "20:00:00",
+  maxFamilyPoolDriveMinutes: 30,
+  driveTimeBufferMinutes: 10,
   createdAt: now,
   updatedAt: now,
 };
@@ -628,17 +635,20 @@ describe("DELETE /coach/blocked-times/:id", () => {
   });
 });
 
-// ── PUT /coach/travel-buffers/:fromId/:toId ───────────────────────────────────
+// ── PUT /coach/drive-times/:fromId/:toId ──────────────────────────────────────
+// ADR 044: replaces the pre-ADR-044 /travel-buffers endpoints. Manual rows
+// land in pool_drive_times with source='manual' and are used as entered
+// (the google buffer is only added to source='google' rows at read time).
 
-describe("PUT /coach/travel-buffers/:fromId/:toId", () => {
+describe("PUT /coach/drive-times/:fromId/:toId", () => {
   it("returns 422 when fromId equals toId", async () => {
     authAs(coachProfile);
     mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
 
     const res = await request(app)
-      .put(`/coach/travel-buffers/${LOCATION_A_ID}/${LOCATION_A_ID}`)
+      .put(`/coach/drive-times/${LOCATION_A_ID}/${LOCATION_A_ID}`)
       .set("Authorization", "Bearer token")
-      .send({ bufferMinutes: 15 });
+      .send({ minutes: 15 });
 
     expect(res.status).toBe(422);
   });
@@ -650,14 +660,14 @@ describe("PUT /coach/travel-buffers/:fromId/:toId", () => {
       .mockReturnValueOnce(whereResolveSelect([{ id: LOCATION_A_ID }]));
 
     const res = await request(app)
-      .put(`/coach/travel-buffers/${LOCATION_A_ID}/${LOCATION_B_ID}`)
+      .put(`/coach/drive-times/${LOCATION_A_ID}/${LOCATION_B_ID}`)
       .set("Authorization", "Bearer token")
-      .send({ bufferMinutes: 15 });
+      .send({ minutes: 15 });
 
     expect(res.status).toBe(422);
   });
 
-  it("upserts a travel buffer and returns 200", async () => {
+  it("upserts a manual drive-time override and returns 200", async () => {
     authAs(coachProfile);
 
     mockDbSelect
@@ -667,8 +677,9 @@ describe("PUT /coach/travel-buffers/:fromId/:toId", () => {
     const upsertedRow = {
       fromLocationId: LOCATION_A_ID,
       toLocationId: LOCATION_B_ID,
-      bufferMinutes: 15,
-      createdAt: now,
+      minutes: 15,
+      source: "manual" as const,
+      computedAt: now,
     };
 
     const onConflictDoUpdate = vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([upsertedRow]) });
@@ -676,53 +687,52 @@ describe("PUT /coach/travel-buffers/:fromId/:toId", () => {
     mockDbInsert.mockReturnValue({ values: insertValues });
 
     const res = await request(app)
-      .put(`/coach/travel-buffers/${LOCATION_A_ID}/${LOCATION_B_ID}`)
+      .put(`/coach/drive-times/${LOCATION_A_ID}/${LOCATION_B_ID}`)
       .set("Authorization", "Bearer token")
-      .send({ bufferMinutes: 15 });
+      .send({ minutes: 15 });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       fromLocationId: LOCATION_A_ID,
       toLocationId: LOCATION_B_ID,
-      bufferMinutes: 15,
+      minutes: 15,
+      source: "manual",
     });
   });
 });
 
-// ── DELETE /coach/travel-buffers/:fromId/:toId ────────────────────────────────
+// ── DELETE /coach/drive-times/:fromId/:toId ───────────────────────────────────
+// Only manual rows are deleted — any google row for the pair stays, so the
+// slot engine falls back to it (then to the 30-min default if there's none).
 
-describe("DELETE /coach/travel-buffers/:fromId/:toId", () => {
-  it("deletes a travel buffer and returns 204", async () => {
+describe("DELETE /coach/drive-times/:fromId/:toId", () => {
+  it("deletes the manual override and returns 204", async () => {
     authAs(coachProfile);
 
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(whereResolveSelect([{ id: LOCATION_A_ID }, { id: LOCATION_B_ID }]));
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
 
     const deleteReturning = vi.fn().mockResolvedValue([{ fromLocationId: LOCATION_A_ID }]);
     const deleteWhere = vi.fn().mockReturnValue({ returning: deleteReturning });
     mockDbDelete.mockReturnValue({ where: deleteWhere });
 
     const res = await request(app)
-      .delete(`/coach/travel-buffers/${LOCATION_A_ID}/${LOCATION_B_ID}`)
+      .delete(`/coach/drive-times/${LOCATION_A_ID}/${LOCATION_B_ID}`)
       .set("Authorization", "Bearer token");
 
     expect(res.status).toBe(204);
   });
 
-  it("returns 404 when the travel buffer does not exist", async () => {
+  it("returns 404 when there is no manual override to delete", async () => {
     authAs(coachProfile);
 
-    mockDbSelect
-      .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(whereResolveSelect([{ id: LOCATION_A_ID }, { id: LOCATION_B_ID }]));
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
 
     const deleteReturning = vi.fn().mockResolvedValue([]);
     const deleteWhere = vi.fn().mockReturnValue({ returning: deleteReturning });
     mockDbDelete.mockReturnValue({ where: deleteWhere });
 
     const res = await request(app)
-      .delete(`/coach/travel-buffers/${LOCATION_A_ID}/${LOCATION_B_ID}`)
+      .delete(`/coach/drive-times/${LOCATION_A_ID}/${LOCATION_B_ID}`)
       .set("Authorization", "Bearer token");
 
     expect(res.status).toBe(404);

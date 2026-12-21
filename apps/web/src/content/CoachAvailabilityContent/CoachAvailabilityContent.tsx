@@ -43,6 +43,7 @@ import {
 import BookingNoticeCard from "./BookingNoticeCard";
 import CopyToNextYearButton from "./CopyToNextYearButton";
 import DefaultHoursCard from "./DefaultHoursCard";
+import DriveTimeSettingsCard from "./DriveTimeSettingsCard";
 import PoolsCard from "./PoolsCard";
 import DefaultHoursModal from "./DefaultHoursModal";
 import DeleteSeasonConfirmModal from "./DeleteSeasonConfirmModal";
@@ -113,6 +114,7 @@ export default function CoachAvailabilityContent({
   const [defaultHoursPending, setDefaultHoursPending] = useState(false);
 
   const [bookingNoticePending, setBookingNoticePending] = useState(false);
+  const [driveTimePending, setDriveTimePending] = useState(false);
 
   const [warnings, setWarnings] = useState<ImpactWarning[]>([]);
   const [warningsOpen, setWarningsOpen] = useState(false);
@@ -486,6 +488,21 @@ export default function CoachAvailabilityContent({
     }
   }
 
+  async function handleDriveTimeSettingsSave(next: {
+    maxFamilyPoolDriveMinutes: number;
+    driveTimeBufferMinutes: number;
+  }): Promise<string | null> {
+    setDriveTimePending(true);
+    try {
+      const result = await patchAvailabilityConfigAction(next);
+      if (!result.ok) return apiErrorMessage(result.code);
+      setConfig(result.data);
+      return null;
+    } finally {
+      setDriveTimePending(false);
+    }
+  }
+
   async function shiftWeek(offset: number) {
     const next = addDaysIso(weekStart, offset);
     setWeekStart(next);
@@ -545,6 +562,14 @@ export default function CoachAvailabilityContent({
           bookingMinAdvanceHours={config.bookingMinAdvanceHours}
           onSave={handleBookingNoticeSave}
           isPending={bookingNoticePending}
+        />
+
+        {/* ── Drive times (ADR 044) ─────────────────────────────────────── */}
+        <DriveTimeSettingsCard
+          maxFamilyPoolDriveMinutes={config.maxFamilyPoolDriveMinutes}
+          driveTimeBufferMinutes={config.driveTimeBufferMinutes}
+          onSave={handleDriveTimeSettingsSave}
+          isPending={driveTimePending}
         />
 
         {/* ── Pools (read-only summary — manage on /coach/pools) ──────── */}

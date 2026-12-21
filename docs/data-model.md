@@ -486,7 +486,12 @@ Named pools (coach-managed) and household home pools. Named pools have `househol
 | `household_id` | `uuid` | yes | `NULL` | FK → `households.id` (cascade on delete). `NULL` = named pool; non-null = home pool. |
 | `is_active` | `boolean` | no | `true` | Soft-delete. Inactive rows are kept for past-lesson address preservation. |
 | `is_default` | `boolean` | no | `false` | Coach's default pool for new bookings. Only meaningful on named pools (`household_id IS NULL`); home pools always carry `false`. `/dashboard/book` and `/coach/book` sort the default to the top of the picker and preselect it. |
-| `sort_order` | `integer` | no | `0` | Display order for named pools. |
+| `is_default_home_pool` | `boolean` | no | `false` | ADR 040. One active home pool per household can be the family's default; booking resolver preselects it over the shared top-priority pool. CHECK requires `household_id IS NOT NULL` when true. Partial unique index on `(household_id)` filtered to `is_default_home_pool AND is_active`. |
+| `priority` | `integer` | no | `999` | Named-pool display + resolver order (migration 0109; supersedes `sort_order` for named pools). Home pools carry the sentinel. |
+| `approval_status` | `pool_approval_status` | no | `'approved'` | ADR 044 enum `('approved', 'pending', 'rejected')`. Coach-created rows and parent-added rows within the max family-pool drive are `'approved'`; parent-added rows beyond the limit (or when Google is unreachable) land `'pending'`; coach rejects flip to `'rejected'` with `approval_reason` set. CHECK requires `approval_status = 'approved' OR household_id IS NOT NULL` (shared pools are always approved). |
+| `approval_reason` | `text` | yes | `NULL` | Coach's reason, shown to the family verbatim on rejection. CHECK requires this is `NULL` unless `approval_status <> 'approved'`. |
+| `drive_time_failed_at` | `timestamptz` | yes | `NULL` | ADR 044. Set when the last Google Routes compute for this pool failed (no key, non-2xx, timeout, no route). Clears when a successful recompute lands. Surfaces as a retry chip in the UI. |
+| `drive_time_failed_reason` | `text` | yes | `NULL` | Short failure summary (`'timeout'`, `'non_2xx'`, etc. + truncated detail). Never carries the API key or raw response body. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated. |
 
@@ -517,6 +522,8 @@ Single-row table. Jason's lesson schedule parameters.
 | `max_daily_lesson_minutes` | `integer` | no | `240` | Total lesson minutes Jason will teach per day. |
 | `booking_min_advance_hours` | `integer` | no | `16` | Minimum hours in advance a parent can book a lesson. Range 0–168 (one week). Coach bookings bypass this rule. Editable at `/coach/availability`; changes affect new bookings only (existing pending/approved lessons keep their stored `expires_at`). Updates write a `coach_audit_log` row with the previous and new value in the same transaction. |
 | `booking_max_advance_weeks` | `integer` | no | `10` | Maximum weeks in advance a lesson can be booked. |
+| `max_family_pool_drive_minutes` | `integer` | no | `30` | ADR 044 knob. Parent-added home pools whose minimum Google drive to any shared pool is within this limit go live immediately (`approval_status='approved'`); pools beyond it land as `'pending'` for coach approval. CHECK `>= 0`. |
+| `drive_time_buffer_minutes` | `integer` | no | `10` | ADR 044 knob. Added to `pool_drive_times.minutes` for `source='google'` rows at slot-engine read time. `'manual'` rows are used as entered. Changing the buffer is immediate (no recompute needed). CHECK `>= 0`. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated. |
 
@@ -598,20 +605,23 @@ RLS is enabled. Policies TBD.
 
 ---
 
-### `travel_buffer_overrides`
+### `pool_drive_times`
 
-Per-pair overrides for the default 30-minute travel buffer between pools. Same-pool buffer is always 0 (computed, not stored).
+Per-pair drive times between active pools (ADR 044). Replaces `travel_buffer_overrides` (dropped in migration 0115; existing rows were carried forward with `source = 'manual'`). Same-pool duration is always 0 (computed, not stored). Missing pairs fall back to a 30-minute default at slot-engine read time.
 
 | Column | Type | Nullable | Notes |
 |---|---|---|---|
-| `from_location_id` | `uuid` | no | PK component; FK → `lesson_locations.id` (cascade on delete). Named pools only — home pool IDs are rejected at the API layer. |
-| `to_location_id` | `uuid` | no | PK component; FK → `lesson_locations.id` (cascade on delete). Named pools only. |
-| `buffer_minutes` | `integer` | no | Override value in minutes. |
-| `created_at` | `timestamptz` | no | `now()` |
+| `from_location_id` | `uuid` | no | PK component; FK → `lesson_locations.id` (cascade on delete). Any active pool (shared or home). |
+| `to_location_id` | `uuid` | no | PK component; FK → `lesson_locations.id` (cascade on delete). Any active pool. |
+| `minutes` | `integer` | no | Raw duration. `google` rows store Google Routes' minutes as returned; the slot engine adds `availability_config.drive_time_buffer_minutes` at read time. `manual` rows are used as entered. |
+| `source` | `drive_time_source` | no | Enum `('google', 'manual')`. Missing rows surface as source `'default'` at the API layer (never stored). |
+| `computed_at` | `timestamptz` | no | `now()` on insert; refreshed on upsert for `source='google'` rows. `source='manual'` rows keep their original timestamp. |
 
-Constraints: composite PK `(from_location_id, to_location_id)`, CHECK `from_location_id <> to_location_id`.
+Constraints: composite PK `(from_location_id, to_location_id)`, CHECK `from_location_id <> to_location_id`, CHECK `minutes >= 0`.
 
 RLS is enabled. Policies TBD.
+
+**Preservation rule:** the recalculate flow (`POST /coach/drive-times/recalculate`) never overwrites `source='manual'` rows. At Google call time it skips any pair with a manual row (so the API isn't billed for a result that would be thrown away) and `persistSuccessfulCells` filters manual pairs out of the upsert as belt-and-suspenders.
 
 ---
 

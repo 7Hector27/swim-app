@@ -79,6 +79,9 @@ const NAMED_POOLS: LessonLocation[] = [
     isActive: true,
     priority: 1,
     isDefaultHomePool: false,
+    approvalStatus: "approved",
+    approvalReason: null,
+    driveTimeFailedAt: null,
   },
 ];
 

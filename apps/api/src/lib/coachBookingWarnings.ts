@@ -1,7 +1,7 @@
 import type { CoachBookingWarnings } from "@swim-app/shared";
 import { isAfterBookingWindow } from "@swim-app/shared";
 import { effectiveHours } from "./effectiveHours";
-import type { availabilityConfig, blockedTimes, travelBufferOverrides } from "../db/schema";
+import type { availabilityConfig, blockedTimes, poolDriveTimes } from "../db/schema";
 import type { mapOverrideRow, mapSeasonRow } from "./availabilityMappers";
 
 export interface ComputeCoachBookingWarningsInput {
@@ -14,7 +14,10 @@ export interface ComputeCoachBookingWarningsInput {
   seasons: ReturnType<typeof mapSeasonRow>[];
   overrides: ReturnType<typeof mapOverrideRow>[];
   blocked: (typeof blockedTimes.$inferSelect)[];
-  buffers: (typeof travelBufferOverrides.$inferSelect)[];
+  // ADR 044: raw rows from pool_drive_times. 'google' rows are stored without
+  // the coach's drive_time_buffer_minutes — this function adds it at read
+  // time. 'manual' rows are used as entered.
+  driveTimes: (typeof poolDriveTimes.$inferSelect)[];
   existingLessons: Array<{ startsAt: Date; durationMinutes: number; locationId: string }>;
 }
 
@@ -41,7 +44,7 @@ export function computeCoachBookingWarnings(
     seasons,
     overrides,
     blocked,
-    buffers,
+    driveTimes,
     existingLessons,
   } = input;
 
@@ -88,10 +91,13 @@ export function computeCoachBookingWarnings(
 
   // travelBufferViolated: another lesson at a different pool is within its
   // configured travel-buffer-minutes window of this slot's start or end.
+  // 'google' rows get driveTimeBufferMinutes added at read time; 'manual'
+  // rows are used as entered; missing pair falls back to the 30-min default.
   const bufferMinutes = (from: string, to: string): number => {
     if (from === to) return 0;
-    const override = buffers.find((row) => row.fromLocationId === from && row.toLocationId === to);
-    return override?.bufferMinutes ?? DEFAULT_BUFFER_MINUTES;
+    const row = driveTimes.find((entry) => entry.fromLocationId === from && entry.toLocationId === to);
+    if (row === undefined) return DEFAULT_BUFFER_MINUTES;
+    return row.source === "google" ? row.minutes + config.driveTimeBufferMinutes : row.minutes;
   };
   const travelBufferViolated = existingLessons.some((row) => {
     if (row.locationId === locationId) return false;

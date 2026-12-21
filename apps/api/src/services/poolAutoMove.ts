@@ -13,8 +13,8 @@ import {
   lessonSwimmers,
   poolClosures,
   poolClosuresYearly,
+  poolDriveTimes,
   swimmers,
-  travelBufferOverrides,
 } from "../db/schema";
 import * as schema from "../db/schema";
 import { mapConfigRow, mapOverrideRow, mapSeasonRow } from "../lib/availabilityMappers";
@@ -210,7 +210,12 @@ interface MoveContext {
     endDay: number;
   }[];
   blockedTimes: { startsAt: Date; endsAt: Date; locationId: string | null }[];
-  bufferOverrides: { fromLocationId: string; toLocationId: string; bufferMinutes: number }[];
+  driveTimes: {
+    fromLocationId: string;
+    toLocationId: string;
+    minutes: number;
+    source: "google" | "manual";
+  }[];
   existingLessons: { startsAt: Date; durationMinutes: number; locationId: string }[];
   config: typeof availabilityConfig.$inferSelect;
   seasons: ReturnType<typeof mapSeasonRow>[];
@@ -234,7 +239,7 @@ async function loadMoveContext(tx: Tx): Promise<MoveContext> {
       tx.select().from(poolClosures),
       tx.select().from(poolClosuresYearly),
       tx.select().from(blockedTimes),
-      tx.select().from(travelBufferOverrides),
+      tx.select().from(poolDriveTimes),
       tx
         .select({
           startsAt: lessons.startsAt,
@@ -270,10 +275,11 @@ async function loadMoveContext(tx: Tx): Promise<MoveContext> {
       endsAt: row.endsAt,
       locationId: row.locationId,
     })),
-    bufferOverrides: bufferRows.map((row) => ({
+    driveTimes: bufferRows.map((row) => ({
       fromLocationId: row.fromLocationId,
       toLocationId: row.toLocationId,
-      bufferMinutes: row.bufferMinutes,
+      minutes: row.minutes,
+      source: row.source,
     })),
     existingLessons: existingLessonRows.filter(
       (row): row is { startsAt: Date; durationMinutes: number; locationId: string } =>
@@ -326,7 +332,7 @@ async function runMove(
           endMonth: rule.endMonth,
           endDay: rule.endDay,
         })),
-      travelBufferOverrides: context.bufferOverrides,
+      driveTimes: context.driveTimes,
       config: mapConfigRow(context.config),
       seasons: context.seasons,
       overrides: context.overrides,

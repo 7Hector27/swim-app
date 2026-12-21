@@ -5,6 +5,16 @@ import { isQuarterHour } from "../lib/quarterHour";
 
 // ── Lesson location ───────────────────────────────────────────────────────────
 
+// ADR 044. 'approved' is the default for coach-created rows and for
+// parent-added rows that auto-qualify (minimum google drive to a shared
+// pool within the coach's max_family_pool_drive_minutes setting).
+// 'pending' is parent-added rows beyond that limit — coach approves on
+// the family page. 'rejected' is visible to the family with the reason
+// but filtered out of the booking resolver. Shared pools are always
+// 'approved' (DB CHECK).
+export const PoolApprovalStatusSchema = z.enum(["approved", "pending", "rejected"]);
+export type PoolApprovalStatus = z.infer<typeof PoolApprovalStatusSchema>;
+
 export const LessonLocationSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -22,6 +32,13 @@ export const LessonLocationSchema = z.object({
   // resolver over the shared top-priority pool on that family's booking
   // flows. At most one active per household (partial unique index).
   isDefaultHomePool: z.boolean(),
+  // ADR 044.
+  approvalStatus: PoolApprovalStatusSchema,
+  approvalReason: z.string().nullable(),
+  // Last drive-time compute failure for this pool (if any). The UI shows
+  // a "Drive times unavailable — retry" chip when set. Cleared on a
+  // successful recompute.
+  driveTimeFailedAt: z.string().datetime({ offset: true }).nullable(),
 });
 export type LessonLocation = z.infer<typeof LessonLocationSchema>;
 
@@ -71,6 +88,60 @@ export const HomePoolHideBlockedBodySchema = z.object({
 });
 export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
 
+// ADR 044 — parent-added home pool routes. The parent POSTs name + address;
+// the server calls Google Routes BEFORE opening the transaction, uses the
+// min drive to any shared pool to decide approval_status, and rejects the
+// create with 422 if Google can't route to the address at all.
+export const CreateParentHomePoolBodySchema = z.object({
+  name: z.string().min(1),
+  address: z.string().min(1),
+  city: z.string().min(1),
+  state: z.string().min(1).max(2).default("CA"),
+  zip: z.string().min(1),
+  isDefault: z.boolean().default(false),
+});
+export type CreateParentHomePoolBody = z.infer<typeof CreateParentHomePoolBodySchema>;
+
+export const ParentHomePoolCreateResponseSchema = z.object({
+  pool: LessonLocationSchema,
+  // Null when no active shared pool exists to measure against (rare — a
+  // fresh install) or when Google skipped the pair. The slot engine
+  // falls back to the 30-min default in that case and the pool stays
+  // pending.
+  driveMinutesToNearestSharedPool: z.number().int().min(0).nullable(),
+});
+export type ParentHomePoolCreateResponse = z.infer<typeof ParentHomePoolCreateResponseSchema>;
+
+// Parents can rename, flip the default flag, and edit the address.
+// Address edits re-run the Google drive-time check + approval decision
+// just like adding a new pool. Name-only edits always go through; an
+// address change is rejected with 409 when upcoming lessons still
+// reference the pool.
+export const PatchParentHomePoolBodySchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    address: z.string().min(1).optional(),
+    city: z.string().min(1).optional(),
+    state: z.string().min(1).max(2).optional(),
+    zip: z.string().min(1).optional(),
+    isDefault: z.boolean().optional(),
+  })
+  .strict();
+export type PatchParentHomePoolBody = z.infer<typeof PatchParentHomePoolBodySchema>;
+
+// Coach approve/reject body (ADR 044). Reject requires a reason that is
+// shown to the family in the rejection email + UI. Approve reason is
+// optional ("looks fine, thanks") — captured in audit log but not emailed.
+export const ApproveParentHomePoolBodySchema = z
+  .object({ reason: z.string().max(500).optional() })
+  .strict();
+export type ApproveParentHomePoolBody = z.infer<typeof ApproveParentHomePoolBodySchema>;
+
+export const RejectParentHomePoolBodySchema = z
+  .object({ reason: z.string().min(1).max(500) })
+  .strict();
+export type RejectParentHomePoolBody = z.infer<typeof RejectParentHomePoolBodySchema>;
+
 export const CreateLocationBodySchema = z.object({
   name: z.string().min(1),
   address: z.string().min(1),
@@ -113,6 +184,13 @@ export const AvailabilityConfigSchema = z.object({
   defaultTeachesDays: z.array(z.number().int().min(1).max(7)),
   defaultStartTime: z.string().regex(/^\d{2}:\d{2}$/),
   defaultEndTime: z.string().regex(/^\d{2}:\d{2}$/),
+  // ADR 044: coach knobs that gate parent-added home pools and shape slot
+  // generation. maxFamilyPoolDriveMinutes compares against the pool's
+  // minimum google-sourced drive time to any active shared pool at create
+  // time. driveTimeBufferMinutes is added to google rows at slot-engine
+  // read time (manual rows are used as entered).
+  maxFamilyPoolDriveMinutes: z.number().int().min(0),
+  driveTimeBufferMinutes: z.number().int().min(0),
 });
 export type AvailabilityConfig = z.infer<typeof AvailabilityConfigSchema>;
 
@@ -124,6 +202,8 @@ export const PatchAvailabilityConfigBodySchema = z
     defaultTeachesDays: z.array(z.number().int().min(1).max(7)).min(1).optional(),
     defaultStartTime: QuarterHourTimeStringSchema.optional(),
     defaultEndTime: QuarterHourTimeStringSchema.optional(),
+    maxFamilyPoolDriveMinutes: z.number().int().min(0).max(240).optional(),
+    driveTimeBufferMinutes: z.number().int().min(0).max(60).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.defaultStartTime !== undefined && data.defaultEndTime !== undefined) {
@@ -376,19 +456,35 @@ export function closureCoversDate(
   return closure.startDate <= dateStr && dateStr <= closure.endDate;
 }
 
-// ── Travel buffer overrides ───────────────────────────────────────────────────
+// ── Pool drive times (ADR 044) ────────────────────────────────────────────────
 
-export const TravelBufferOverrideSchema = z.object({
+// Replaces the pre-ADR-044 travel-buffer schemas. One row per directional pool
+// pair in `pool_drive_times`. 'minutes' is stored verbatim. 'google' rows get
+// the coach's drive_time_buffer_minutes added at slot-engine read time;
+// 'manual' rows are used as entered; missing pair → 30-min default. The API
+// reports effective source as 'google' | 'manual' | 'default' at read time
+// — only 'google' | 'manual' are ever stored.
+export const DriveTimeSourceSchema = z.enum(["google", "manual", "default"]);
+export type DriveTimeSource = z.infer<typeof DriveTimeSourceSchema>;
+
+export const DriveTimeSchema = z.object({
   fromLocationId: z.string().uuid(),
   toLocationId: z.string().uuid(),
-  bufferMinutes: z.number().int().min(0),
+  // Raw minutes as stored for google/manual; synthetic 30 for default rows.
+  minutes: z.number().int().min(0),
+  source: DriveTimeSourceSchema,
+  // Null only for synthetic 'default' read-time rows that have never been
+  // computed; otherwise the row's stored computed_at.
+  computedAt: z.string().datetime({ offset: true }).nullable(),
 });
-export type TravelBufferOverride = z.infer<typeof TravelBufferOverrideSchema>;
+export type DriveTime = z.infer<typeof DriveTimeSchema>;
 
-export const UpsertTravelBufferBodySchema = z.object({
-  bufferMinutes: z.number().int().min(0).max(60),
+// Request body for PUT /coach/drive-times/:fromId/:toId — a manual override.
+// Max 60 matches the old travel buffer limit.
+export const UpsertManualDriveTimeBodySchema = z.object({
+  minutes: z.number().int().min(0).max(60),
 });
-export type UpsertTravelBufferBody = z.infer<typeof UpsertTravelBufferBodySchema>;
+export type UpsertManualDriveTimeBody = z.infer<typeof UpsertManualDriveTimeBodySchema>;
 
 // ── Lessons ───────────────────────────────────────────────────────────────────
 

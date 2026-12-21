@@ -1,6 +1,7 @@
 "use server";
 
 import type {
+  ApproveParentHomePoolBody,
   BalanceHistoryResponse,
   BalanceResponse,
   CashOutBreakdown,
@@ -11,11 +12,13 @@ import type {
   CreateHomePoolBody,
   MarkCashRefundHandledBody,
   PatchHomePoolBody,
+  RejectParentHomePoolBody,
 } from "@swim-app/shared";
 
 import {
   addCoachFamilyLegacyHours,
   adjustCoachFamilyBalance,
+  approveCoachFamilyHomePool,
   createCoachFamilyHomePool,
   deleteCoachFamilyHomePool,
   executeCoachFamilyCashOut,
@@ -26,6 +29,7 @@ import {
   markCashRefundHandled,
   patchCoachFamilyBilling,
   patchCoachFamilyHomePool,
+  rejectCoachFamilyHomePool,
   unhideCoachFamilyHomePool,
   type AdjustBalanceResult,
   type CoachHomePoolHideResult,
@@ -161,6 +165,26 @@ export async function unhideCoachFamilyHomePoolAction(
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
   return unhideCoachFamilyHomePool(t, householdId, poolId);
+}
+
+export async function approveParentHomePoolAction(
+  householdId: string,
+  poolId: string,
+  body: ApproveParentHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return approveCoachFamilyHomePool(t, householdId, poolId, body);
+}
+
+export async function rejectParentHomePoolAction(
+  householdId: string,
+  poolId: string,
+  body: RejectParentHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return rejectCoachFamilyHomePool(t, householdId, poolId, body);
 }
 
 // ── Billing settings + legacy hours (ADR 043) ──────────────────────────

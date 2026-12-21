@@ -22,15 +22,21 @@ import { Router } from "express";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type {
+  ApproveParentHomePoolBody,
   CreateHomePoolBody,
   HomePoolHideBlockedLesson,
   LessonLocation,
   PatchHomePoolBody,
+  RejectParentHomePoolBody,
 } from "@swim-app/shared";
 import {
+  ApproveParentHomePoolBodySchema,
   CreateHomePoolBodySchema,
   PatchHomePoolBodySchema,
+  RejectParentHomePoolBodySchema,
 } from "@swim-app/shared";
+import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHomePoolDecidedOutbox";
+import { getEnv } from "../lib/env";
 import { db } from "../db/client";
 import {
   households,
@@ -42,6 +48,7 @@ import {
 } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { recomputePoolDriveTimes } from "../services/driveTimes/compute";
 
 export const coachHomePoolsRouter = Router();
 
@@ -63,6 +70,9 @@ function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
     isActive: row.isActive,
     priority: row.priority,
     isDefaultHomePool: row.isDefaultHomePool,
+    approvalStatus: row.approvalStatus,
+    approvalReason: row.approvalReason,
+    driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
   };
 }
 
@@ -154,6 +164,11 @@ coachHomePoolsRouter.post(
       return rows[0]!;
     });
 
+    // ADR 044: Google is called AFTER the tx commits. The pool is live
+    // either way; failure just sets drive_time_failed_at so the UI can
+    // offer a retry chip.
+    await recomputePoolDriveTimes(created.id);
+
     res.status(201).json(toApi(created));
   }),
 );
@@ -225,11 +240,30 @@ coachHomePoolsRouter.patch(
         )
         .returning();
 
+      // Audit stores only the field names that actually changed, never
+      // the address values. The current row's address lives in
+      // lesson_locations; the audit log is for structural metadata.
+      const priorRow = existing[0]!;
+      const fieldsChanged: string[] = [];
+      if (body.name !== undefined && body.name !== priorRow.name) fieldsChanged.push("name");
+      const addressFieldChanged =
+        (body.address !== undefined && body.address !== priorRow.address) ||
+        (body.city !== undefined && body.city !== priorRow.city) ||
+        (body.state !== undefined && body.state !== priorRow.state) ||
+        (body.zip !== undefined && body.zip !== priorRow.zip);
+      if (addressFieldChanged) fieldsChanged.push("address");
+      if (
+        body.isDefault !== undefined &&
+        body.isDefault !== priorRow.isDefaultHomePool
+      ) {
+        fieldsChanged.push("isDefault");
+      }
+
       await tx.insert(householdAuditLog).values({
         householdId,
         actorId: req.profile.id,
         action: "home_pool_updated",
-        payload: { poolId, patch: body },
+        payload: { poolId, fieldsChanged },
       });
 
       return rows[0] ?? null;
@@ -238,6 +272,17 @@ coachHomePoolsRouter.patch(
     if (!updated) {
       res.status(404).json({ error: "Not found" });
       return;
+    }
+
+    // ADR 044: any address-shape change invalidates drive-time rows
+    // touching this pool. Name-only / default-flag edits skip Google.
+    const addressChanged =
+      body.address !== undefined ||
+      body.city !== undefined ||
+      body.state !== undefined ||
+      body.zip !== undefined;
+    if (addressChanged) {
+      await recomputePoolDriveTimes(updated.id);
     }
 
     res.json(toApi(updated));
@@ -403,5 +448,178 @@ coachHomePoolsRouter.delete(
       return;
     }
     res.status(204).end();
+  }),
+);
+
+// POST /coach/households/:id/home-pools/:poolId/approve — ADR 044. Flip a
+// 'pending' parent-added home pool to 'approved' (also clears any prior
+// 'rejected' state so Jason can undo a reject). The family gets a
+// `parent_home_pool_decided` email in the same tx as the audit row.
+coachHomePoolsRouter.post(
+  "/households/:id/home-pools/:poolId/approve",
+  validate({ params: HomePoolIdParamsSchema, body: ApproveParentHomePoolBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: householdId, poolId } = req.params as {
+      id: string;
+      poolId: string;
+    };
+    const body = req.body as ApproveParentHomePoolBody;
+
+    if (!(await requireHouseholdExists(householdId))) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const siteUrl = getEnv().siteUrl;
+    const updated = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select()
+        .from(lessonLocations)
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .limit(1);
+      if (!existing[0]) return null;
+
+      const rows = await tx
+        .update(lessonLocations)
+        .set({
+          approvalStatus: "approved",
+          approvalReason: null,
+        })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning();
+
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "parent_home_pool_approved",
+        payload: { poolId, reason: body.reason ?? null },
+      });
+
+      await enqueueParentHomePoolDecidedEmail(tx, {
+        householdId,
+        decision: "approved",
+        poolName: rows[0]!.name,
+        reason: body.reason ?? null,
+        siteUrl,
+      });
+
+      return rows[0] ?? null;
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    // ADR 044: pool landed in 'pending' because the drive-time
+    // compute failed at create time → it has no pool_drive_times
+    // rows and drive_time_failed_at is set. Approving alone would
+    // leave the slot engine falling back to the 30-min default and
+    // the retry chip visible on /coach/pools. Re-run the single-pool
+    // recompute after the tx commits (never inside — ADR 044 keeps
+    // Google I/O off the hot txn path). Scope by the failure flag
+    // so pools approved for the "beyond the limit" reason (rows
+    // already exist) don't pay for a redundant matrix call. Re-read
+    // the pool after recompute so the response reflects the fresh
+    // driveTimeFailedAt state (recomputePoolDriveTimes clears the
+    // flag on success).
+    if (updated.driveTimeFailedAt !== null) {
+      await recomputePoolDriveTimes(updated.id);
+      const refreshedRows = await db
+        .select()
+        .from(lessonLocations)
+        .where(eq(lessonLocations.id, updated.id))
+        .limit(1);
+      if (refreshedRows[0]) {
+        res.json(toApi(refreshedRows[0]));
+        return;
+      }
+    }
+
+    res.json(toApi(updated));
+  }),
+);
+
+// POST /coach/households/:id/home-pools/:poolId/reject — flip to 'rejected'
+// with a required reason. Family gets the same email event with
+// decision='rejected' + the reason verbatim.
+coachHomePoolsRouter.post(
+  "/households/:id/home-pools/:poolId/reject",
+  validate({ params: HomePoolIdParamsSchema, body: RejectParentHomePoolBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id: householdId, poolId } = req.params as {
+      id: string;
+      poolId: string;
+    };
+    const body = req.body as RejectParentHomePoolBody;
+
+    if (!(await requireHouseholdExists(householdId))) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const siteUrl = getEnv().siteUrl;
+    const updated = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select()
+        .from(lessonLocations)
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .limit(1);
+      if (!existing[0]) return null;
+
+      const rows = await tx
+        .update(lessonLocations)
+        .set({
+          approvalStatus: "rejected",
+          approvalReason: body.reason,
+          // A rejected pool should not be the family's default anymore.
+          isDefaultHomePool: false,
+        })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning();
+
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "parent_home_pool_rejected",
+        payload: { poolId, reason: body.reason },
+      });
+
+      await enqueueParentHomePoolDecidedEmail(tx, {
+        householdId,
+        decision: "rejected",
+        poolName: rows[0]!.name,
+        reason: body.reason,
+        siteUrl,
+      });
+
+      return rows[0] ?? null;
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json(toApi(updated));
   }),
 );

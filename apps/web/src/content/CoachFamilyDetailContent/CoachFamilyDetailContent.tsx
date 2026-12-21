@@ -19,6 +19,7 @@ import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
 import InlineError from "@/components/InlineError";
 import { formatDollars } from "@/lib/formatDollars";
 import {
+  approveParentHomePoolAction,
   createCoachFamilyHomePoolAction,
   executeCashOutAction,
   fetchCashOutPreviewAction,
@@ -27,6 +28,7 @@ import {
   markCashRefundHandledAction,
   patchCoachFamilyHomePoolAction,
   refreshFamilyBalanceAction,
+  rejectParentHomePoolAction,
   submitCoachAdjustmentAction,
   unhideCoachFamilyHomePoolAction,
 } from "./actions";
@@ -134,6 +136,16 @@ export default function CoachFamilyDetailContent(props: Props) {
     { poolName: string; blocked: HomePoolHideBlockedBody } | null
   >(null);
   const [homePoolError, setHomePoolError] = useState<string | null>(null);
+  const [decisionDialog, setDecisionDialog] = useState<
+    | {
+        mode: "approve" | "reject";
+        pool: LessonLocation;
+        reason: string;
+        submitting: boolean;
+        errorMessage: string | null;
+      }
+    | null
+  >(null);
 
   const activeHomePools = homePools.filter((pool) => pool.isActive);
   const hiddenHomePools = homePools.filter((pool) => !pool.isActive);
@@ -215,6 +227,61 @@ export default function CoachFamilyDetailContent(props: Props) {
       return;
     }
     setHomePoolError(result.message);
+  }
+
+  function openDecision(mode: "approve" | "reject", pool: LessonLocation) {
+    setDecisionDialog({
+      mode,
+      pool,
+      reason: "",
+      submitting: false,
+      errorMessage: null,
+    });
+  }
+
+  function closeDecision() {
+    if (decisionDialog?.submitting) return;
+    setDecisionDialog(null);
+  }
+
+  async function submitDecision() {
+    if (!decisionDialog) return;
+    const { mode, pool, reason } = decisionDialog;
+    const trimmed = reason.trim();
+    if (mode === "reject" && trimmed.length === 0) {
+      setDecisionDialog({
+        ...decisionDialog,
+        errorMessage: "A reason is required.",
+      });
+      return;
+    }
+    setDecisionDialog({
+      ...decisionDialog,
+      submitting: true,
+      errorMessage: null,
+    });
+    const result =
+      mode === "approve"
+        ? await approveParentHomePoolAction(
+            props.householdId,
+            pool.id,
+            trimmed.length > 0 ? { reason: trimmed } : {},
+          )
+        : await rejectParentHomePoolAction(props.householdId, pool.id, {
+            reason: trimmed,
+          });
+    if (result.kind !== "ok") {
+      setDecisionDialog({
+        ...decisionDialog,
+        submitting: false,
+        errorMessage: result.message,
+      });
+      return;
+    }
+    setHomePools((prev) =>
+      prev.map((row) => (row.id === result.data.id ? result.data : row)),
+    );
+    setDecisionDialog(null);
   }
 
   async function handleUnhidePool(pool: LessonLocation) {
@@ -535,38 +602,89 @@ export default function CoachFamilyDetailContent(props: Props) {
             {activeHomePools.map((pool) => (
               <li
                 key={pool.id}
-                className="flex items-center justify-between gap-3 px-4 py-3"
+                className="flex flex-col gap-2 px-4 py-3"
+                data-testid="family-home-pool-row"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-text truncate flex items-center gap-2">
-                    {pool.name}
-                    {pool.isDefaultHomePool && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
-                        Default
-                      </span>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-text truncate flex items-center gap-2 flex-wrap">
+                      {pool.name}
+                      {pool.isDefaultHomePool && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
+                          Default
+                        </span>
+                      )}
+                      {pool.approvalStatus === "pending" && (
+                        <span
+                          className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
+                          data-testid="family-home-pool-pending-chip"
+                        >
+                          Pending your approval
+                        </span>
+                      )}
+                      {pool.approvalStatus === "rejected" && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger">
+                          Rejected
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-text-secondary truncate">
+                      {pool.address}, {pool.city}, {pool.state} {pool.zip}
+                    </p>
+                    {pool.approvalStatus === "rejected" &&
+                      pool.approvalReason !== null && (
+                        <p className="text-xs text-text-secondary mt-1">
+                          Reason: {pool.approvalReason}
+                        </p>
+                      )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                    {pool.approvalStatus === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openDecision("approve", pool)}
+                          data-testid="family-home-pool-approve"
+                          className="min-h-[36px] px-3 rounded-full bg-accent text-on-accent text-xs font-bold"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDecision("reject", pool)}
+                          data-testid="family-home-pool-reject"
+                          className="min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-bold"
+                        >
+                          Reject
+                        </button>
+                      </>
                     )}
-                  </p>
-                  <p className="text-xs text-text-secondary truncate">
-                    {pool.address}, {pool.city}, {pool.state} {pool.zip}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setHomePoolDialog({ mode: "edit", pool })}
-                    data-testid="family-home-pools-edit"
-                    className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleHidePool(pool)}
-                    data-testid="family-home-pools-hide"
-                    className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
-                  >
-                    Hide
-                  </button>
+                    {pool.approvalStatus === "rejected" && (
+                      <button
+                        type="button"
+                        onClick={() => openDecision("approve", pool)}
+                        className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                      >
+                        Approve
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setHomePoolDialog({ mode: "edit", pool })}
+                      data-testid="family-home-pools-edit"
+                      className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleHidePool(pool)}
+                      data-testid="family-home-pools-hide"
+                      className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                    >
+                      Hide
+                    </button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -704,6 +822,116 @@ export default function CoachFamilyDetailContent(props: Props) {
         blocked={hideBlocked?.blocked ?? null}
         onClose={() => setHideBlocked(null)}
       />
+
+      {decisionDialog && (
+        <DecisionDialog
+          mode={decisionDialog.mode}
+          poolName={decisionDialog.pool.name}
+          reason={decisionDialog.reason}
+          submitting={decisionDialog.submitting}
+          errorMessage={decisionDialog.errorMessage}
+          onReasonChange={(reason) =>
+            setDecisionDialog((prev) =>
+              prev === null ? prev : { ...prev, reason, errorMessage: null },
+            )
+          }
+          onConfirm={submitDecision}
+          onClose={closeDecision}
+        />
+      )}
+    </div>
+  );
+}
+
+interface DecisionDialogProps {
+  mode: "approve" | "reject";
+  poolName: string;
+  reason: string;
+  submitting: boolean;
+  errorMessage: string | null;
+  onReasonChange: (reason: string) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+function DecisionDialog({
+  mode,
+  poolName,
+  reason,
+  submitting,
+  errorMessage,
+  onReasonChange,
+  onConfirm,
+  onClose,
+}: DecisionDialogProps) {
+  const isApprove = mode === "approve";
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pool-decision-title"
+      data-testid="family-home-pool-decision-modal"
+    >
+      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+        <h2
+          id="pool-decision-title"
+          className="font-heading text-xl text-heading"
+        >
+          {isApprove ? "Approve home pool" : "Reject home pool"}
+        </h2>
+        <p className="text-sm text-text-secondary">
+          {isApprove
+            ? `Approving ${poolName} will make it bookable right away. The family will be notified.`
+            : `Rejecting ${poolName} will hide it from booking. The family will see your reason.`}
+        </p>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-secondary">
+            {isApprove ? "Note (optional)" : "Reason (required)"}
+          </span>
+          <textarea
+            value={reason}
+            onChange={(event) => onReasonChange(event.target.value)}
+            rows={3}
+            maxLength={500}
+            data-testid="family-home-pool-decision-reason"
+            placeholder={
+              isApprove
+                ? "Jotted down for your own records."
+                : "Shown to the family verbatim."
+            }
+            className="px-3 py-2 rounded border border-border bg-background text-text placeholder:text-text-secondary resize-none"
+          />
+        </label>
+        {errorMessage !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {errorMessage}
+          </p>
+        )}
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={submitting}
+            data-testid="family-home-pool-decision-confirm"
+            className={`min-h-[44px] px-4 rounded-full font-bold disabled:opacity-60 ${
+              isApprove
+                ? "bg-accent text-on-accent"
+                : "border border-danger text-danger"
+            }`}
+          >
+            {submitting ? "Saving…" : isApprove ? "Approve" : "Reject"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

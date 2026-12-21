@@ -1,6 +1,21 @@
 import { cache } from "react";
 
-import { HouseholdResponseSchema, ListInviteResponseSchema, type HouseholdResponse, type PendingInvite } from "@swim-app/shared";
+import {
+  HomePoolHideBlockedBodySchema,
+  HouseholdResponseSchema,
+  LessonLocationSchema,
+  ListInviteResponseSchema,
+  ParentHomePoolCreateResponseSchema,
+  type CreateParentHomePoolBody,
+  type HomePoolHideBlockedBody,
+  type HouseholdResponse,
+  type LessonLocation,
+  type ParentHomePoolCreateResponse,
+  type PatchParentHomePoolBody,
+  type PendingInvite,
+} from "@swim-app/shared";
+
+import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
 
 // Discriminates "parent has no household yet" (403 from the API, which is
 // how `requireHouseholdMember` signals unenrolled parents) from a load
@@ -31,6 +46,157 @@ export const fetchHousehold = cache(async function fetchHousehold(
     return { ok: false, status: 0 };
   }
 });
+
+export async function fetchParentHomePools(
+  accessToken: string,
+): Promise<LoadResult<LessonLocation[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/households/me/home-pools`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
+    );
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = LessonLocationSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export type CreateParentHomePoolResult =
+  | { kind: "ok"; data: ParentHomePoolCreateResponse }
+  | { kind: "not_routable" }
+  | { kind: "error"; message: string };
+
+export async function createParentHomePool(
+  accessToken: string,
+  body: CreateParentHomePoolBody,
+): Promise<CreateParentHomePoolResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/households/me/home-pools`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+  if (response.status === 201) {
+    const parsed = ParentHomePoolCreateResponseSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+    if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+    return { kind: "ok", data: parsed.data };
+  }
+  if (response.status === 422) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error === "address_not_routable") return { kind: "not_routable" };
+  }
+  return { kind: "error", message: "Could not add the pool. Please try again." };
+}
+
+export type PatchParentHomePoolResult =
+  | { kind: "ok"; data: LessonLocation }
+  | { kind: "not_routable" }
+  | { kind: "blocked_by_lessons"; blocked: HomePoolHideBlockedBody }
+  | { kind: "not_found" }
+  | { kind: "error"; message: string };
+
+export async function patchParentHomePool(
+  accessToken: string,
+  poolId: string,
+  body: PatchParentHomePoolBody,
+): Promise<PatchParentHomePoolResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/households/me/home-pools/${poolId}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+  if (response.status === 200) {
+    const parsed = LessonLocationSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+    return { kind: "ok", data: parsed.data };
+  }
+  if (response.status === 404) return { kind: "not_found" };
+  if (response.status === 409) {
+    // Both the hide 409 and the address-change 409 ship the same
+    // {error, lessons[]} envelope; the error code differs. Read the
+    // body once (Response.json() can only be consumed once), then
+    // accept either code.
+    const raw = (await response.json().catch(() => null)) as
+      | { error?: string; lessons?: unknown }
+      | null;
+    if (
+      raw !== null &&
+      (raw.error === "home_pool_hide_blocked" ||
+        raw.error === "home_pool_address_change_blocked")
+    ) {
+      const parsed = HomePoolHideBlockedBodySchema.safeParse({
+        error: "home_pool_hide_blocked",
+        lessons: raw.lessons,
+      });
+      if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
+    }
+    return { kind: "error", message: "This pool has upcoming lessons. Reschedule or cancel them first, or ask Coach Jason." };
+  }
+  if (response.status === 422) {
+    const raw = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (raw?.error === "address_not_routable") return { kind: "not_routable" };
+  }
+  return { kind: "error", message: "Could not save the change. Please try again." };
+}
+
+export type DeleteParentHomePoolResult =
+  | { kind: "ok" }
+  | { kind: "blocked_by_lessons"; blocked: HomePoolHideBlockedBody }
+  | { kind: "not_found" }
+  | { kind: "error"; message: string };
+
+export async function deleteParentHomePool(
+  accessToken: string,
+  poolId: string,
+): Promise<DeleteParentHomePoolResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/households/me/home-pools/${poolId}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+  if (response.status === 204) return { kind: "ok" };
+  if (response.status === 404) return { kind: "not_found" };
+  if (response.status === 409) {
+    const parsed = HomePoolHideBlockedBodySchema.safeParse(await response.json().catch(() => null));
+    if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
+    return { kind: "error", message: "This pool has upcoming lessons. Reschedule or cancel them first, or ask Coach Jason." };
+  }
+  return { kind: "error", message: "Could not delete the pool. Please try again." };
+}
 
 export async function fetchPendingInvite(accessToken: string): Promise<PendingInvite | null> {
   try {

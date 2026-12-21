@@ -38,6 +38,7 @@ import type { BalanceAdjustedEmailPayload } from "./balanceAdjustedTypes";
 import type { BalanceCashedOutEmailPayload } from "./balanceCashedOutTypes";
 import type { BalanceFundedEmailPayload } from "./balanceFundedTypes";
 import type { CoachLinkedSwimmerEmailPayload } from "./coachLinkedSwimmerTypes";
+import type { ParentHomePoolDecidedEmailPayload } from "./parentHomePoolDecidedTypes";
 import type { PasswordChangedEmailPayload } from "./passwordChangedTypes";
 import { formatMoneyCents } from "./templates/shared/copyHelpers";
 import Batch from "./templates/Batch";
@@ -149,6 +150,8 @@ export async function sendLessonEmailOutboxRow(outboxId: string): Promise<void> 
       await sendPasswordChangedInner(outboxId);
     } else if (row.event === "coach_linked_swimmer") {
       await sendCoachLinkedSwimmerInner(outboxId);
+    } else if (row.event === "parent_home_pool_decided") {
+      await sendParentHomePoolDecidedInner(outboxId);
     } else if (row.lessonId !== null) {
       await sendInner(outboxId);
     } else if (row.batchId !== null) {
@@ -2014,4 +2017,128 @@ export function redactEmails(input: string): string {
 export function shortError(err: unknown): string {
   const raw = err instanceof Error ? `${err.name}:${err.message}` : String(err);
   return redactEmails(raw).slice(0, 200);
+}
+
+// ── parent_home_pool_decided sender (ADR 044) ───────────────────────────────
+// Text-only email for v1 — the React Email template can land in a
+// follow-up. Rejection emails include the coach-supplied reason so the
+// family understands the decision.
+
+interface ClaimedParentHomePoolDecidedRow {
+  id: string;
+  recipientProfileIds: string[];
+  payload: ParentHomePoolDecidedEmailPayload;
+  attempts: number;
+}
+
+async function claimParentHomePoolDecidedRow(
+  outboxId: string,
+): Promise<ClaimedParentHomePoolDecidedRow | null> {
+  const nowAtClaim = new Date();
+  return await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: lessonEmailOutbox.id,
+        recipientProfileIds: lessonEmailOutbox.recipientProfileIds,
+        payload: lessonEmailOutbox.payload,
+        attempts: lessonEmailOutbox.attempts,
+      })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.id, outboxId),
+          eq(lessonEmailOutbox.event, "parent_home_pool_decided"),
+          or(
+            inArray(lessonEmailOutbox.status, ["pending", "failed"]),
+            and(
+              eq(lessonEmailOutbox.status, "sending"),
+              lt(lessonEmailOutbox.claimedUntil, nowAtClaim),
+            ),
+          ),
+        ),
+      )
+      .for("update", { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    const leaseUntil = new Date(Date.now() + CLAIM_LEASE_MS);
+    await tx
+      .update(lessonEmailOutbox)
+      .set({
+        status: "sending",
+        claimedUntil: leaseUntil,
+        lastAttemptAt: new Date(),
+      })
+      .where(eq(lessonEmailOutbox.id, outboxId));
+    return {
+      id: row.id,
+      recipientProfileIds: row.recipientProfileIds,
+      payload: row.payload as ParentHomePoolDecidedEmailPayload,
+      attempts: row.attempts,
+    };
+  });
+}
+
+async function sendParentHomePoolDecidedInner(outboxId: string): Promise<void> {
+  const transport = getTransport();
+  if (!transport) {
+    await finalizeSkipped(outboxId, "transport_not_configured");
+    return;
+  }
+  const claimed = await claimParentHomePoolDecidedRow(outboxId);
+  if (!claimed) return;
+
+  const deliverable = await resolveRecipients(claimed.recipientProfileIds);
+  if (deliverable.length === 0) {
+    await finalizeSkipped(outboxId, "no_deliverable_recipients");
+    log.info({ outboxId }, "parent_home_pool_decided email skipped (no deliverable recipients)");
+    return;
+  }
+
+  const { decision, poolName, reason, deepLink, coachFirstName } = claimed.payload;
+  const subject =
+    decision === "approved"
+      ? `Your home pool "${poolName}" is approved`
+      : `Your home pool "${poolName}" was not approved`;
+  const signoff = coachFirstName ? `Thanks,\n${coachFirstName}` : "Thanks";
+  const reasonLine = reason ? `\nReason: ${reason}\n` : "";
+  const bodyLine =
+    decision === "approved"
+      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.${reasonLine}`
+      : `Your home pool "${poolName}" was not approved.${reasonLine}You can review the details and add a different pool from your account.`;
+  const text = `${bodyLine}\n\nManage your pools: ${deepLink}\n\n${signoff}\n`;
+
+  const emailEnv = getEnv().email!;
+  const result = await transport.send({
+    from: emailEnv.from,
+    replyTo: emailEnv.replyTo,
+    to: deliverable,
+    subject,
+    text,
+    idempotencyKey: outboxId,
+  });
+
+  if (result.ok) {
+    await finalizeSent(outboxId, result.providerMessageId);
+    log.info(
+      {
+        outboxId,
+        attempts: claimed.attempts + 1,
+        transport: emailEnv.transport,
+        decision,
+      },
+      "parent_home_pool_decided email sent",
+    );
+    return;
+  }
+  await finalizeFailed(outboxId, result.error?.kind ?? "unexpected", result.errorMessage);
+  log.warn(
+    {
+      outboxId,
+      transport: emailEnv.transport,
+      attempts: claimed.attempts + 1,
+      errorKind: result.error?.kind,
+    },
+    "parent_home_pool_decided email send failed",
+  );
 }

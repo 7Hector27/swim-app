@@ -66,6 +66,9 @@ const locations: LessonLocation[] = [
     isActive: true,
     priority: 999,
     isDefaultHomePool: false,
+    approvalStatus: "approved",
+    approvalReason: null,
+    driveTimeFailedAt: null,
   },
 ];
 

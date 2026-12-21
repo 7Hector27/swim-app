@@ -13,6 +13,7 @@ import {
   HouseholdBillingSummarySchema,
   LessonLocationSchema,
   NeedsManualRefundListResponseSchema,
+  type ApproveParentHomePoolBody,
   type BalanceHistoryResponse,
   type BalanceResponse,
   type CashOutBreakdown,
@@ -34,6 +35,7 @@ import {
   type MarkCashRefundHandledBody,
   type NeedsManualRefundListResponse,
   type PatchHomePoolBody,
+  type RejectParentHomePoolBody,
 } from "@swim-app/shared";
 
 import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
@@ -496,6 +498,68 @@ export async function deleteCoachFamilyHomePool(
   }
   if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
   return { kind: "error", message: "Could not hide the pool. Please try again." };
+}
+
+// ── Approve / reject parent-added home pool (ADR 044) ──────────────────
+
+export async function approveCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+  body: ApproveParentHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}/approve`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 200) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+    return { kind: "error", message: "Could not approve the pool. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+}
+
+export async function rejectCoachFamilyHomePool(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+  body: RejectParentHomePoolBody,
+): Promise<CoachHomePoolMutationResult> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}/reject`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    if (response.status === 200) {
+      const parsed = LessonLocationSchema.safeParse(await response.json());
+      if (!parsed.success) return { kind: "error", message: "Unexpected response shape." };
+      return { kind: "ok", data: parsed.data };
+    }
+    if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+    return { kind: "error", message: "Could not reject the pool. Please try again." };
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
 }
 
 // ── Billing settings (ADR 043) ──────────────────────────────────────────

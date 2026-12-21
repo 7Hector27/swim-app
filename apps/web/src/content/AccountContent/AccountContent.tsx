@@ -58,6 +58,9 @@ export default function AccountContent({
   // The link is a scrollspy anchor on this page, then the Balance card's
   // body is a single CTA that navigates out.
   const showBalance = profile.role === "parent";
+  // ADR 044: parents can add their own home pool. Coaches manage pools
+  // through /coach/pools and /coach/families.
+  const showPools = profile.role === "parent";
 
   // Only list sections the role actually sees — no placeholder entries for
   // features the current role can't touch.
@@ -65,6 +68,7 @@ export default function AccountContent({
     { id: "profile", label: "Profile" },
   ];
   if (showBalance) navItems.push({ id: "balance", label: "Balance" });
+  if (showPools) navItems.push({ id: "pools", label: "Home pools" });
   if (showCalendarCard) navItems.push({ id: "calendar", label: "Calendar" });
   if (showNotifications) navItems.push({ id: "notifications", label: "Notifications" });
   navItems.push({ id: "security", label: "Security" });
@@ -130,6 +134,33 @@ export default function AccountContent({
                       className="inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 bg-button-primary-background text-button-primary-text"
                     >
                       Open balance
+                    </a>
+                  </div>
+                </section>
+              )}
+
+              {showPools && (
+                <section
+                  id="pools"
+                  aria-labelledby="account-pools-heading"
+                  className="flex flex-col gap-3 rounded-card border border-border p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
+                >
+                  <h2
+                    id="account-pools-heading"
+                    className="font-heading text-xl text-heading"
+                  >
+                    Home pools
+                  </h2>
+                  <p className="text-text-secondary">
+                    Add a pool near you. Jason reviews pools that are far from
+                    his named pools before they go live.
+                  </p>
+                  <div>
+                    <a
+                      href="/account/pools"
+                      className="inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 bg-button-primary-background text-button-primary-text"
+                    >
+                      Manage home pools
                     </a>
                   </div>
                 </section>

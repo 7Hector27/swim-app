@@ -148,6 +148,8 @@ const configRow = {
   defaultTeachesDays: [2, 3, 4, 5],
   defaultStartTime: "16:00:00",
   defaultEndTime: "20:00:00",
+  maxFamilyPoolDriveMinutes: 30,
+  driveTimeBufferMinutes: 10,
 };
 
 // School-year season covering Mon–Fri with 16:30 start, 19:30 end LA time.

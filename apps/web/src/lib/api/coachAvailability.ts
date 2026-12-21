@@ -4,6 +4,7 @@ import {
   AvailabilityPreviewResponseSchema,
   BlockedTimeSchema,
   CopyNextYearResponseSchema,
+  DriveTimeSchema,
   LessonLocationSchema,
   OverrideDeleteResponseSchema,
   OverrideMutationResponseSchema,
@@ -29,6 +30,7 @@ import {
   type CreatePoolClosureBody,
   type CreatePoolClosureYearlyBody,
   type CreateSeasonBody,
+  type DriveTime,
   type LessonLocation,
   type OverrideDeleteResponse,
   type OverrideMutationResponse,
@@ -49,6 +51,7 @@ import {
   type SeasonDeleteResponse,
   type SeasonMutationResponse,
   type SeasonWithIsCurrent,
+  type UpsertManualDriveTimeBody,
 } from "@swim-app/shared";
 
 import { z } from "zod";
@@ -723,6 +726,141 @@ export async function autoMoveLesson(
   } catch {
     return { ok: false, status: 0 };
   }
+}
+
+// ── Drive times (ADR 044) ────────────────────────────────────────────────────
+
+export async function fetchDriveTimes(
+  accessToken: string,
+): Promise<LoadResult<DriveTime[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/drive-times`,
+      { headers: authHeaders(accessToken), cache: "no-store" },
+    );
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = DriveTimeSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+// Returns every active approved pool — shared AND parent-added home
+// pools. Powers the coach drive-times table so Jason can see pair
+// labels + per-pool retry chips for home pools, not just the shared
+// three. GET /coach/locations stays shared-only for the rest of the
+// Pools page.
+export async function fetchCoachPoolRoster(
+  accessToken: string,
+): Promise<LoadResult<LessonLocation[]>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/pool-roster`,
+      { headers: authHeaders(accessToken), cache: "no-store" },
+    );
+    if (!response.ok) return loadError("server");
+    const body: unknown = await response.json();
+    const parsed = LessonLocationSchema.array().safeParse(body);
+    if (!parsed.success) return loadError("schema");
+    return loadOk(parsed.data);
+  } catch {
+    return loadError("network");
+  }
+}
+
+export async function upsertManualDriveTime(
+  accessToken: string,
+  fromId: string,
+  toId: string,
+  body: UpsertManualDriveTimeBody,
+): Promise<ApiResult<DriveTime>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/drive-times/${fromId}/${toId}`,
+      {
+        method: "PUT",
+        headers: authHeaders(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) return { ok: false, ...(await parseError(response)) };
+    const data: unknown = await response.json();
+    const parsed = DriveTimeSchema.safeParse(data);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function deleteManualDriveTime(
+  accessToken: string,
+  fromId: string,
+  toId: string,
+): Promise<ApiResult<Record<string, never>>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/drive-times/${fromId}/${toId}`,
+      { method: "DELETE", headers: authHeaders(accessToken) },
+    );
+    if (response.status === 204) return { ok: true, data: {} };
+    return { ok: false, ...(await parseError(response)) };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export interface RecalculateDriveTimesResponse {
+  computed: boolean;
+  cellCount: number;
+}
+
+// Thicker return type for recalculate so the UI can surface the real
+// reason + Google's error message (parsed out of the 502 body) in the
+// toast. The generic parseError only pulls `code` and drops `detail`.
+export type RecalculateDriveTimesResult =
+  | { ok: true; data: RecalculateDriveTimesResponse }
+  | { ok: false; status: number; code?: string; reason?: string; detail?: string };
+
+export async function recalculateDriveTimes(
+  accessToken: string,
+): Promise<RecalculateDriveTimesResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/drive-times/recalculate`,
+      { method: "POST", headers: authHeaders(accessToken) },
+    );
+  } catch {
+    return { ok: false, status: 0 };
+  }
+  if (!response.ok) {
+    try {
+      const body = (await response.json()) as {
+        error?: unknown;
+        reason?: unknown;
+        detail?: unknown;
+      } | null;
+      return {
+        ok: false,
+        status: response.status,
+        ...(typeof body?.error === "string" && { code: body.error }),
+        ...(typeof body?.reason === "string" && { reason: body.reason }),
+        ...(typeof body?.detail === "string" && body.detail.length > 0 && { detail: body.detail }),
+      };
+    } catch {
+      return { ok: false, status: response.status };
+    }
+  }
+  const data: unknown = await response.json();
+  const parsed = z
+    .object({ computed: z.boolean(), cellCount: z.number().int().min(0) })
+    .safeParse(data);
+  if (!parsed.success) return { ok: false, status: 500 };
+  return { ok: true, data: parsed.data };
 }
 
 // ── Week preview ─────────────────────────────────────────────────────────────

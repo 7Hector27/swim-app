@@ -1,0 +1,739 @@
+// Parent-facing CRUD for a family's own home pools (ADR 044).
+//
+// Parents can add, rename, edit the address of, and hide their own home
+// pools. Add works like this:
+//   1. Call Google Routes BEFORE opening the transaction to confirm the
+//      address is routable and to collect drive times to every active
+//      pool (shared + other home). If Google can't route to the address,
+//      reject the create with 422 and never insert a row.
+//   2. Pre-generate the pool id, open one transaction that inserts the
+//      pool, the directional drive-time rows, the audit log entry, and
+//      the coach's bell-row notification.
+//   3. Compare min drive to any shared pool vs
+//      availability_config.max_family_pool_drive_minutes. Within the
+//      limit → approval_status='approved' + the notification carries
+//      status='auto_approved'. Beyond it → 'pending' and
+//      status='pending'. Google unreachable → pending + drive-time
+//      failure flag + coach notified (never a 502 to the parent).
+//
+// Address edits run the same Google + approval flow as add but are
+// rejected with 409 home_pool_address_change_blocked when the pool
+// still has upcoming lessons (parent reschedules or cancels first).
+// Renames are always allowed. Delete soft-deletes with the same 409
+// pattern when upcoming lessons exist.
+
+import { randomUUID } from "crypto";
+import { Router } from "express";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { z } from "zod";
+import type {
+  CreateParentHomePoolBody,
+  HomePoolHideBlockedLesson,
+  LessonLocation,
+  ParentHomePoolCreateResponse,
+  PatchParentHomePoolBody,
+} from "@swim-app/shared";
+import {
+  CreateParentHomePoolBodySchema,
+  PatchParentHomePoolBodySchema,
+} from "@swim-app/shared";
+import { db } from "../db/client";
+import {
+  availabilityConfig,
+  coachNotifications,
+  householdAuditLog,
+  lessonLocations,
+  lessons,
+  lessonSwimmers,
+  poolDriveTimes,
+  profiles,
+  swimmers,
+} from "../db/schema";
+import { requireUser } from "../middleware/requireUser";
+import { requireParent } from "../middleware/requireParent";
+import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
+import { requireHouseholdRole } from "../middleware/requireHouseholdRole";
+import { validate } from "../middleware/validate";
+import { asyncHandler } from "../middleware/asyncHandler";
+import { getDriveTimeService } from "../services/driveTimes";
+import type { MatrixCell } from "../services/driveTimes/types";
+
+export const parentHomePoolsRouter = Router();
+
+const PoolIdParamsSchema = z.object({ poolId: z.string().uuid() });
+
+function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
+  return {
+    id: row.id,
+    name: row.name,
+    address: row.address,
+    city: row.city,
+    state: row.state,
+    zip: row.zip,
+    isHomePool: row.householdId !== null,
+    isActive: row.isActive,
+    priority: row.priority,
+    isDefaultHomePool: row.isDefaultHomePool,
+    approvalStatus: row.approvalStatus,
+    approvalReason: row.approvalReason,
+    driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
+  };
+}
+
+// Pending/approved upcoming lessons at `poolId` grouped as the 409
+// payload shape used by both PATCH (address change) and DELETE. Empty
+// array when the pool is free to edit or hide.
+async function loadBlockingLessons(poolId: string): Promise<HomePoolHideBlockedLesson[]> {
+  const now = new Date();
+  const rows = await db
+    .select({
+      id: lessons.id,
+      startsAt: lessons.startsAt,
+      swimmerFirstName: swimmers.firstName,
+    })
+    .from(lessons)
+    .innerJoin(lessonSwimmers, eq(lessonSwimmers.lessonId, lessons.id))
+    .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
+    .where(
+      and(
+        eq(lessons.locationId, poolId),
+        gte(lessons.startsAt, now),
+        inArray(lessons.status, ["pending", "approved"]),
+      ),
+    );
+  if (rows.length === 0) return [];
+  const grouped = new Map<string, HomePoolHideBlockedLesson>();
+  for (const row of rows) {
+    const current = grouped.get(row.id);
+    if (current) {
+      current.swimmerFirstNames.push(row.swimmerFirstName);
+      continue;
+    }
+    grouped.set(row.id, {
+      lessonId: row.id,
+      startsAt: row.startsAt.toISOString(),
+      swimmerFirstNames: [row.swimmerFirstName],
+    });
+  }
+  return Array.from(grouped.values());
+}
+
+// GET /households/me/home-pools — list of this family's own home pools.
+parentHomePoolsRouter.get(
+  "/households/me/home-pools",
+  requireUser,
+  requireParent,
+  requireHouseholdMember,
+  validate({}),
+  asyncHandler(async (req, res) => {
+    const householdId = req.householdId!;
+    const rows = await db
+      .select()
+      .from(lessonLocations)
+      .where(eq(lessonLocations.householdId, householdId))
+      .orderBy(desc(lessonLocations.isActive));
+    res.json(rows.map(toApi));
+  }),
+);
+
+// POST /households/me/home-pools — add a home pool for this family. Owner
+// or manager only — viewers can see pools but can't add them.
+parentHomePoolsRouter.post(
+  "/households/me/home-pools",
+  requireUser,
+  requireParent,
+  requireHouseholdMember,
+  requireHouseholdRole("manager"),
+  validate({ body: CreateParentHomePoolBodySchema }),
+  asyncHandler(async (req, res) => {
+    const householdId = req.householdId!;
+    const body = req.body as CreateParentHomePoolBody;
+
+    // Step 1: Load the drive-time budget (coach setting) and every
+    // currently active pool so we can call Google OUTSIDE the tx.
+    const [configRow, activePools] = await Promise.all([
+      db.select().from(availabilityConfig).limit(1),
+      db
+        .select({
+          id: lessonLocations.id,
+          address: lessonLocations.address,
+          city: lessonLocations.city,
+          state: lessonLocations.state,
+          zip: lessonLocations.zip,
+          householdId: lessonLocations.householdId,
+        })
+        .from(lessonLocations)
+        .where(eq(lessonLocations.isActive, true)),
+    ]);
+    const config = configRow[0];
+    if (!config) {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+
+    // Step 2: Call Google Routes with the new pool as a brand-new
+    // waypoint. Pre-generate its UUID so the matrix result keys line up
+    // with the row we'll insert in step 3.
+    const newPoolId = randomUUID();
+    const newPoolWaypoint = {
+      id: newPoolId,
+      address: `${body.address}, ${body.city}, ${body.state} ${body.zip}`,
+    };
+    const otherWaypoints = activePools.map((pool) => ({
+      id: pool.id,
+      address: `${pool.address}, ${pool.city}, ${pool.state} ${pool.zip}`,
+    }));
+    const sharedPoolIds = new Set(
+      activePools.filter((pool) => pool.householdId === null).map((pool) => pool.id),
+    );
+
+    const service = getDriveTimeService();
+    const outbound = otherWaypoints.length === 0
+      ? { ok: true as const, cells: [] as MatrixCell[] }
+      : await service.computeMatrix([newPoolWaypoint], otherWaypoints);
+    const inbound = otherWaypoints.length === 0
+      ? { ok: true as const, cells: [] as MatrixCell[] }
+      : await service.computeMatrix(otherWaypoints, [newPoolWaypoint]);
+
+    // A real "address not routable" answer from Google: outbound returned
+    // cells (one per pair) with every one marked routable=false. Only
+    // this shape rejects the create — service outages and missing keys
+    // go through the pending-with-flag fallback below. Must check inside
+    // the `outbound.ok` branch so a failed outbound call never looks like
+    // an unroutable address.
+    if (
+      outbound.ok &&
+      otherWaypoints.length > 0 &&
+      outbound.cells.length > 0 &&
+      !outbound.cells.some((cell) => cell.routable)
+    ) {
+      res.status(422).json({
+        error: "address_not_routable",
+        detail: "Google couldn't find a driving route to this address. Check the street, city, state, and zip.",
+      });
+      return;
+    }
+
+    // When the matrix call failed (timeout, 5xx, parse, or no key on
+    // dev/prod), we still create the pool so the parent isn't stuck
+    // behind a transient outage. The pool lands as 'pending' with
+    // drive_time_failed_at set, no drive-time rows are inserted, and
+    // Jason's bell carries status='pending' so he reviews it manually.
+    const driveTimeFailedReason: string | null = !outbound.ok
+      ? outbound.failure.reason
+      : !inbound.ok
+        ? inbound.failure.reason
+        : null;
+    const driveTimeComputeFailed = driveTimeFailedReason !== null;
+
+    // Step 3: compute min drive to shared, decide approval_status, open
+    // ONE transaction for pool + drive-time rows + audit + coach bell.
+    const allCells: MatrixCell[] =
+      outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
+    const sharedDriveMinutes = outbound.ok
+      ? outbound.cells
+          .filter((cell) => cell.routable && sharedPoolIds.has(cell.toId))
+          .map((cell) => cell.durationMinutes)
+      : [];
+    const minDrive = sharedDriveMinutes.length > 0 ? Math.min(...sharedDriveMinutes) : null;
+
+    // Within the budget → auto-approved; beyond, missing, or failed → pending.
+    const withinLimit =
+      !driveTimeComputeFailed &&
+      minDrive !== null &&
+      minDrive <= config.maxFamilyPoolDriveMinutes;
+    const approvalStatus: "approved" | "pending" = withinLimit ? "approved" : "pending";
+    const notificationStatus: "auto_approved" | "pending" = withinLimit
+      ? "auto_approved"
+      : "pending";
+
+    const { inserted, coachId } = await db.transaction(async (tx) => {
+      if (body.isDefault) {
+        // The partial unique index requires at most one active default
+        // per household. Flip the prior default off in the same tx so the
+        // insert doesn't violate the constraint.
+        await tx
+          .update(lessonLocations)
+          .set({ isDefaultHomePool: false })
+          .where(
+            and(
+              eq(lessonLocations.householdId, householdId),
+              eq(lessonLocations.isDefaultHomePool, true),
+              eq(lessonLocations.isActive, true),
+            ),
+          );
+      }
+
+      const rows = await tx
+        .insert(lessonLocations)
+        .values({
+          id: newPoolId,
+          name: body.name,
+          address: body.address,
+          city: body.city,
+          state: body.state,
+          zip: body.zip,
+          householdId,
+          isActive: true,
+          priority: 999,
+          isDefaultHomePool: body.isDefault,
+          approvalStatus,
+          ...(driveTimeComputeFailed && {
+            driveTimeFailedAt: new Date(),
+            driveTimeFailedReason,
+          }),
+        })
+        .returning();
+      const row = rows[0]!;
+
+      // Drive-time rows — google-sourced, raw minutes (no buffer here;
+      // the slot engine adds drive_time_buffer_minutes at read time).
+      const routableCells = allCells.filter((cell) => cell.routable);
+      if (routableCells.length > 0) {
+        await tx.insert(poolDriveTimes).values(
+          routableCells.map((cell) => ({
+            fromLocationId: cell.fromId,
+            toLocationId: cell.toId,
+            minutes: cell.durationMinutes,
+            source: "google" as const,
+          })),
+        );
+      }
+
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "parent_home_pool_requested",
+        payload: {
+          poolId: newPoolId,
+          approvalStatus,
+          driveMinutesToNearestSharedPool: minDrive,
+          ...(driveTimeComputeFailed && { driveTimeFailedReason }),
+        },
+      });
+
+      // Coach bell — one row with category='parent_pool_added', no
+      // lesson_id / batch_id. Loaded through the ADR 031 drain.
+      const coachRow = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(eq(profiles.role, "coach"))
+        .limit(1);
+      const coach = coachRow[0];
+      if (coach) {
+        await tx.insert(coachNotifications).values({
+          profileId: coach.id,
+          category: "parent_pool_added",
+          urgency: "standard",
+          payload: {
+            householdId,
+            poolId: newPoolId,
+            poolName: body.name,
+            status: notificationStatus,
+            driveMinutes: minDrive,
+          },
+          clickUrl: `/coach/families/${householdId}`,
+          tag: `parent-pool-added:${newPoolId}`,
+        });
+      }
+
+      return { inserted: row, coachId: coach?.id ?? null };
+    });
+
+    const responseBody: ParentHomePoolCreateResponse = {
+      pool: toApi(inserted),
+      driveMinutesToNearestSharedPool: minDrive,
+    };
+    // coachId is captured only for future diagnostics — the notification
+    // itself is already enqueued.
+    void coachId;
+    res.status(201).json(responseBody);
+  }),
+);
+
+// PATCH /households/me/home-pools/:poolId — rename, flip default, or edit
+// address. Name-only / default-only edits always go through. Address
+// edits re-run the Google drive-time check and the max-drive approval
+// decision (same shape as POST): within-limit stays approved, beyond
+// goes pending, Google unreachable also goes pending with a drive-time
+// failure flag. Upcoming lessons block address changes with 409
+// home_pool_address_change_blocked so the parent reschedules first.
+parentHomePoolsRouter.patch(
+  "/households/me/home-pools/:poolId",
+  requireUser,
+  requireParent,
+  requireHouseholdMember,
+  requireHouseholdRole("manager"),
+  validate({ params: PoolIdParamsSchema, body: PatchParentHomePoolBodySchema }),
+  asyncHandler(async (req, res) => {
+    const householdId = req.householdId!;
+    const { poolId } = req.params as { poolId: string };
+    const body = req.body as PatchParentHomePoolBody;
+
+    // Load the pool up front so we can detect what's actually changing
+    // and 404 before any Google work on pools in other households.
+    const existingRows = await db
+      .select()
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.id, poolId),
+          eq(lessonLocations.householdId, householdId),
+        ),
+      )
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const nextAddress = body.address ?? existing.address;
+    const nextCity = body.city ?? existing.city;
+    const nextState = body.state ?? existing.state;
+    const nextZip = body.zip ?? existing.zip;
+    const addressChanged =
+      nextAddress !== existing.address ||
+      nextCity !== existing.city ||
+      nextState !== existing.state ||
+      nextZip !== existing.zip;
+
+    // Name-only or default-only edit — short-circuit, no Google call.
+    if (!addressChanged) {
+      // Audit log stores metadata (poolId + which fields changed),
+      // never the raw values. The body may still carry `address` etc.
+      // that matched the existing row (addressChanged already proved
+      // they didn't actually change) — filter it out here.
+      const nameChanged = body.name !== undefined && body.name !== existing.name;
+      const defaultChanged =
+        body.isDefault !== undefined && body.isDefault !== existing.isDefaultHomePool;
+      const fieldsChanged: string[] = [];
+      if (nameChanged) fieldsChanged.push("name");
+      if (defaultChanged) fieldsChanged.push("isDefault");
+
+      const updated = await db.transaction(async (tx) => {
+        if (body.isDefault === true) {
+          await tx
+            .update(lessonLocations)
+            .set({ isDefaultHomePool: false })
+            .where(
+              and(
+                eq(lessonLocations.householdId, householdId),
+                eq(lessonLocations.isDefaultHomePool, true),
+                eq(lessonLocations.isActive, true),
+              ),
+            );
+        }
+        const rows = await tx
+          .update(lessonLocations)
+          .set({
+            ...(body.name !== undefined && { name: body.name }),
+            ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
+          })
+          .where(
+            and(
+              eq(lessonLocations.id, poolId),
+              eq(lessonLocations.householdId, householdId),
+            ),
+          )
+          .returning();
+        await tx.insert(householdAuditLog).values({
+          householdId,
+          actorId: req.profile.id,
+          action: "parent_home_pool_updated",
+          payload: { poolId, fieldsChanged },
+        });
+        return rows[0] ?? null;
+      });
+      if (!updated) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      res.json(toApi(updated));
+      return;
+    }
+
+    // Address change path. Block if upcoming lessons still reference
+    // this pool — parents reschedule/cancel first (or ask Jason).
+    const blocking = await loadBlockingLessons(poolId);
+    if (blocking.length > 0) {
+      res.status(409).json({
+        error: "home_pool_address_change_blocked",
+        lessons: blocking,
+      });
+      return;
+    }
+
+    const [configRow, activePools] = await Promise.all([
+      db.select().from(availabilityConfig).limit(1),
+      db
+        .select({
+          id: lessonLocations.id,
+          address: lessonLocations.address,
+          city: lessonLocations.city,
+          state: lessonLocations.state,
+          zip: lessonLocations.zip,
+          householdId: lessonLocations.householdId,
+        })
+        .from(lessonLocations)
+        .where(and(eq(lessonLocations.isActive, true), ne(lessonLocations.id, poolId))),
+    ]);
+    const config = configRow[0];
+    if (!config) {
+      res.status(503).json({ error: "Availability config not found" });
+      return;
+    }
+
+    const movedWaypoint = {
+      id: poolId,
+      address: `${nextAddress}, ${nextCity}, ${nextState} ${nextZip}`,
+    };
+    const otherWaypoints = activePools.map((pool) => ({
+      id: pool.id,
+      address: `${pool.address}, ${pool.city}, ${pool.state} ${pool.zip}`,
+    }));
+    const sharedPoolIds = new Set(
+      activePools.filter((pool) => pool.householdId === null).map((pool) => pool.id),
+    );
+
+    const service = getDriveTimeService();
+    const outbound = otherWaypoints.length === 0
+      ? { ok: true as const, cells: [] as MatrixCell[] }
+      : await service.computeMatrix([movedWaypoint], otherWaypoints);
+    const inbound = otherWaypoints.length === 0
+      ? { ok: true as const, cells: [] as MatrixCell[] }
+      : await service.computeMatrix(otherWaypoints, [movedWaypoint]);
+
+    // Hard reject only on a Google-confirmed no-route (same rule as POST).
+    if (
+      outbound.ok &&
+      otherWaypoints.length > 0 &&
+      outbound.cells.length > 0 &&
+      !outbound.cells.some((cell) => cell.routable)
+    ) {
+      res.status(422).json({
+        error: "address_not_routable",
+        detail: "Google couldn't find a driving route to this address. Check the street, city, state, and zip.",
+      });
+      return;
+    }
+
+    const driveTimeFailedReason: string | null = !outbound.ok
+      ? outbound.failure.reason
+      : !inbound.ok
+        ? inbound.failure.reason
+        : null;
+    const driveTimeComputeFailed = driveTimeFailedReason !== null;
+
+    const sharedDriveMinutes = outbound.ok
+      ? outbound.cells
+          .filter((cell) => cell.routable && sharedPoolIds.has(cell.toId))
+          .map((cell) => cell.durationMinutes)
+      : [];
+    const minDrive = sharedDriveMinutes.length > 0 ? Math.min(...sharedDriveMinutes) : null;
+    const withinLimit =
+      !driveTimeComputeFailed &&
+      minDrive !== null &&
+      minDrive <= config.maxFamilyPoolDriveMinutes;
+    const nextApprovalStatus: "approved" | "pending" = withinLimit ? "approved" : "pending";
+    const notificationStatus: "auto_approved" | "pending" = withinLimit
+      ? "auto_approved"
+      : "pending";
+    const allCells: MatrixCell[] =
+      outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
+
+    const { updated, coachId } = await db.transaction(async (tx) => {
+      if (body.isDefault === true) {
+        await tx
+          .update(lessonLocations)
+          .set({ isDefaultHomePool: false })
+          .where(
+            and(
+              eq(lessonLocations.householdId, householdId),
+              eq(lessonLocations.isDefaultHomePool, true),
+              eq(lessonLocations.isActive, true),
+              ne(lessonLocations.id, poolId),
+            ),
+          );
+      }
+
+      // Stale rows for this pool (any direction) go first — the address
+      // changed, so the old google minutes no longer apply. Manual
+      // rows involving this pool are also dropped (the pair itself
+      // changed meaning). The upsert below seeds fresh google rows.
+      await tx
+        .delete(poolDriveTimes)
+        .where(
+          sql`${poolDriveTimes.fromLocationId} = ${poolId} OR ${poolDriveTimes.toLocationId} = ${poolId}`,
+        );
+
+      const rows = await tx
+        .update(lessonLocations)
+        .set({
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
+          address: nextAddress,
+          city: nextCity,
+          state: nextState,
+          zip: nextZip,
+          approvalStatus: nextApprovalStatus,
+          // Fresh approval cycle — any prior reason no longer applies.
+          approvalReason: null,
+          driveTimeFailedAt: driveTimeComputeFailed ? new Date() : null,
+          driveTimeFailedReason,
+        })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning();
+
+      const routableCells = allCells.filter((cell) => cell.routable);
+      if (routableCells.length > 0) {
+        await tx.insert(poolDriveTimes).values(
+          routableCells.map((cell) => ({
+            fromLocationId: cell.fromId,
+            toLocationId: cell.toId,
+            minutes: cell.durationMinutes,
+            source: "google" as const,
+          })),
+        );
+      }
+
+      // Audit stores the field names that changed, plus the resulting
+      // approval decision. Never the address values themselves — those
+      // live in lesson_locations, not in the audit log.
+      const fieldsChanged: string[] = ["address"];
+      if (body.name !== undefined && body.name !== existing.name) {
+        fieldsChanged.push("name");
+      }
+      if (
+        body.isDefault !== undefined &&
+        body.isDefault !== existing.isDefaultHomePool
+      ) {
+        fieldsChanged.push("isDefault");
+      }
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "parent_home_pool_updated",
+        payload: {
+          poolId,
+          fieldsChanged,
+          approvalStatus: nextApprovalStatus,
+          driveMinutesToNearestSharedPool: minDrive,
+          ...(driveTimeComputeFailed && { driveTimeFailedReason }),
+        },
+      });
+
+      // Coach bell when an edit lands as pending (parallel to the POST
+      // flow). Auto-approved edits don't notify — same quiet behavior
+      // Jason gets for the no-noise add path.
+      let coach: { id: string } | undefined;
+      if (nextApprovalStatus === "pending") {
+        const coachRow = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.role, "coach"))
+          .limit(1);
+        coach = coachRow[0];
+        if (coach) {
+          await tx.insert(coachNotifications).values({
+            profileId: coach.id,
+            category: "parent_pool_added",
+            urgency: "standard",
+            payload: {
+              householdId,
+              poolId,
+              poolName: rows[0]?.name ?? existing.name,
+              status: notificationStatus,
+              driveMinutes: minDrive,
+            },
+            clickUrl: `/coach/families/${householdId}`,
+            tag: `parent-pool-added:${poolId}:${Date.now()}`,
+          });
+        }
+      }
+
+      return { updated: rows[0] ?? null, coachId: coach?.id ?? null };
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    void coachId;
+    res.json(toApi(updated));
+  }),
+);
+
+// DELETE /households/me/home-pools/:poolId — soft-delete (is_active=false).
+// 409 with blocking-lessons payload when upcoming lessons still reference
+// the pool (same shape as the coach-hide 409 — ADR 040 pattern).
+parentHomePoolsRouter.delete(
+  "/households/me/home-pools/:poolId",
+  requireUser,
+  requireParent,
+  requireHouseholdMember,
+  requireHouseholdRole("manager"),
+  validate({ params: PoolIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const householdId = req.householdId!;
+    const { poolId } = req.params as { poolId: string };
+
+    // 404 before the blocking-lessons check so other households never
+    // learn whether their pool id guesses hit a real pool.
+    const existing = await db
+      .select({ id: lessonLocations.id })
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.id, poolId),
+          eq(lessonLocations.householdId, householdId),
+        ),
+      )
+      .limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const blocking = await loadBlockingLessons(poolId);
+    if (blocking.length > 0) {
+      res.status(409).json({
+        error: "home_pool_hide_blocked",
+        lessons: blocking,
+      });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(lessonLocations)
+        .set({ isActive: false, isDefaultHomePool: false })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning();
+      if (!rows[0]) return null;
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "parent_home_pool_hidden",
+        payload: { poolId },
+      });
+      return rows[0];
+    });
+
+    if (!result) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.status(204).end();
+  }),
+);

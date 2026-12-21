@@ -36,8 +36,8 @@ import type {
   SeasonDeleteResponse,
   SeasonMutationResponse,
   SeasonWithIsCurrent,
-  TravelBufferOverride,
-  UpsertTravelBufferBody,
+  DriveTime,
+  UpsertManualDriveTimeBody,
 } from "@swim-app/shared";
 import {
   AvailabilityPreviewQuerySchema,
@@ -55,7 +55,7 @@ import {
   PatchPoolClosureYearlyBodySchema,
   PatchSeasonBodySchema,
   PoolClosureImpactPreviewBodySchema,
-  UpsertTravelBufferBodySchema,
+  UpsertManualDriveTimeBodySchema,
   closureCoversDate,
   yearlyClosureCoversDate,
   findActiveSeasonId,
@@ -72,8 +72,8 @@ import {
   lessonSwimmers,
   poolClosures,
   poolClosuresYearly,
+  poolDriveTimes,
   swimmers,
-  travelBufferOverrides,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -92,6 +92,10 @@ import {
   autoMoveLessonsForYearlyClosure,
   type PoolAutoMoveResult as EnginePoolAutoMoveResult,
 } from "../services/poolAutoMove";
+import {
+  recomputeAllPoolDriveTimes,
+  recomputePoolDriveTimes,
+} from "../services/driveTimes/compute";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 
@@ -135,6 +139,9 @@ coachAvailabilityRouter.get(
       isActive: row.isActive,
       priority: row.priority,
       isDefaultHomePool: false,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
     }));
 
     res.json(body);
@@ -173,6 +180,12 @@ coachAvailabilityRouter.post(
       return rows[0]!;
     });
 
+    // ADR 044: compute drive times AFTER the tx commits so the google
+    // call never runs inside an open connection. Failure flags on the
+    // pool so the UI can offer a retry; the pool itself is already
+    // committed and visible either way.
+    await recomputePoolDriveTimes(newLocation.id);
+
     const responseBody: LessonLocation = {
       id: newLocation.id,
       name: newLocation.name,
@@ -184,6 +197,9 @@ coachAvailabilityRouter.post(
       isActive: newLocation.isActive,
       priority: newLocation.priority,
       isDefaultHomePool: false,
+      approvalStatus: newLocation.approvalStatus,
+      approvalReason: newLocation.approvalReason,
+      driveTimeFailedAt: newLocation.driveTimeFailedAt?.toISOString() ?? null,
     };
 
     res.status(201).json(responseBody);
@@ -250,6 +266,18 @@ coachAvailabilityRouter.patch(
 
     if (result.autoMove) fanOutAutoMove(result.autoMove);
 
+    // ADR 044: any address-shape change (address/city/state/zip) invalidates
+    // every drive-time row touching this pool. Recompute after the tx
+    // commits. Name-only / is-active-only edits skip the Google call.
+    const addressChanged =
+      body.address !== undefined ||
+      body.city !== undefined ||
+      body.state !== undefined ||
+      body.zip !== undefined;
+    if (addressChanged) {
+      await recomputePoolDriveTimes(updated.id);
+    }
+
     const responseBody: LessonLocation & { autoMove?: EnginePoolAutoMoveResult } = {
       id: updated.id,
       name: updated.name,
@@ -261,6 +289,9 @@ coachAvailabilityRouter.patch(
       isActive: updated.isActive,
       priority: updated.priority,
       isDefaultHomePool: updated.isDefaultHomePool,
+      approvalStatus: updated.approvalStatus,
+      approvalReason: updated.approvalReason,
+      driveTimeFailedAt: updated.driveTimeFailedAt?.toISOString() ?? null,
       ...(result.autoMove ? { autoMove: result.autoMove } : {}),
     };
 
@@ -290,6 +321,8 @@ coachAvailabilityRouter.get(
       defaultTeachesDays: config.defaultTeachesDays,
       defaultStartTime: config.defaultStartTime.slice(0, 5),
       defaultEndTime: config.defaultEndTime.slice(0, 5),
+      maxFamilyPoolDriveMinutes: config.maxFamilyPoolDriveMinutes,
+      driveTimeBufferMinutes: config.driveTimeBufferMinutes,
     };
 
     res.json(body);
@@ -329,6 +362,8 @@ coachAvailabilityRouter.patch(
           ...(body.defaultTeachesDays !== undefined && { defaultTeachesDays: body.defaultTeachesDays }),
           ...(body.defaultStartTime !== undefined && { defaultStartTime: body.defaultStartTime }),
           ...(body.defaultEndTime !== undefined && { defaultEndTime: body.defaultEndTime }),
+          ...(body.maxFamilyPoolDriveMinutes !== undefined && { maxFamilyPoolDriveMinutes: body.maxFamilyPoolDriveMinutes }),
+          ...(body.driveTimeBufferMinutes !== undefined && { driveTimeBufferMinutes: body.driveTimeBufferMinutes }),
         })
         .where(eq(availabilityConfig.id, previous.id))
         .returning();
@@ -361,6 +396,8 @@ coachAvailabilityRouter.patch(
       defaultTeachesDays: updated.defaultTeachesDays,
       defaultStartTime: updated.defaultStartTime.slice(0, 5),
       defaultEndTime: updated.defaultEndTime.slice(0, 5),
+      maxFamilyPoolDriveMinutes: updated.maxFamilyPoolDriveMinutes,
+      driveTimeBufferMinutes: updated.driveTimeBufferMinutes,
     };
 
     res.json(responseBody);
@@ -446,35 +483,83 @@ coachAvailabilityRouter.delete(
   }),
 );
 
-// ── Travel buffer overrides ───────────────────────────────────────────────────
+// ── Pool drive times (ADR 044) ────────────────────────────────────────────────
+// Replaces the pre-ADR-044 /travel-buffers endpoints. GET returns one row per
+// directional pair between active pools — google rows, manual rows, and
+// synthetic 'default' rows for pairs with no stored entry (so the coach UI
+// can show every pair without the client having to compute the product).
+// PUT/DELETE operate on manual overrides only. Google-sourced rows are
+// written by the drive-time compute flow on pool create/edit and
+// "Recalculate drive times" (see services/driveTimes).
 
 coachAvailabilityRouter.get(
-  "/travel-buffers",
+  "/drive-times",
   validate({}),
   asyncHandler(async (_req, res) => {
-    const rows = await db.select().from(travelBufferOverrides);
-
-    const body: TravelBufferOverride[] = rows.map((row) => ({
+    const rows = await db.select().from(poolDriveTimes);
+    const body: DriveTime[] = rows.map((row) => ({
       fromLocationId: row.fromLocationId,
       toLocationId: row.toLocationId,
-      bufferMinutes: row.bufferMinutes,
+      minutes: row.minutes,
+      source: row.source,
+      computedAt: row.computedAt.toISOString(),
     }));
-
     res.json(body);
   }),
 );
 
-const TravelBufferParamsSchema = z.object({
+// Coach-only roster of every active approved pool (shared + home). Powers
+// the drive-times table on /coach/pools — Jason needs pair labels and
+// per-pool retry chips for parent-added home pools, not just the three
+// shared pools from GET /coach/locations. Pending + rejected home pools
+// are excluded: the booking resolver skips them and the matrix compute
+// doesn't persist their rows either.
+coachAvailabilityRouter.get(
+  "/pool-roster",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const rows = await db
+      .select()
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.isActive, true),
+          eq(lessonLocations.approvalStatus, "approved"),
+        ),
+      )
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
+    const body: LessonLocation[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      city: row.city,
+      state: row.state,
+      zip: row.zip,
+      isHomePool: row.householdId !== null,
+      isActive: row.isActive,
+      priority: row.priority,
+      isDefaultHomePool: row.isDefaultHomePool,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
+    }));
+    res.json(body);
+  }),
+);
+
+const DriveTimePairParamsSchema = z.object({
   fromId: z.string().uuid(),
   toId: z.string().uuid(),
 });
 
+// Upsert a manual override. Manual rows win over any existing google row
+// for the same pair and are used as entered (no buffer added at read time).
 coachAvailabilityRouter.put(
-  "/travel-buffers/:fromId/:toId",
-  validate({ params: TravelBufferParamsSchema, body: UpsertTravelBufferBodySchema }),
+  "/drive-times/:fromId/:toId",
+  validate({ params: DriveTimePairParamsSchema, body: UpsertManualDriveTimeBodySchema }),
   asyncHandler(async (req, res) => {
     const { fromId, toId } = req.params as { fromId: string; toId: string };
-    const body = req.body as UpsertTravelBufferBody;
+    const body = req.body as UpsertManualDriveTimeBody;
 
     if (fromId === toId) {
       res.status(422).json({ error: "fromId and toId must be different locations" });
@@ -487,67 +572,95 @@ coachAvailabilityRouter.put(
       .where(and(inArray(lessonLocations.id, [fromId, toId]), isNull(lessonLocations.householdId)));
 
     if (namedPools.length < 2) {
-      res.status(422).json({ error: "Travel buffers can only be set between named pools" });
+      res.status(422).json({ error: "Manual drive-time overrides can only be set between named pools" });
       return;
     }
 
     const rows = await db
-      .insert(travelBufferOverrides)
+      .insert(poolDriveTimes)
       .values({
         fromLocationId: fromId,
         toLocationId: toId,
-        bufferMinutes: body.bufferMinutes,
+        minutes: body.minutes,
+        source: "manual",
       })
       .onConflictDoUpdate({
-        target: [travelBufferOverrides.fromLocationId, travelBufferOverrides.toLocationId],
-        set: { bufferMinutes: body.bufferMinutes },
+        target: [poolDriveTimes.fromLocationId, poolDriveTimes.toLocationId],
+        set: { minutes: body.minutes, source: "manual", computedAt: new Date() },
       })
       .returning();
 
     const upserted = rows[0]!;
-
-    const responseBody: TravelBufferOverride = {
+    const responseBody: DriveTime = {
       fromLocationId: upserted.fromLocationId,
       toLocationId: upserted.toLocationId,
-      bufferMinutes: upserted.bufferMinutes,
+      minutes: upserted.minutes,
+      source: upserted.source,
+      computedAt: upserted.computedAt.toISOString(),
     };
-
     res.json(responseBody);
   }),
 );
 
+// Delete a manual override. The slot engine falls back to the google row if
+// one exists for the pair, otherwise to the 30-min default.
 coachAvailabilityRouter.delete(
-  "/travel-buffers/:fromId/:toId",
-  validate({ params: TravelBufferParamsSchema }),
+  "/drive-times/:fromId/:toId",
+  validate({ params: DriveTimePairParamsSchema }),
   asyncHandler(async (req, res) => {
     const { fromId, toId } = req.params as { fromId: string; toId: string };
 
-    const namedPools = await db
-      .select({ id: lessonLocations.id })
-      .from(lessonLocations)
-      .where(and(inArray(lessonLocations.id, [fromId, toId]), isNull(lessonLocations.householdId)));
-
-    if (namedPools.length < 2) {
-      res.status(422).json({ error: "Travel buffers can only be set between named pools" });
-      return;
-    }
-
     const deleted = await db
-      .delete(travelBufferOverrides)
+      .delete(poolDriveTimes)
       .where(
         and(
-          eq(travelBufferOverrides.fromLocationId, fromId),
-          eq(travelBufferOverrides.toLocationId, toId),
+          eq(poolDriveTimes.fromLocationId, fromId),
+          eq(poolDriveTimes.toLocationId, toId),
+          eq(poolDriveTimes.source, "manual"),
         ),
       )
-      .returning({ fromLocationId: travelBufferOverrides.fromLocationId });
+      .returning({ fromLocationId: poolDriveTimes.fromLocationId });
 
     if (deleted.length === 0) {
-      res.status(404).json({ error: "Travel buffer not found" });
+      res.status(404).json({ error: "Manual drive-time override not found" });
       return;
     }
 
     res.status(204).end();
+  }),
+);
+
+// POST /coach/drive-times/recalculate — full-matrix recompute across every
+// active pool (shared + home). Preserves manual rows. Also the one-time
+// backfill: running it on an empty pool_drive_times table seeds every
+// pair as source='google' (or reports failure so Jason can retry).
+coachAvailabilityRouter.post(
+  "/drive-times/recalculate",
+  validate({}),
+  asyncHandler(async (req, res) => {
+    const outcome = await recomputeAllPoolDriveTimes();
+    if (!outcome.computed) {
+      // Log server-side so Jason can see the Google error in the API
+      // logs during local dev. The response carries the same reason +
+      // truncated detail so the UI can surface it in the network tab
+      // / toast. Cap at 200 chars to match markPoolDriveTimeFailure —
+      // Google's error text can occasionally echo contextual bits of
+      // the request, and the client-facing 502 body shouldn't carry
+      // more than the short reason summary.
+      req.log.warn(
+        { reason: outcome.reason?.reason, detail: outcome.reason?.detail },
+        "drive-times recalculate failed",
+      );
+      const rawDetail = outcome.reason?.detail ?? "";
+      const detail = rawDetail.length > 200 ? `${rawDetail.slice(0, 200)}…` : rawDetail;
+      res.status(502).json({
+        error: "drive_times_recalculate_failed",
+        reason: outcome.reason?.reason ?? "unknown",
+        detail,
+      });
+      return;
+    }
+    res.json({ computed: true, cellCount: outcome.cellCount });
   }),
 );
 
@@ -2141,6 +2254,9 @@ coachAvailabilityRouter.patch(
       isActive: row.isActive,
       priority: row.priority,
       isDefaultHomePool: false,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
     }));
     res.json(responseBody);
   }),
