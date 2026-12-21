@@ -20,17 +20,17 @@ export type FaqItem = {
   answer: ReactNode;
 };
 
-const txt = "text-text-secondary leading-relaxed text-sm";
+const txt = "text-text-secondary-on-section leading-relaxed text-sm";
 
 function PricingTable() {
   return (
-    <div className="overflow-x-auto mt-3 mb-1 rounded-card border border-border">
-      <table className="min-w-full text-sm text-text border-collapse">
-        <caption className="text-left px-4 py-2 text-xs font-semibold text-text-secondary uppercase tracking-[0.06em] border-b border-border">
+    <div className="overflow-x-auto mt-3 mb-1 rounded-card border border-divider-section bg-card text-text-on-section">
+      <table className="min-w-full text-sm text-text-on-section border-collapse">
+        <caption className="text-left px-4 py-2 text-xs font-semibold text-text-secondary-on-section uppercase tracking-[0.06em] border-b border-divider-section">
           Family lesson pricing
         </caption>
         <thead>
-          <tr className="border-b border-border bg-surface-soft">
+          <tr className="border-b border-divider-section bg-section text-text-on-section">
             <th scope="col" className="px-4 py-2.5 text-left font-semibold whitespace-nowrap">
               Swimmers (same household)
             </th>
@@ -50,7 +50,7 @@ function PricingTable() {
         </thead>
         <tbody>
           {FAQ_PRICING_ROWS.map((row) => (
-            <tr key={row.label} className="border-b border-border last:border-0">
+            <tr key={row.label} className="border-b border-divider-section last:border-0">
               <td className="px-4 py-2.5 whitespace-nowrap">{row.label}</td>
               <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
                 {formatDollars(row.hourlyCents)}
@@ -77,8 +77,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "Where are lessons held?",
     answer: (
       <p className={txt}>
-        At your home or community pool anywhere in the Irvine area. I come to you. No pool? Ask and
-        I&rsquo;ll suggest a nearby option.
+        At your home or community pool anywhere in the Irvine area. Coach Jason comes to you. No
+        pool? Ask and he&rsquo;ll suggest a nearby option.
       </p>
     ),
   },
@@ -88,14 +88,14 @@ export const FAQ_ITEMS: FaqItem[] = [
       <p className={txt}>
         Tuesday through Friday, 4:00 pm to 8:00 pm.
         During the school year, lessons start at 4:30&nbsp;pm.
-        In summer (June&nbsp;1 through ISL Championships in August) I coach the Stonegate Seahawks from
-        3:00 to 7:00&nbsp;pm, so lesson times move outside that window. No lessons on Mondays or
+        In summer (June&nbsp;1 through ISL Championships in August) Coach Jason coaches the Stonegate
+        Seahawks from 3:00 to 7:00&nbsp;pm, so lesson times move outside that window. No lessons on Mondays or
         weekends. Open times are always live on the{" "}
         <a
           href={siteLinks.booking ?? "/signup"}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-link hover:text-link-hover transition-colors duration-150"
+          className="text-accent-on-section font-semibold hover:underline transition-colors duration-150"
         >
           booking page
           <span className="sr-only"> (opens in a new tab)</span>
@@ -141,7 +141,7 @@ export const FAQ_ITEMS: FaqItem[] = [
       <>
         <p className={txt}>
           Family lessons only: brothers and sisters from the same household, sharing one booking and
-          one balance. I don&rsquo;t mix swimmers from different families in one lesson.
+          one balance. Coach Jason doesn&rsquo;t mix swimmers from different families in one lesson.
         </p>
         <PricingTable />
         <p className={`${txt} mt-3`}>
@@ -155,8 +155,17 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: (
       <p className={txt}>
         First-timers through competitive club and league swimmers. Little ones (3 and under) book
-        30&nbsp;minutes like everyone else. Every swimmer is rated skill by skill, 1 to 5, so you see
-        exactly what they&rsquo;ve mastered and what&rsquo;s next.
+        30&nbsp;minutes like everyone else.
+      </p>
+    ),
+  },
+  {
+    question: "How are skills rated?",
+    answer: (
+      <p className={txt}>
+        Coach Jason rates every skill from 1 to 5: Emerging, Developing, Competent, Advanced and
+        Mastery. Ratings update after each evaluation, so you always see what your swimmer has
+        mastered and what&rsquo;s next.
       </p>
     ),
   },
@@ -164,8 +173,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "What's your cancellation policy?",
     answer: (
       <p className={txt}>
-        It runs on the honor system. Life happens, and I won&rsquo;t penalize a family for an
-        emergency or illness they couldn&rsquo;t avoid. All I ask is as much notice as you can give,
+        It runs on the honor system. Life happens, and Coach Jason won&rsquo;t penalize a family for
+        an emergency or illness they couldn&rsquo;t avoid. All he asks is as much notice as you can give,
         so the slot can go to another swimmer. Cancelled lessons and no-shows go back to your
         balance in full.
       </p>
@@ -189,7 +198,7 @@ export const FAQ_ITEMS: FaqItem[] = [
           <li>Girls: a competitive one or two-piece, no fashion suits.</li>
         </ul>
         <p className={`${txt} mt-3`}>
-          Loose suits create drag and hide the body position I&rsquo;m correcting.
+          Loose suits create drag and hide the body position Coach Jason is correcting.
         </p>
       </>
     ),

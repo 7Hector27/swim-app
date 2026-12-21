@@ -41,14 +41,14 @@ interface Props {
 export default function CtaBandSection({ variant = "signed-out" }: Props) {
   const copy = COPY[variant];
   return (
-    <section className="bg-section text-text-on-section">
+    <section className="bg-background">
       <div className="mx-auto max-w-content px-page py-16 tablet:py-24 text-center">
         <div className="flex flex-col items-center gap-6">
-          <h2 className="text-text-on-section max-w-xl">{copy.heading}</h2>
-          <p className="text-text-secondary-on-section max-w-md">{copy.body}</p>
+          <h2 className="text-heading max-w-xl">{copy.heading}</h2>
+          <p className="text-text-secondary max-w-md">{copy.body}</p>
           <a
             href={copy.href}
-            className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold px-8 h-[52px] transition-opacity duration-200 hover:opacity-90 active:scale-[0.97]"
+            className="inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold px-8 h-[52px] transition-opacity duration-200 hover:opacity-90 active:scale-[0.97]"
           >
             {copy.buttonLabel}
           </a>
