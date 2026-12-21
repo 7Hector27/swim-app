@@ -66,7 +66,7 @@ User-confirmed choices:
 ### Phase 2 — DB schema + shared schemas
 **DB (Drizzle, two migrations):**
 - Standard migration: three new household columns (done in commit d1df222 — migration 0112).
-- Custom migration (`db:generate --custom`): `ALTER TYPE balance_entry_type ADD VALUE 'legacy_hours_import';` (not in a BEGIN/COMMIT).
+- Custom migration (`db:generate --custom`): `ALTER TYPE balance_entry_type ADD VALUE 'legacy_hours_import';`. PG 12+ accepts this inside a transaction; the follow-up migration that uses the value in CHECK constraints must cast the column to text (`entry_type::text = 'legacy_hours_import'`) because drizzle's runtime migrator wraps all pending migrations in one tx and PG refuses to resolve the new enum label there — see ADR 045.
 
 **Shared schemas:**
 - `BalanceEntryTypeSchema` gets `"legacy_hours_import"`.
@@ -157,7 +157,7 @@ See the base plan for specifics. Highlights: parent 2-kid 30 → 422; parent 4-k
 - **Pro-rated reschedule arithmetic.** `Math.round(oldCents × newDur / oldDur)` is exact for every new-card combo. Old-card exact for every combo except the $148.50 one (3-kid × 45), which pro-rates to $99 or $198 — both whole cents. Round is a safety net.
 - **`approximatePrivateHours` signature.** Adding an optional `hourlyRateCents` arg stays backwards-compatible. One live caller (`routes/payments.ts`).
 - **Package group lock-in.** Server-side mismatch returns 422; the UI must only offer the family's own tile.
-- **Enum migration ordering.** `ALTER TYPE … ADD VALUE` outside a transaction. Verify no `BEGIN` in the generated SQL file.
+- **Enum migration ordering.** Drizzle's runtime migrator wraps all pending migrations in one transaction. PG 12+ allows `ALTER TYPE … ADD VALUE` inside a tx but refuses to resolve the new enum label in the same tx unless the type was CREATEd there. Any CHECK or query in a follow-up migration that references the new value must cast to `::text` (see ADR 045).
 - **Active-swimmer count sourcing.** Reuse `swimmers.household_id = :id AND archived_at IS NULL`.
 - **ADR 038 coach-created swimmers.** Lesson's `swimmerCount` at book-time is the source of truth.
 

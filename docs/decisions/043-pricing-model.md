@@ -106,7 +106,7 @@ Webhook re-validation stays amount-based: it recomputes `packagePrice(tier, swim
 
 ### 6. Legacy-hours import
 
-A new ledger entry type `legacy_hours_import` lets Jason credit out-of-band package purchases. A custom migration adds the enum value (Postgres requires `ALTER TYPE … ADD VALUE` outside a transaction block; the generated SQL file must not be wrapped in `BEGIN`/`COMMIT`).
+A new ledger entry type `legacy_hours_import` lets Jason credit out-of-band package purchases. A custom migration (0113) adds the enum value; the follow-up migration (0114) uses it in CHECK constraints. Postgres allows `ALTER TYPE … ADD VALUE` inside a transaction block on PG 12+, but forbids using the new value in the same transaction unless the type was created in that transaction. Drizzle's runtime migrator wraps all pending migrations in a single transaction, so 0114 references `legacy_hours_import` via `entry_type::text` to avoid materializing the uncommitted enum label — see ADR 045.
 
 `POST /coach/households/:id/balance/legacy-hours` accepts `hours` (positive, ≤ 200) and an optional `note` (≤ 500 chars). In a single transaction:
 

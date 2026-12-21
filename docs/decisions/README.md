@@ -42,3 +42,6 @@
 | [040](040-household-home-pools.md) | Household home pools (multi-pool, coach-managed, GCal full address) |
 | [041](041-coach-batch-booking.md) | Coach batch booking (Multiple + Weekly) |
 | [042](042-pool-priority-and-closures.md) | Pool priority, yearly closures, and auto-move |
+| [043](043-pricing-model.md) | Pricing model, per-swimmer rates, legacy-hours import |
+| [044](044-real-drive-times-and-parent-home-pools.md) | Real drive times via Google Routes + parent-added home pools |
+| [045](045-enum-add-value-in-drizzle-transaction.md) | Enum ADD VALUE + CHECK pattern for drizzle's single-tx migrator |
