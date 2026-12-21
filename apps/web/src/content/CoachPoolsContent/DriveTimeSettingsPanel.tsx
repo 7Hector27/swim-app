@@ -16,7 +16,7 @@ const MAX_DRIVE_MAX = 240;
 const BUFFER_MIN = 0;
 const BUFFER_MAX = 60;
 
-export default function DriveTimeSettingsCard({
+export default function DriveTimeSettingsPanel({
   maxFamilyPoolDriveMinutes,
   driveTimeBufferMinutes,
   onSave,
@@ -74,25 +74,13 @@ export default function DriveTimeSettingsCard({
   }
 
   return (
-    <section
-      aria-labelledby="drive-time-settings-title"
-      className="rounded-card border border-border bg-background p-5 flex flex-col gap-3"
-    >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="drive-time-settings-title"
-          className="text-base font-heading text-text"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-        >
-          Drive times
-        </h2>
-        <p className="text-xs text-text-secondary">
-          Pools a parent adds within this drive of a named pool go live
-          right away. Beyond it, they wait for your approval. The buffer is
-          added to every real drive time when the slot engine picks the next
-          start.
-        </p>
-      </div>
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-text-secondary">
+        Pools a parent adds within this drive of a named pool go live
+        right away. Beyond it, they wait for your approval. The buffer is
+        added to every real drive time when the slot engine picks the next
+        start.
+      </p>
 
       <form
         onSubmit={handleSubmit}
@@ -192,6 +180,6 @@ export default function DriveTimeSettingsCard({
           Saved.
         </p>
       )}
-    </section>
+    </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   recalculateDriveTimesAction,
   upsertManualDriveTimeAction,
 } from "./actions";
+import DriveTimeSettingsPanel from "./DriveTimeSettingsPanel";
 
 const DEFAULT_MINUTES = 30;
 
@@ -19,6 +20,12 @@ interface Props {
   // /coach/pool-roster on mount to pick up home pools too.
   pools: LessonLocation[];
   onPoolRefresh: () => void;
+  maxFamilyPoolDriveMinutes: number;
+  driveTimeBufferMinutes: number;
+  onSaveSettings: (
+    next: { maxFamilyPoolDriveMinutes: number; driveTimeBufferMinutes: number },
+  ) => Promise<string | null>;
+  isSettingsPending: boolean;
 }
 
 interface Row {
@@ -53,7 +60,14 @@ function keyFor(fromId: string, toId: string): string {
   return `${fromId}|${toId}`;
 }
 
-export default function DriveTimesSection({ pools, onPoolRefresh }: Props) {
+export default function DriveTimesSection({
+  pools,
+  onPoolRefresh,
+  maxFamilyPoolDriveMinutes,
+  driveTimeBufferMinutes,
+  onSaveSettings,
+  isSettingsPending,
+}: Props) {
   const [driveTimes, setDriveTimes] = useState<DriveTime[]>([]);
   const [rosterPools, setRosterPools] = useState<LessonLocation[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -324,6 +338,15 @@ export default function DriveTimesSection({ pools, onPoolRefresh }: Props) {
           {recalcPending ? "Recalculating…" : "Recalculate drive times"}
         </button>
       </header>
+
+      <DriveTimeSettingsPanel
+        maxFamilyPoolDriveMinutes={maxFamilyPoolDriveMinutes}
+        driveTimeBufferMinutes={driveTimeBufferMinutes}
+        onSave={onSaveSettings}
+        isPending={isSettingsPending}
+      />
+
+      <div className="border-t border-border" />
 
       {toast && (
         <div

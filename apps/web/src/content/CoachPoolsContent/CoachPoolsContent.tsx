@@ -25,6 +25,7 @@ import PoolClosureImpactModal from "@/content/CoachAvailabilityContent/PoolClosu
 import {
   createPoolClosureAction,
   deletePoolClosureAction,
+  patchAvailabilityConfigAction,
   patchPoolClosureAction,
   previewPoolClosureImpactAction,
 } from "@/content/CoachAvailabilityContent/actions";
@@ -51,6 +52,8 @@ interface Props {
   initialPoolClosures: PoolClosure[];
   initialYearlyClosures: PoolClosureYearly[];
   today: string;
+  initialMaxFamilyPoolDriveMinutes: number;
+  initialDriveTimeBufferMinutes: number;
 }
 
 type ToastKind = "info" | "warning";
@@ -88,7 +91,33 @@ export default function CoachPoolsContent({
   initialPoolClosures,
   initialYearlyClosures,
   today,
+  initialMaxFamilyPoolDriveMinutes,
+  initialDriveTimeBufferMinutes,
 }: Props) {
+  const [maxFamilyPoolDriveMinutes, setMaxFamilyPoolDriveMinutes] = useState(
+    initialMaxFamilyPoolDriveMinutes,
+  );
+  const [driveTimeBufferMinutes, setDriveTimeBufferMinutes] = useState(
+    initialDriveTimeBufferMinutes,
+  );
+  const [driveTimePending, setDriveTimePending] = useState(false);
+
+  async function handleDriveTimeSettingsSave(next: {
+    maxFamilyPoolDriveMinutes: number;
+    driveTimeBufferMinutes: number;
+  }): Promise<string | null> {
+    setDriveTimePending(true);
+    try {
+      const result = await patchAvailabilityConfigAction(next);
+      if (!result.ok) return apiErrorMessage(result.code);
+      setMaxFamilyPoolDriveMinutes(result.data.maxFamilyPoolDriveMinutes);
+      setDriveTimeBufferMinutes(result.data.driveTimeBufferMinutes);
+      return null;
+    } finally {
+      setDriveTimePending(false);
+    }
+  }
+
   const [locations, setLocations] = useState<LessonLocation[]>(
     [...initialLocations].sort((a, b) => a.priority - b.priority),
   );
@@ -692,28 +721,23 @@ export default function CoachPoolsContent({
   // ── Render ─────────────────────────────────────────────────────────────
 
   return (
-    <main id="main-content" className="flex-1 pb-tab-safe">
-      <div className="mx-auto max-w-content px-page pt-8 pb-16 tablet:pt-12 tablet:pb-24 flex flex-col gap-6 tablet:gap-8">
-        <div className="flex flex-col gap-3 tablet:flex-row tablet:items-start tablet:justify-between">
-          <div>
-            <h1 className="text-3xl tablet:text-4xl text-heading">Pools</h1>
-            <p className="mt-2 text-sm text-text-secondary">
-              Reorder pools by priority, hide a pool, and manage closures. The
-              top-priority open pool for each date is preselected during booking.
-            </p>
-          </div>
-          <div className="hidden tablet:flex items-center gap-3 flex-shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={openAddPool}
-              className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-            >
-              + Add pool
-            </button>
-          </div>
+    <div className="flex flex-col gap-6 tablet:gap-8">
+      <div>
+        <div className="hidden tablet:flex items-center justify-end gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={openAddPool}
+            className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
+          >
+            + Add pool
+          </button>
         </div>
+        <p className="mt-2 text-xs text-text-secondary">
+          Drag to set priority. Lessons default to the highest open pool.
+        </p>
+      </div>
 
-        {toast && (
+      {toast && (
           <div
             role="status"
             aria-live="polite"
@@ -924,7 +948,14 @@ export default function CoachPoolsContent({
           </button>
         </div>
 
-        <DriveTimesSection pools={locations} onPoolRefresh={refreshLocations} />
+        <DriveTimesSection
+          pools={locations}
+          onPoolRefresh={refreshLocations}
+          maxFamilyPoolDriveMinutes={maxFamilyPoolDriveMinutes}
+          driveTimeBufferMinutes={driveTimeBufferMinutes}
+          onSaveSettings={handleDriveTimeSettingsSave}
+          isSettingsPending={driveTimePending}
+        />
 
         {hiddenPools.length > 0 && (
           <section
@@ -979,7 +1010,6 @@ export default function CoachPoolsContent({
             )}
           </section>
         )}
-      </div>
 
       <PoolFormModal
         open={poolModalOpen}
@@ -1067,7 +1097,7 @@ export default function CoachPoolsContent({
           onClose={() => setHideBlocked(null)}
         />
       )}
-    </main>
+    </div>
   );
 }
 

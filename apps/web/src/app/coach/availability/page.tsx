@@ -80,7 +80,7 @@ export default async function CoachAvailabilityPage() {
       initialPreview={previewResult.data}
       initialWeekStart={weekStart}
       initialConfig={configResult.data}
-      initialLocations={locationsResult.data.filter((loc) => loc.isActive)}
+      initialLocations={locationsResult.data.filter((loc) => !loc.isHomePool)}
       initialPoolClosures={poolClosuresResult.data}
       initialYearlyClosures={yearlyClosuresResult.data}
       today={today}

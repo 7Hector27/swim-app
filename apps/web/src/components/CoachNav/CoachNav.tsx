@@ -30,7 +30,6 @@ const MORE_SHEET_BASE = [
   { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
   { label: "Availability", href: "/coach/availability" },
-  { label: "Pools", href: "/coach/pools" },
   { label: "Account settings", href: "/account" },
 ] as const;
 
@@ -38,7 +37,6 @@ const DESKTOP_NAV_BASE = [
   { label: "Home", href: "/dashboard" },
   { label: "Schedule", href: "/coach/schedule" },
   { label: "Availability", href: "/coach/availability" },
-  { label: "Pools", href: "/coach/pools" },
   { label: "Swimmers", href: "/coach/swimmers" },
   { label: "Times & cuts", href: "/coach/times" },
   { label: "Meets", href: "/coach/meets" },
@@ -152,20 +150,6 @@ function AvailabilityIcon() {
   );
 }
 
-function PoolsIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M2 15c1.333-1 2.667-1 4 0s2.667 1 4 0 2.667-1 4 0 2.667 1 4 0"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <path d="M5 11V5h4M15 11V5h-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function AccountIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -255,7 +239,6 @@ const SHEET_ICONS: Record<string, () => React.ReactElement> = {
   Standards: StandardsIcon,
   Families: FamiliesIcon,
   Availability: AvailabilityIcon,
-  Pools: PoolsIcon,
   "Account settings": AccountIcon,
 };
 

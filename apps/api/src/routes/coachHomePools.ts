@@ -525,7 +525,7 @@ coachHomePoolsRouter.post(
     // compute failed at create time → it has no pool_drive_times
     // rows and drive_time_failed_at is set. Approving alone would
     // leave the slot engine falling back to the 30-min default and
-    // the retry chip visible on /coach/pools. Re-run the single-pool
+    // the retry chip visible on /coach/availability?tab=pools. Re-run the single-pool
     // recompute after the tx commits (never inside — ADR 044 keeps
     // Google I/O off the hot txn path). Scope by the failure flag
     // so pools approved for the "beyond the limit" reason (rows

@@ -34,6 +34,7 @@ beforeEach(() => {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/coach/availability",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // Mock the server actions directly: calling the real actions reaches
