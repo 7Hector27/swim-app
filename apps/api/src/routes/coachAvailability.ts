@@ -598,9 +598,16 @@ coachAvailabilityRouter.delete(
 coachAvailabilityRouter.post(
   "/drive-times/recalculate",
   validate({}),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const outcome = await recomputeAllPoolDriveTimes();
     if (!outcome.computed) {
+      // Log server-side so Jason can see the Google error in the API
+      // logs during local dev. The response carries the same reason +
+      // detail so the UI can surface it in the network tab / toast.
+      req.log.warn(
+        { reason: outcome.reason?.reason, detail: outcome.reason?.detail },
+        "drive-times recalculate failed",
+      );
       res.status(502).json({
         error: "drive_times_recalculate_failed",
         reason: outcome.reason?.reason ?? "unknown",

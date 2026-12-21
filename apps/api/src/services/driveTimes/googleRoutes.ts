@@ -72,15 +72,28 @@ export function createGoogleRoutesDriveTimeService(apiKey: string): DriveTimeSer
           };
         }
         if (!response.ok) {
+          const detail = await extractErrorDetail(response);
           return {
             ok: false,
-            failure: { reason: "non_2xx", detail: `HTTP ${response.status}` },
+            failure: { reason: "non_2xx", detail: `HTTP ${response.status}: ${detail}` },
           };
         }
         let elements: RouteMatrixElement[];
         try {
           const parsed: unknown = await response.json();
-          elements = Array.isArray(parsed) ? (parsed as RouteMatrixElement[]) : [];
+          if (Array.isArray(parsed)) {
+            elements = parsed as RouteMatrixElement[];
+          } else {
+            // 2xx with a non-array body is a Routes API error shape (the
+            // key is valid but the request shape is wrong, or the
+            // service returned an error envelope). Surface the shape so
+            // we can diagnose instead of silently returning no cells.
+            const preview = summarizeUnexpectedBody(parsed);
+            return {
+              ok: false,
+              failure: { reason: "parse", detail: `unexpected response shape: ${preview}` },
+            };
+          }
         } catch (error) {
           return {
             ok: false,
@@ -107,6 +120,56 @@ export function createGoogleRoutesDriveTimeService(apiKey: string): DriveTimeSer
       return { ok: true, cells };
     },
   };
+}
+
+// Pull Google's error payload out of a non-2xx response so the caller
+// can log *why* the request failed (Routes API disabled, key invalid,
+// billing not enabled, bad field mask, etc.) instead of just "HTTP 403".
+// The API key lives in request headers only — response bodies are safe
+// to surface. Truncated to keep logs/clients from drowning in noise.
+async function extractErrorDetail(response: Response): Promise<string> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return response.statusText || "no response body";
+  }
+  if (text.length === 0) return response.statusText || "empty response body";
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed !== null && typeof parsed === "object" && "error" in parsed) {
+      const err = (parsed as { error?: { message?: unknown; status?: unknown } }).error;
+      const parts: string[] = [];
+      if (err && typeof err.status === "string") parts.push(err.status);
+      if (err && typeof err.message === "string") parts.push(err.message);
+      if (parts.length > 0) return truncate(parts.join(" — "), 500);
+    }
+  } catch {
+    // Not JSON — fall through and surface the raw text, truncated.
+  }
+  return truncate(text, 500);
+}
+
+function summarizeUnexpectedBody(body: unknown): string {
+  if (body === null) return "null";
+  if (typeof body !== "object") return `${typeof body}: ${truncate(String(body), 200)}`;
+  if ("error" in body) {
+    const err = (body as { error?: { message?: unknown; status?: unknown } }).error;
+    const parts: string[] = [];
+    if (err && typeof err.status === "string") parts.push(err.status);
+    if (err && typeof err.message === "string") parts.push(err.message);
+    if (parts.length > 0) return truncate(parts.join(" — "), 500);
+  }
+  try {
+    return truncate(JSON.stringify(body), 200);
+  } catch {
+    return "object (unserializable)";
+  }
+}
+
+function truncate(input: string, max: number): string {
+  if (input.length <= max) return input;
+  return `${input.slice(0, max)}…`;
 }
 
 // Duration is returned as a string like "1234s". Ceil up so a 61-second
