@@ -1,13 +1,21 @@
 // Drive-time service factory (ADR 044).
 //
 // Selection rules:
-// - APP_ENV=local or test → fake deterministic service.
-// - APP_ENV=dev or prod with GOOGLE_ROUTES_API_KEY set → real Google Routes.
+// - NODE_ENV=test → fake deterministic service, always. Tests must stay
+//   reproducible and must never hit Google, so a stray real key in the
+//   test environment does not promote the real client.
+// - APP_ENV=local with GOOGLE_ROUTES_API_KEY set → real Google Routes.
+//   Local dev against the real API is useful for verifying addresses +
+//   pricing before shipping prod.
+// - APP_ENV=local without the key → fake deterministic service. Keeps
+//   `pnpm dev` working out of the box for contributors who haven't set
+//   up the Google key.
+// - APP_ENV=dev or prod with the key set → real Google Routes.
 // - APP_ENV=dev or prod with the key missing → null-service: every call
 //   returns `{ ok: true, cells: [] }` so callers insert no new rows and
 //   the slot engine falls back to the 30-min default. We DO NOT fall
-//   back to the fake in prod, intentionally — a fake answer is worse
-//   than no answer when it comes to real scheduling.
+//   back to the fake in deployed envs, intentionally — a fake answer is
+//   worse than no answer when it comes to real scheduling.
 //
 // Tests override via `__setDriveTimeServiceForTests` — same shape as
 // `__setStripeClientForTests` in apps/api/src/services/stripe/client.ts.
@@ -31,12 +39,19 @@ export function getDriveTimeService(): DriveTimeService {
   if (override) return override;
   if (cached) return cached;
   const env = getEnv();
-  if (env.appEnv === "local" || env.nodeEnv === "test") {
+  // Tests always use the fake, regardless of APP_ENV or a leaked key.
+  if (env.nodeEnv === "test") {
     cached = createFakeDriveTimeService();
     return cached;
   }
   if (env.googleRoutesApiKey) {
     cached = createGoogleRoutesDriveTimeService(env.googleRoutesApiKey);
+    return cached;
+  }
+  // No key: fake on local for `pnpm dev` ergonomics; null on dev/prod so
+  // deployed envs never fabricate drive times.
+  if (env.appEnv === "local") {
+    cached = createFakeDriveTimeService();
     return cached;
   }
   cached = nullService;
