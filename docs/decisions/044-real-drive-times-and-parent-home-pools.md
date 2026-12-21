@@ -86,8 +86,8 @@ CHECKs: shared pools (`household_id IS NULL`) must be `approved`; `approval_reas
 | POST | `/coach/drive-times/recalculate` | Full-matrix recompute + persist. |
 | GET | `/households/me/home-pools` | List this family's pools. |
 | POST | `/households/me/home-pools` | Parent create (Google-first, then tx). Manager role minimum. |
-| PATCH | `/households/me/home-pools/:poolId` | Rename / flip default (no address edit in v1). |
-| DELETE | `/households/me/home-pools/:poolId` | Soft-delete; 409 when upcoming lessons still reference the pool. |
+| PATCH | `/households/me/home-pools/:poolId` | Rename, flip default, or edit address. Address edits re-run Google + the max-drive approval check exactly like POST; within-limit stays approved, beyond goes pending, Google unreachable goes pending with `drive_time_failed_at`. 409 `home_pool_address_change_blocked` when upcoming lessons still reference the pool (rename-only still succeeds). |
+| DELETE | `/households/me/home-pools/:poolId` | Soft-delete; 409 `home_pool_hide_blocked` when upcoming lessons still reference the pool. Cross-household 404. |
 | POST | `/coach/households/:id/home-pools/:poolId/approve` | Flip pending → approved. Optional reason (audit-only). |
 | POST | `/coach/households/:id/home-pools/:poolId/reject` | Flip pending → rejected with a required reason. |
 
