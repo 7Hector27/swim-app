@@ -2151,6 +2151,15 @@ export const householdBalanceLedger = pgTable(
   (table) => [
     // Amount sign and zero rules per entry type. Keeps the ledger honest
     // without relying on service-layer discipline.
+    // ADR 045: migration 0114 casts entry_type to text for the
+    // 'legacy_hours_import' branches so Postgres doesn't have to
+    // resolve the uncommitted enum label during migrate. We DO NOT
+    // mirror the ::text cast here — drizzle-kit interprets the cast
+    // as drift and emits a spurious no-op migration on `db:generate`.
+    // The runtime CHECK body in the DB is what the migration produced
+    // (with ::text). This literal in schema.ts is the source of truth
+    // for drizzle-kit's diff only; it never executes against the live
+    // table.
     check(
       "balance_ledger_amount_sign_valid",
       sql`(
@@ -2204,6 +2213,10 @@ export const householdBalanceLedger = pgTable(
     // Coach adjustments carry a required non-empty reason; legacy_hours_import
     // rows may carry an optional coach note; other entry types leave reason
     // null (keeps the audit story crisp — no stray notes on automated rows).
+    // ADR 045: the live CHECK in the DB uses entry_type::text for the
+    // legacy_hours_import branches (see migration 0114). We don't mirror
+    // the cast here because drizzle-kit sees it as drift and generates a
+    // spurious migration. This literal is the drizzle-kit diff input only.
     check(
       "balance_ledger_adjustment_reason_valid",
       sql`(
