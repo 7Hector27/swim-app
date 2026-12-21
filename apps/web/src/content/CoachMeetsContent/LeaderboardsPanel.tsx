@@ -1,3 +1,5 @@
+"use client";
+
 import type { LeaderboardSummary } from "@swim-app/shared";
 
 import { BOARD_CARDS } from "@/content/LeaderboardLandingContent/boardCards";
