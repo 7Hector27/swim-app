@@ -3,26 +3,35 @@
 import type {
   CreateLocationBody,
   CreatePoolClosureYearlyBody,
+  DriveTime,
   LessonLocation,
   PatchLocationBody,
   PatchLocationsOrderBody,
   PatchPoolClosureYearlyBody,
+  UpsertManualDriveTimeBody,
 } from "@swim-app/shared";
 
 import { createClient } from "@/lib/supabase/server";
+import { fetchCoachLocations } from "@/lib/api/coachBooking";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 import {
   autoMoveLesson,
   createCoachLocation,
   createPoolClosureYearly,
+  deleteManualDriveTime,
   deletePoolClosureYearly,
+  fetchCoachPoolRoster,
+  fetchDriveTimes,
   patchCoachLocationFull,
   patchLocationsOrder,
   patchPoolClosureYearly,
+  recalculateDriveTimes,
+  upsertManualDriveTime,
   type ApiResult,
   type AutoMoveLessonResponse,
   type PatchLocationResult,
   type PoolClosureYearlyCreateResponse,
+  type RecalculateDriveTimesResult,
 } from "@/lib/api/coachAvailability";
 
 async function getToken(): Promise<string | null> {
@@ -85,6 +94,55 @@ export async function deletePoolClosureYearlyAction(
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return deletePoolClosureYearly(token, id);
+}
+
+// ── Drive times (ADR 044) ─────────────────────────────────────────────────────
+
+export async function refreshCoachLocationsAction(): Promise<
+  LoadResult<LessonLocation[]>
+> {
+  const token = await getToken();
+  if (!token) return loadError("server");
+  return fetchCoachLocations(token);
+}
+
+export async function fetchDriveTimesAction(): Promise<LoadResult<DriveTime[]>> {
+  const token = await getToken();
+  if (!token) return loadError("server");
+  return fetchDriveTimes(token);
+}
+
+export async function fetchCoachPoolRosterAction(): Promise<
+  LoadResult<LessonLocation[]>
+> {
+  const token = await getToken();
+  if (!token) return loadError("server");
+  return fetchCoachPoolRoster(token);
+}
+
+export async function upsertManualDriveTimeAction(
+  fromId: string,
+  toId: string,
+  body: UpsertManualDriveTimeBody,
+): Promise<ApiResult<DriveTime>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return upsertManualDriveTime(token, fromId, toId, body);
+}
+
+export async function deleteManualDriveTimeAction(
+  fromId: string,
+  toId: string,
+): Promise<ApiResult<Record<string, never>>> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return deleteManualDriveTime(token, fromId, toId);
+}
+
+export async function recalculateDriveTimesAction(): Promise<RecalculateDriveTimesResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401, code: "session_expired" };
+  return recalculateDriveTimes(token);
 }
 
 // ── Single-lesson auto-move ───────────────────────────────────────────────────
