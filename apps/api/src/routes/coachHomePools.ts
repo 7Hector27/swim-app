@@ -240,11 +240,30 @@ coachHomePoolsRouter.patch(
         )
         .returning();
 
+      // Audit stores only the field names that actually changed, never
+      // the address values. The current row's address lives in
+      // lesson_locations; the audit log is for structural metadata.
+      const priorRow = existing[0]!;
+      const fieldsChanged: string[] = [];
+      if (body.name !== undefined && body.name !== priorRow.name) fieldsChanged.push("name");
+      const addressFieldChanged =
+        (body.address !== undefined && body.address !== priorRow.address) ||
+        (body.city !== undefined && body.city !== priorRow.city) ||
+        (body.state !== undefined && body.state !== priorRow.state) ||
+        (body.zip !== undefined && body.zip !== priorRow.zip);
+      if (addressFieldChanged) fieldsChanged.push("address");
+      if (
+        body.isDefault !== undefined &&
+        body.isDefault !== priorRow.isDefaultHomePool
+      ) {
+        fieldsChanged.push("isDefault");
+      }
+
       await tx.insert(householdAuditLog).values({
         householdId,
         actorId: req.profile.id,
         action: "home_pool_updated",
-        payload: { poolId, patch: body },
+        payload: { poolId, fieldsChanged },
       });
 
       return rows[0] ?? null;

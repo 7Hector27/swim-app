@@ -400,6 +400,17 @@ parentHomePoolsRouter.patch(
 
     // Name-only or default-only edit — short-circuit, no Google call.
     if (!addressChanged) {
+      // Audit log stores metadata (poolId + which fields changed),
+      // never the raw values. The body may still carry `address` etc.
+      // that matched the existing row (addressChanged already proved
+      // they didn't actually change) — filter it out here.
+      const nameChanged = body.name !== undefined && body.name !== existing.name;
+      const defaultChanged =
+        body.isDefault !== undefined && body.isDefault !== existing.isDefaultHomePool;
+      const fieldsChanged: string[] = [];
+      if (nameChanged) fieldsChanged.push("name");
+      if (defaultChanged) fieldsChanged.push("isDefault");
+
       const updated = await db.transaction(async (tx) => {
         if (body.isDefault === true) {
           await tx
@@ -430,7 +441,7 @@ parentHomePoolsRouter.patch(
           householdId,
           actorId: req.profile.id,
           action: "parent_home_pool_updated",
-          payload: { poolId, patch: body },
+          payload: { poolId, fieldsChanged },
         });
         return rows[0] ?? null;
       });
@@ -591,13 +602,26 @@ parentHomePoolsRouter.patch(
         );
       }
 
+      // Audit stores the field names that changed, plus the resulting
+      // approval decision. Never the address values themselves — those
+      // live in lesson_locations, not in the audit log.
+      const fieldsChanged: string[] = ["address"];
+      if (body.name !== undefined && body.name !== existing.name) {
+        fieldsChanged.push("name");
+      }
+      if (
+        body.isDefault !== undefined &&
+        body.isDefault !== existing.isDefaultHomePool
+      ) {
+        fieldsChanged.push("isDefault");
+      }
       await tx.insert(householdAuditLog).values({
         householdId,
         actorId: req.profile.id,
         action: "parent_home_pool_updated",
         payload: {
           poolId,
-          addressChanged: true,
+          fieldsChanged,
           approvalStatus: nextApprovalStatus,
           driveMinutesToNearestSharedPool: minDrive,
           ...(driveTimeComputeFailed && { driveTimeFailedReason }),

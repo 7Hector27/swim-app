@@ -317,7 +317,7 @@ describe("Parent PATCH /households/me/home-pools/:poolId — address change", ()
     expect(res.status).toBe(404);
   });
 
-  it("writes a parent_home_pool_updated audit row with addressChanged=true on address edits", async () => {
+  it("writes a parent_home_pool_updated audit row listing which fields changed, never the address values", async () => {
     const poolId = await seedPool(familyA, "Audited edit");
     await request(app)
       .patch(`/households/me/home-pools/${poolId}`)
@@ -334,10 +334,45 @@ describe("Parent PATCH /households/me/home-pools/:poolId — address change", ()
         ),
       );
     const match = audits.find((row) => {
-      const payload = row.payload as { poolId: string; addressChanged?: boolean };
-      return payload.poolId === poolId && payload.addressChanged === true;
+      const payload = row.payload as { poolId: string; fieldsChanged?: string[] };
+      return payload.poolId === poolId && (payload.fieldsChanged ?? []).includes("address");
     });
     expect(match).toBeDefined();
+    const payload = match!.payload as Record<string, unknown>;
+    // Address values must never land in the audit payload (ADR 044
+    // privacy rule: the audit log carries metadata, not PII).
+    const serialized = JSON.stringify(payload);
+    expect(serialized).not.toContain("5 Audit Ln");
+    expect(serialized).not.toContain("Irvine");
+    expect(serialized).not.toContain("92618");
+  });
+
+  it("writes a name-only audit row with fieldsChanged=['name'] and no address values", async () => {
+    const poolId = await seedPool(familyA, "Original audit name");
+    await request(app)
+      .patch(`/households/me/home-pools/${poolId}`)
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send({ name: "Renamed", address: "1 Seed Ave", city: "Irvine", state: "CA", zip: "92618" });
+
+    const audits = await adminDb()
+      .select()
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, familyA.householdId),
+          eq(householdAuditLog.action, "parent_home_pool_updated"),
+        ),
+      );
+    const match = audits.find((row) => {
+      const payload = row.payload as { poolId: string };
+      return payload.poolId === poolId;
+    });
+    expect(match).toBeDefined();
+    const payload = match!.payload as { fieldsChanged: string[] };
+    expect(payload.fieldsChanged).toEqual(["name"]);
+    const serialized = JSON.stringify(payload);
+    expect(serialized).not.toContain("1 Seed Ave");
+    expect(serialized).not.toContain("Irvine");
   });
 });
 
