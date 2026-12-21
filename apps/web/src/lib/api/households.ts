@@ -139,19 +139,23 @@ export async function patchParentHomePool(
   }
   if (response.status === 404) return { kind: "not_found" };
   if (response.status === 409) {
-    const parsed = HomePoolHideBlockedBodySchema.safeParse(await response.json().catch(() => null));
-    if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
-    // 409 with the address-change-blocked error reuses the hide-blocked
-    // envelope shape; parse by schema not by error code.
+    // Both the hide 409 and the address-change 409 ship the same
+    // {error, lessons[]} envelope; the error code differs. Read the
+    // body once (Response.json() can only be consumed once), then
+    // accept either code.
     const raw = (await response.json().catch(() => null)) as
       | { error?: string; lessons?: unknown }
       | null;
-    if (raw && typeof raw.error === "string") {
-      const reparsed = HomePoolHideBlockedBodySchema.safeParse({
+    if (
+      raw !== null &&
+      (raw.error === "home_pool_hide_blocked" ||
+        raw.error === "home_pool_address_change_blocked")
+    ) {
+      const parsed = HomePoolHideBlockedBodySchema.safeParse({
         error: "home_pool_hide_blocked",
         lessons: raw.lessons,
       });
-      if (reparsed.success) return { kind: "blocked_by_lessons", blocked: reparsed.data };
+      if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
     }
     return { kind: "error", message: "This pool has upcoming lessons. Reschedule or cancel them first, or ask Coach Jason." };
   }
