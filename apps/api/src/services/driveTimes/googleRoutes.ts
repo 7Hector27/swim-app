@@ -7,7 +7,10 @@
 // for retry (ADR 044).
 
 import { withTimeout, OutboundTimeoutError } from "../../lib/outboundTimeout";
+import { logger as rootLogger } from "../../logger";
 import type { DriveTimeService, MatrixCell, MatrixResult, PoolWaypoint } from "./types";
+
+const log = rootLogger.child({ component: "google-routes" });
 
 const ENDPOINT = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix";
 const FIELD_MASK = "originIndex,destinationIndex,duration,condition,status";
@@ -64,15 +67,24 @@ export function createGoogleRoutesDriveTimeService(apiKey: string): DriveTimeSer
           );
         } catch (error) {
           if (error instanceof OutboundTimeoutError) {
+            log.warn({ err: error.message }, "google routes timeout");
             return { ok: false, failure: { reason: "timeout", detail: error.message } };
           }
-          return {
-            ok: false,
-            failure: { reason: "non_2xx", detail: error instanceof Error ? error.message : String(error) },
-          };
+          const detail = error instanceof Error ? error.message : String(error);
+          log.warn({ err: detail }, "google routes fetch threw");
+          return { ok: false, failure: { reason: "non_2xx", detail } };
         }
         if (!response.ok) {
           const detail = await extractErrorDetail(response);
+          // Log at the service call site so the raw HTTP status + the
+          // parsed error.status / error.message land in the API log no
+          // matter where the error is surfaced upstream. The API key
+          // lives in request headers only — nothing about the key is
+          // in `detail`.
+          log.warn(
+            { status: response.status, detail },
+            "google routes returned non-2xx",
+          );
           return {
             ok: false,
             failure: { reason: "non_2xx", detail: `HTTP ${response.status}: ${detail}` },
@@ -89,16 +101,16 @@ export function createGoogleRoutesDriveTimeService(apiKey: string): DriveTimeSer
             // service returned an error envelope). Surface the shape so
             // we can diagnose instead of silently returning no cells.
             const preview = summarizeUnexpectedBody(parsed);
+            log.warn({ preview }, "google routes 2xx non-array response");
             return {
               ok: false,
               failure: { reason: "parse", detail: `unexpected response shape: ${preview}` },
             };
           }
         } catch (error) {
-          return {
-            ok: false,
-            failure: { reason: "parse", detail: error instanceof Error ? error.message : String(error) },
-          };
+          const detail = error instanceof Error ? error.message : String(error);
+          log.warn({ err: detail }, "google routes response parse failed");
+          return { ok: false, failure: { reason: "parse", detail } };
         }
         for (const element of elements) {
           const originIndex = element.originIndex ?? -1;

@@ -112,10 +112,18 @@ export const ParentHomePoolCreateResponseSchema = z.object({
 });
 export type ParentHomePoolCreateResponse = z.infer<typeof ParentHomePoolCreateResponseSchema>;
 
-// Rename-only patch for parents. Address edits are deferred (coach-only).
+// Parents can rename, flip the default flag, and edit the address.
+// Address edits re-run the Google drive-time check + approval decision
+// just like adding a new pool. Name-only edits always go through; an
+// address change is rejected with 409 when upcoming lessons still
+// reference the pool.
 export const PatchParentHomePoolBodySchema = z
   .object({
     name: z.string().min(1).optional(),
+    address: z.string().min(1).optional(),
+    city: z.string().min(1).optional(),
+    state: z.string().min(1).max(2).optional(),
+    zip: z.string().min(1).optional(),
     isDefault: z.boolean().optional(),
   })
   .strict();

@@ -508,6 +508,45 @@ coachAvailabilityRouter.get(
   }),
 );
 
+// Coach-only roster of every active approved pool (shared + home). Powers
+// the drive-times table on /coach/pools — Jason needs pair labels and
+// per-pool retry chips for parent-added home pools, not just the three
+// shared pools from GET /coach/locations. Pending + rejected home pools
+// are excluded: the booking resolver skips them and the matrix compute
+// doesn't persist their rows either.
+coachAvailabilityRouter.get(
+  "/pool-roster",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const rows = await db
+      .select()
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.isActive, true),
+          eq(lessonLocations.approvalStatus, "approved"),
+        ),
+      )
+      .orderBy(asc(lessonLocations.priority), asc(lessonLocations.createdAt));
+    const body: LessonLocation[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      city: row.city,
+      state: row.state,
+      zip: row.zip,
+      isHomePool: row.householdId !== null,
+      isActive: row.isActive,
+      priority: row.priority,
+      isDefaultHomePool: row.isDefaultHomePool,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
+    }));
+    res.json(body);
+  }),
+);
+
 const DriveTimePairParamsSchema = z.object({
   fromId: z.string().uuid(),
   toId: z.string().uuid(),

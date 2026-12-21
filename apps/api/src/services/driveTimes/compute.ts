@@ -76,15 +76,53 @@ export async function computeAgainstActivePools(
 }
 
 // Recompute drive times across every active pool. Used by the coach
-// "Recalculate drive times" action and the one-time backfill. Preserves
-// existing source='manual' rows (callers filter them out before
-// persisting). Chunks to stay under the matrix element cap.
+// "Recalculate drive times" action and the one-time backfill. Manual
+// rows are preserved on two levels: (1) pairs with an existing manual
+// row are NEVER sent to Google (saves the API call + makes the intent
+// obvious) and (2) persistSuccessfulCells wouldn't overwrite them even
+// if they slipped through (belt-and-suspenders).
+//
+// When NO manual rows exist we send a single cross-product matrix for
+// efficiency. When some manual rows exist we fire one matrix call per
+// origin with only the non-manual destinations — skipping the origin
+// entirely if all its outgoing pairs are manual.
 export async function recalculateAllDriveTimes(): Promise<MatrixResult> {
   const pools = await loadActivePoolsForCompute();
   if (pools.length < 2) return { ok: true, cells: [] };
   const service = getDriveTimeService();
-  const waypoints = pools.map(toWaypoint);
-  return service.computeMatrix(waypoints, waypoints);
+
+  const manualRows = await db
+    .select({
+      from: poolDriveTimes.fromLocationId,
+      to: poolDriveTimes.toLocationId,
+    })
+    .from(poolDriveTimes)
+    .where(eq(poolDriveTimes.source, "manual"));
+  const manualKeys = new Set(
+    manualRows.map((row) => `${row.from}|${row.to}`),
+  );
+
+  if (manualKeys.size === 0) {
+    const waypoints = pools.map(toWaypoint);
+    return service.computeMatrix(waypoints, waypoints);
+  }
+
+  const cells: MatrixCell[] = [];
+  for (const originPool of pools) {
+    const destPools = pools.filter(
+      (dest) =>
+        dest.id !== originPool.id &&
+        !manualKeys.has(`${originPool.id}|${dest.id}`),
+    );
+    if (destPools.length === 0) continue;
+    const result = await service.computeMatrix(
+      [toWaypoint(originPool)],
+      destPools.map(toWaypoint),
+    );
+    if (!result.ok) return result;
+    cells.push(...result.cells);
+  }
+  return { ok: true, cells };
 }
 
 // Persist google-sourced cells. Routable cells get upserted with
