@@ -49,8 +49,6 @@ import type {
   StandardCutRow,
   StandardSetDetail,
   StandardSetLevelDetail,
-  StandardSetListResponse,
-  StandardSetSummary,
   SwimStroke,
 } from "@swim-app/shared";
 import {
@@ -65,7 +63,6 @@ import {
   cutsForQualifyingSet,
   focusEventsForSwimmer,
   isValidEvent,
-  todayLA,
 } from "@swim-app/shared";
 
 export const meetsRouter = Router();
@@ -596,76 +593,13 @@ meetsRouter.delete(
   }),
 );
 
-// ── GET /standards/sets ──────────────────────────────────────────────────────
-// Lists standards sets whose validity window contains `onDate` (default:
-// today). The new-meet form uses this to populate the "Standard set" picker.
-const StandardSetsQuerySchema = z.object({
-  onDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-});
-
-meetsRouter.get(
-  "/standards/sets",
-  validate({ query: StandardSetsQuerySchema }),
-  asyncHandler(async (req, res) => {
-    const query = req.query as { onDate?: string };
-    const onDate = query.onDate ?? todayLA();
-
-    const rows = await db
-      .select()
-      .from(standardSets)
-      .where(sql`${onDate} between ${standardSets.validFrom} and ${standardSets.validTo}`)
-      .orderBy(asc(standardSets.name));
-
-    if (rows.length === 0) {
-      const response: StandardSetListResponse = { sets: [] };
-      res.json(response);
-      return;
-    }
-
-    const ageGroupRows = await db
-      .select({
-        id: standardSetAgeGroups.id,
-        standardSetId: standardSetAgeGroups.standardSetId,
-        key: standardSetAgeGroups.key,
-        label: standardSetAgeGroups.label,
-        minAge: standardSetAgeGroups.minAge,
-        maxAge: standardSetAgeGroups.maxAge,
-        displayOrder: standardSetAgeGroups.displayOrder,
-      })
-      .from(standardSetAgeGroups)
-      .where(inArray(standardSetAgeGroups.standardSetId, rows.map((row) => row.id)))
-      .orderBy(asc(standardSetAgeGroups.standardSetId), asc(standardSetAgeGroups.displayOrder));
-
-    const ageGroupsBySet = new Map<string, StandardSetSummary["ageGroups"]>();
-    for (const row of ageGroupRows) {
-      let list = ageGroupsBySet.get(row.standardSetId);
-      if (!list) {
-        list = [];
-        ageGroupsBySet.set(row.standardSetId, list);
-      }
-      list.push({
-        id: row.id,
-        key: row.key,
-        label: row.label,
-        minAge: row.minAge,
-        maxAge: row.maxAge,
-        displayOrder: row.displayOrder,
-      });
-    }
-
-    const sets: StandardSetSummary[] = rows.map((row) => ({
-      id: row.id,
-      key: row.key,
-      name: row.name,
-      kind: row.kind,
-      validFrom: row.validFrom,
-      validTo: row.validTo,
-      ageGroups: ageGroupsBySet.get(row.id) ?? [],
-    }));
-    const response: StandardSetListResponse = { sets };
-    res.json(response);
-  }),
-);
+// NOTE: `GET /coach/standards/sets` is owned by `coachStandardsRouter`
+// (see routes/coachStandards.ts). A duplicate used to live here for the
+// new-meet picker, but it shadowed the admin route (Express answers with
+// the first-registered match) and its response shape didn't include the
+// `levels` / `availableCourses` fields the admin client requires.
+// Unified under the admin route, which takes an optional `onDate` filter
+// for the new-meet picker.
 
 // ── GET /meets/:id/entries ───────────────────────────────────────────────────
 
