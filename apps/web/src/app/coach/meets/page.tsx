@@ -14,6 +14,8 @@ import { fetchCoachTimesBoard } from "@/lib/api/coachTimesBoard";
 import {
   fetchCoachStandardsGrid,
   fetchCoachStandardsSets,
+  type FetchCoachStandardsGridResult,
+  type FetchCoachStandardsSetsResult,
 } from "@/lib/api/coachStandards";
 import { fetchLeaderboardSummary } from "@/lib/api/leaderboard";
 
@@ -33,9 +35,82 @@ interface CoachMeetsPageProps {
   }>;
 }
 
+interface CutsResolution {
+  setsResult: FetchCoachStandardsSetsResult;
+  gridResult: FetchCoachStandardsGridResult | null;
+  activeSetId: string | null;
+  activeCourse: Course;
+  activeAgeGroupId: string | null;
+  activeSex: Sex;
+}
+
 function pickScalar(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value[0];
   return value;
+}
+
+// Fetch the standards sets, then chain the grid fetch off it so the whole
+// cuts pipeline runs in parallel with the other three top-level fetches
+// via a single Promise.all slot. If sets is unavailable the grid fetch is
+// skipped and the caller shows the panel's inline "Couldn't load" state.
+async function resolveCutsState(
+  accessToken: string,
+  resolved: {
+    setId?: string | string[];
+    course?: string | string[];
+    ageGroupId?: string | string[];
+    sex?: string | string[];
+  },
+): Promise<CutsResolution> {
+  const setsResult = await fetchCoachStandardsSets(accessToken);
+
+  const sexParsed = SexSchema.safeParse(pickScalar(resolved.sex));
+  const sexFallback: Sex = sexParsed.success ? sexParsed.data : "female";
+
+  if (!setsResult.ok || setsResult.data.sets.length === 0) {
+    const courseParsed = CourseSchema.safeParse(pickScalar(resolved.course));
+    return {
+      setsResult,
+      gridResult: null,
+      activeSetId: null,
+      activeCourse: courseParsed.success ? courseParsed.data : "scy",
+      activeAgeGroupId: null,
+      activeSex: sexFallback,
+    };
+  }
+
+  const setId = pickScalar(resolved.setId) ?? setsResult.data.sets[0]!.id;
+  const activeSet =
+    setsResult.data.sets.find((set) => set.id === setId) ??
+    setsResult.data.sets[0]!;
+
+  const courseParsed = CourseSchema.safeParse(pickScalar(resolved.course));
+  const course: Course =
+    courseParsed.success && activeSet.availableCourses.includes(courseParsed.data)
+      ? courseParsed.data
+      : (activeSet.availableCourses[0] ?? "scy");
+
+  const ageGroupId =
+    pickScalar(resolved.ageGroupId) ?? activeSet.ageGroups[0]?.id ?? null;
+
+  const gridResult =
+    ageGroupId !== null
+      ? await fetchCoachStandardsGrid(accessToken, {
+          setId: activeSet.id,
+          course,
+          ageGroupId,
+          sex: sexFallback,
+        })
+      : null;
+
+  return {
+    setsResult,
+    gridResult,
+    activeSetId: activeSet.id,
+    activeCourse: course,
+    activeAgeGroupId: ageGroupId,
+    activeSex: sexFallback,
+  };
 }
 
 export default async function CoachMeetsPage({ searchParams }: CoachMeetsPageProps) {
@@ -52,14 +127,16 @@ export default async function CoachMeetsPage({ searchParams }: CoachMeetsPagePro
     ...(setKey !== undefined && { set: setKey }),
   };
 
-  // Fire all four fetches in parallel. Only meets is required (throws to
+  // Fire all four datasets in parallel. Only meets is required (throws to
   // the error boundary); the other three return soft-failure envelopes so
   // one tab failing doesn't take the page down — each panel owns its
-  // inline "Couldn't load" state.
-  const [meetsResult, timesResult, setsResult, summary] = await Promise.all([
+  // inline "Couldn't load" state. resolveCutsState chains sets → grid so
+  // the cuts pipeline runs in parallel with the other three rather than
+  // serially after them.
+  const [meetsResult, timesResult, cutsState, summary] = await Promise.all([
     fetchMeets(auth.accessToken),
     fetchCoachTimesBoard(auth.accessToken, timesQuery),
-    fetchCoachStandardsSets(auth.accessToken),
+    resolveCutsState(auth.accessToken, resolved),
     fetchLeaderboardSummary(),
   ]);
 
@@ -67,57 +144,17 @@ export default async function CoachMeetsPage({ searchParams }: CoachMeetsPagePro
     throw new Error(`Failed to load meets (${meetsResult.status})`);
   }
 
-  // Resolve Cuts filters against the first available set. Course + age
-  // group + sex each fall back to a stable default when the query param
-  // is missing or invalid, so a bare /coach/meets?tab=cuts visit renders
-  // a sensible initial slice. (Lifted from the old /coach/standards page.)
-  const setId =
-    setsResult.ok && setsResult.data.sets.length > 0
-      ? (pickScalar(resolved.setId) ?? setsResult.data.sets[0]!.id)
-      : null;
-  const activeSet =
-    setsResult.ok && setId !== null
-      ? setsResult.data.sets.find((set) => set.id === setId) ??
-        setsResult.data.sets[0]!
-      : null;
-
-  const courseParsed = CourseSchema.safeParse(pickScalar(resolved.course));
-  const course: Course =
-    courseParsed.success && activeSet?.availableCourses.includes(courseParsed.data)
-      ? courseParsed.data
-      : (activeSet?.availableCourses[0] ?? "scy");
-
-  const ageGroupId =
-    activeSet !== null
-      ? (pickScalar(resolved.ageGroupId) ??
-          activeSet.ageGroups[0]?.id ??
-          null)
-      : null;
-
-  const sexParsed = SexSchema.safeParse(pickScalar(resolved.sex));
-  const sex: Sex = sexParsed.success ? sexParsed.data : "female";
-
-  const gridResult =
-    activeSet !== null && ageGroupId !== null
-      ? await fetchCoachStandardsGrid(auth.accessToken, {
-          setId: activeSet.id,
-          course,
-          ageGroupId,
-          sex,
-        })
-      : null;
-
   return (
     <CoachMeetsContent
       meets={meetsResult.meets}
       times={{ result: timesResult }}
       cuts={{
-        setsResult,
-        gridResult,
-        activeSetId: activeSet?.id ?? null,
-        activeCourse: course,
-        activeAgeGroupId: ageGroupId,
-        activeSex: sex,
+        setsResult: cutsState.setsResult,
+        gridResult: cutsState.gridResult,
+        activeSetId: cutsState.activeSetId,
+        activeCourse: cutsState.activeCourse,
+        activeAgeGroupId: cutsState.activeAgeGroupId,
+        activeSex: cutsState.activeSex,
       }}
       leaderboards={{ summary }}
     />

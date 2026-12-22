@@ -66,7 +66,7 @@ export default function AddCoachSwimmerContent() {
           <span>Male</span>
         </label>
         <label className="inline-flex items-center gap-2">
-          <input type="radio" name="sex" value="female" />
+          <input type="radio" name="sex" value="female" required />
           <span>Female</span>
         </label>
         {fieldErrors?.sex && (

@@ -50,8 +50,8 @@ export default function HouseholdSettingsContent({ household, pendingInvite }: P
                 <p className="text-sm text-text-secondary mb-4">
                   Share this link with another parent or guardian so they can join your household.
                   They&rsquo;ll join as a viewer: they can see swimmers, lessons, times and
-                  progress, but can&rsquo;t book or change anything unless you give them more
-                  access. The link works once and expires in 72 hours.
+                  progress, but can&rsquo;t book lessons or add swimmers unless you give them
+                  more access. The link works once and expires in 72 hours.
                 </p>
                 <InvitePanel pendingInvite={pendingInvite} />
               </section>

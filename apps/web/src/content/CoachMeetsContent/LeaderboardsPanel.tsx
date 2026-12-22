@@ -40,7 +40,7 @@ export default function LeaderboardsPanel({ summary }: LeaderboardsPanelProps) {
               <p className="text-text font-bold text-sm">{card.title}</p>
               <p className="text-text-secondary text-xs">{card.description}</p>
               <span className="text-accent text-xs font-semibold mt-auto">
-                View board →
+                View board &rsaquo;
               </span>
             </a>
           ))}
