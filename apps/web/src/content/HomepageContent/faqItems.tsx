@@ -5,6 +5,8 @@ import { siteLinks } from "@/lib/siteLinks";
 
 import FaqAgesAnswer from "./FaqAgesAnswer";
 import FaqAgesChips from "./FaqAgesChips";
+import FaqLengthsGrid from "./FaqLengthsGrid";
+import FaqPricingTable from "./FaqPricingTable";
 import {
   LESSON_30_MIN_CENTS,
   LESSON_45_MIN_CENTS,
@@ -75,23 +77,38 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "length",
     category: "Lessons",
     question: "How long is a lesson?",
+    // Grid is inside the /faq answer only. "How long is a lesson?" is
+    // not in HOMEPAGE_FAQ_ORDER, so the grid stays off the homepage
+    // without needing a homepageAnswer override.
     answer: (
-      <p className={txt}>
-        30, 45 or 60 minutes. One swimmer can book any length. 2 siblings book
-        45 or 60. 3 or 4 siblings book 60.
-      </p>
+      <div className="flex flex-col gap-4">
+        <p className={txt}>
+          30, 45 or 60 minutes. One swimmer can book any length. 2 siblings
+          book 45 or 60. 3 or 4 siblings book 60.
+        </p>
+        <FaqLengthsGrid />
+      </div>
     ),
   },
   {
     id: "group",
     category: "Lessons",
     question: "Do you teach group lessons?",
+    // Pricing table lives in this answer; the lengths grid lives in the
+    // "How long is a lesson?" answer. Group is not in HOMEPAGE_FAQ_ORDER,
+    // so neither visual appears on the homepage.
     answer: (
-      <p className={txt}>
-        Siblings only, sharing one lesson. I don&rsquo;t mix swimmers from
-        different families. Want a friend to join? Book them their own lesson
-        right before or after yours.
-      </p>
+      <div className="flex flex-col gap-4">
+        <p className={txt}>
+          Siblings only, sharing one lesson. I don&rsquo;t mix swimmers from
+          different families.
+        </p>
+        <FaqPricingTable />
+        <p className={txt}>
+          For which lengths work at each size, see &ldquo;How long is a
+          lesson?&rdquo; above.
+        </p>
+      </div>
     ),
   },
 

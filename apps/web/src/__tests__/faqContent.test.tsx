@@ -120,4 +120,104 @@ describe("/faq FaqContent", () => {
       screen.getByText(/everything about lessons, pricing, progress and getting ready/i),
     ).toBeInTheDocument();
   });
+
+  it("renders the lesson lengths grid inside the How long is a lesson answer", () => {
+    render(<FaqContent />);
+    const table = screen.getByRole("table", {
+      name: /which lesson lengths work for which group sizes/i,
+    });
+    expect(table).toBeInTheDocument();
+    // 4-swimmer by 60 min is the "by arrangement" state; the legend
+    // carries the first-person approval wording.
+    expect(
+      screen.getByText(/by arrangement, requires my approval/i),
+    ).toBeInTheDocument();
+    // The 4-sibling 60-minute cell shows the shared-rate price,
+    // addressable by the aria-label that includes "by arrangement".
+    expect(
+      screen.getByLabelText(
+        /4 swimmers, 60 minutes, .+, by arrangement, requires my approval/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("group lessons answer points at the length question instead of duplicating the lengths grid", () => {
+    render(<FaqContent />);
+    // One lengths grid on the page, not two.
+    expect(
+      screen.getAllByRole("table", {
+        name: /which lesson lengths work for which group sizes/i,
+      }),
+    ).toHaveLength(1);
+    expect(
+      screen.getByText(
+        /for which lengths work at each size, see .how long is a lesson\?. above/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the simplified sibling pricing table inside the group lessons answer", () => {
+    render(<FaqContent />);
+    const caption = screen.getByText(/family lesson pricing/i);
+    const table = caption.closest("table");
+    expect(table).not.toBeNull();
+    const scoped = within(table as HTMLElement);
+
+    // Three columns, package columns removed.
+    expect(scoped.getByText("Swimmers")).toBeInTheDocument();
+    expect(scoped.getByText("Per hour")).toBeInTheDocument();
+    expect(scoped.getByText("Per swimmer")).toBeInTheDocument();
+    expect(scoped.queryByText(/10 hours/i)).toBeNull();
+    expect(scoped.queryByText(/20 hours/i)).toBeNull();
+
+    // Rows exist for every swimmer count labelled in FAQ_PRICING_ROWS.
+    expect(scoped.getByText("1 swimmer")).toBeInTheDocument();
+    expect(scoped.getByText("2 siblings")).toBeInTheDocument();
+    expect(scoped.getByText("3 siblings")).toBeInTheDocument();
+    expect(scoped.getByText("4 siblings")).toBeInTheDocument();
+
+    // Whole-dollar formatter: no cent portions in the rendered cells.
+    expect(scoped.queryAllByText(/\$\d[\d,]*\.\d{2}/)).toHaveLength(0);
+
+    // Sibling per-swimmer cells are tinted with the success color; the
+    // 1-swimmer baseline row keeps the default text color.
+    const siblingRow = scoped.getByText("2 siblings").closest("tr");
+    expect(siblingRow).not.toBeNull();
+    const siblingPerSwimmer = (siblingRow as HTMLElement).querySelectorAll("td")[2];
+    expect(siblingPerSwimmer?.className).toMatch(/text-success/);
+
+    const baselineRow = scoped.getByText("1 swimmer").closest("tr");
+    expect(baselineRow).not.toBeNull();
+    const baselinePerSwimmer = (baselineRow as HTMLElement).querySelectorAll("td")[2];
+    expect(baselinePerSwimmer?.className ?? "").not.toMatch(/text-success/);
+  });
+
+  it("the group lessons answer links the package savings to /pricing", () => {
+    render(<FaqContent />);
+    expect(screen.getByText(/save 10% or 20%/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/with a cannonball or deep end package/i),
+    ).toBeInTheDocument();
+    // /pricing link appears twice on /faq (homepage cost + group lessons);
+    // one of them must sit next to the Save tag.
+    const packageSentence = screen
+      .getByText(/with a cannonball or deep end package/i)
+      .closest("p");
+    expect(packageSentence).not.toBeNull();
+    const link = within(packageSentence as HTMLElement).getByRole("link", {
+      name: /see full pricing/i,
+    });
+    expect(link).toHaveAttribute("href", "/pricing");
+  });
+});
+
+describe("Homepage FaqSection — lengths grid", () => {
+  it("never renders the lesson lengths grid on the homepage", () => {
+    render(<FaqSection />);
+    expect(
+      screen.queryByRole("table", {
+        name: /which lesson lengths work for which group sizes/i,
+      }),
+    ).toBeNull();
+  });
 });
