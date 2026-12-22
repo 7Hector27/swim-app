@@ -23,6 +23,7 @@ import {
 } from "@swim-app/shared";
 
 import BalanceCoverage from "@/components/BalanceCoverage";
+import ContactBlock from "@/components/ContactBlock";
 
 import {
   refreshBalanceAction,
@@ -105,6 +106,13 @@ export default function AccountBalanceContent({
           effectiveGroup={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
           successReturnTo={successReturnTo}
         />
+
+        <div className="mb-10">
+          <ContactBlock
+            variant="on-background"
+            prompt="Questions about pricing? Contact Coach Jason."
+          />
+        </div>
 
         <HistorySection initial={initialHistory} />
       </div>

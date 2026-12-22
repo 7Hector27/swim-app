@@ -1,3 +1,5 @@
+import ContactBlock from "@/components/ContactBlock";
+
 import { FAQ_ITEMS } from "./faqItems";
 import styles from "./FaqSection.module.css";
 
@@ -38,18 +40,26 @@ export default function FaqSection() {
           </div>
 
           {/* Accordion column */}
-          <div className="flex-1 border-t border-divider-section">
-            {FAQ_ITEMS.map((faq, index) => (
-              <details key={index} className="group border-b border-divider-section">
-                <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none text-text-on-section font-semibold text-base select-none hover:text-accent-on-section transition-colors duration-150 [&::-webkit-details-marker]:hidden">
-                  {faq.question}
-                  <ChevronIcon />
-                </summary>
-                <div className={`pb-5 ${styles.content}`}>
-                  {faq.answer}
-                </div>
-              </details>
-            ))}
+          <div className="flex-1">
+            <div className="border-t border-divider-section">
+              {FAQ_ITEMS.map((faq, index) => (
+                <details key={index} className="group border-b border-divider-section">
+                  <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none text-text-on-section font-semibold text-base select-none hover:text-accent-on-section transition-colors duration-150 [&::-webkit-details-marker]:hidden">
+                    {faq.question}
+                    <ChevronIcon />
+                  </summary>
+                  <div className={`pb-5 ${styles.content}`}>
+                    {faq.answer}
+                  </div>
+                </details>
+              ))}
+            </div>
+            <div className="mt-8">
+              <ContactBlock
+                variant="on-section"
+                prompt="Still have questions? Contact Coach Jason."
+              />
+            </div>
           </div>
         </div>
       </div>
