@@ -2,8 +2,8 @@ import { siteLinks } from "@/lib/siteLinks";
 
 interface ContactBlockProps {
   // Short lead-in shown above the contact row, e.g. "Still have questions?
-  // Contact Coach Jason." Omit on the site footer, which places the contact
-  // row inline with other navigation columns and has no prompt.
+  // Contact me." Omit on the site footer, which places the contact row
+  // inline with other navigation columns and has no prompt.
   prompt?: string;
   // "on-section" pairs with the dark footer / dark FAQ section surface;
   // "on-background" (default) pairs with the page background.
@@ -31,7 +31,7 @@ export default function ContactBlock({
         <a
           href={`mailto:${siteLinks.email}`}
           className={pillClass}
-          aria-label={`Email Coach Jason at ${siteLinks.email}`}
+          aria-label={`Email me at ${siteLinks.email}`}
         >
           <MailIcon />
           Email
@@ -39,7 +39,7 @@ export default function ContactBlock({
         <a
           href={`tel:${siteLinks.phone.tel}`}
           className={pillClass}
-          aria-label={`Call Coach Jason at ${siteLinks.phone.display}`}
+          aria-label={`Call me at ${siteLinks.phone.display}`}
         >
           <PhoneIcon />
           {siteLinks.phone.display}
@@ -49,7 +49,7 @@ export default function ContactBlock({
           target="_blank"
           rel="noopener noreferrer"
           className={pillClass}
-          aria-label={`Message Coach Jason on Instagram (${siteLinks.instagram.handle})`}
+          aria-label={`Message me on Instagram (${siteLinks.instagram.handle})`}
         >
           <InstagramIcon />
           Instagram

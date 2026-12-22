@@ -77,8 +77,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "Where are lessons held?",
     answer: (
       <p className={txt}>
-        At your home or community pool anywhere in the Irvine area. Coach Jason comes to you. No
-        pool? Ask and he&rsquo;ll suggest a nearby option.
+        At your home or community pool anywhere in the Irvine area. I come to you. No
+        pool? Ask and I&rsquo;ll suggest a nearby option.
       </p>
     ),
   },
@@ -88,7 +88,7 @@ export const FAQ_ITEMS: FaqItem[] = [
       <p className={txt}>
         Tuesday through Friday, 4:00 pm to 8:00 pm.
         During the school year, lessons start at 4:30&nbsp;pm.
-        In summer (June&nbsp;1 through ISL Championships in August) Coach Jason coaches the Stonegate
+        In summer (June&nbsp;1 through ISL Championships in August) I coach the Stonegate
         Seahawks from 3:00 to 7:00&nbsp;pm, so lesson times move outside that window. No lessons on Mondays or
         weekends. Open times are always live on the{" "}
         <a
@@ -148,7 +148,7 @@ export const FAQ_ITEMS: FaqItem[] = [
       <>
         <p className={txt}>
           Family lessons only: brothers and sisters from the same household, sharing one booking and
-          one balance. Coach Jason doesn&rsquo;t mix swimmers from different families in one lesson.
+          one balance. I don&rsquo;t mix swimmers from different families in one lesson.
         </p>
         <PricingTable />
         <p className={`${txt} mt-3`}>
@@ -161,7 +161,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "What ages and levels do you teach?",
     answer: (
       <p className={txt}>
-        Coach Jason teaches swimmers ages 3 to 18, from first-timers to competitive and high school
+        I teach swimmers ages 3 to 18, from first-timers to competitive and high school
         swimmers.
       </p>
     ),
@@ -170,19 +170,19 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "How are skills rated?",
     answer: (
       <p className={txt}>
-        Coach Jason rates every skill from 1 to 5: Emerging, Developing, Competent, Advanced and
+        I rate every skill from 1 to 5: Emerging, Developing, Competent, Advanced and
         Mastery. Ratings update after each evaluation, so you always see what your swimmer has
         mastered and what&rsquo;s next.
       </p>
     ),
   },
   {
-    question: "What skills does Coach Jason rate?",
+    question: "What skills do you rate?",
     answer: (
       <p className={txt}>
-        Coach Jason rates every swimmer across nine skill groups: water confidence, body position
+        I rate every swimmer across nine skill groups: water confidence, body position
         and balance, breathing, each of the four strokes (freestyle, backstroke, breaststroke,
-        butterfly), starts and turns, and racing. Inside a stroke he rates the mechanics piece by
+        butterfly), starts and turns, and racing. Inside a stroke I rate the mechanics piece by
         piece. In freestyle that means catch, pull, kick, rotation, breath timing and finishing.
         Every skill gets its own 1 to 5 rating.
       </p>
@@ -192,8 +192,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "What's your cancellation policy?",
     answer: (
       <p className={txt}>
-        It runs on the honor system. Life happens, and Coach Jason won&rsquo;t penalize a family for
-        an emergency or illness they couldn&rsquo;t avoid. All he asks is as much notice as you can give,
+        It runs on the honor system. Life happens, and I won&rsquo;t penalize a family for
+        an emergency or illness they couldn&rsquo;t avoid. All I ask is as much notice as you can give,
         so the slot can go to another swimmer. Cancelled lessons and no-shows go back to your
         balance in full.
       </p>
@@ -217,7 +217,7 @@ export const FAQ_ITEMS: FaqItem[] = [
           <li>Girls: a competitive one or two-piece, no fashion suits.</li>
         </ul>
         <p className={`${txt} mt-3`}>
-          Loose suits create drag and hide the body position Coach Jason is correcting.
+          Loose suits create drag and hide the body position I&rsquo;m correcting.
         </p>
       </>
     ),
