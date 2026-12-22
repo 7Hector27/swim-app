@@ -79,6 +79,13 @@ export default function LessonDetailContent({
 
   const location = locations.find((candidate) => candidate.id === lesson.locationId) ?? null;
   const mapHref = buildMapHref(location, lesson.locationName);
+  // Hide the download when the lesson no longer belongs on a parent's
+  // calendar: cancellation/decline/expiry already shipped a METHOD:CANCEL
+  // via the email .ics, and past/completed lessons aren't actionable.
+  const canAddToCalendar =
+    !isCoach &&
+    !lessonHasStarted &&
+    (lesson.status === "approved" || lesson.status === "pending");
   const addressLine = location
     ? `${location.address}, ${location.city}, ${location.state} ${location.zip}`
     : null;
@@ -220,6 +227,15 @@ export default function LessonDetailContent({
             </div>
 
             <aside className="w-full desktop:w-[320px] desktop:flex-shrink-0 desktop:sticky desktop:top-6 flex flex-col gap-3">
+              {canAddToCalendar && (
+                <a
+                  href={`/api/lessons/${lesson.id}/calendar.ics`}
+                  className="inline-flex items-center justify-center gap-2 rounded-button border-2 border-button-outline text-button-outline font-bold text-sm h-11 px-5 w-full transition-opacity duration-150 hover:opacity-80 active:scale-[0.98] motion-reduce:transform-none"
+                >
+                  <CalendarIcon />
+                  Add to calendar
+                </a>
+              )}
               {canModify ? (
                 <>
                   <Link
@@ -477,6 +493,15 @@ function ArrowOutIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M7 2v4M13 2v4M3 9h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
