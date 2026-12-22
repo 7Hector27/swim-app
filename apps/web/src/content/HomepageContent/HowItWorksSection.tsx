@@ -3,21 +3,21 @@ import ScrollReveal from "@/components/ScrollReveal";
 const steps = [
   {
     numeral: "1",
-    title: "Create a parent account",
+    title: "Create an account",
     description:
-      "Parents sign up and manage everything in one place. Swimmers 18 and over can sign up on their own.",
+      "Sign up and manage everything in one place. Parents handle lessons for their kids. Adults can sign up and book for themselves.",
   },
   {
     numeral: "2",
     title: "Add your swimmers",
     description:
-      "Add as many kids as you need. Teens can get their own login through your invite.",
+      "Add yourself, or as many swimmers as you need. Teens can get their own login through your invite.",
   },
   {
     numeral: "3",
     title: "Book a private lesson",
     description:
-      "Pick an open time on Jason's schedule. Lessons are private: just your swimmer, or siblings together.",
+      "Pick an open time on my schedule. Lessons are private: just you, your swimmer, or siblings together.",
   },
 ];
 

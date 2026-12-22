@@ -1,0 +1,232 @@
+/* Three swim lanes separated by rope dividers.
+   Phone (<769): one column, cards stacked.
+   Tablet (769–1247): lanes stacked single-column, cards fluid-grid inside
+     each lane, ropes become horizontal strips.
+   Desktop (≥1248): three lane columns separated by vertical ropes, lanes
+     stretch to the same height, cards stretch inside each lane so a
+     2-card lane and a 3-card lane end flush at the bottom. */
+
+.lanes {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 1248px) {
+  .lanes {
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    gap: 0 24px;
+    align-items: stretch;
+  }
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.laneHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.laneNum {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading);
+  font-size: 18px;
+  color: var(--color-ink);
+  background: var(--lane-accent);
+}
+
+.laneTitle {
+  display: flex;
+  flex-direction: column;
+}
+
+.laneEyebrow {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lane-accent);
+  font-weight: 600;
+}
+
+.laneName {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-on-section);
+}
+
+.cards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 769px) and (max-width: 1247px) {
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 16px 16px 20px;
+  overflow: hidden;
+  transition: transform 0.2s var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 0.2s;
+  flex: 1;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--lane-accent);
+  opacity: 0.8;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: var(--lane-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+  .card:hover {
+    transform: none;
+  }
+}
+
+.cardIcon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--lane-accent) 16%, transparent);
+  color: var(--lane-accent);
+}
+
+.cardIcon svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Lane accent assignment via a scoped custom property. Each lane row sets
+   --lane-accent, and every descendant (number chip, eyebrow, card stripe,
+   icon, hover border) resolves against it. */
+.lane1 { --lane-accent: var(--color-lane-aqua); }
+.lane2 { --lane-accent: var(--color-lane-sky); }
+.lane3 { --lane-accent: var(--color-lane-amber); }
+
+/* Rope dividers: alternating lane-color bands with white spacers. Vertical on
+   desktop between lane columns, horizontal on phone/tablet between stacked
+   lanes. */
+.rope {
+  border-radius: 6px;
+  opacity: 0.55;
+  width: 100%;
+  height: 6px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--rope-c1) 0 14px,
+    var(--color-text-on-section) 14px 18px,
+    var(--rope-c2) 18px 32px,
+    var(--color-text-on-section) 32px 36px
+  );
+}
+
+@media (min-width: 1248px) {
+  .rope {
+    width: 6px;
+    height: auto;
+    align-self: stretch;
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--rope-c1) 0 14px,
+      var(--color-text-on-section) 14px 18px,
+      var(--rope-c2) 18px 32px,
+      var(--color-text-on-section) 32px 36px
+    );
+  }
+}
+
+.ropeA {
+  --rope-c1: var(--color-lane-aqua);
+  --rope-c2: var(--color-lane-sky);
+}
+.ropeB {
+  --rope-c1: var(--color-lane-sky);
+  --rope-c2: var(--color-lane-amber);
+}
+
+/* Subtle rising bubbles. Fewer and slower than the hero, so the section
+   stays calm. Off under prefers-reduced-motion. */
+.bubbleField {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bubble {
+  position: absolute;
+  bottom: -60px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-accent-on-section) 22%, transparent);
+  background: radial-gradient(
+    circle at 30% 30%,
+    color-mix(in srgb, var(--color-text-on-section) 8%, transparent),
+    transparent 60%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bubble {
+    animation: goalsRise var(--rise-duration, 14s) linear infinite;
+    animation-delay: var(--rise-delay, 0s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    bottom: auto;
+    top: var(--reduced-top, 50%);
+    opacity: 0.4;
+  }
+}
+
+@keyframes goalsRise {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-520px);
+    opacity: 0;
+  }
+}

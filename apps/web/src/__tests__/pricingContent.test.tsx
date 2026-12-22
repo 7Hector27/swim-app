@@ -94,7 +94,7 @@ describe("PricingContent — per-swimmer subtitle for siblings", () => {
 });
 
 describe("PricingContent — four-sibling approval note", () => {
-  it("shows the Coach Jason approval note only when 4 siblings is selected", async () => {
+  it("shows the approval note only when 4 siblings is selected", async () => {
     render(<PricingContent isAuthenticatedParent={false} />);
     expect(screen.queryByTestId("pricing-four-sibling-note")).toBeNull();
 
@@ -106,7 +106,7 @@ describe("PricingContent — four-sibling approval note", () => {
     await pickSize(4);
     const note = screen.getByTestId("pricing-four-sibling-note");
     expect(note).toHaveTextContent(
-      "Lessons for 4 siblings require Coach Jason\u2019s approval.",
+      "Lessons for 4 siblings require my approval.",
     );
 
     // And it disappears on return to any other size.

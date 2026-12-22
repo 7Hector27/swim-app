@@ -184,7 +184,7 @@ export default async function LeaderboardSection() {
         <div className="flex flex-col gap-3 mb-10 tablet:mb-14">
           <h2 className="text-text-on-section">Leaderboards</h2>
           <p className="text-text-secondary-on-section text-base max-w-xl">
-            See where swimmers stand in each league, or across everyone Jason coaches.
+            See where swimmers stand in each league, or across everyone I coach.
           </p>
         </div>
 

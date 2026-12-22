@@ -56,8 +56,9 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
           </p>
           <h1 className="text-heading">Simple, upfront pricing</h1>
           <p className="text-text-secondary leading-relaxed">
-            Private lessons with Coach Jason at your home pool or a nearby community pool.
-            Pay per lesson, or save with a package. Siblings can share a lesson.
+            I offer private lessons for kids, teens and adults, at your home pool
+            or a nearby community pool. Pay per lesson, or save with a package.
+            Siblings can share a lesson.
           </p>
         </header>
 
@@ -96,7 +97,7 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
               className="text-sm text-text-secondary"
               data-testid="pricing-four-sibling-note"
             >
-              Lessons for 4 siblings require Coach Jason&rsquo;s approval.
+              Lessons for 4 siblings require my approval.
             </p>
           )}
         </section>
@@ -220,8 +221,8 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
             <h3 className="text-heading text-base">What&rsquo;s a group lesson?</h3>
             <p className="text-text-secondary text-sm leading-relaxed">
               Brothers and sisters from the same family, sharing one lesson. Swimmers from
-              different families are never mixed. Lessons for 4 siblings require Coach
-              Jason&rsquo;s approval.
+              different families are never mixed. Lessons for 4 siblings require my
+              approval.
             </p>
           </article>
           <article className="rounded-card bg-surface-soft border border-border p-5 flex flex-col gap-2">
@@ -251,7 +252,7 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
           <div className="w-full max-w-xl">
             <ContactBlock
               variant="on-background"
-              prompt="Questions about pricing? Contact Coach Jason."
+              prompt="Questions about pricing? Contact me."
             />
           </div>
         </section>

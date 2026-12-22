@@ -10,7 +10,7 @@ interface CtaCopy {
 const COPY: Record<CtaVariant, CtaCopy> = {
   "signed-out": {
     heading: "Ready to get in the water?",
-    body: "Create a parent account and book your first lesson.",
+    body: "Create an account and book your first lesson.",
     buttonLabel: "Create an account",
     href: "/signup",
   },

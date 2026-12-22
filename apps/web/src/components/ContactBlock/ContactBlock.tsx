@@ -2,8 +2,8 @@ import { siteLinks } from "@/lib/siteLinks";
 
 interface ContactBlockProps {
   // Short lead-in shown above the contact row, e.g. "Still have questions?
-  // Contact Coach Jason." Omit on the site footer, which places the contact
-  // row inline with other navigation columns and has no prompt.
+  // Contact me." Omit on the site footer, which places the contact row
+  // inline with other navigation columns and has no prompt.
   prompt?: string;
   // "on-section" pairs with the dark footer / dark FAQ section surface;
   // "on-background" (default) pairs with the page background.

@@ -109,7 +109,7 @@ export default function FaqLengthsGrid() {
           <CheckIcon className="text-accent-on-section" /> Book online
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
-          <MessageIcon className="text-accent-on-section" /> By arrangement, message Coach Jason
+          <MessageIcon className="text-accent-on-section" /> By arrangement, message me
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
           <DashIcon /> Not available
@@ -153,7 +153,7 @@ function Cell({
   if (state === "ask") {
     return (
       <td
-        aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, by arrangement, message Coach Jason`}
+        aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, by arrangement, message me`}
         className="p-0 align-middle"
       >
         <div className={`${chipBase} border border-accent-on-section text-accent-on-section`}>

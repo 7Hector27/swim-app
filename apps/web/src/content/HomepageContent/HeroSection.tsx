@@ -40,10 +40,10 @@ export default function HeroSection({ isAuthenticatedParent }: Props) {
             <p
               className={`text-text-secondary text-base tablet:text-lg max-w-lg ${SHOW_HERO_PHOTO ? "" : "mx-auto"} ${styles.body}`}
             >
-              Coach Jason builds every lesson around your swimmer&rsquo;s
-              goal. He tracks each skill as they grow, so you can always see
-              their progress and what they&rsquo;re working on next. Private
-              lessons at your home pool or a nearby community pool.
+              I build every lesson around your goal, or your swimmer&rsquo;s.
+              I track every skill as it develops, so you always see where
+              things stand and what&rsquo;s next. Private lessons at your
+              home pool or a nearby community pool.
             </p>
             <div
               className={[

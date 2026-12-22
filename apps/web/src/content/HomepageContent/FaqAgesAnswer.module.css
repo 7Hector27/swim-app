@@ -1,0 +1,22 @@
+/* Age bands used inside the FAQ "What ages and levels do you teach?"
+   answer. Each band declares one accent color via --band-accent and the
+   top border, chip color and chip background all resolve against it. */
+
+.band {
+  border-top: 4px solid var(--band-accent);
+}
+
+.band1 { --band-accent: var(--color-lane-aqua); }
+.band2 { --band-accent: var(--color-lane-sky); }
+.band3 { --band-accent: var(--color-lane-lilac); }
+.band4 { --band-accent: var(--color-lane-amber); }
+
+.chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--band-accent);
+  background: color-mix(in srgb, var(--band-accent) 15%, transparent);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
