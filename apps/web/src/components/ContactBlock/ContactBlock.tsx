@@ -31,7 +31,7 @@ export default function ContactBlock({
         <a
           href={`mailto:${siteLinks.email}`}
           className={pillClass}
-          aria-label={`Email me at ${siteLinks.email}`}
+          aria-label={`Email Coach Jason at ${siteLinks.email}`}
         >
           <MailIcon />
           Email
@@ -39,7 +39,7 @@ export default function ContactBlock({
         <a
           href={`tel:${siteLinks.phone.tel}`}
           className={pillClass}
-          aria-label={`Call me at ${siteLinks.phone.display}`}
+          aria-label={`Call Coach Jason at ${siteLinks.phone.display}`}
         >
           <PhoneIcon />
           {siteLinks.phone.display}
@@ -49,7 +49,7 @@ export default function ContactBlock({
           target="_blank"
           rel="noopener noreferrer"
           className={pillClass}
-          aria-label={`Message me on Instagram (${siteLinks.instagram.handle})`}
+          aria-label={`Message Coach Jason on Instagram (${siteLinks.instagram.handle})`}
         >
           <InstagramIcon />
           Instagram

@@ -151,9 +151,9 @@
   background: repeating-linear-gradient(
     to right,
     var(--rope-c1) 0 14px,
-    #ffffff 14px 18px,
+    var(--color-text-on-section) 14px 18px,
     var(--rope-c2) 18px 32px,
-    #ffffff 32px 36px
+    var(--color-text-on-section) 32px 36px
   );
 }
 
@@ -165,9 +165,9 @@
     background: repeating-linear-gradient(
       to bottom,
       var(--rope-c1) 0 14px,
-      #ffffff 14px 18px,
+      var(--color-text-on-section) 14px 18px,
       var(--rope-c2) 18px 32px,
-      #ffffff 32px 36px
+      var(--color-text-on-section) 32px 36px
     );
   }
 }
@@ -197,7 +197,7 @@
   border: 1px solid color-mix(in srgb, var(--color-accent-on-section) 22%, transparent);
   background: radial-gradient(
     circle at 30% 30%,
-    rgba(255, 255, 255, 0.08),
+    color-mix(in srgb, var(--color-text-on-section) 8%, transparent),
     transparent 60%
   );
 }
