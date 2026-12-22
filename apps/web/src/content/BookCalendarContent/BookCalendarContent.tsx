@@ -1985,10 +1985,7 @@ export default function BookCalendarContent({
         )}
       </section>
 
-      <ContactBlock
-        variant="on-background"
-        prompt="Can't find a time that works? Contact Coach Jason."
-      />
+      <ContactBlock prompt="Can't find a time that works? Contact Coach Jason." />
 
       {calendarView === "week" && (
         <>

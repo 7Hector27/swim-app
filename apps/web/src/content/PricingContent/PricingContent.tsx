@@ -250,10 +250,7 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
         {/* Contact */}
         <section className="flex justify-center">
           <div className="w-full max-w-xl">
-            <ContactBlock
-              variant="on-background"
-              prompt="Questions about pricing? Contact me."
-            />
+            <ContactBlock prompt="Questions about pricing? Contact me." />
           </div>
         </section>
 

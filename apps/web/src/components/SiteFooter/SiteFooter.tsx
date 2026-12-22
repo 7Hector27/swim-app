@@ -47,7 +47,7 @@ export default function SiteFooter({ hasAnyBoard }: SiteFooterProps) {
           <div className="flex flex-col gap-6 tablet:flex-1">
             <ThemeLogo variant="lockup" onDark width={140} height={40} />
             <div className="hidden tablet:flex">
-              <ContactBlock variant="on-section" />
+              <ContactBlock />
             </div>
           </div>
 
@@ -77,7 +77,7 @@ export default function SiteFooter({ hasAnyBoard }: SiteFooterProps) {
 
         {/* Contact pills below columns on mobile */}
         <div className="mt-10 tablet:hidden">
-          <ContactBlock variant="on-section" />
+          <ContactBlock />
         </div>
 
         <div className="mt-10 pt-6 border-t border-divider-section">

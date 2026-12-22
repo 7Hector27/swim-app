@@ -55,10 +55,7 @@ export default function FaqSection() {
               ))}
             </div>
             <div className="mt-8">
-              <ContactBlock
-                variant="on-section"
-                prompt="Still have questions? Contact me."
-              />
+              <ContactBlock prompt="Still have questions? Contact me." />
             </div>
           </div>
         </div>

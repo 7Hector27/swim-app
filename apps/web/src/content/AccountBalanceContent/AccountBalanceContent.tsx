@@ -108,10 +108,7 @@ export default function AccountBalanceContent({
         />
 
         <div className="mb-10">
-          <ContactBlock
-            variant="on-background"
-            prompt="Questions about pricing? Contact Coach Jason."
-          />
+          <ContactBlock prompt="Questions about pricing? Contact Coach Jason." />
         </div>
 
         <HistorySection initial={initialHistory} />
