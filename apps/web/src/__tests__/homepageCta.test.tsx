@@ -10,7 +10,7 @@ describe("CtaBandSection — signed-out (default)", () => {
       screen.getByRole("heading", { name: "Ready to get in the water?" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Create a parent account and book your first lesson."),
+      screen.getByText("Create an account and book your first lesson."),
     ).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Create an account" });
     expect(link).toHaveAttribute("href", "/signup");

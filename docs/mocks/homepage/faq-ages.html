@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: FAQ ages answer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors only (dark FAQ section). Build with the app's tokens. */
+  :root { --section:#141A2E; --card:#1D2440; --border:#2C3555; --text:#E8EBF1; --text-2:#A9B3C7; --accent:#7C96FF; --a1:#4FD1C5; --a2:#7C96FF; --a3:#B794F4; --a4:#F6AD55; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--section); color:var(--text); font-family:Figtree,system-ui,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:56px 20px 64px; }
+  .eyebrow { color:var(--accent); font-weight:600; font-size:13px; letter-spacing:.1em; text-transform:uppercase; }
+  h2 { font-family:Fraunces,Georgia,serif; font-weight:600; font-size:34px; margin:8px 0 24px; color:#fff; }
+  .item { border-top:1px solid var(--border); }
+  .item:last-child { border-bottom:1px solid var(--border); }
+  .q { display:flex; justify-content:space-between; align-items:center; padding:18px 0; font-weight:600; font-size:16px; }
+  .q .chev { color:var(--text-2); transition:transform .2s; }
+  .open .q .chev { transform:rotate(180deg); }
+  .a { padding:0 0 24px; }
+  .a > p { margin:0 0 18px; color:var(--text-2); line-height:1.6; }
+  .scale { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .band { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; border-top:4px solid var(--c); }
+  .ages { font-family:Fraunces,Georgia,serif; font-size:24px; color:#fff; line-height:1; }
+  .ages small { font-family:Figtree,sans-serif; font-size:12px; color:var(--text-2); margin-left:2px; }
+  .who { display:inline-block; margin:10px 0 8px; font-size:12px; font-weight:600; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 9px; border-radius:999px; }
+  .band p { margin:0; font-size:13.5px; color:var(--text-2); line-height:1.5; }
+  .track { position:relative; height:8px; border-radius:8px; margin:0 0 14px; background:linear-gradient(to right, var(--a1) 0 6%, var(--a2) 6% 16%, var(--a3) 16% 16.5%, var(--a3) 16.5% 22%, var(--a4) 22% 100%); opacity:.85; }
+  .ticks { display:flex; justify-content:space-between; font-size:11px; color:var(--text-2); margin:-8px 0 16px; }
+  .levels { margin-top:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; color:var(--text-2); }
+  .chip { border:1px solid var(--border); border-radius:999px; padding:5px 11px; color:var(--text); font-size:13px; }
+  .closed .a { display:none; }
+  .note { text-align:center; color:#6B7590; font-size:12px; margin-top:28px; }
+  @media (max-width:760px) { .scale { grid-template-columns:1fr 1fr; } }
+  @media (max-width:420px) { .scale { grid-template-columns:1fr; } h2 { font-size:28px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">FAQ</div>
+  <h2>Frequently asked questions</h2>
+
+  <div class="item closed"><div class="q">Where are lessons held? <span class="chev">⌄</span></div></div>
+  <div class="item open">
+    <div class="q">What ages and levels do you teach? <span class="chev">⌄</span></div>
+    <div class="a">
+      <p>I teach swimmers ages 3 to 99, from first-timers to competitive, high school and masters swimmers. Every lesson is private and built around where you or your swimmer are today.</p>
+      <div class="scale">
+        <div class="band" style="--c:var(--a1)"><div class="ages">3 to 5<small> yrs</small></div><span class="who">Little swimmers</span><p>Water comfort, floating and safety basics.</p></div>
+        <div class="band" style="--c:var(--a2)"><div class="ages">6 to 12<small> yrs</small></div><span class="who">Kids</span><p>Learn to swim, all four strokes and ISL racing.</p></div>
+        <div class="band" style="--c:var(--a3)"><div class="ages">13 to 17<small> yrs</small></div><span class="who">Teens</span><p>Stroke refinement, club and high school team prep.</p></div>
+        <div class="band" style="--c:var(--a4)"><div class="ages">18 to 99<small> yrs</small></div><span class="who">Adults and masters</span><p>Learn at any age, or train technique, fitness and racing.</p></div>
+      </div>
+      <div class="levels">Every level is welcome:
+        <span class="chip">First-timer</span><span class="chip">Beginner</span><span class="chip">Intermediate</span><span class="chip">Competitive</span>
+      </div>
+    </div>
+  </div>
+  <div class="item closed"><div class="q">How are skills rated? <span class="chev">⌄</span></div></div>
+  <div class="item closed"><div class="q">What skills do you rate? <span class="chev">⌄</span></div></div>
+
+  <p class="note">Mock only. Shows the ages FAQ answer expanded inside the existing FAQ accordion. 4 columns desktop, 2 tablet, 1 phone.</p>
+</main>
+</body>
+</html>

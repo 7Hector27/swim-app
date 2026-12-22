@@ -56,8 +56,9 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
           </p>
           <h1 className="text-heading">Simple, upfront pricing</h1>
           <p className="text-text-secondary leading-relaxed">
-            I offer private lessons at your home pool or a nearby community pool.
-            Pay per lesson, or save with a package. Siblings can share a lesson.
+            I offer private lessons for kids, teens and adults, at your home pool
+            or a nearby community pool. Pay per lesson, or save with a package.
+            Siblings can share a lesson.
           </p>
         </header>
 

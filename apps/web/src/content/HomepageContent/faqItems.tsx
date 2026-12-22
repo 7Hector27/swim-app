@@ -4,6 +4,7 @@ import { formatDollars } from "@/lib/formatDollars";
 import { siteLinks } from "@/lib/siteLinks";
 import FaqLengthsGrid from "./FaqLengthsGrid";
 
+import FaqAgesAnswer from "./FaqAgesAnswer";
 import {
   FAQ_PRICING_ROWS,
   LESSON_30_MIN_CENTS,
@@ -159,12 +160,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: "What ages and levels do you teach?",
-    answer: (
-      <p className={txt}>
-        I teach swimmers ages 3 to 18, from first-timers to competitive and high school
-        swimmers.
-      </p>
-    ),
+    answer: <FaqAgesAnswer />,
   },
   {
     question: "How are skills rated?",

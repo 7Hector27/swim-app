@@ -44,6 +44,14 @@
   --color-section-item-hover: rgba(255, 255, 255, 0.05);
   --color-backdrop: rgba(0, 0, 0, 0.5);
 
+  /* Lane accents — bright hues designed to read on dark section surfaces
+     (goals lanes, FAQ age bands). Same value in both themes since the
+     surface stays dark in both. */
+  --color-lane-aqua: #4FD1C5;
+  --color-lane-sky: #7C96FF;
+  --color-lane-lilac: #B794F4;
+  --color-lane-amber: #F6AD55;
+
   /* Type */
   --font-heading: 'Fraunces', Georgia, serif;
   --font-body: 'Figtree', system-ui, sans-serif;
