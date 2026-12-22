@@ -2,9 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 
-interface NavItem {
+import styles from "./AccountContent.module.css";
+
+export type NavIcon =
+  | "user"
+  | "wallet"
+  | "home"
+  | "lock"
+  | "trash"
+  | "bell"
+  | "calendar";
+
+export interface NavItem {
   id: string;
   label: string;
+  icon: NavIcon;
+  tone?: "default" | "danger";
 }
 
 interface Props {
@@ -16,36 +29,27 @@ interface Props {
 // through on its way to the clicked target.
 const CLICK_SUPPRESS_MS = 800;
 
-// Left-rail nav for /account on desktop. Each link scrolls to the section
-// card's anchor. Hidden below the desktop breakpoint — mobile and tablet
-// users read the stacked cards straight through. A scrollspy driven by
-// IntersectionObserver keeps exactly one item active at a time.
+// Desktop sidebar + mobile pill row for /account. A scrollspy driven by
+// IntersectionObserver keeps exactly one item active at a time; the
+// desktop indicator slides between items on a 250ms ease-in-out curve.
+// Mobile swaps the indicator for a pill with fading background so there
+// is nothing moving under the thumb.
 export default function AccountSectionNav({ items }: Props) {
   const [activeId, setActiveId] = useState<string>(items[0]?.id ?? "");
-  // Timestamp of the most recent click. Observer updates within
-  // CLICK_SUPPRESS_MS are ignored so the clicked item stays active
-  // throughout the smooth-scroll animation.
   const suppressUntilRef = useRef<number>(0);
+  const anchorRefs = useRef(new Map<string, HTMLAnchorElement>());
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     if (items.length === 0) return;
     const lastId = items[items.length - 1]!.id;
 
-    // Read --header-height at runtime so the observer band matches the
-    // sticky-top offset exactly. rootMargin only accepts a string with px
-    // units, so the CSS variable is resolved once here.
     const rootStyles = getComputedStyle(document.documentElement);
     const headerHeight = parseFloat(rootStyles.getPropertyValue("--header-height")) || 64;
-    // rem baseline from the root font-size — matches `1rem` in CSS.
     const remPx = parseFloat(rootStyles.fontSize) || 16;
     const topOffsetPx = Math.round(headerHeight + remPx);
 
-    // A short last section may never enter the scrollspy's top band before
-    // the page runs out of scrollable room. When the viewport is at the
-    // bottom, force the last section active regardless of what the observer
-    // sees.
     function isAtBottom(): boolean {
-      // 2px slack for sub-pixel rounding.
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
     }
 
@@ -56,9 +60,6 @@ export default function AccountSectionNav({ items }: Props) {
           setActiveId(lastId);
           return;
         }
-        // The rootMargin below defines a thin band just below the header.
-        // Any section whose top sits in that band is "intersecting" from
-        // the observer's point of view; the topmost one wins.
         const intersecting = entries
           .filter((entry) => entry.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -66,11 +67,6 @@ export default function AccountSectionNav({ items }: Props) {
         if (topmost) setActiveId(topmost.target.id);
       },
       {
-        // Band = (header + 1rem) from the top down to 60% from the top. A
-        // section counts as active the moment its top passes under the
-        // header. 60% keeps the active state tied to the section currently
-        // sitting under the gaze, not whichever one happens to be scrolling
-        // past the fold.
         rootMargin: `-${topOffsetPx}px 0px -60% 0px`,
         threshold: 0,
       },
@@ -81,16 +77,12 @@ export default function AccountSectionNav({ items }: Props) {
       if (el) observer.observe(el);
     }
 
-    // Bottom-of-page detection runs on scroll because a short last section
-    // may never enter the observer band at all.
     function onScroll() {
       if (Date.now() < suppressUntilRef.current) return;
       if (isAtBottom()) setActiveId(lastId);
     }
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    // Prime on mount: if the page loads scrolled to the bottom (e.g. via
-    // anchor) the fallback below wins immediately.
     if (isAtBottom()) setActiveId(lastId);
 
     return () => {
@@ -99,18 +91,24 @@ export default function AccountSectionNav({ items }: Props) {
     };
   }, [items]);
 
+  // Slide the desktop indicator to the active anchor every time the
+  // active id changes. The anchor map is populated via callback refs so
+  // we don't depend on layout ordering.
+  useEffect(() => {
+    const anchor = anchorRefs.current.get(activeId);
+    const indicator = indicatorRef.current;
+    if (!anchor || !indicator) return;
+    indicator.style.transform = `translateY(${anchor.offsetTop}px)`;
+  }, [activeId, items]);
+
   function handleClick(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
     event.preventDefault();
     const target = document.getElementById(id);
     if (!target) return;
-    // Mark the clicked item active immediately so the highlight follows
-    // the user's intent without waiting for the smooth-scroll to settle.
     suppressUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
     setActiveId(id);
     target.scrollIntoView({ behavior: "smooth", block: "start" });
-    // Keep the URL in sync so refresh/share retains the current section.
     history.replaceState(null, "", `#${id}`);
-    // Move focus to the section heading so screen readers announce it.
     const heading = target.querySelector<HTMLElement>("h2");
     if (heading) {
       heading.setAttribute("tabindex", "-1");
@@ -118,34 +116,157 @@ export default function AccountSectionNav({ items }: Props) {
     }
   }
 
+  const setAnchorRef = (id: string) => (node: HTMLAnchorElement | null) => {
+    if (node) anchorRefs.current.set(id, node);
+    else anchorRefs.current.delete(id);
+  };
+
   return (
-    <nav
-      aria-label="Account sections"
-      className="hidden desktop:block sticky top-[calc(var(--header-height)+1rem)] self-start w-56 flex-shrink-0"
-    >
-      <ul className="flex flex-col gap-1">
+    <>
+      {/* Mobile pill row (<= tablet): sticks under the header, scrolls horizontally. */}
+      <nav
+        aria-label="Account sections"
+        className="desktop:hidden sticky top-[var(--header-height)] z-10 -mx-page px-page py-2 bg-background flex gap-1.5 overflow-x-auto scrollbar-none"
+      >
         {items.map((item) => {
           const isActive = item.id === activeId;
           return (
-            <li key={item.id}>
-              <a
-                href={`#${item.id}`}
-                aria-current={isActive ? "location" : undefined}
-                onClick={(event) => handleClick(event, item.id)}
-                className={[
-                  "flex items-center min-h-[44px] px-3 rounded-button text-sm font-semibold",
-                  "transition-colors duration-150 motion-reduce:transition-none",
-                  isActive
-                    ? "bg-surface-soft text-link"
-                    : "text-text hover:text-link-hover hover:bg-surface-soft",
-                ].join(" ")}
-              >
-                {item.label}
-              </a>
-            </li>
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              aria-current={isActive ? "location" : undefined}
+              onClick={(event) => handleClick(event, item.id)}
+              className={[
+                styles.sideNavMobileItem,
+                "whitespace-nowrap inline-flex items-center min-h-10 px-3.5 rounded-button border text-sm font-semibold",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]",
+                item.tone === "danger"
+                  ? isActive
+                    ? "border-danger text-danger bg-surface-soft"
+                    : "border-border text-danger"
+                  : isActive
+                    ? "border-heading text-heading bg-surface-soft"
+                    : "border-border text-text-secondary",
+              ].join(" ")}
+            >
+              {item.label}
+            </a>
           );
         })}
-      </ul>
-    </nav>
+      </nav>
+
+      {/* Desktop sidebar (>= desktop): sticky rail with sliding indicator. */}
+      <nav
+        aria-label="Account sections"
+        className={`${styles.sideNav} hidden desktop:flex flex-col gap-0.5 sticky top-[calc(var(--header-height)+1rem)] self-start w-56 flex-shrink-0`}
+      >
+        <span
+          ref={indicatorRef}
+          aria-hidden="true"
+          className={styles.sideIndicator}
+        />
+        {items.map((item) => {
+          const isActive = item.id === activeId;
+          const isDanger = item.tone === "danger";
+          return (
+            <a
+              key={item.id}
+              ref={setAnchorRef(item.id)}
+              href={`#${item.id}`}
+              aria-current={isActive ? "location" : undefined}
+              onClick={(event) => handleClick(event, item.id)}
+              className={[
+                "flex items-center gap-2.5 min-h-11 px-3 rounded-[12px] text-sm font-semibold",
+                "transition-colors duration-150 motion-reduce:transition-none",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]",
+                isDanger
+                  ? "text-danger"
+                  : isActive
+                    ? "text-heading"
+                    : "text-text-secondary hover:text-heading",
+                isDanger && !isActive ? "" : "",
+                isDanger ? "mt-2" : "",
+              ].join(" ")}
+            >
+              <NavIconSvg
+                name={item.icon}
+                className={
+                  isDanger
+                    ? "text-danger"
+                    : isActive
+                      ? "text-accent"
+                      : "text-text-secondary"
+                }
+              />
+              {item.label}
+            </a>
+          );
+        })}
+      </nav>
+    </>
   );
+}
+
+function NavIconSvg({ name, className }: { name: NavIcon; className?: string }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+    className: `shrink-0 ${className ?? ""}`,
+  };
+  switch (name) {
+    case "user":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+        </svg>
+      );
+    case "wallet":
+      return (
+        <svg {...common}>
+          <rect x="3" y="6" width="18" height="13" rx="2" />
+          <path d="M3 10h18M16 14.5h2" />
+        </svg>
+      );
+    case "home":
+      return (
+        <svg {...common}>
+          <path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9z" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...common}>
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V8a4 4 0 018 0v3" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...common}>
+          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+        </svg>
+      );
+    case "bell":
+      return (
+        <svg {...common}>
+          <path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15L6 16z" />
+          <path d="M10 19a2 2 0 004 0" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...common}>
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M3 9h18M8 3v4M16 3v4" />
+        </svg>
+      );
+  }
 }

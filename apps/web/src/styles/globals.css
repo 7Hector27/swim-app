@@ -2,7 +2,13 @@
 @import "tailwindcss";
 
 :root {
+  /* Canonical motion curves. --ease-out matches --ease-out-strong; the
+     older alias stays so existing modules keep working. New code uses
+     --ease-out and --ease-in-out per the emil-design-eng + animate skill
+     recipes. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --text-eyebrow: 0.8125rem;
 }

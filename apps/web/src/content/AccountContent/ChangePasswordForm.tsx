@@ -16,7 +16,15 @@ function FieldError({ message }: { message: string | undefined }) {
 
 const initialState: ChangePasswordState = { status: "idle" };
 
-export default function ChangePasswordForm() {
+interface ChangePasswordFormProps {
+  // Optional Cancel button handler. When provided a Cancel button
+  // renders next to the submit (used by the Security card's reveal
+  // pattern); when omitted the form renders submit only (back-compat
+  // for any older caller).
+  onCancel?: () => void;
+}
+
+export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps = {}) {
   const [state, formAction, isPending] = useActionState(changePassword, initialState);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -87,9 +95,16 @@ export default function ChangePasswordForm() {
         <FieldError message={fieldErrors.confirmPassword} />
       </div>
 
-      <Button type="submit" disabled={isPending}>
-        {isPending ? "Updating\u2026" : "Change password"}
-      </Button>
+      <div className="flex flex-col gap-3 tablet:flex-row-reverse tablet:items-center tablet:justify-start">
+        <Button type="submit" disabled={isPending}>
+          {isPending ? "Updating\u2026" : "Update password"}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
+            Cancel
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

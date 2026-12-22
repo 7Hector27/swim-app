@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type Ref } from "react";
 
 type Variant = "primary" | "outline";
 
@@ -15,26 +15,27 @@ type ButtonAsAnchor = AnchorHTMLAttributes<HTMLAnchorElement> & {
 type ButtonProps = ButtonAsButton | ButtonAsAnchor;
 
 // Base + variant class contract. Shared across both the <button> and <a>
-// polymorphs so a styling tweak lands in one place.
+// polymorphs so a styling tweak lands in one place. The transform
+// transition is spelled out so :active snaps to scale(0.97) with the
+// 160ms ease-out curve specified by the animate skill.
 const BASE_CLASSES =
-  "inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 transition-[colors,transform,opacity] duration-200 motion-reduce:transition-colors disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]";
 
 const VARIANT_CLASSES: Record<Variant, string> = {
-  primary: "bg-button-primary-background text-button-primary-text active:scale-[0.97]",
-  outline: "border-2 border-button-outline text-button-outline active:scale-[0.97]",
+  primary:
+    "bg-button-primary-background text-button-primary-text active:scale-[0.97] motion-reduce:active:scale-100",
+  outline:
+    "border-2 border-button-outline text-button-outline active:scale-[0.97] motion-reduce:active:scale-100",
 };
 
-export default function Button(props: ButtonProps) {
+function ButtonInner(props: ButtonProps, ref: Ref<HTMLButtonElement | HTMLAnchorElement>) {
   const { variant = "primary", className = "", children } = props;
   const merged = `${BASE_CLASSES} ${VARIANT_CLASSES[variant]} ${className}`;
 
-  // Polymorph to <a> when href is present so link callers (e.g. "Request
-  // a new link" on /auth/reset-password) share the exact button visual
-  // contract without duplicating the class list.
   if (props.href !== undefined) {
     const { variant: _variant, className: _className, children: _children, ...anchorProps } = props;
     return (
-      <a className={merged} {...anchorProps}>
+      <a ref={ref as Ref<HTMLAnchorElement>} className={merged} {...anchorProps}>
         {children}
       </a>
     );
@@ -42,8 +43,13 @@ export default function Button(props: ButtonProps) {
 
   const { variant: _variant, className: _className, children: _children, ...buttonProps } = props;
   return (
-    <button className={merged} {...buttonProps}>
+    <button ref={ref as Ref<HTMLButtonElement>} className={merged} {...buttonProps}>
       {children}
     </button>
   );
 }
+
+const Button = forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonProps>(ButtonInner);
+Button.displayName = "Button";
+
+export default Button;
