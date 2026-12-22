@@ -154,8 +154,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: "What ages and levels do you teach?",
     answer: (
       <p className={txt}>
-        First-timers through competitive club and league swimmers. Little ones (3 and under) book
-        30&nbsp;minutes like everyone else.
+        Coach Jason teaches swimmers ages 3 to 18, from first-timers to competitive and high school
+        swimmers.
       </p>
     ),
   },
@@ -166,6 +166,18 @@ export const FAQ_ITEMS: FaqItem[] = [
         Coach Jason rates every skill from 1 to 5: Emerging, Developing, Competent, Advanced and
         Mastery. Ratings update after each evaluation, so you always see what your swimmer has
         mastered and what&rsquo;s next.
+      </p>
+    ),
+  },
+  {
+    question: "What skills does Coach Jason rate?",
+    answer: (
+      <p className={txt}>
+        Coach Jason rates every swimmer across nine skill groups: water confidence, body position
+        and balance, breathing, each of the four strokes (freestyle, backstroke, breaststroke,
+        butterfly), starts and turns, and racing. Inside a stroke he rates the mechanics piece by
+        piece. In freestyle that means catch, pull, kick, rotation, breath timing and finishing.
+        Every skill gets its own 1 to 5 rating.
       </p>
     ),
   },

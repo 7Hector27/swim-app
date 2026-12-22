@@ -308,9 +308,10 @@ export default function SwimmerForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-text">Public leaderboards</legend>
           <p className="text-xs text-text-secondary mt-0.5">
-            Choosing Yes shows your swimmer's first name and last initial, times, and level
-            on the public leaderboard. Swim progress is tracked either way; this setting
-            only affects what others can see.
+            Leaderboards are on this website and anyone can view them, no account needed. If
+            you choose Yes, they show your swimmer&rsquo;s first name and last initial, age
+            group and meet times. Skill ratings, photos and contact info are never shown.
+            Progress is tracked either way.
           </p>
           <div className="flex gap-6 mt-1">
             <label className="flex items-center gap-2 cursor-pointer text-sm text-text min-h-[44px]">
