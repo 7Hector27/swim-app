@@ -81,6 +81,17 @@ vi.mock("@/content/LessonDetailContent", () => ({
   },
 }));
 
+// Hoist the three page modules to top-level imports so their transitive
+// resolution + transpile cost is paid once during test setup rather than
+// inside the first test's 5s budget. Under concurrent `pnpm -r test`
+// load the dynamic-import variant timed out intermittently (shared, api,
+// and web all competing for CPU during module resolution). vi.mock
+// factories above are hoisted ahead of these imports by Vitest, so each
+// module still binds to the mocks declared above.
+import ParentDashboardContent from "../content/ParentDashboardContent/ParentDashboardContent";
+import LessonDetailPage from "../app/dashboard/lessons/[id]/page";
+import ReschedulePage from "../app/dashboard/lessons/[id]/reschedule/page";
+
 const PROFILE = {
   id: "parent-1",
   email: "parent@example.com",
@@ -123,9 +134,6 @@ describe("ParentDashboardContent — isViewer fail-safe default", () => {
   it("defaults isViewer to TRUE when the household fetch fails (hides Book)", async () => {
     mockFetchHousehold.mockResolvedValue({ ok: false, status: 500 });
 
-    const { default: ParentDashboardContent } = await import(
-      "../content/ParentDashboardContent/ParentDashboardContent"
-    );
     const element = (await ParentDashboardContent({
       profile: PROFILE,
       accessToken: "token",
@@ -142,9 +150,6 @@ describe("ParentDashboardContent — isViewer fail-safe default", () => {
   it("defaults isViewer to TRUE when household returns null (no household yet)", async () => {
     mockFetchHousehold.mockResolvedValue({ ok: true, household: null });
 
-    const { default: ParentDashboardContent } = await import(
-      "../content/ParentDashboardContent/ParentDashboardContent"
-    );
     const element = (await ParentDashboardContent({
       profile: PROFILE,
       accessToken: "token",
@@ -167,9 +172,6 @@ describe("ParentDashboardContent — isViewer fail-safe default", () => {
       },
     });
 
-    const { default: ParentDashboardContent } = await import(
-      "../content/ParentDashboardContent/ParentDashboardContent"
-    );
     const element = (await ParentDashboardContent({
       profile: PROFILE,
       accessToken: "token",
@@ -191,9 +193,6 @@ describe("ParentDashboardContent — isViewer fail-safe default", () => {
       },
     });
 
-    const { default: ParentDashboardContent } = await import(
-      "../content/ParentDashboardContent/ParentDashboardContent"
-    );
     const element = (await ParentDashboardContent({
       profile: PROFILE,
       accessToken: "token",
@@ -229,9 +228,6 @@ describe("/dashboard/lessons/[id] — isViewer fail-safe default", () => {
     mockFetchLesson.mockResolvedValue({ ok: true, lesson: LESSON });
     mockFetchHousehold.mockResolvedValue({ ok: false, status: 500 });
 
-    const { default: LessonDetailPage } = await import(
-      "../app/dashboard/lessons/[id]/page"
-    );
     const element = (await LessonDetailPage({
       params: Promise.resolve({ id: LESSON_ID }),
     })) as React.ReactElement<{ isViewer: boolean }>;
@@ -243,9 +239,6 @@ describe("/dashboard/lessons/[id] — isViewer fail-safe default", () => {
     mockFetchLesson.mockResolvedValue({ ok: true, lesson: LESSON });
     mockFetchHousehold.mockResolvedValue({ ok: true, household: null });
 
-    const { default: LessonDetailPage } = await import(
-      "../app/dashboard/lessons/[id]/page"
-    );
     const element = (await LessonDetailPage({
       params: Promise.resolve({ id: LESSON_ID }),
     })) as React.ReactElement<{ isViewer: boolean }>;
@@ -266,9 +259,6 @@ describe("/dashboard/lessons/[id] — isViewer fail-safe default", () => {
       },
     });
 
-    const { default: LessonDetailPage } = await import(
-      "../app/dashboard/lessons/[id]/page"
-    );
     const element = (await LessonDetailPage({
       params: Promise.resolve({ id: LESSON_ID }),
     })) as React.ReactElement<{ isViewer: boolean }>;
@@ -289,9 +279,6 @@ describe("/dashboard/lessons/[id] — isViewer fail-safe default", () => {
       },
     });
 
-    const { default: LessonDetailPage } = await import(
-      "../app/dashboard/lessons/[id]/page"
-    );
     const element = (await LessonDetailPage({
       params: Promise.resolve({ id: LESSON_ID }),
     })) as React.ReactElement<{ isViewer: boolean }>;
@@ -330,9 +317,6 @@ describe("/dashboard/lessons/[id]/reschedule — isViewer fail-safe", () => {
     mockFetchLocations.mockResolvedValue({ ok: true, data: [] });
     mockFetchHousehold.mockResolvedValue({ ok: true, household: null });
 
-    const { default: ReschedulePage } = await import(
-      "../app/dashboard/lessons/[id]/reschedule/page"
-    );
     await expect(
       ReschedulePage({ params: Promise.resolve({ id: LESSON_ID }) }),
     ).rejects.toThrow(`NEXT_REDIRECT:/dashboard/lessons/${LESSON_ID}`);
@@ -353,9 +337,6 @@ describe("/dashboard/lessons/[id]/reschedule — isViewer fail-safe", () => {
       },
     });
 
-    const { default: ReschedulePage } = await import(
-      "../app/dashboard/lessons/[id]/reschedule/page"
-    );
     await expect(
       ReschedulePage({ params: Promise.resolve({ id: LESSON_ID }) }),
     ).rejects.toThrow(`NEXT_REDIRECT:/dashboard/lessons/${LESSON_ID}`);
@@ -375,9 +356,6 @@ describe("/dashboard/lessons/[id]/reschedule — isViewer fail-safe", () => {
       },
     });
 
-    const { default: ReschedulePage } = await import(
-      "../app/dashboard/lessons/[id]/reschedule/page"
-    );
     await expect(
       ReschedulePage({ params: Promise.resolve({ id: LESSON_ID }) }),
     ).resolves.toBeDefined();
