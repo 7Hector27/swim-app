@@ -109,6 +109,13 @@ export default async function BookPage(props: {
     isActive,
     priority,
   }));
+  // Drives the "Add your home pool" nudge under the Pool row: true when
+  // the household has any home pool approved or pending (either state
+  // means they're already engaged with the home-pool flow). Rejected
+  // home pools don't count.
+  const hasHomePool = locationsResult.data.some(
+    (location) => location.isHomePool && location.approvalStatus !== "rejected",
+  );
   const oneOffClosures = oneOffResult.ok ? oneOffResult.data : [];
   const yearlyClosures = yearlyResult.ok ? yearlyResult.data : [];
   // Server-side first-pass resolver run so the first render already
@@ -138,6 +145,7 @@ export default async function BookPage(props: {
             oneOffClosures={oneOffClosures}
             yearlyClosures={yearlyClosures}
             allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
+            hasHomePool={hasHomePool}
             {...(initialDate !== undefined && { initialDate })}
           />
         </div>

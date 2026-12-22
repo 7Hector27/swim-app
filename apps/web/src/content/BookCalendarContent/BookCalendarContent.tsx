@@ -129,6 +129,11 @@ interface Props {
   // 4 swimmers sees a hint pointing them to Coach Jason; the
   // length-for-group chips still apply.
   allowFourKidLessons?: boolean;
+  // True when the household has at least one home pool approved or
+  // pending; drives the "Add your home pool" nudge under the Pool row.
+  // Defaults to true so test callers that don't thread this prop don't
+  // flash the nudge.
+  hasHomePool?: boolean;
 }
 
 type CalendarView = "week" | "month";
@@ -169,6 +174,7 @@ export default function BookCalendarContent({
   oneOffClosures = [],
   yearlyClosures = [],
   allowFourKidLessons = true,
+  hasHomePool = true,
 }: Props) {
   const router = useRouter();
   const today = todayLA();
@@ -1812,6 +1818,7 @@ export default function BookCalendarContent({
           allowedLengths: allowedLengthsForSelection,
         })}
         allowFourKidLessons={allowFourKidLessons}
+        hasHomePool={hasHomePool}
         isLoading={isFetching}
         swimmerErrorNonce={swimmerErrorNonce}
         swimmerLabel={
@@ -2164,7 +2171,7 @@ function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
         className={modeStyles.modeActiveLayer}
       >
         <span className={modeStyles.modeActiveItem}>Single</span>
-        <span className={modeStyles.modeActiveItem}>Multiple</span>
+        <span className={modeStyles.modeActiveItem}>Multiple dates</span>
         <span className={modeStyles.modeActiveItem}>Recurring</span>
       </div>
       <button
@@ -2185,7 +2192,7 @@ function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
         data-testid="mode-multiple"
         className={`${MODE_BUTTON_BASE} border-l border-border ${mode === "multiple" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
       >
-        Multiple
+        Multiple dates
       </button>
       <button
         type="button"

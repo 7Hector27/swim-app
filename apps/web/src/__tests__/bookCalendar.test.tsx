@@ -717,6 +717,47 @@ describe("CalendarConfigRow", () => {
     );
     expect(screen.queryByText(/Tap everyone who.s swimming/)).not.toBeInTheDocument();
   });
+
+  it("shows the Add your home pool nudge under the Pool row when hasHomePool is false", () => {
+    render(
+      <CalendarConfigRow
+        locations={LOCATIONS}
+        swimmers={SWIMMERS}
+        locationId="loc-1"
+        durationMinutes={30}
+        swimmerIds={[]}
+        isLoading={false}
+        swimmerErrorNonce={0}
+        hasHomePool={false}
+        onLocationChange={() => {}}
+        onDurationChange={() => {}}
+        onSwimmersChange={() => {}}
+      />,
+    );
+    const nudge = screen.getByTestId("pool-row-home-pool-nudge");
+    expect(nudge).toHaveTextContent(/have a pool at home\?/i);
+    const link = within(nudge).getByRole("link", { name: /add your home pool/i });
+    expect(link).toHaveAttribute("href", "/account/pools");
+  });
+
+  it("hides the Add your home pool nudge when hasHomePool is true", () => {
+    render(
+      <CalendarConfigRow
+        locations={LOCATIONS}
+        swimmers={SWIMMERS}
+        locationId="loc-1"
+        durationMinutes={30}
+        swimmerIds={[]}
+        isLoading={false}
+        swimmerErrorNonce={0}
+        hasHomePool
+        onLocationChange={() => {}}
+        onDurationChange={() => {}}
+        onSwimmersChange={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("pool-row-home-pool-nudge")).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

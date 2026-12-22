@@ -179,6 +179,11 @@ describe("BookCalendarContent — mode switch", () => {
     expect(screen.getByTestId("mode-recurring").getAttribute("aria-checked")).toBe("true");
   });
 
+  it("labels the batch mode button as Multiple dates", async () => {
+    await renderCalendar();
+    expect(screen.getByTestId("mode-multiple")).toHaveTextContent(/^Multiple dates$/);
+  });
+
   it("asks for confirmation when switching modes with picks in progress", async () => {
     await renderCalendar();
     fireEvent.click(screen.getByTestId("mode-multiple"));
