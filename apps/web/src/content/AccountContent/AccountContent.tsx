@@ -59,7 +59,7 @@ export default function AccountContent({
   // body is a single CTA that navigates out.
   const showBalance = profile.role === "parent";
   // ADR 044: parents can add their own home pool. Coaches manage pools
-  // through /coach/pools and /coach/families.
+  // through /coach/availability?tab=pools and /coach/families.
   const showPools = profile.role === "parent";
 
   // Only list sections the role actually sees — no placeholder entries for

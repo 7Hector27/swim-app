@@ -95,6 +95,9 @@ import {
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
+import { buildIcs } from "../services/emails/ics";
+import { buildDeepLink } from "../services/emails/format";
+import { getEnv } from "../lib/env";
 import {
   applyLedgerEntry,
   getHouseholdBalance,
@@ -1623,6 +1626,85 @@ lessonsRouter.delete(
       canceledCount: result.canceledIds.length,
     };
     res.json(body);
+  }),
+);
+
+// ── GET /lessons/:id/calendar.ics ─────────────────────────────────────────────
+//
+// Parent-facing download used by the "Add to calendar" button on the booking
+// confirmation dialog and the lesson detail page. Reuses buildIcs with
+// METHOD:PUBLISH so Apple Calendar and Outlook add the event directly
+// instead of treating it as an invitation that still needs a reply. UID is
+// the same as the email .ics and SEQUENCE reads from
+// lesson.calendar_sequence, so any reschedule-driven REQUEST or CANCEL
+// email that lands later merges with (or supersedes) this event.
+
+lessonsRouter.get(
+  "/:id/calendar.ics",
+  requireParent,
+  requireHouseholdMember,
+  validate({}),
+  asyncHandler(async (req, res) => {
+    const id = req.params.id as string;
+
+    const lessonRows = await db
+      .select({
+        id: lessons.id,
+        startsAt: lessons.startsAt,
+        durationMinutes: lessons.durationMinutes,
+        calendarSequence: lessons.calendarSequence,
+        locationName: lessonLocations.name,
+        locationAddress: lessonLocations.address,
+        locationCity: lessonLocations.city,
+        locationState: lessonLocations.state,
+        locationZip: lessonLocations.zip,
+      })
+      .from(lessons)
+      .innerJoin(lessonLocations, eq(lessons.locationId, lessonLocations.id))
+      .where(and(eq(lessons.id, id), eq(lessons.householdId, req.householdId)))
+      .limit(1);
+
+    const lessonRow = lessonRows[0];
+    if (!lessonRow) {
+      res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+
+    const swimmerRows = await db
+      .select({ firstName: swimmers.firstName })
+      .from(lessonSwimmers)
+      .innerJoin(swimmers, eq(lessonSwimmers.swimmerId, swimmers.id))
+      .where(eq(lessonSwimmers.lessonId, id));
+
+    const startsAt = lessonRow.startsAt;
+    const endsAt = new Date(startsAt.getTime() + lessonRow.durationMinutes * 60_000);
+    const siteUrl = getEnv().siteUrl;
+
+    const { body, filename } = buildIcs({
+      method: "PUBLISH",
+      sequence: lessonRow.calendarSequence,
+      payload: {
+        lessonId: lessonRow.id,
+        startsAtUtc: startsAt.toISOString(),
+        endsAtUtc: endsAt.toISOString(),
+        swimmerFirstNames: swimmerRows.map((row) => row.firstName),
+        location: {
+          id: "",
+          name: lessonRow.locationName,
+          address: lessonRow.locationAddress,
+          city: lessonRow.locationCity,
+          state: lessonRow.locationState,
+          zip: lessonRow.locationZip,
+          isHomePool: false,
+        },
+        deepLink: buildDeepLink(siteUrl, lessonRow.id),
+      },
+    });
+
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(body);
   }),
 );
 

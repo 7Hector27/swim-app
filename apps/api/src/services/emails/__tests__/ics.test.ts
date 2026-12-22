@@ -69,8 +69,8 @@ describe("buildIcs — REQUEST", () => {
     expect(body).toContain("DTSTAMP:20261020T150000Z");
   });
 
-  it("SUMMARY matches 'Swim lesson: <first names>' exactly", () => {
-    expect(body).toContain("SUMMARY:Swim lesson: Alex");
+  it("SUMMARY matches 'Swim lesson with Coach Jason (<first names>)' exactly", () => {
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason (Alex)");
   });
 
   it("filename is invite.ics", () => {
@@ -106,25 +106,79 @@ describe("buildIcs — CANCEL", () => {
 });
 
 describe("buildIcs — SUMMARY with multiple swimmers", () => {
-  it("joins two swimmers with an ampersand (matches ADR 027 title format)", () => {
+  it("joins two swimmers with a comma inside the parenthesised name list", () => {
     const { body } = buildIcs({
       method: "REQUEST",
       sequence: 0,
       payload: { ...basePayload, swimmerFirstNames: ["Alex", "Mia"] },
       now: fixedNow,
     });
-    expect(body).toContain("SUMMARY:Swim lesson: Alex & Mia");
+    // Commas inside TEXT values are escaped per RFC 5545.
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason (Alex\\, Mia)");
   });
 
-  it("joins three swimmers with commas and a final ampersand", () => {
+  it("joins three swimmers with commas inside the name list", () => {
     const { body } = buildIcs({
       method: "REQUEST",
       sequence: 0,
       payload: { ...basePayload, swimmerFirstNames: ["Alex", "Mia", "Sam"] },
       now: fixedNow,
     });
-    // Commas inside TEXT values are escaped per RFC 5545.
-    expect(body).toContain("SUMMARY:Swim lesson: Alex\\, Mia & Sam");
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason (Alex\\, Mia\\, Sam)");
+  });
+
+  it("drops the parenthesised list when no swimmer names are present", () => {
+    const { body } = buildIcs({
+      method: "REQUEST",
+      sequence: 0,
+      payload: { ...basePayload, swimmerFirstNames: [] },
+      now: fixedNow,
+    });
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason\r\n");
+  });
+
+  it("never renders empty parens when every name is blank or whitespace", () => {
+    const { body } = buildIcs({
+      method: "REQUEST",
+      sequence: 0,
+      payload: { ...basePayload, swimmerFirstNames: ["", "   "] },
+      now: fixedNow,
+    });
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason\r\n");
+    expect(body).not.toContain("()");
+  });
+
+  it("skips blank entries but keeps real names in the paren list", () => {
+    const { body } = buildIcs({
+      method: "REQUEST",
+      sequence: 0,
+      payload: { ...basePayload, swimmerFirstNames: ["", " Maya ", "  "] },
+      now: fixedNow,
+    });
+    expect(body).toContain("SUMMARY:Swim lesson with Coach Jason (Maya)");
+  });
+});
+
+describe("buildIcs — PUBLISH (on-page download)", () => {
+  const built = buildIcs({ method: "PUBLISH", sequence: 3, payload: basePayload, now: fixedNow });
+  const body = built.body;
+
+  it("sets METHOD:PUBLISH and STATUS:CONFIRMED", () => {
+    expect(body).toContain("METHOD:PUBLISH");
+    expect(body).toContain("STATUS:CONFIRMED");
+  });
+
+  it("preserves the deterministic UID so Apple/Outlook merge it with the email event", () => {
+    expect(built.uid).toBe(`${basePayload.lessonId}@${ICS_UID_DOMAIN}`);
+    expect(body).toContain(`UID:${built.uid}`);
+  });
+
+  it("carries the current calendar sequence from the input", () => {
+    expect(body).toContain("SEQUENCE:3");
+  });
+
+  it("filename is lesson.ics", () => {
+    expect(built.filename).toBe("lesson.ics");
   });
 });
 

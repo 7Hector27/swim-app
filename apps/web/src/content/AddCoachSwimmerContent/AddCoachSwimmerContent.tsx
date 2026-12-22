@@ -56,14 +56,18 @@ export default function AddCoachSwimmerContent() {
       </label>
 
       <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="font-semibold text-text">Sex</legend>
+        <legend className="font-semibold text-text">Gender</legend>
+        <p className="text-xs text-text-secondary">
+          Swim meets group events by gender, so this helps us compare your swimmer&rsquo;s times
+          to the right standards.
+        </p>
+        <label className="inline-flex items-center gap-2">
+          <input type="radio" name="sex" value="male" required />
+          <span>Male</span>
+        </label>
         <label className="inline-flex items-center gap-2">
           <input type="radio" name="sex" value="female" required />
           <span>Female</span>
-        </label>
-        <label className="inline-flex items-center gap-2">
-          <input type="radio" name="sex" value="male" />
-          <span>Male</span>
         </label>
         {fieldErrors?.sex && (
           <span className="text-error text-xs">{fieldErrors.sex}</span>

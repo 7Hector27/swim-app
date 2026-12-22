@@ -509,7 +509,7 @@ coachAvailabilityRouter.get(
 );
 
 // Coach-only roster of every active approved pool (shared + home). Powers
-// the drive-times table on /coach/pools — Jason needs pair labels and
+// the drive-times table on /coach/availability?tab=pools — Jason needs pair labels and
 // per-pool retry chips for parent-added home pools, not just the three
 // shared pools from GET /coach/locations. Pending + rejected home pools
 // are excluded: the booking resolver skips them and the matrix compute

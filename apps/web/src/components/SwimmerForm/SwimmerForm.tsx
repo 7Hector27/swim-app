@@ -192,24 +192,14 @@ export default function SwimmerForm({
         <FieldError id="birthDate-error" message={fieldErrors["birthDate"]} />
       </div>
 
-      {/* Competition category */}
+      {/* Gender */}
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold text-text">Competition category</legend>
+        <legend className="text-sm font-semibold text-text">Gender</legend>
         <p className="text-xs text-text-secondary mt-0.5">
-          Used to place your swimmer in the correct age group.
+          Swim meets group events by gender, so this helps us compare your swimmer&rsquo;s times
+          to the right standards.
         </p>
         <div className="flex gap-6 mt-1">
-          <label className="flex items-center gap-2 cursor-pointer text-sm text-text min-h-[44px]">
-            <input
-              type="radio"
-              name="sex"
-              value="female"
-              defaultChecked={initialValues?.sex === "female"}
-              className="accent-button-primary-background"
-              aria-describedby={fieldErrors["sex"] ? "sex-error" : undefined}
-            />
-            Female
-          </label>
           <label className="flex items-center gap-2 cursor-pointer text-sm text-text min-h-[44px]">
             <input
               type="radio"
@@ -217,8 +207,19 @@ export default function SwimmerForm({
               value="male"
               defaultChecked={initialValues?.sex === "male"}
               className="accent-button-primary-background"
+              aria-describedby={fieldErrors["sex"] ? "sex-error" : undefined}
             />
             Male
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer text-sm text-text min-h-[44px]">
+            <input
+              type="radio"
+              name="sex"
+              value="female"
+              defaultChecked={initialValues?.sex === "female"}
+              className="accent-button-primary-background"
+            />
+            Female
           </label>
         </div>
         <FieldError id="sex-error" message={fieldErrors["sex"]} />
@@ -307,9 +308,10 @@ export default function SwimmerForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-text">Public leaderboards</legend>
           <p className="text-xs text-text-secondary mt-0.5">
-            Choosing Yes shows your swimmer's first name and last initial, times, and level
-            on the public leaderboard. Swim progress is tracked either way; this setting
-            only affects what others can see.
+            Leaderboards are on this website and anyone can view them, no account needed. If
+            you choose Yes, they show your swimmer&rsquo;s first name and last initial, age
+            group and meet times. Skill ratings, photos and contact info are never shown.
+            Progress is tracked either way.
           </p>
           <div className="flex gap-6 mt-1">
             <label className="flex items-center gap-2 cursor-pointer text-sm text-text min-h-[44px]">

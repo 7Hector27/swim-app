@@ -44,22 +44,19 @@ describe("ParentNav — Leaderboards visibility", () => {
   });
 });
 
-describe("CoachNav — Leaderboards visibility", () => {
-  it("renders Leaderboards in the desktop nav and the More sheet when at least one board qualifies", () => {
-    render(<CoachNav hasAnyBoard={true} />);
-    const desktopNav = screen.getAllByRole("navigation", { name: /coach navigation/i })[0]!;
-    expect(within(desktopNav).getByRole("link", { name: "Leaderboards" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /more/i }));
-    const dialog = document.querySelector("dialog[aria-label='More navigation options']") as HTMLElement;
-    expect(within(dialog).getByRole("link", { name: "Leaderboards" })).toBeInTheDocument();
-  });
-
-  it("hides Leaderboards everywhere when no board qualifies", () => {
-    render(<CoachNav hasAnyBoard={false} />);
+describe("CoachNav — Leaderboards lives inside Meets now", () => {
+  // Coaches reach the leaderboards through the Leaderboards tab inside
+  // /coach/meets, not through a top-level nav link. Neither surface of
+  // CoachNav should carry a /leaderboard entry, regardless of qualifying
+  // boards.
+  it("never renders a Leaderboards link in the desktop nav", () => {
+    render(<CoachNav />);
     const desktopNav = screen.getAllByRole("navigation", { name: /coach navigation/i })[0]!;
     expect(within(desktopNav).queryByRole("link", { name: "Leaderboards" })).toBeNull();
+  });
 
+  it("never renders a Leaderboards link in the More sheet", () => {
+    render(<CoachNav />);
     fireEvent.click(screen.getByRole("button", { name: /more/i }));
     const dialog = document.querySelector("dialog[aria-label='More navigation options']") as HTMLElement;
     expect(within(dialog).queryByRole("link", { name: "Leaderboards" })).toBeNull();

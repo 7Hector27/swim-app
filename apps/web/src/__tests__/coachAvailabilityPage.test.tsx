@@ -14,6 +14,7 @@ beforeEach(() => {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/coach/availability",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const mockCreateSeason = vi.fn();

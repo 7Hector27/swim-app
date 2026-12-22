@@ -27,7 +27,11 @@ vi.mock("@/content/CoachMeetsContent/actions", async () => {
   return { ...actual, createMeetInline: vi.fn() };
 });
 
-import CoachMeetsContent from "../content/CoachMeetsContent/CoachMeetsContent";
+// MeetsPanel is the body of the Meets tab inside the new /coach/meets shell.
+// These assertions used to render CoachMeetsContent directly; now they go
+// straight at the panel so the tests don't have to supply fixtures for the
+// other three tabs' data.
+import MeetsPanel from "../content/CoachMeetsContent/MeetsPanel";
 import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
@@ -118,12 +122,12 @@ const testSwimmer = {
 
 describe("CoachMeetsContent", () => {
   it("renders 'No meets yet' when list is empty", () => {
-    render(<CoachMeetsContent meets={[]} />);
+    render(<MeetsPanel meets={[]} />);
     expect(screen.getByText(/no meets yet/i)).toBeInTheDocument();
   });
 
   it("renders a meet row with name and date range", () => {
-    render(<CoachMeetsContent meets={[testMeet]} />);
+    render(<MeetsPanel meets={[testMeet]} />);
     expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
     // Dates render via formatDateRange, never ISO.
     expect(screen.getByText(/Mar 15/)).toBeInTheDocument();
@@ -131,13 +135,13 @@ describe("CoachMeetsContent", () => {
   });
 
   it("renders a Create meet link pointing at /coach/meets/new", () => {
-    render(<CoachMeetsContent meets={[]} />);
+    render(<MeetsPanel meets={[]} />);
     const link = screen.getByRole("link", { name: /create meet/i });
     expect(link).toHaveAttribute("href", "/coach/meets/new");
   });
 
   it("links each meet to its detail page", () => {
-    render(<CoachMeetsContent meets={[testMeet]} />);
+    render(<MeetsPanel meets={[testMeet]} />);
     const link = screen.getByRole("link", { name: "Spring Invitational" });
     expect(link).toHaveAttribute("href", `/coach/meets/${MEET_ID}`);
   });
@@ -245,17 +249,17 @@ beforeEach(() => {
 
 describe("CoachMeetsContent — swim count and delete dialog", () => {
   it("shows swim count in the meet subtitle", () => {
-    render(<CoachMeetsContent meets={[testMeet]} />);
+    render(<MeetsPanel meets={[testMeet]} />);
     expect(screen.getByText(/1 result/)).toBeInTheDocument();
   });
 
   it("shows plural swims when count > 1", () => {
-    render(<CoachMeetsContent meets={[{ ...testMeet, swimCount: 3 }]} />);
+    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 3 }]} />);
     expect(screen.getByText(/3 results/)).toBeInTheDocument();
   });
 
   it("does not show swim count when 0", () => {
-    render(<CoachMeetsContent meets={[{ ...testMeet, swimCount: 0 }]} />);
+    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 0 }]} />);
     expect(screen.queryByText(/swim/)).not.toBeInTheDocument();
   });
 });

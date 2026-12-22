@@ -44,9 +44,15 @@ export default function HouseholdSettingsContent({ household, pendingInvite }: P
             {/* Invite section — owner only */}
             {isOwner && (
               <section aria-labelledby="section-invite">
-                <h2 id="section-invite" className="text-lg text-heading mb-4">
+                <h2 id="section-invite" className="text-lg text-heading mb-2">
                   Invite link
                 </h2>
+                <p className="text-sm text-text-secondary mb-4">
+                  Share this link with another parent or guardian so they can join your household.
+                  They&rsquo;ll join as a viewer: they can see swimmers, lessons, times and
+                  progress, but can&rsquo;t book lessons or add swimmers unless you give them
+                  more access. The link works once and expires in 72 hours.
+                </p>
                 <InvitePanel pendingInvite={pendingInvite} />
               </section>
             )}

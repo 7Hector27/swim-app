@@ -20,6 +20,8 @@ import {
   type SwimmerCount,
 } from "@swim-app/shared";
 
+import { formatPrice } from "@/lib/formatPrice";
+
 const DURATIONS: readonly LessonDurationMinutes[] = [30, 45, 60];
 
 type CellState = "yes" | "no" | "ask";
@@ -30,10 +32,6 @@ function cellStateFor(
 ): CellState {
   if (group === 4 && duration === 60) return "ask";
   return LENGTHS_ALLOWED_BY_GROUP[group].includes(duration) ? "yes" : "no";
-}
-
-function formatPriceDollars(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
 function groupLabel(count: SwimmerCount): string {
@@ -50,7 +48,7 @@ const GROUP_ICONS: Record<SwimmerCount, () => React.JSX.Element> = {
 export default function FaqLengthsGrid() {
   return (
     <div>
-      <p className="text-text-secondary leading-relaxed text-sm mb-3">
+      <p className="text-text-secondary-on-section leading-relaxed text-sm mb-3">
         Siblings from the same family can share a lesson. Here&rsquo;s what you can book online.
       </p>
 
@@ -72,7 +70,7 @@ export default function FaqLengthsGrid() {
               <th
                 key={minutes}
                 scope="col"
-                className="text-center text-xs font-normal text-text-secondary pb-1"
+                className="text-center text-xs font-normal text-text-secondary-on-section pb-1"
               >
                 {minutes} min
               </th>
@@ -86,7 +84,7 @@ export default function FaqLengthsGrid() {
               <tr key={count}>
                 <th
                   scope="row"
-                  className="text-left font-normal text-text whitespace-nowrap align-middle"
+                  className="text-left font-normal text-text-on-section whitespace-nowrap align-middle"
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Icon />
@@ -105,13 +103,13 @@ export default function FaqLengthsGrid() {
       <div
         role="list"
         aria-label="Legend"
-        className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-text-secondary"
+        className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-text-secondary-on-section"
       >
         <span role="listitem" className="inline-flex items-center gap-1.5">
-          <CheckIcon className="text-accent" /> Book online
+          <CheckIcon className="text-accent-on-section" /> Book online
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
-          <MessageIcon className="text-accent" /> By arrangement, message Coach Jason
+          <MessageIcon className="text-accent-on-section" /> By arrangement, message Coach Jason
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
           <DashIcon /> Not available
@@ -130,7 +128,7 @@ function Cell({
 }) {
   const state = cellStateFor(group, duration);
   const priceCents = priceForLesson(duration, group);
-  const priceText = formatPriceDollars(priceCents);
+  const priceText = formatPrice(priceCents);
 
   // Chip styles live on the <div> so the <td> keeps display:table-cell
   // and the three cells sit in their columns. Flex utilities on the
@@ -144,7 +142,7 @@ function Cell({
         aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, bookable online`}
         className="p-0 align-middle"
       >
-        <div className={`${chipBase} bg-accent/10 text-accent`}>
+        <div className={`${chipBase} bg-accent-on-section/10 text-accent-on-section`}>
           <CheckIcon />
           <span className="text-xs font-semibold">{priceText}</span>
         </div>
@@ -158,7 +156,7 @@ function Cell({
         aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, by arrangement, message Coach Jason`}
         className="p-0 align-middle"
       >
-        <div className={`${chipBase} border border-accent text-accent`}>
+        <div className={`${chipBase} border border-accent-on-section text-accent-on-section`}>
           <MessageIcon />
           <span className="text-xs font-semibold">{priceText}</span>
         </div>
@@ -172,7 +170,7 @@ function Cell({
       className="p-0 align-middle"
     >
       <div
-        className={`${chipBase} border border-dashed border-border text-text-secondary`}
+        className={`${chipBase} border border-dashed border-divider-section text-text-secondary-on-section`}
       >
         <DashIcon />
       </div>
@@ -200,7 +198,7 @@ function UserIcon() {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-text-secondary"
+      className="shrink-0 text-text-secondary-on-section"
     >
       <circle cx="8" cy="5.5" r="2.5" />
       <path d="M3 14c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5" />
@@ -220,7 +218,7 @@ function UsersIcon() {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-text-secondary"
+      className="shrink-0 text-text-secondary-on-section"
     >
       <circle cx="7" cy="5.5" r="2.5" />
       <path d="M2 14c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5" />
@@ -242,7 +240,7 @@ function UsersGroupIcon() {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-text-secondary"
+      className="shrink-0 text-text-secondary-on-section"
     >
       <circle cx="8" cy="5.5" r="2.25" />
       <path d="M3 14c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5" />
@@ -266,7 +264,7 @@ function UsersPlusIcon() {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-text-secondary"
+      className="shrink-0 text-text-secondary-on-section"
     >
       <circle cx="7" cy="5.5" r="2.25" />
       <path d="M2 14c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5" />

@@ -7,7 +7,7 @@
 // `lessons` here is already narrowed to the subset that still matches the
 // payload snapshot. If `lessons` is empty, no attachment is produced.
 
-import { ICS_ORGANIZER_EMAIL, ICS_UID_DOMAIN } from "./ics";
+import { formatLessonSummary, ICS_ORGANIZER_EMAIL, ICS_UID_DOMAIN } from "./ics";
 import type { BatchEmailPayload } from "./batchTypes";
 
 export type BatchIcsMethod = "REQUEST" | "CANCEL";
@@ -41,7 +41,7 @@ export function buildBatchIcs(opts: BuildBatchIcsOptions): BuiltBatchIcs | null 
   const now = opts.now ?? new Date();
   const dtstamp = formatUtc(now);
   const status = method === "REQUEST" ? "CONFIRMED" : "CANCELLED";
-  const summaryBase = `Swim lesson: ${formatSwimmerListSummary(payload.swimmerFirstNames)}`;
+  const summaryBase = formatLessonSummary(payload.swimmerFirstNames);
   const location = formatLocation(payload);
   const description = formatDescription(payload);
 
@@ -97,13 +97,6 @@ function formatUtc(date: Date): string {
   const minute = date.getUTCMinutes().toString().padStart(2, "0");
   const second = date.getUTCSeconds().toString().padStart(2, "0");
   return `${year}${month}${day}T${hour}${minute}${second}Z`;
-}
-
-function formatSwimmerListSummary(names: readonly string[]): string {
-  if (names.length === 0) return "swimmer";
-  if (names.length === 1) return names[0] ?? "swimmer";
-  if (names.length === 2) return `${names[0]} & ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 }
 
 function formatLocation(payload: BatchEmailPayload): string {

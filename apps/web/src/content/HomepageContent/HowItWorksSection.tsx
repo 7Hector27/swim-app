@@ -23,9 +23,9 @@ const steps = [
 
 export default function HowItWorksSection() {
   return (
-    <section id="lessons" className="scroll-mt-16 bg-section text-text-on-section">
+    <section id="lessons" className="scroll-mt-16 bg-background">
       <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
-        <h2 className="text-text-on-section mb-10 tablet:mb-14">
+        <h2 className="text-heading mb-10 tablet:mb-14">
           How lessons work
         </h2>
 
@@ -34,15 +34,15 @@ export default function HowItWorksSection() {
             <ScrollReveal key={step.numeral} delay={index * 60}>
               <div className="flex flex-col gap-4">
                 <span
-                  className="font-heading font-bold text-5xl leading-none tracking-[0.01em] text-accent-on-section"
+                  className="font-heading font-bold text-5xl leading-none tracking-[0.01em] text-accent"
                   aria-hidden="true"
                 >
                   {step.numeral}
                 </span>
-                <h3 className="text-text-on-section text-lg font-bold font-body">
+                <h3 className="text-text text-lg font-bold font-body">
                   {step.title}
                 </h3>
-                <p className="text-text-secondary-on-section text-sm leading-relaxed">
+                <p className="text-text-secondary text-sm leading-relaxed">
                   {step.description}
                 </p>
               </div>

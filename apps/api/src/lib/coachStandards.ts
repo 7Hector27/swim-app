@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
   Course,
   PatchStandardCutBody,
@@ -73,7 +73,15 @@ function toCell(row: {
 
 // ── Sets listing ─────────────────────────────────────────────────────────────
 
-export async function listStandardsAdminSets(): Promise<StandardsAdminSetsResponse> {
+// Lists standards sets with their levels, age groups, and the courses that
+// have at least one cut row. `onDate` (YYYY-MM-DD) optionally filters to
+// sets whose validity window contains that date — used by the new-meet
+// picker. Called without `onDate` by the /coach/meets Cuts tab, which
+// wants every set regardless of validity so coaches can pre-load upcoming
+// seasons.
+export async function listStandardsAdminSets(
+  onDate?: string,
+): Promise<StandardsAdminSetsResponse> {
   const setRows = await db
     .select({
       id: standardSets.id,
@@ -84,6 +92,11 @@ export async function listStandardsAdminSets(): Promise<StandardsAdminSetsRespon
       validTo: standardSets.validTo,
     })
     .from(standardSets)
+    .where(
+      onDate !== undefined
+        ? sql`${onDate} between ${standardSets.validFrom} and ${standardSets.validTo}`
+        : undefined,
+    )
     // Deterministic ordering: name first, then valid_from so two sets
     // sharing a display label (an amended set with overlapping validity)
     // come out oldest-first, then id as a final tie-breaker so the result
@@ -102,6 +115,7 @@ export async function listStandardsAdminSets(): Promise<StandardsAdminSetsRespon
         displayOrder: standardSetLevels.displayOrder,
       })
       .from(standardSetLevels)
+      .where(inArray(standardSetLevels.standardSetId, setIds))
       .orderBy(asc(standardSetLevels.displayOrder)),
     db
       .select({
@@ -114,18 +128,19 @@ export async function listStandardsAdminSets(): Promise<StandardsAdminSetsRespon
         displayOrder: standardSetAgeGroups.displayOrder,
       })
       .from(standardSetAgeGroups)
+      .where(inArray(standardSetAgeGroups.standardSetId, setIds))
       .orderBy(asc(standardSetAgeGroups.displayOrder)),
     db
       .selectDistinct({
         standardSetId: standardCuts.standardSetId,
         course: standardCuts.course,
       })
-      .from(standardCuts),
+      .from(standardCuts)
+      .where(inArray(standardCuts.standardSetId, setIds)),
   ]);
 
   const levelsBySet = new Map<string, StandardSetLevelDetail[]>();
   for (const row of levelRows) {
-    if (!setIds.includes(row.standardSetId)) continue;
     const list = levelsBySet.get(row.standardSetId) ?? [];
     list.push({ id: row.id, name: row.name, displayOrder: row.displayOrder });
     levelsBySet.set(row.standardSetId, list);
@@ -133,7 +148,6 @@ export async function listStandardsAdminSets(): Promise<StandardsAdminSetsRespon
 
   const ageGroupsBySet = new Map<string, StandardSetAgeGroupSummary[]>();
   for (const row of ageGroupRows) {
-    if (!setIds.includes(row.standardSetId)) continue;
     const list = ageGroupsBySet.get(row.standardSetId) ?? [];
     list.push({
       id: row.id,

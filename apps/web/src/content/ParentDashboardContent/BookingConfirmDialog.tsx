@@ -27,6 +27,15 @@ function formatDateTime(isoStr: string): string {
   }).format(new Date(isoStr));
 }
 
+function CalendarIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M7 2v4M13 2v4M3 9h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -164,6 +173,16 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
               <span className="font-semibold text-text-on-section text-right">{swimmerNames}</span>
             </div>
           </div>
+        )}
+
+        {hasDetails && (
+          <a
+            href={`/api/lessons/${lesson.id}/calendar.ics`}
+            className="inline-flex items-center justify-center gap-2 rounded-button border border-divider-section text-text-on-section font-semibold text-sm px-5 h-11 transition-colors duration-150 hover:border-text-secondary-on-section"
+          >
+            <CalendarIcon />
+            Add to calendar
+          </a>
         )}
 
         <div className="flex gap-3 justify-end">

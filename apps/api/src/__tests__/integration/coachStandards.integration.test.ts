@@ -527,3 +527,107 @@ describe("/coach/standards", () => {
     }
   });
 });
+
+// Regression guard for the admin `GET /coach/standards/sets` route. An
+// earlier refactor had two `GET /standards/sets` handlers mounted on the
+// same /coach router (one on meetsRouter for the new-meet picker, one on
+// coachStandardsRouter for the admin grid). Express answered with the
+// first-registered one, so the admin client's Zod parser (which demands
+// `levels` and `availableCourses`) kept failing. The admin route must
+// return those extra fields for both a levels set (USA Swimming) and a
+// qualifying set (ISL).
+describe("GET /coach/standards/sets — admin shape", () => {
+  it("returns levels + availableCourses for USA Swimming and ISL (qualifying)", async () => {
+    const coach = await createTestUser("coach-standards-sets-admin");
+    try {
+      await makeCoach(coach.userId);
+      // seedIslQualifyingSet adds one SCY cut, so ISL's availableCourses
+      // will include "scy" once that row exists.
+      await seedIslQualifyingSet(coach.userId, 3300);
+
+      const res = await request(app)
+        .get("/coach/standards/sets")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(res.status).toBe(200);
+
+      const sets = res.body.sets as Array<{
+        id: string;
+        key: string;
+        name: string;
+        kind: "levels" | "qualifying";
+        availableCourses: Array<"scy" | "scm" | "lcm">;
+        ageGroups: Array<{ id: string; key: string }>;
+        levels: Array<{ id: string; name: string; displayOrder: number }>;
+      }>;
+
+      const usa = sets.find((set) => set.key === "usa-swimming");
+      expect(usa).toBeDefined();
+      expect(usa!.kind).toBe("levels");
+      // USA Swimming ships with B/BB/A/AA/AAA/AAAA = 6 levels.
+      expect(usa!.levels.length).toBeGreaterThanOrEqual(6);
+      expect(usa!.levels.map((level) => level.name)).toEqual(
+        expect.arrayContaining(["B", "BB", "A"]),
+      );
+      expect(usa!.ageGroups.length).toBeGreaterThan(0);
+      expect(usa!.availableCourses).toEqual(expect.arrayContaining(["scy"]));
+
+      const isl = sets.find((set) => set.key.startsWith("isl-standards-test-"));
+      expect(isl).toBeDefined();
+      expect(isl!.kind).toBe("qualifying");
+      // The seeded ISL fixture has one level ("ISL Champs") and one age
+      // group ("10-under") with one SCY cut.
+      expect(isl!.levels.length).toBe(1);
+      expect(isl!.levels[0]!.name).toBe("ISL Champs");
+      expect(isl!.ageGroups.length).toBe(1);
+      expect(isl!.ageGroups[0]!.key).toBe("10-under");
+      expect(isl!.availableCourses).toEqual(["scy"]);
+    } finally {
+      // Drop the ephemeral ISL set before the coach profile cleanup.
+      // standardSets.createdBy references profiles with ON DELETE RESTRICT,
+      // so leaving the row would block the coach's own delete. Audit rows
+      // cascade through set -> cuts -> audit automatically.
+      if (insertedSetIds.size > 0) {
+        await adminDb()
+          .delete(standardSets)
+          .where(inArray(standardSets.id, [...insertedSetIds]));
+        insertedSetIds.clear();
+      }
+      await coach.cleanup();
+    }
+  });
+
+  it("filters by onDate for the new-meet picker (ISL only visible inside its validity window)", async () => {
+    const coach = await createTestUser("coach-standards-sets-ondate");
+    try {
+      await makeCoach(coach.userId);
+      await seedIslQualifyingSet(coach.userId, 3300);
+
+      // 2026-06-15 is inside both USA Swimming and the seeded ISL window
+      // (2024-09-01 to 2030-08-31), so both show.
+      const insideIsl = await request(app)
+        .get("/coach/standards/sets?onDate=2026-06-15")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(insideIsl.status).toBe(200);
+      const keysInside = (insideIsl.body.sets as Array<{ key: string }>).map(
+        (set) => set.key,
+      );
+      expect(keysInside).toContain("usa-swimming");
+      expect(keysInside.some((key) => key.startsWith("isl-standards-test-"))).toBe(true);
+
+      // 1900-01-01 predates every set's validFrom — the response should be empty.
+      const beforeAll = await request(app)
+        .get("/coach/standards/sets?onDate=1900-01-01")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(beforeAll.status).toBe(200);
+      expect((beforeAll.body.sets as unknown[]).length).toBe(0);
+    } finally {
+      if (insertedSetIds.size > 0) {
+        await adminDb()
+          .delete(standardSets)
+          .where(inArray(standardSets.id, [...insertedSetIds]));
+        insertedSetIds.clear();
+      }
+      await coach.cleanup();
+    }
+  });
+});

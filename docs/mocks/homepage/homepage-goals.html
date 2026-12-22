@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Homepage mission + goals</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors from styles/tokens.css (light). Build with the app's own tokens. */
+  :root { --bg:#F5F7FA; --soft:#EBEFF5; --surface:#fff; --border:#DDE3EC; --heading:#141A2E; --text:#1E2433; --text-2:#4A5468; --accent:#1440F0; --accent-tint:#E3E9FD; --navy:#141A2E; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:Figtree,system-ui,sans-serif; }
+  h1,h2,h3 { font-family:Fraunces,Georgia,serif; color:var(--heading); margin:0; font-weight:600; }
+  .hero { text-align:center; padding:80px 20px 64px; max-width:760px; margin:0 auto; }
+  .eyebrow { color:var(--accent); font-weight:600; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
+  .hero h1 { font-size:clamp(34px,5.5vw,56px); line-height:1.1; margin:18px 0 16px; }
+  .hero p { color:var(--text-2); font-size:17px; line-height:1.6; max-width:520px; margin:0 auto; }
+  .ctas { display:flex; gap:12px; justify-content:center; margin:28px 0 20px; flex-wrap:wrap; }
+  .btn { height:50px; padding:0 30px; border-radius:999px; font:inherit; font-weight:600; font-size:16px; display:inline-flex; align-items:center; border:2px solid var(--navy); background:none; color:var(--navy); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .facts { color:var(--text-2); font-size:14px; }
+  .new { outline:2px dashed var(--accent); outline-offset:6px; border-radius:6px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; color:var(--accent); background:var(--accent-tint); padding:2px 8px; border-radius:999px; margin-bottom:8px; font-family:Figtree,sans-serif; }
+
+  .goals { background:var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:64px 20px; }
+  .wrap { max-width:1040px; margin:0 auto; }
+  .goals-head { text-align:center; max-width:640px; margin:0 auto 36px; }
+  .goals-head h2 { font-size:clamp(26px,3.6vw,36px); line-height:1.2; }
+  .goals-head p { color:var(--text-2); font-size:16px; line-height:1.6; margin:12px 0 0; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .goal { border:1px solid var(--border); border-radius:14px; padding:20px; background:var(--bg); }
+  .goal .ic { width:36px; height:36px; border-radius:10px; background:var(--accent-tint); color:var(--accent); display:grid; place-items:center; font-size:18px; margin-bottom:12px; }
+  .goal h3 { font-size:18px; margin-bottom:4px; }
+  .goal p { margin:0; color:var(--text-2); font-size:14px; line-height:1.5; }
+  .measure { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:28px; color:var(--text-2); font-size:14px; flex-wrap:wrap; }
+  .dots { display:inline-flex; gap:4px; }
+  .dots i { width:10px; height:10px; border-radius:3px; background:var(--accent); display:block; }
+  .dots i.off { background:var(--border); }
+  .next { padding:40px 20px; text-align:center; color:var(--text-2); font-size:13px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr 1fr; } }
+  @media (max-width:480px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+  <section class="hero">
+    <div class="eyebrow">Private swim lessons in Irvine</div>
+    <h1>Every skill rated. Every swimmer progressing.</h1>
+    <p class="new">Whatever your swimmer is working toward, Coach Jason builds lessons around that goal and measures every step. Private lessons at your pool, just your swimmer or siblings together.</p>
+    <div class="ctas"><span class="btn primary">Book a lesson</span><span class="btn">See pricing</span></div>
+    <div class="facts">9 years coaching · Head coach, Stonegate Seahawks · Beginners to competitive</div>
+  </section>
+
+  <section class="goals" id="goals">
+    <div class="wrap">
+      <div class="goals-head">
+        <span class="tag">New section</span>
+        <h2>Built around your swimmer's goal</h2>
+        <p>Every lesson moves toward one goal. Skills are rated along the way, so progress is measured and tracked, not guessed. For any age, from a first-timer to a high school swimmer.</p>
+      </div>
+      <div class="grid">
+        <div class="goal"><div class="ic">🛟</div><h3>Water safety</h3><p>Calm, confident and safe in any pool.</p></div>
+        <div class="goal"><div class="ic">〰</div><h3>Learn to swim</h3><p>From first float to full laps.</p></div>
+        <div class="goal"><div class="ic">◎</div><h3>Fine-tune a stroke</h3><p>Cleaner technique and faster times.</p></div>
+        <div class="goal"><div class="ic">⏱</div><h3>Competitive swimming</h3><p>Starts, turns and race pacing.</p></div>
+        <div class="goal"><div class="ic">🎓</div><h3>High school team prep</h3><p>Ready for tryouts and the season.</p></div>
+        <div class="goal"><div class="ic">🏅</div><h3>ISL prep</h3><p>Chasing Irvine Swim League champs cuts.</p></div>
+      </div>
+  </section>
+
+  <div class="next">How it works → Leaderboards → Meet Coach Jason → FAQ (unchanged)</div>
+  <p class="next" style="padding-top:0">Mock only. Dashed outline = rewritten hero line. The 1 to 5 scale is explained in the FAQ, not here (note 6). Icons are placeholders; build with the app's icon set.</p>
+</body>
+</html>

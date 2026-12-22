@@ -9,7 +9,7 @@
 // the batch sender's wasInvited check. If the filtered list is empty, no
 // attachment is produced.
 
-import { ICS_ORGANIZER_EMAIL, ICS_UID_DOMAIN } from "./ics";
+import { formatLessonSummary, ICS_ORGANIZER_EMAIL, ICS_UID_DOMAIN } from "./ics";
 import type { BulkCancelEmailCancelledLesson } from "./bulkCancelTypes";
 
 export interface BulkCancelIcsFilteredLesson {
@@ -58,7 +58,7 @@ export function buildBulkCancelIcs(opts: BuildBulkCancelIcsOptions): BuiltBulkCa
   for (const lesson of opts.lessons) {
     const start = new Date(lesson.startsAtUtc);
     const end = new Date(start.getTime() + lesson.durationMinutes * 60_000);
-    const summary = `Swim lesson: ${formatSwimmerListSummary(lesson.swimmerFirstNames)}`;
+    const summary = formatLessonSummary(lesson.swimmerFirstNames);
     const location = `${lesson.locationName}, ${lesson.locationAddress}, ${lesson.locationCity}, ${lesson.locationState} ${lesson.locationZip}`;
     lines.push(
       "BEGIN:VEVENT",
@@ -100,13 +100,6 @@ function formatUtc(date: Date): string {
   const minute = date.getUTCMinutes().toString().padStart(2, "0");
   const second = date.getUTCSeconds().toString().padStart(2, "0");
   return `${year}${month}${day}T${hour}${minute}${second}Z`;
-}
-
-function formatSwimmerListSummary(names: readonly string[]): string {
-  if (names.length === 0) return "swimmer";
-  if (names.length === 1) return names[0] ?? "swimmer";
-  if (names.length === 2) return `${names[0]} & ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 }
 
 // Type guard for the sender's filter step: payload lessons expose everything

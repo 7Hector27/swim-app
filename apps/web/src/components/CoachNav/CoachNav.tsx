@@ -19,40 +19,27 @@ const BOTTOM_NAV_TABS = [
   { label: "Swimmers", href: "/coach/swimmers" },
 ] as const;
 
-// Meets is now its own top-level destination (ADR 0045 cleanup) —
-// `/coach/meets` is a real page with inline create + per-meet results.
-// Leaderboards sits next to Meets; `buildCoachLinks` filters it out when no
-// board qualifies so coaches don't jump to an empty page.
-const MORE_SHEET_BASE = [
-  { label: "Times & cuts", href: "/coach/times" },
+// Meets is now its own top-level destination with Times, Cuts and
+// Leaderboards living inside it as tabs. Direct nav to /coach/times,
+// /coach/standards or /leaderboard isn't surfaced here any more — the
+// first two redirect into the Meets tabs; /leaderboard is parent-facing.
+const MORE_SHEET: readonly NavLink[] = [
   { label: "Meets", href: "/coach/meets" },
-  { label: "Standards", href: "/coach/standards" },
-  { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
   { label: "Availability", href: "/coach/availability" },
-  { label: "Pools", href: "/coach/pools" },
   { label: "Account settings", href: "/account" },
 ] as const;
 
-const DESKTOP_NAV_BASE = [
+const DESKTOP_NAV: readonly NavLink[] = [
   { label: "Home", href: "/dashboard" },
   { label: "Schedule", href: "/coach/schedule" },
   { label: "Availability", href: "/coach/availability" },
-  { label: "Pools", href: "/coach/pools" },
   { label: "Swimmers", href: "/coach/swimmers" },
-  { label: "Times & cuts", href: "/coach/times" },
   { label: "Meets", href: "/coach/meets" },
-  { label: "Leaderboards", href: "/leaderboard" },
   { label: "Families", href: "/coach/families" },
 ] as const;
 
 type NavLink = { label: string; href: string };
-
-function buildCoachLinks(hasAnyBoard: boolean): { more: NavLink[]; desktop: NavLink[] } {
-  const strip = (links: readonly NavLink[]): NavLink[] =>
-    links.filter((link) => hasAnyBoard || link.href !== "/leaderboard");
-  return { more: strip(MORE_SHEET_BASE), desktop: strip(DESKTOP_NAV_BASE) };
-}
 
 // ── Active-state helper ───────────────────────────────────────────────────────
 
@@ -62,7 +49,7 @@ export function isCoachLinkActive(href: string, pathname: string | null): boolea
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-function isMoreActive(pathname: string | null, moreItems: NavLink[]): boolean {
+function isMoreActive(pathname: string | null, moreItems: readonly NavLink[]): boolean {
   return moreItems.some((item) => isCoachLinkActive(item.href, pathname));
 }
 
@@ -152,20 +139,6 @@ function AvailabilityIcon() {
   );
 }
 
-function PoolsIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M2 15c1.333-1 2.667-1 4 0s2.667 1 4 0 2.667-1 4 0 2.667 1 4 0"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <path d="M5 11V5h4M15 11V5h-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function AccountIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -225,44 +198,17 @@ function MeetsIcon() {
   );
 }
 
-function TimesCutsIcon() {
-  // A stopwatch-ish glyph: clock face + top stem. Matches the "times & cuts"
-  // theme without duplicating the schedule-clock shape used for Availability.
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <circle cx="10" cy="11" r="6" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M10 8v3l2 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M8 3h4M10 3v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function StandardsIcon() {
-  // A simple tiered-bars glyph for the standards admin — reads as "levels"
-  // without reusing another sheet item's shape.
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="3" y="12" width="3" height="5" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
-      <rect x="8.5" y="8" width="3" height="9" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
-      <rect x="14" y="4" width="3" height="13" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 const SHEET_ICONS: Record<string, () => React.ReactElement> = {
-  "Times & cuts": TimesCutsIcon,
   Meets: MeetsIcon,
-  Standards: StandardsIcon,
   Families: FamiliesIcon,
   Availability: AvailabilityIcon,
-  Pools: PoolsIcon,
   "Account settings": AccountIcon,
 };
 
 interface MoreSheetProps {
   open: boolean;
   onClose: () => void;
-  items: NavLink[];
+  items: readonly NavLink[];
 }
 
 function MoreSheet({ open, onClose, items }: MoreSheetProps) {
@@ -370,20 +316,14 @@ function MoreSheet({ open, onClose, items }: MoreSheetProps) {
 
 // ── Main nav ──────────────────────────────────────────────────────────────────
 
-interface CoachNavProps {
-  // See ParentNav — same prop, shared `buildCoachLinks` filters the
-  // Leaderboards entry out of both the desktop header and the More sheet
-  // when no board qualifies.
-  hasAnyBoard: boolean;
-}
-
-export default function CoachNav({ hasAnyBoard }: CoachNavProps) {
+export default function CoachNav() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
-  const { more, desktop } = buildCoachLinks(hasAnyBoard);
+  const more = MORE_SHEET;
+  const desktop = DESKTOP_NAV;
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -442,7 +382,7 @@ export default function CoachNav({ hasAnyBoard }: CoachNavProps) {
           <div className="flex items-center gap-2 tablet:gap-3">
             <CoachNotificationBell />
             <ThemeToggle />
-            <ProfileMenu hasAnyBoard={hasAnyBoard} />
+            <ProfileMenu />
           </div>
         </div>
       </header>

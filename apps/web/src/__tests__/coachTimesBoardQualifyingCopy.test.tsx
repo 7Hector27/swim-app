@@ -9,12 +9,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/coach/times",
+  usePathname: () => "/coach/meets",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams("tab=times"),
 }));
 
-import CoachTimesBoardContent from "../content/CoachTimesBoardContent/CoachTimesBoardContent";
+import TimesPanel from "../content/CoachMeetsContent/TimesPanel";
 
 // A full response skeleton the tests clone + tweak per case. Lists are
 // empty so the render focuses on the summary tile and the section header
@@ -61,10 +61,10 @@ function buildBoard(
   };
 }
 
-describe("CoachTimesBoardContent — qualifying-set copy", () => {
+describe("TimesPanel — qualifying-set copy", () => {
   it("uses cut-oriented copy for a levels set (USA Swimming)", () => {
     const board = buildBoard("levels", "USA Swimming");
-    render(<CoachTimesBoardContent result={{ ok: true, data: board }} />);
+    render(<TimesPanel result={{ ok: true, data: board }} />);
 
     expect(
       screen.getByRole("heading", { level: 2, name: "Closest to a cut" }),
@@ -78,7 +78,7 @@ describe("CoachTimesBoardContent — qualifying-set copy", () => {
 
   it("uses qualifying copy for a qualifying set (ISL)", () => {
     const board = buildBoard("qualifying", "Irvine Swim League");
-    render(<CoachTimesBoardContent result={{ ok: true, data: board }} />);
+    render(<TimesPanel result={{ ok: true, data: board }} />);
 
     expect(
       screen.getByRole("heading", { level: 2, name: "Closest to qualifying" }),

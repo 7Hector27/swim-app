@@ -40,10 +40,10 @@ export default function HeroSection({ isAuthenticatedParent }: Props) {
             <p
               className={`text-text-secondary text-base tablet:text-lg max-w-lg ${SHOW_HERO_PHOTO ? "" : "mx-auto"} ${styles.body}`}
             >
-              Coach Jason comes to your pool for private lessons, just your
-              swimmer or siblings together, never mixed with other families.
-              He rates every skill from 1 to 5, so you always know what has
-              been mastered and what comes next.
+              Coach Jason builds every lesson around your swimmer&rsquo;s
+              goal. He tracks each skill as they grow, so you can always see
+              their progress and what they&rsquo;re working on next. Private
+              lessons at your home pool or a nearby community pool.
             </p>
             <div
               className={[
@@ -70,12 +70,12 @@ export default function HeroSection({ isAuthenticatedParent }: Props) {
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               )}
-              <a
-                href="#faq"
+              <Link
+                href="/pricing"
                 className="inline-flex items-center justify-center rounded-button border-2 border-button-outline text-button-outline font-bold px-8 h-[52px] w-full tablet:w-auto transition-[transform,opacity] duration-150 hover:opacity-75 active:scale-[0.97]"
               >
                 See pricing
-              </a>
+              </Link>
             </div>
             <div
               className={[

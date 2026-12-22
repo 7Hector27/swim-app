@@ -20,7 +20,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { createApp } from "../../app";
 import {
@@ -40,6 +40,7 @@ import {
 } from "../../db/schema";
 import {
   __resetFakeDriveTimeService,
+  __setDriveTimeServiceForTests,
   __setFakeDriveTimeCell,
   __setFakeDriveTimeMatrixFailure,
 } from "../../services/driveTimes";
@@ -76,6 +77,10 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  // Drop any per-test service override before resetting the scripted cells,
+  // so the next test's `getDriveTimeService()` call falls back to the fake
+  // and sees a clean slate.
+  __setDriveTimeServiceForTests(undefined);
   __resetFakeDriveTimeService();
   // Clean up parent-created home pools between tests so each suite starts
   // from the shared-only baseline. parent_home_pool_decided outbox rows
@@ -88,6 +93,22 @@ afterEach(async () => {
     .where(inArray(lessonLocations.householdId, [familyA.householdId, familyB.householdId]));
   await settleAndCleanupCoachNotificationsForHousehold(familyA.householdId);
   await settleAndCleanupCoachNotificationsForHousehold(familyB.householdId);
+  // parent_pool_added bells are pool-scoped, not lesson-scoped, so the
+  // settle helper above leaves them behind. Each test matches its own
+  // bell by poolId or householdId, but a prior-run bell in the same
+  // household can still shadow that match. Drop any familyA/familyB
+  // parent_pool_added rows so each test starts from zero.
+  await adminDb()
+    .delete(coachNotifications)
+    .where(
+      and(
+        eq(coachNotifications.category, "parent_pool_added"),
+        inArray(
+          sql`${coachNotifications.payload} ->> 'householdId'`,
+          [familyA.householdId, familyB.householdId],
+        ),
+      ),
+    );
 });
 
 afterAll(async () => {
@@ -107,10 +128,32 @@ afterAll(async () => {
 
 describe("Parent POST /households/me/home-pools", () => {
   it("auto-approves when min drive to a shared pool is within the limit", async () => {
-    // Force the fake to return a short, routable drive from the new pool
-    // to every shared pool so min-drive sits under 30 min. We can't
-    // predict the new pool's id (the route generates it), so we pre-set
-    // the fake cell AFTER the response and verify what landed.
+    // The route generates the new pool's UUID inside its POST handler, so
+    // we can't pre-script a `__setFakeDriveTimeCell(fromId, toId, ...)`
+    // keyed on it. The default fake hashes (fromId, toId) into [5, 59]
+    // minutes — on an unlucky run every drive from the new pool to every
+    // shared pool exceeds 30, so the assertion `approvalStatus === "approved"`
+    // flakes. Replace the service entirely with a deterministic "10 min
+    // everywhere" matrix for this test so min-drive is always 10 ≤ 30
+    // regardless of what UUID the route generates.
+    __setDriveTimeServiceForTests({
+      async computeMatrix(origins, destinations) {
+        return {
+          ok: true,
+          cells: origins.flatMap((origin) =>
+            destinations
+              .filter((destination) => destination.id !== origin.id)
+              .map((destination) => ({
+                fromId: origin.id,
+                toId: destination.id,
+                durationMinutes: 10,
+                routable: true,
+              })),
+          ),
+        };
+      },
+    });
+
     const res = await request(app)
       .post("/households/me/home-pools")
       .set("Authorization", `Bearer ${familyA.accessToken}`)

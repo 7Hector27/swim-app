@@ -11,15 +11,37 @@
 // later CANCEL supersedes the earlier REQUEST in the user's calendar.
 // SEQUENCE is the snapshot taken at outbox-write time and starts at 0.
 
-import type { IcsMethod, LessonEmailPayload } from "./types";
+import type { LessonEmailLocation } from "./types";
 
 export const ICS_UID_DOMAIN = "axiomaquatics.io";
 export const ICS_ORGANIZER_EMAIL = "lessons@send.axiomaquatics.io";
 
+// Methods buildIcs understands. REQUEST / CANCEL ship over email and are
+// stored on the outbox row as `IcsMethod` from ./types; PUBLISH is used
+// only by the parent on-page "Add to calendar" download so Apple / Outlook
+// add it directly instead of treating it as an invitation that still
+// needs a reply. Same UID + SEQUENCE across methods keeps the three
+// surfaces merged into one event in the user's calendar.
+export type IcsBuildMethod = "REQUEST" | "CANCEL" | "PUBLISH";
+
+// Narrow input for buildIcs. The outbox sender passes a full
+// LessonEmailPayload (which structurally satisfies this), and the parent
+// on-page download constructs exactly these fields from the live lesson
+// row — no need to fabricate the render-only fields LessonEmailPayload
+// carries for template rendering.
+export interface IcsLessonInput {
+  lessonId: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  swimmerFirstNames: string[];
+  location: LessonEmailLocation;
+  deepLink: string;
+}
+
 export interface BuildIcsOptions {
-  method: IcsMethod;
+  method: IcsBuildMethod;
   sequence: number;
-  payload: LessonEmailPayload;
+  payload: IcsLessonInput;
   now?: Date;
 }
 
@@ -36,10 +58,10 @@ export function buildIcs(opts: BuildIcsOptions): BuiltIcs {
   const { method, sequence, payload } = opts;
   const now = opts.now ?? new Date();
   const uid = `${payload.lessonId}@${ICS_UID_DOMAIN}`;
-  const summary = `Swim lesson: ${formatSwimmerListSummary(payload.swimmerFirstNames)}`;
+  const summary = formatLessonSummary(payload.swimmerFirstNames);
   const location = formatLocation(payload);
   const description = `View in Axiom Aquatics: ${payload.deepLink}`;
-  const status = method === "REQUEST" ? "CONFIRMED" : "CANCELLED";
+  const status = method === "CANCEL" ? "CANCELLED" : "CONFIRMED";
   const dtstamp = formatUtc(now);
   const dtstart = formatUtc(new Date(payload.startsAtUtc));
   const dtend = formatUtc(new Date(payload.endsAtUtc));
@@ -65,10 +87,13 @@ export function buildIcs(opts: BuildIcsOptions): BuiltIcs {
     "END:VCALENDAR",
   ];
 
+  const filename =
+    method === "CANCEL" ? "cancel.ics" : method === "PUBLISH" ? "lesson.ics" : "invite.ics";
+
   return {
     body: lines.join("\r\n") + "\r\n",
     uid,
-    filename: method === "REQUEST" ? "invite.ics" : "cancel.ics",
+    filename,
   };
 }
 
@@ -92,14 +117,24 @@ function formatUtc(date: Date): string {
   return `${year}${month}${day}T${hour}${minute}${second}Z`;
 }
 
-function formatSwimmerListSummary(names: readonly string[]): string {
-  if (names.length === 0) return "swimmer";
-  if (names.length === 1) return names[0] ?? "swimmer";
-  if (names.length === 2) return `${names[0]} & ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+// Unified lesson summary used across the parent email .ics builders and the
+// on-page "Add to calendar" download. Shared so a UID shared between the
+// email-attached .ics and the download never shows two different SUMMARY
+// values after a calendar client merges them. Coach's Google Calendar sync
+// uses its own buildSummary() per ADR 027 — see googleCalendarSync.ts.
+//
+// Empty / whitespace names are filtered before the paren list is composed
+// so the title never renders a trailing "()". Swimmers with legitimate
+// first names always clear the trim; the guard only kicks in if the
+// outbox payload (or a bad test fixture) handed us a blank.
+export function formatLessonSummary(names: readonly string[]): string {
+  const base = "Swim lesson with Coach Jason";
+  const cleaned = names.map((name) => name.trim()).filter((name) => name.length > 0);
+  if (cleaned.length === 0) return base;
+  return `${base} (${cleaned.join(", ")})`;
 }
 
-function formatLocation(payload: LessonEmailPayload): string {
+function formatLocation(payload: IcsLessonInput): string {
   const { location } = payload;
   return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
 }
