@@ -70,12 +70,12 @@ export default function HeroSection({ isAuthenticatedParent }: Props) {
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               )}
-              <a
-                href="#faq"
+              <Link
+                href="/pricing"
                 className="inline-flex items-center justify-center rounded-button border-2 border-button-outline text-button-outline font-bold px-8 h-[52px] w-full tablet:w-auto transition-[transform,opacity] duration-150 hover:opacity-75 active:scale-[0.97]"
               >
                 See pricing
-              </a>
+              </Link>
             </div>
             <div
               className={[

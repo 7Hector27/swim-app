@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Public pricing page</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors from styles/tokens.css (light). Build with the app's own tokens. */
+  :root { --bg:#F5F7FA; --soft:#EBEFF5; --surface:#fff; --border:#DDE3EC; --heading:#141A2E; --text:#1E2433; --text-2:#4A5468; --muted:#8A93A8; --accent:#1440F0; --accent-tint:#E3E9FD; --navy:#141A2E; --green:#0F7A4A; --green-tint:#E2F5EC; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:Figtree,system-ui,sans-serif; font-size:15px; }
+  h1,h2,h3 { font-family:Fraunces,Georgia,serif; color:var(--heading); margin:0; font-weight:600; }
+  main { max-width:880px; margin:0 auto; padding:56px 20px 80px; display:flex; flex-direction:column; gap:28px; }
+  .eyebrow { color:var(--accent); font-weight:600; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
+  .head { text-align:center; }
+  .head h1 { font-size:clamp(32px,5vw,46px); margin:10px 0 10px; }
+  .head p { color:var(--text-2); max-width:560px; margin:0 auto; line-height:1.6; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:24px; }
+  .card h2 { font-size:22px; margin-bottom:6px; }
+  .sub { color:var(--text-2); margin:0 0 16px; line-height:1.5; }
+  .picker { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .picker label { font-weight:600; }
+  .seg { display:inline-flex; background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:4px; gap:4px; flex-wrap:wrap; justify-content:center; }
+  .seg button { appearance:none; border:0; background:none; font:inherit; font-weight:600; padding:10px 18px; border-radius:999px; color:var(--text-2); cursor:pointer; }
+  .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+  .note4 { font-size:13px; color:var(--text-2); min-height:18px; }
+  .rates { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .rate { border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center; background:var(--bg); }
+  .rate .len { color:var(--text-2); font-weight:600; }
+  .rate .price { font-family:Fraunces,Georgia,serif; font-size:32px; color:var(--heading); margin:6px 0 2px; }
+  .rate .per { font-size:13px; color:var(--text-2); }
+  .rate.off { background:transparent; border-style:dashed; color:var(--muted); }
+  .rate.off .price { color:var(--muted); font-size:20px; margin:14px 0 6px; }
+  .packs { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .pack { border:1px solid var(--border); border-radius:14px; padding:22px; position:relative; }
+  .pack.best { border:2px solid var(--accent); }
+  .badge { position:absolute; top:-12px; left:20px; background:var(--accent); color:#fff; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; }
+  .pack h3 { font-size:20px; }
+  .save { display:inline-block; margin-top:6px; background:var(--green-tint); color:var(--green); font-weight:600; font-size:12px; padding:3px 9px; border-radius:999px; }
+  .pay { font-family:Fraunces,Georgia,serif; font-size:34px; color:var(--heading); margin:14px 0 2px; }
+  .get { color:var(--text-2); }
+  .get b { color:var(--text); }
+  .pack ul { margin:14px 0 0; padding-left:18px; color:var(--text-2); line-height:1.7; font-size:14px; }
+  .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .fact h3 { font-size:17px; margin-bottom:6px; }
+  .fact p { margin:0; color:var(--text-2); line-height:1.55; font-size:14px; }
+  .contact { text-align:center; color:var(--text-2); }
+  .pills { display:flex; gap:8px; justify-content:center; margin-top:10px; flex-wrap:wrap; }
+  .pill { border:1px solid var(--border); background:var(--surface); border-radius:999px; padding:8px 14px; font-weight:600; font-size:14px; color:var(--text); }
+  .cta { text-align:center; }
+  .btn { display:inline-flex; height:50px; align-items:center; padding:0 30px; border-radius:999px; background:var(--accent); color:#fff; font-weight:600; }
+  .fine { text-align:center; font-size:12px; color:var(--muted); }
+  @media (max-width:700px) { .rates, .packs, .facts { grid-template-columns:1fr; } .seg button { padding:9px 13px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="head">
+    <div class="eyebrow">Pricing</div>
+    <h1>Simple, upfront pricing</h1>
+    <p>Private lessons with Coach Jason at your home pool or a nearby community pool. Pay per lesson, or save with a package. Siblings can share a lesson.</p>
+  </section>
+
+  <section class="picker">
+    <label id="pick-label">How many swimmers in the lesson?</label>
+    <div class="seg" role="group" aria-labelledby="pick-label">
+      <button aria-pressed="true" data-n="1">1 swimmer</button>
+      <button aria-pressed="false" data-n="2">2 siblings</button>
+      <button aria-pressed="false" data-n="3">3 siblings</button>
+      <button aria-pressed="false" data-n="4">4 siblings</button>
+    </div>
+    <div class="note4" id="note4"></div>
+  </section>
+
+  <section class="card">
+    <h2>Per lesson</h2>
+    <p class="sub" id="rate-sub"></p>
+    <div class="rates" id="rates"></div>
+  </section>
+
+  <section class="card">
+    <h2>Packages</h2>
+    <p class="sub">Prepay for lesson credit and save. Credit goes on your balance, every lesson draws from it, and it never expires.</p>
+    <div class="packs">
+      <div class="pack">
+        <h3>Cannonball</h3>
+        <span class="save">10% off</span>
+        <div class="pay" id="c-pay"></div>
+        <div class="get">Get <b id="c-get"></b> of lesson credit</div>
+        <ul><li id="c-hrs"></li><li>Use it for any lesson length</li></ul>
+      </div>
+      <div class="pack best">
+        <span class="badge">Best value</span>
+        <h3>Deep End</h3>
+        <span class="save">20% off</span>
+        <div class="pay" id="d-pay"></div>
+        <div class="get">Get <b id="d-get"></b> of lesson credit</div>
+        <ul><li id="d-hrs"></li><li>Use it for any lesson length</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="facts">
+    <div class="card fact"><h3>What's a group lesson?</h3><p>Brothers and sisters from the same family, sharing one lesson. Swimmers from different families are never mixed. Lessons for 4 siblings require Coach Jason's approval.</p></div>
+    <div class="card fact"><h3>How does credit work?</h3><p>Add credit or buy a package, then book. Each lesson takes its price from your balance. Leftover credit never expires.</p></div>
+    <div class="card fact"><h3>Need to cancel?</h3><p>Cancel or reschedule from the app. See the cancellation policy in the FAQ for the notice needed.</p></div>
+  </section>
+
+  <section class="contact">
+    Questions about pricing? Contact Coach Jason.
+    <div class="pills"><span class="pill">Email</span><span class="pill">(949) 555-0123</span><span class="pill">Instagram</span></div>
+  </section>
+
+  <section class="cta"><span class="btn">Book a lesson</span></section>
+  <p class="fine">Mock only. Prices come from the shared pricing constants, not hard-coded copy.</p>
+</main>
+<script>
+  const HOURLY = {1:120, 2:160, 3:216, 4:288};
+  const LENGTHS = {1:[30,45,60], 2:[45,60], 3:[60], 4:[60]};
+  const money = n => "$" + n.toLocaleString("en-US", {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2});
+  function render(n) {
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n == n));
+    document.getElementById('note4').textContent = n == 4 ? "Lessons for 4 siblings require Coach Jason's approval." : "";
+    document.getElementById('rate-sub').textContent = n == 1
+      ? "One swimmer, one coach."
+      : `One lesson for ${n} siblings together. That's ${money(HOURLY[n] / n)} per swimmer for an hour.`;
+    document.getElementById('rates').innerHTML = [30,45,60].map(m => {
+      const ok = LENGTHS[n].includes(m);
+      return ok
+        ? `<div class="rate"><div class="len">${m} min</div><div class="price">${money(HOURLY[n]*m/60)}</div><div class="per">per lesson</div></div>`
+        : `<div class="rate off"><div class="len">${m} min</div><div class="price">Not offered</div><div class="per">for ${n} swimmers</div></div>`;
+    }).join('');
+    const c = HOURLY[n]*10, d = HOURLY[n]*20;
+    document.getElementById('c-pay').textContent = money(c*0.9);
+    document.getElementById('c-get').textContent = money(c);
+    document.getElementById('c-hrs').textContent = `About 10 hours of ${n == 1 ? "private" : n + "-sibling"} lessons`;
+    document.getElementById('d-pay').textContent = money(d*0.8);
+    document.getElementById('d-get').textContent = money(d);
+    document.getElementById('d-hrs').textContent = `About 20 hours of ${n == 1 ? "private" : n + "-sibling"} lessons`;
+  }
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => render(+b.dataset.n)));
+  render(1);
+</script>
+</body>
+</html>

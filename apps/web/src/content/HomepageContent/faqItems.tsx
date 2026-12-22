@@ -116,7 +116,14 @@ export const FAQ_ITEMS: FaqItem[] = [
         {formatDollars(PACKAGE_10H_PRICE_CENTS)}, get {formatDollars(PACKAGE_10H_CREDIT_CENTS)} of
         lesson credit, 10% off) and <strong>Deep End</strong> (pay{" "}
         {formatDollars(PACKAGE_20H_PRICE_CENTS)}, get {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of
-        lesson credit, 20% off). Credit never expires.
+        lesson credit, 20% off). Credit never expires.{" "}
+        <a
+          href="/pricing"
+          className="text-accent-on-section font-semibold hover:underline transition-colors duration-150"
+        >
+          See full pricing
+        </a>
+        .
       </p>
     ),
   },

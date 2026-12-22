@@ -20,6 +20,8 @@ import {
   type SwimmerCount,
 } from "@swim-app/shared";
 
+import { formatPrice } from "@/lib/formatPrice";
+
 const DURATIONS: readonly LessonDurationMinutes[] = [30, 45, 60];
 
 type CellState = "yes" | "no" | "ask";
@@ -30,10 +32,6 @@ function cellStateFor(
 ): CellState {
   if (group === 4 && duration === 60) return "ask";
   return LENGTHS_ALLOWED_BY_GROUP[group].includes(duration) ? "yes" : "no";
-}
-
-function formatPriceDollars(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
 function groupLabel(count: SwimmerCount): string {
@@ -130,7 +128,7 @@ function Cell({
 }) {
   const state = cellStateFor(group, duration);
   const priceCents = priceForLesson(duration, group);
-  const priceText = formatPriceDollars(priceCents);
+  const priceText = formatPrice(priceCents);
 
   // Chip styles live on the <div> so the <td> keeps display:table-cell
   // and the three cells sit in their columns. Flex utilities on the

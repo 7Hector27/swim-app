@@ -15,6 +15,7 @@ function buildFooterColumns(hasAnyBoard: boolean): Array<{ heading: string; item
   const exploreItems: FooterLink[] = [
     { label: "Home", href: "/" },
     { label: "Lessons", href: "/#lessons" },
+    { label: "Pricing", href: "/pricing" },
   ];
   if (hasAnyBoard) exploreItems.push({ label: "Leaderboards", href: "/leaderboard" });
   exploreItems.push({ label: "Coach Jason", href: "/#coach" }, { label: "FAQ", href: "/#faq" });
