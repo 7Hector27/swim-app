@@ -18,7 +18,7 @@ function buildFooterColumns(hasAnyBoard: boolean): Array<{ heading: string; item
     { label: "Pricing", href: "/pricing" },
   ];
   if (hasAnyBoard) exploreItems.push({ label: "Leaderboards", href: "/leaderboard" });
-  exploreItems.push({ label: "Coach Jason", href: "/#coach" }, { label: "FAQ", href: "/#faq" });
+  exploreItems.push({ label: "Coach Jason", href: "/#coach" }, { label: "FAQ", href: "/faq" });
 
   return [
     { heading: "Explore", items: exploreItems },

@@ -1,0 +1,20 @@
+/* The /faq page follows the page theme, not the dark section surface
+   the homepage FAQ uses. Remap the "on-section" tokens inside this
+   wrapper so every shared child (FaqAccordion, FaqAgesAnswer,
+   ContactBlock, the per-item answer prose in faqItems.tsx) resolves to
+   theme-aware colors without needing a surface prop per component.
+
+   Contrast (WCAG):
+   - Light mode: text #1E2433 on bg #F5F7FA ~15:1; secondary #4A5468 on
+     bg ~7:1; pill surface-soft #EBEFF5 with text #1E2433 ~12:1.
+   - Dark mode: text #E8EBF1 on bg #10131C ~15:1; secondary #A0A7B5 on
+     bg ~8:1; pill surface-soft #1A2030 with text #E8EBF1 ~13:1.
+*/
+
+.pageSurface {
+  --color-text-on-section: var(--color-text);
+  --color-text-secondary-on-section: var(--color-text-secondary);
+  --color-accent-on-section: var(--color-accent);
+  --color-divider-section: var(--color-border);
+  --color-card: var(--color-surface-soft);
+}

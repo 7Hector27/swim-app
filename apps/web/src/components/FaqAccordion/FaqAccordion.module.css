@@ -1,4 +1,6 @@
-/* Rotating chevron */
+/* Shared accordion styling for the homepage FAQ section and the /faq
+   page. Keeps the rotating chevron + content fade in one place. */
+
 .chevron {
   flex-shrink: 0;
   transition: transform 250ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
@@ -8,7 +10,6 @@ details[open] .chevron {
   transform: rotate(180deg);
 }
 
-/* Animate content in on open via @starting-style */
 .content {
   overflow: hidden;
   opacity: 1;
@@ -27,7 +28,6 @@ details[open] .chevron {
   .chevron {
     transition: none;
   }
-
   .content {
     transition: none;
   }

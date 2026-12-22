@@ -44,6 +44,12 @@ export default function SiteNav() {
             >
               Pricing
             </Link>
+            <Link
+              href="/faq"
+              className="inline-flex items-center h-11 px-2 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
+            >
+              FAQ
+            </Link>
             <ThemeToggle />
             {isSignedIn ? (
               <ProfileMenu />

@@ -2,126 +2,113 @@ import type { ReactNode } from "react";
 
 import { formatDollars } from "@/lib/formatDollars";
 import { siteLinks } from "@/lib/siteLinks";
-import FaqLengthsGrid from "./FaqLengthsGrid";
 
 import FaqAgesAnswer from "./FaqAgesAnswer";
+import FaqAgesChips from "./FaqAgesChips";
 import {
-  FAQ_PRICING_ROWS,
   LESSON_30_MIN_CENTS,
   LESSON_45_MIN_CENTS,
-  PACKAGE_10H_CREDIT_CENTS,
-  PACKAGE_10H_PRICE_CENTS,
-  PACKAGE_20H_CREDIT_CENTS,
-  PACKAGE_20H_PRICE_CENTS,
+  LESSON_60_MIN_CENTS,
   PRIVATE_HOURLY_CENTS,
 } from "./faqPricing";
 
-export type FaqItem = {
+export const FAQ_CATEGORIES = [
+  "Lessons",
+  "Pricing and payment",
+  "Progress",
+  "Getting ready",
+  "Safety",
+] as const;
+
+export type FaqCategory = (typeof FAQ_CATEGORIES)[number];
+
+export interface FaqItem {
+  id: string;
+  category: FaqCategory;
   question: string;
+  // Rendered on /faq.
   answer: ReactNode;
-};
+  // Items with onHomepage: true are rendered in the homepage section.
+  onHomepage?: boolean;
+  // Alternate short answer used on the homepage when the item appears
+  // there. Falls back to `answer` when absent.
+  homepageAnswer?: ReactNode;
+}
 
 const txt = "text-text-secondary-on-section leading-relaxed text-sm";
 
-function PricingTable() {
-  return (
-    <div className="overflow-x-auto mt-3 mb-1 rounded-card border border-divider-section bg-card text-text-on-section">
-      <table className="min-w-full text-sm text-text-on-section border-collapse">
-        <caption className="text-left px-4 py-2 text-xs font-semibold text-text-secondary-on-section uppercase tracking-[0.06em] border-b border-divider-section">
-          Family lesson pricing
-        </caption>
-        <thead>
-          <tr className="border-b border-divider-section bg-section text-text-on-section">
-            <th scope="col" className="px-4 py-2.5 text-left font-semibold whitespace-nowrap">
-              Swimmers (same household)
-            </th>
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
-              Per hour
-            </th>
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
-              Each
-            </th>
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
-              10 hours (−10%)
-            </th>
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
-              20 hours (−20%)
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {FAQ_PRICING_ROWS.map((row) => (
-            <tr key={row.label} className="border-b border-divider-section last:border-0">
-              <td className="px-4 py-2.5 whitespace-nowrap">{row.label}</td>
-              <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {formatDollars(row.hourlyCents)}
-              </td>
-              <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {formatDollars(row.perPersonCents)}
-              </td>
-              <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {formatDollars(row.tenHourCents)}
-              </td>
-              <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
-                {formatDollars(row.twentyHourCents)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+const accentLink =
+  "text-accent-on-section font-semibold hover:underline transition-colors duration-150";
 
 export const FAQ_ITEMS: FaqItem[] = [
+  // ─── Lessons ────────────────────────────────────────────────────────────
   {
+    id: "location",
+    category: "Lessons",
     question: "Where are lessons held?",
+    onHomepage: true,
     answer: (
       <p className={txt}>
-        At your home or community pool anywhere in the Irvine area. I come to you. No
-        pool? Ask and I&rsquo;ll suggest a nearby option.
+        At your home pool or a nearby community pool anywhere in the Irvine area.
+        I come to you. No pool? Ask and I&rsquo;ll suggest a nearby option.
       </p>
     ),
   },
   {
-    question: "What days and times do you teach?",
+    id: "when",
+    category: "Lessons",
+    question: "When do you teach?",
     answer: (
       <p className={txt}>
-        Tuesday through Friday, 4:00 pm to 8:00 pm.
-        During the school year, lessons start at 4:30&nbsp;pm.
-        In summer (June&nbsp;1 through ISL Championships in August) I coach the Stonegate
-        Seahawks from 3:00 to 7:00&nbsp;pm, so lesson times move outside that window. No lessons on Mondays or
-        weekends. Open times are always live on the{" "}
+        Weekday afternoons and evenings. Open times are always live on the{" "}
         <a
           href={siteLinks.booking ?? "/signup"}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-accent-on-section font-semibold hover:underline transition-colors duration-150"
+          className={accentLink}
         >
           booking page
-          <span className="sr-only"> (opens in a new tab)</span>
         </a>
         .
       </p>
     ),
   },
   {
-    question: "How long is a lesson, and what does it cost?",
+    id: "length",
+    category: "Lessons",
+    question: "How long is a lesson?",
     answer: (
       <p className={txt}>
-        Book 30, 45 or 60 minutes. Lessons are {formatDollars(PRIVATE_HOURLY_CENTS)}/hour for one
-        swimmer, billed by the minute: {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
-        {formatDollars(LESSON_45_MIN_CENTS)} for 45. Prices for 2 or more kids from the same
-        household are in &ldquo;Do you teach group lessons?&rdquo; below. Two prepaid packages save
-        you money and never expire: <strong>Cannonball</strong> (pay{" "}
-        {formatDollars(PACKAGE_10H_PRICE_CENTS)}, get {formatDollars(PACKAGE_10H_CREDIT_CENTS)} of
-        lesson credit, 10% off) and <strong>Deep End</strong> (pay{" "}
-        {formatDollars(PACKAGE_20H_PRICE_CENTS)}, get {formatDollars(PACKAGE_20H_CREDIT_CENTS)} of
-        lesson credit, 20% off). Credit never expires.{" "}
-        <a
-          href="/pricing"
-          className="text-accent-on-section font-semibold hover:underline transition-colors duration-150"
-        >
+        30, 45 or 60 minutes. One swimmer can book any length. 2 siblings book
+        45 or 60. 3 or 4 siblings book 60.
+      </p>
+    ),
+  },
+  {
+    id: "group",
+    category: "Lessons",
+    question: "Do you teach group lessons?",
+    answer: (
+      <p className={txt}>
+        Siblings only, sharing one lesson. I don&rsquo;t mix swimmers from
+        different families. Want a friend to join? Book them their own lesson
+        right before or after yours.
+      </p>
+    ),
+  },
+
+  // ─── Pricing and payment ────────────────────────────────────────────────
+  {
+    id: "cost",
+    category: "Pricing and payment",
+    question: "How much do lessons cost?",
+    onHomepage: true,
+    answer: (
+      <p className={txt}>
+        One swimmer is {formatDollars(PRIVATE_HOURLY_CENTS)} an hour:{" "}
+        {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
+        {formatDollars(LESSON_45_MIN_CENTS)} for 45 and{" "}
+        {formatDollars(LESSON_60_MIN_CENTS)} for 60. Siblings can share a lesson
+        for less per swimmer, and two packages save you 10% or 20%.{" "}
+        <a href="/pricing" className={accentLink}>
           See full pricing
         </a>
         .
@@ -129,102 +116,117 @@ export const FAQ_ITEMS: FaqItem[] = [
     ),
   },
   {
-    question: "Which lesson lengths work for which group sizes?",
-    answer: <FaqLengthsGrid />,
-  },
-  {
-    question: "How does the balance work?",
+    id: "payment",
+    category: "Pricing and payment",
+    question: "How does payment work?",
     answer: (
       <p className={txt}>
-        Everyone adds funds first. Each lesson draws from your balance at the price for the swimmers
-        in it: one swimmer for a 30-minute lesson is {formatDollars(LESSON_30_MIN_CENTS)}, two
-        siblings on the same booking is less per swimmer than booking them separately. Credit never
-        expires, so anything extra stays on your balance for the next lesson.
+        Pay by card in the app. Add credit or buy a package, and each lesson
+        draws from your balance when you book. Credit never expires.
       </p>
     ),
   },
   {
-    question: "Do you teach group lessons?",
+    id: "cancellation",
+    category: "Pricing and payment",
+    question: "What's your cancellation policy?",
+    onHomepage: true,
+    answer: (
+      <p className={txt}>
+        It runs on the honor system. Life happens, and I won&rsquo;t penalize a
+        family for an emergency or illness. All I ask is as much notice as you
+        can give, so the slot can go to another swimmer.
+      </p>
+    ),
+  },
+
+  // ─── Progress ───────────────────────────────────────────────────────────
+  {
+    id: "ages",
+    category: "Progress",
+    question: "What ages and levels do you teach?",
+    onHomepage: true,
+    answer: <FaqAgesAnswer />,
+    homepageAnswer: <FaqAgesChips />,
+  },
+  {
+    id: "progress",
+    category: "Progress",
+    question: "How do you track progress?",
+    onHomepage: true,
+    answer: (
+      <p className={txt}>
+        I rate every skill from 1 to 5, Emerging to Mastery, across nine skill
+        groups from water confidence to racing. Ratings update after each
+        evaluation, so you always see what&rsquo;s mastered and what&rsquo;s
+        next.
+      </p>
+    ),
+  },
+
+  // ─── Getting ready ──────────────────────────────────────────────────────
+  {
+    id: "bring",
+    category: "Getting ready",
+    question: "What should I bring?",
     answer: (
       <>
         <p className={txt}>
-          Family lessons only: brothers and sisters from the same household, sharing one booking and
-          one balance. I don&rsquo;t mix swimmers from different families in one lesson.
+          A training swimsuit, goggles, a kickboard, fins and a towel. A swim
+          cap if hair covers the eyes or mouth. A pull buoy is recommended.
         </p>
-        <PricingTable />
         <p className={`${txt} mt-3`}>
-          Want a friend to join? Book them their own private lesson right before or after yours.
+          Training suit rules:
         </p>
-      </>
-    ),
-  },
-  {
-    question: "What ages and levels do you teach?",
-    answer: <FaqAgesAnswer />,
-  },
-  {
-    question: "How are skills rated?",
-    answer: (
-      <p className={txt}>
-        I rate every skill from 1 to 5: Emerging, Developing, Competent, Advanced and
-        Mastery. Ratings update after each evaluation, so you always see what your swimmer has
-        mastered and what&rsquo;s next.
-      </p>
-    ),
-  },
-  {
-    question: "What skills do you rate?",
-    answer: (
-      <p className={txt}>
-        I rate every swimmer across nine skill groups: water confidence, body position
-        and balance, breathing, each of the four strokes (freestyle, backstroke, breaststroke,
-        butterfly), starts and turns, and racing. Inside a stroke I rate the mechanics piece by
-        piece. In freestyle that means catch, pull, kick, rotation, breath timing and finishing.
-        Every skill gets its own 1 to 5 rating.
-      </p>
-    ),
-  },
-  {
-    question: "What's your cancellation policy?",
-    answer: (
-      <p className={txt}>
-        It runs on the honor system. Life happens, and I won&rsquo;t penalize a family for
-        an emergency or illness they couldn&rsquo;t avoid. All I ask is as much notice as you can give,
-        so the slot can go to another swimmer. Cancelled lessons and no-shows go back to your
-        balance in full.
-      </p>
-    ),
-  },
-  {
-    question: "What does my swimmer need to bring?",
-    answer: (
-      <p className={txt}>
-        Required: a training swimsuit, goggles, a kickboard, fins and a towel. A swim cap is required
-        if hair is long enough to cover the eyes or mouth while swimming. Recommended: a pull buoy.
-      </p>
-    ),
-  },
-  {
-    question: "What counts as a training swimsuit?",
-    answer: (
-      <>
-        <ul className={`${txt} list-disc list-outside ml-4 flex flex-col gap-1`}>
-          <li>Boys: jammers or briefs, no board shorts.</li>
-          <li>Girls: a competitive one or two-piece, no fashion suits.</li>
+        <ul className={`${txt} list-disc list-outside ml-4 mt-1 flex flex-col gap-1`}>
+          <li>
+            Kids: jammers, briefs or a competitive one or two-piece. No board
+            shorts or fashion suits.
+          </li>
+          <li>
+            Adults: jammers, briefs, or a competitive one-piece or two-piece.
+            No board shorts or fashion suits.
+          </li>
         </ul>
         <p className={`${txt} mt-3`}>
-          Loose suits create drag and hide the body position I&rsquo;m correcting.
+          Loose suits create drag and hide the body position I&rsquo;m
+          correcting.
         </p>
       </>
-    ),
-  },
-  {
-    question: "How do I pay?",
-    answer: (
-      <p className={txt}>
-        By card, right in the app. Add credit to your balance or buy a package from the balance
-        page; lessons draw from your balance as you book them.
-      </p>
     ),
   },
 ];
+
+// Homepage order is explicit because it doesn't match the /faq category
+// grouping. Keeping it alongside FAQ_ITEMS means one source of truth: a
+// test asserts every id here has onHomepage: true and the list stays in
+// sync with the five items the homepage is supposed to show.
+export const HOMEPAGE_FAQ_ORDER: ReadonlyArray<FaqItem["id"]> = [
+  "cost",
+  "location",
+  "ages",
+  "progress",
+  "cancellation",
+];
+
+export function getHomepageFaqItems(): FaqItem[] {
+  const byId = new Map(FAQ_ITEMS.map((item) => [item.id, item]));
+  return HOMEPAGE_FAQ_ORDER.map((id) => {
+    const item = byId.get(id);
+    if (!item || !item.onHomepage) {
+      throw new Error(`HOMEPAGE_FAQ_ORDER references missing or non-homepage item: ${id}`);
+    }
+    return item;
+  });
+}
+
+export function getFaqItemsByCategory(): Array<{ category: FaqCategory; items: FaqItem[] }> {
+  return FAQ_CATEGORIES.map((category) => ({
+    category,
+    items: FAQ_ITEMS.filter((item) => item.category === category),
+  })).filter((group) => group.items.length > 0);
+}
+
+export function faqAnchorFor(category: FaqCategory): string {
+  return `category-${category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
