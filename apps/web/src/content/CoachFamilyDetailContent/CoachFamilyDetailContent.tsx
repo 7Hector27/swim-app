@@ -7,6 +7,7 @@ import type {
   BalanceHistoryResponse,
   BalanceResponse,
   CashOutBreakdown,
+  CoachFamilyHomePool,
   CoachSwimmer,
   HomePoolHideBlockedBody,
   HouseholdBillingSummary,
@@ -21,16 +22,15 @@ import { formatDollars } from "@/lib/formatDollars";
 import {
   approveParentHomePoolAction,
   createCoachFamilyHomePoolAction,
+  deleteCoachFamilyHomePoolAction,
   executeCashOutAction,
   fetchCashOutPreviewAction,
   fetchMoreFamilyHistoryAction,
-  hideCoachFamilyHomePoolAction,
   markCashRefundHandledAction,
   patchCoachFamilyHomePoolAction,
   refreshFamilyBalanceAction,
   rejectParentHomePoolAction,
   submitCoachAdjustmentAction,
-  unhideCoachFamilyHomePoolAction,
 } from "./actions";
 import BillingSettingsCard from "./BillingSettingsCard";
 import HomePoolDialog from "./HomePoolDialog";
@@ -58,7 +58,9 @@ interface Props {
   // page fetches these alongside the summary. Failure renders a retry
   // instead of crashing the whole page. Optional for pre-ADR-040 test
   // fixtures that don't need the section (defaults to an empty ok list).
-  initialHomePools?: { ok: true; data: LessonLocation[] } | { ok: false };
+  // Each row carries the drive time from Jason's current default
+  // shared pool (same resolver as the dashboard Pool requests card).
+  initialHomePools?: { ok: true; data: CoachFamilyHomePool[] } | { ok: false };
   // ADR 043: billing settings (per-family toggles + derived effective
   // group). Optional for pre-ADR-043 test fixtures; when absent the
   // Billing settings card + legacy-hours action are hidden.
@@ -118,22 +120,29 @@ export default function CoachFamilyDetailContent(props: Props) {
 
   // Home pools (ADR 040) — client-managed list. We hot-swap rows on
   // create/patch/hide so the page doesn't need a server refresh.
+  // Each row carries the drive time from Jason's default shared pool
+  // today (same resolver that powers the dashboard Pool requests card).
   const homePoolsInitial = props.initialHomePools;
   const homePoolsOk = homePoolsInitial === undefined
-    ? { ok: true as const, data: [] as LessonLocation[] }
+    ? { ok: true as const, data: [] as CoachFamilyHomePool[] }
     : homePoolsInitial;
-  const [homePools, setHomePools] = useState<LessonLocation[]>(
+  const [homePools, setHomePools] = useState<CoachFamilyHomePool[]>(
     homePoolsOk.ok ? homePoolsOk.data : [],
   );
   const homePoolsFailed = !homePoolsOk.ok;
-  const [showHiddenPools, setShowHiddenPools] = useState(false);
   const [homePoolDialog, setHomePoolDialog] = useState<
-    { mode: "create" } | { mode: "edit"; pool: LessonLocation } | null
+    { mode: "create" } | { mode: "edit"; pool: CoachFamilyHomePool } | null
   >(null);
   const [homePoolSubmitting, setHomePoolSubmitting] = useState(false);
   const [homePoolDialogError, setHomePoolDialogError] = useState<string | null>(null);
-  const [hideBlocked, setHideBlocked] = useState<
+  const [deleteBlocked, setDeleteBlocked] = useState<
     { poolName: string; blocked: HomePoolHideBlockedBody } | null
+  >(null);
+  // docs/plans/pool-delete.md: coach delete uses a confirm dialog with
+  // the pool name + the family-is-emailed notice. Independent of the
+  // 409 blocked-lessons dialog above.
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    { pool: LessonLocation; submitting: boolean; errorMessage: string | null } | null
   >(null);
   const [homePoolError, setHomePoolError] = useState<string | null>(null);
   const [decisionDialog, setDecisionDialog] = useState<
@@ -147,8 +156,12 @@ export default function CoachFamilyDetailContent(props: Props) {
     | null
   >(null);
 
+  // docs/plans/pool-delete.md: coach UI surfaces Delete only; hide /
+  // unhide routes stay wired but unsurfaced, and any pre-plan
+  // is_active=false rows are handled by the one-off cleanup SQL.
+  // Keeping the filter so an in-flight stub (is_active=false) stops
+  // appearing right after delete without a server refresh.
   const activeHomePools = homePools.filter((pool) => pool.isActive);
-  const hiddenHomePools = homePools.filter((pool) => !pool.isActive);
   const currentDefault = activeHomePools.find((pool) => pool.isDefaultHomePool) ?? null;
 
   function closeHomePoolDialog() {
@@ -176,12 +189,20 @@ export default function CoachFamilyDetailContent(props: Props) {
         }
         setHomePools((prev) => {
           // Flipping a new row's default off on every other pool, since the
-          // server already flipped them on its side.
+          // server already flipped them on its side. Drive time is
+          // unknown for a brand-new pool until the next page load
+          // (compute runs post-commit); the row renders
+          // "Drive time unavailable" in the meantime.
           const nextDefault = result.data.isDefaultHomePool;
           const cleared = nextDefault
             ? prev.map((pool) => ({ ...pool, isDefaultHomePool: false }))
             : prev;
-          return [...cleared, result.data];
+          const added: CoachFamilyHomePool = {
+            ...result.data,
+            driveMinutes: null,
+            defaultSharedPoolName: null,
+          };
+          return [...cleared, added];
         });
         closeHomePoolDialog();
       } else {
@@ -197,7 +218,18 @@ export default function CoachFamilyDetailContent(props: Props) {
         setHomePools((prev) => {
           const nextDefault = result.data.isDefaultHomePool;
           return prev.map((pool) => {
-            if (pool.id === result.data.id) return result.data;
+            if (pool.id === result.data.id) {
+              // Preserve the drive-time annotation on edits; the
+              // server returns a bare LessonLocation here (same as
+              // pre-drive-time), so grafting the fields on from the
+              // existing row keeps the "N min from <pool>" line
+              // steady across name / default-flag edits.
+              return {
+                ...result.data,
+                driveMinutes: pool.driveMinutes,
+                defaultSharedPoolName: pool.defaultSharedPoolName,
+              };
+            }
             if (nextDefault) return { ...pool, isDefaultHomePool: false };
             return pool;
           });
@@ -209,27 +241,37 @@ export default function CoachFamilyDetailContent(props: Props) {
     }
   }
 
-  async function handleHidePool(pool: LessonLocation) {
+  function openDeleteConfirm(pool: CoachFamilyHomePool) {
     setHomePoolError(null);
-    const result = await hideCoachFamilyHomePoolAction(props.householdId, pool.id);
+    setDeleteConfirm({ pool, submitting: false, errorMessage: null });
+  }
+
+  function closeDeleteConfirm() {
+    if (deleteConfirm?.submitting) return;
+    setDeleteConfirm(null);
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteConfirm) return;
+    const { pool } = deleteConfirm;
+    setDeleteConfirm({ ...deleteConfirm, submitting: true, errorMessage: null });
+    const result = await deleteCoachFamilyHomePoolAction(props.householdId, pool.id);
     if (result.kind === "ok") {
-      setHomePools((prev) =>
-        prev.map((row) =>
-          row.id === pool.id
-            ? { ...row, isActive: false, isDefaultHomePool: false }
-            : row,
-        ),
-      );
+      // Drop the row locally: hard delete and stub both disappear
+      // from the active list (stub carries is_active=false).
+      setHomePools((prev) => prev.filter((row) => row.id !== pool.id));
+      setDeleteConfirm(null);
       return;
     }
     if (result.kind === "blocked") {
-      setHideBlocked({ poolName: pool.name, blocked: result.blocked });
+      setDeleteConfirm(null);
+      setDeleteBlocked({ poolName: pool.name, blocked: result.blocked });
       return;
     }
-    setHomePoolError(result.message);
+    setDeleteConfirm({ ...deleteConfirm, submitting: false, errorMessage: result.message });
   }
 
-  function openDecision(mode: "approve" | "reject", pool: LessonLocation) {
+  function openDecision(mode: "approve" | "reject", pool: CoachFamilyHomePool) {
     setDecisionDialog({
       mode,
       pool,
@@ -248,13 +290,10 @@ export default function CoachFamilyDetailContent(props: Props) {
     if (!decisionDialog) return;
     const { mode, pool, reason } = decisionDialog;
     const trimmed = reason.trim();
-    if (mode === "reject" && trimmed.length === 0) {
-      setDecisionDialog({
-        ...decisionDialog,
-        errorMessage: "A reason is required.",
-      });
-      return;
-    }
+    // Both approve and reject accept an optional note. Empty is fine
+    // for either path — the API stores null and the email omits the
+    // note line cleanly.
+    const payload = trimmed.length > 0 ? { reason: trimmed } : {};
     setDecisionDialog({
       ...decisionDialog,
       submitting: true,
@@ -262,14 +301,8 @@ export default function CoachFamilyDetailContent(props: Props) {
     });
     const result =
       mode === "approve"
-        ? await approveParentHomePoolAction(
-            props.householdId,
-            pool.id,
-            trimmed.length > 0 ? { reason: trimmed } : {},
-          )
-        : await rejectParentHomePoolAction(props.householdId, pool.id, {
-            reason: trimmed,
-          });
+        ? await approveParentHomePoolAction(props.householdId, pool.id, payload)
+        : await rejectParentHomePoolAction(props.householdId, pool.id, payload);
     if (result.kind !== "ok") {
       setDecisionDialog({
         ...decisionDialog,
@@ -279,22 +312,16 @@ export default function CoachFamilyDetailContent(props: Props) {
       return;
     }
     setHomePools((prev) =>
-      prev.map((row) => (row.id === result.data.id ? result.data : row)),
+      prev.map((row) => {
+        if (row.id !== result.data.id) return row;
+        return {
+          ...result.data,
+          driveMinutes: row.driveMinutes,
+          defaultSharedPoolName: row.defaultSharedPoolName,
+        };
+      }),
     );
     setDecisionDialog(null);
-  }
-
-  async function handleUnhidePool(pool: LessonLocation) {
-    setHomePoolError(null);
-    const result = await unhideCoachFamilyHomePoolAction(
-      props.householdId,
-      pool.id,
-    );
-    if (result.kind !== "ok") {
-      setHomePoolError(result.message);
-      return;
-    }
-    setHomePools((prev) => prev.map((row) => (row.id === pool.id ? result.data : row)));
   }
 
   function handleNeedsManualResolved(jobId: string): void {
@@ -592,7 +619,7 @@ export default function CoachFamilyDetailContent(props: Props) {
           <div className="p-4">
             <InlineError message="Couldn't load home pools." reloadOnRetry />
           </div>
-        ) : activeHomePools.length === 0 && hiddenHomePools.length === 0 ? (
+        ) : activeHomePools.length === 0 ? (
           <p className="px-4 py-6 text-sm text-text-secondary text-center">
             No home pools yet. Add one so booking + Jason's calendar carry
             the address.
@@ -605,7 +632,7 @@ export default function CoachFamilyDetailContent(props: Props) {
                 className="flex flex-col gap-2 px-4 py-3"
                 data-testid="family-home-pool-row"
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-text truncate flex items-center gap-2 flex-wrap">
                       {pool.name}
@@ -631,10 +658,19 @@ export default function CoachFamilyDetailContent(props: Props) {
                     <p className="text-xs text-text-secondary truncate">
                       {pool.address}, {pool.city}, {pool.state} {pool.zip}
                     </p>
+                    <p
+                      className="text-xs text-text-secondary mt-0.5"
+                      data-testid="family-home-pool-drive-time"
+                    >
+                      {pool.driveMinutes !== null &&
+                      pool.defaultSharedPoolName !== null
+                        ? `${pool.driveMinutes} min from ${pool.defaultSharedPoolName}`
+                        : "Drive time unavailable"}
+                    </p>
                     {pool.approvalStatus === "rejected" &&
                       pool.approvalReason !== null && (
                         <p className="text-xs text-text-secondary mt-1">
-                          Reason: {pool.approvalReason}
+                          Note: {pool.approvalReason}
                         </p>
                       )}
                   </div>
@@ -678,53 +714,16 @@ export default function CoachFamilyDetailContent(props: Props) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleHidePool(pool)}
-                      data-testid="family-home-pools-hide"
-                      className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                      onClick={() => openDeleteConfirm(pool)}
+                      data-testid="family-home-pools-delete"
+                      className="min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-bold"
                     >
-                      Hide
+                      Delete
                     </button>
                   </div>
                 </div>
               </li>
             ))}
-            {hiddenHomePools.length > 0 && (
-              <li className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setShowHiddenPools((prev) => !prev)}
-                  className="text-xs font-bold uppercase tracking-wider text-text-secondary hover:text-text"
-                >
-                  {showHiddenPools ? "Hide" : "Show"} hidden ({hiddenHomePools.length})
-                </button>
-                {showHiddenPools && (
-                  <ul className="mt-3 flex flex-col divide-y divide-border border-t border-border">
-                    {hiddenHomePools.map((pool) => (
-                      <li
-                        key={pool.id}
-                        className="flex items-center justify-between gap-3 py-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm text-text-secondary truncate">
-                            {pool.name}
-                          </p>
-                          <p className="text-xs text-text-secondary truncate">
-                            {pool.city}, {pool.state}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleUnhidePool(pool)}
-                          className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
-                        >
-                          Unhide
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
           </ul>
         )}
         {homePoolError !== null && (
@@ -817,11 +816,21 @@ export default function CoachFamilyDetailContent(props: Props) {
       />
 
       <HomePoolHideBlockedDialog
-        open={hideBlocked !== null}
-        poolName={hideBlocked?.poolName ?? ""}
-        blocked={hideBlocked?.blocked ?? null}
-        onClose={() => setHideBlocked(null)}
+        open={deleteBlocked !== null}
+        poolName={deleteBlocked?.poolName ?? ""}
+        blocked={deleteBlocked?.blocked ?? null}
+        onClose={() => setDeleteBlocked(null)}
       />
+
+      {deleteConfirm && (
+        <HomePoolDeleteConfirmDialog
+          poolName={deleteConfirm.pool.name}
+          submitting={deleteConfirm.submitting}
+          errorMessage={deleteConfirm.errorMessage}
+          onConfirm={handleConfirmDelete}
+          onClose={closeDeleteConfirm}
+        />
+      )}
 
       {decisionDialog && (
         <DecisionDialog
@@ -839,6 +848,69 @@ export default function CoachFamilyDetailContent(props: Props) {
           onClose={closeDecision}
         />
       )}
+    </div>
+  );
+}
+
+interface HomePoolDeleteConfirmDialogProps {
+  poolName: string;
+  submitting: boolean;
+  errorMessage: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+function HomePoolDeleteConfirmDialog({
+  poolName,
+  submitting,
+  errorMessage,
+  onConfirm,
+  onClose,
+}: HomePoolDeleteConfirmDialogProps) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="family-home-pool-delete-title"
+      data-testid="family-home-pool-delete-modal"
+    >
+      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+        <h2
+          id="family-home-pool-delete-title"
+          className="font-heading text-xl text-heading"
+        >
+          Delete {poolName}?
+        </h2>
+        <p className="text-sm text-text-secondary">
+          You won't be able to book lessons there anymore. Past lessons at
+          this pool stay in history. The family will get an email.
+        </p>
+        {errorMessage !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {errorMessage}
+          </p>
+        )}
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={submitting}
+            data-testid="family-home-pool-delete-confirm"
+            className="min-h-[44px] px-4 rounded-full border border-danger text-danger font-bold disabled:opacity-60"
+          >
+            {submitting ? "Deleting…" : "Delete pool"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -883,11 +955,11 @@ function DecisionDialog({
         <p className="text-sm text-text-secondary">
           {isApprove
             ? `Approving ${poolName} will make it bookable right away. The family will be notified.`
-            : `Rejecting ${poolName} will hide it from booking. The family will see your reason.`}
+            : `Rejecting ${poolName} will hide it from booking. The family will be notified.`}
         </p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-secondary">
-            {isApprove ? "Note (optional)" : "Reason (required)"}
+            {isApprove ? "Note (optional)" : "Note to the family (optional)"}
           </span>
           <textarea
             value={reason}
@@ -898,7 +970,7 @@ function DecisionDialog({
             placeholder={
               isApprove
                 ? "Jotted down for your own records."
-                : "Shown to the family verbatim."
+                : "Included in the rejection email when you add one."
             }
             className="px-3 py-2 rounded border border-border bg-background text-text placeholder:text-text-secondary resize-none"
           />

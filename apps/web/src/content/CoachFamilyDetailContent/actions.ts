@@ -21,6 +21,7 @@ import {
   approveCoachFamilyHomePool,
   createCoachFamilyHomePool,
   deleteCoachFamilyHomePool,
+  deleteCoachFamilyHomePoolHard,
   executeCoachFamilyCashOut,
   fetchCashOutPreview,
   fetchCoachFamilyBalance,
@@ -156,6 +157,18 @@ export async function hideCoachFamilyHomePoolAction(
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
   return deleteCoachFamilyHomePool(t, householdId, poolId);
+}
+
+// docs/plans/pool-delete.md — hard delete the home pool (or scrub to
+// a stub when past lessons still reference it). Enqueues the family's
+// `parent_home_pool_decided` email with decision='removed' server-side.
+export async function deleteCoachFamilyHomePoolAction(
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolHideResult> {
+  const t = await token();
+  if (!t) return { kind: "error", message: "Please sign in and try again." };
+  return deleteCoachFamilyHomePoolHard(t, householdId, poolId);
 }
 
 export async function unhideCoachFamilyHomePoolAction(
