@@ -164,12 +164,12 @@ function buildHeroStats({
   const stats: AccountHeroStat[] = [];
   stats.push({
     label: "Balance",
-    value: balanceCents === null ? "—" : formatWholeDollars(balanceCents),
+    value: balanceCents === null ? "..." : formatWholeDollars(balanceCents),
     href: "/account/balance",
   });
   stats.push({
     label: "Swimmers",
-    value: swimmerCount === null ? "—" : String(swimmerCount),
+    value: swimmerCount === null ? "..." : String(swimmerCount),
     href: "/dashboard",
   });
   if (nextLesson !== null) {
