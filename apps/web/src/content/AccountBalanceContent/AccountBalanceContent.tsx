@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
@@ -69,6 +70,33 @@ export default function AccountBalanceContent({
   resumeBookingReturnTo,
 }: AccountBalanceContentProps) {
   const successReturnTo = resumeBookingReturnTo ?? "/account/balance";
+  // Balance polling is lifted here so the success banner can dismiss
+  // itself as soon as the server-authoritative balance moves off the
+  // page-landing snapshot. Also surfaces current to BalanceCard.
+  const [current, setCurrent] = useState(balance);
+  const initialBalanceCentsRef = useRef<number>(balance?.balanceCents ?? 0);
+  useEffect(() => {
+    if (topupState !== "success") return;
+    let cancelled = false;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const next = await refreshBalanceAction();
+        if (!cancelled && next) setCurrent(next);
+      } catch {
+        // swallow — the refresh is best-effort
+      }
+      if (attempts >= 5) clearInterval(timer);
+    }, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [topupState]);
+  const balanceUpdated =
+    (current?.balanceCents ?? 0) !== initialBalanceCentsRef.current;
+
   return (
     <main className={`${styles.base} min-h-screen bg-background`}>
       <div className="mx-auto w-full max-w-[720px] px-4 py-8 tablet:py-12">
@@ -76,7 +104,12 @@ export default function AccountBalanceContent({
           Balance
         </h1>
 
-        {topupState ? <TopupResultBanner state={topupState} /> : null}
+        {topupState ? (
+          <TopupResultBanner
+            state={topupState}
+            balanceUpdated={balanceUpdated}
+          />
+        ) : null}
 
         {resumeBookingReturnTo ? (
           <div
@@ -93,7 +126,9 @@ export default function AccountBalanceContent({
           </div>
         ) : null}
 
-        <BalanceCard balance={balance} topupState={topupState} />
+        <BalanceCard balance={current} />
+
+
 
         <BuyLessonsSection
           defaultSwimmerCount={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
@@ -119,18 +154,113 @@ export default function AccountBalanceContent({
 
 // ── Toast / result banner ────────────────────────────────────────────────────
 
-function TopupResultBanner({ state }: { state: "success" | "cancelled" }) {
+// Max lifetime of the success banner before it fades on its own. Balance
+// polling usually settles in a couple of seconds, but we also honor this
+// hard cap so a stuck webhook doesn't leave the toast lingering.
+const SUCCESS_BANNER_MAX_MS = 30_000;
+// Fade transition length. Dismiss animation is unmounted after the
+// banner finishes fading — matches motion tokens elsewhere on the page.
+const SUCCESS_BANNER_FADE_MS = 400;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function TopupResultBanner({
+  state,
+  balanceUpdated,
+}: {
+  state: "success" | "cancelled";
+  balanceUpdated: boolean;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // visible = banner is in the DOM. fading = CSS opacity has been
+  // flipped to 0 and we're waiting out the transition before unmount.
+  const [visible, setVisible] = useState(true);
+  const [fading, setFading] = useState(false);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const maxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Drop the ?topup marker from the URL on first mount so a refresh
+  // doesn't resurrect the banner. The banner is rendered precisely
+  // because topupState is non-null, which the server derives from the
+  // URL — so unconditionally stripping the key is safe here. Uses
+  // router.replace so the history entry doesn't grow by one.
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("topup");
+    const query = next.toString();
+    router.replace(query.length > 0 ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    });
+    // Mount-only; subsequent nav changes are not our concern.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function startDismiss() {
+    if (fading) return;
+    const reduced = prefersReducedMotion();
+    if (reduced) {
+      setVisible(false);
+      return;
+    }
+    setFading(true);
+    fadeTimerRef.current = setTimeout(() => {
+      setVisible(false);
+    }, SUCCESS_BANNER_FADE_MS);
+  }
+
+  // Success-only: dismiss as soon as the authoritative balance moves,
+  // or after the 30s hard cap. Cancelled stays until the user closes.
+  useEffect(() => {
+    if (state !== "success") return;
+    maxTimerRef.current = setTimeout(startDismiss, SUCCESS_BANNER_MAX_MS);
+    return () => {
+      if (maxTimerRef.current) clearTimeout(maxTimerRef.current);
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+  useEffect(() => {
+    if (state !== "success") return;
+    if (balanceUpdated) startDismiss();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [balanceUpdated, state]);
+
+  if (!visible) return null;
+
+  const reduced = typeof window !== "undefined" && prefersReducedMotion();
+  const transitionStyle = reduced
+    ? undefined
+    : { transition: `opacity ${SUCCESS_BANNER_FADE_MS}ms ease-out` };
+
   if (state === "success") {
     return (
       <div
         role="status"
         aria-live="polite"
-        className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4"
+        data-testid="topup-success-banner"
+        style={{ opacity: fading ? 0 : 1, ...transitionStyle }}
+        className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4 flex items-start gap-3"
       >
-        <p className="font-body font-semibold">Thanks. Your balance is refreshing.</p>
-        <p className="font-body text-sm text-text-secondary-on-section mt-1">
-          If it doesn&apos;t update in a moment, refresh the page.
-        </p>
+        <div className="flex-1 min-w-0">
+          <p className="font-body font-semibold">Thanks. Your balance is refreshing.</p>
+          <p className="font-body text-sm text-text-secondary-on-section mt-1">
+            If it doesn&apos;t update in a moment, refresh the page.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={startDismiss}
+          aria-label="Dismiss"
+          data-testid="topup-banner-close"
+          className="shrink-0 -mr-1 -mt-1 h-8 w-8 rounded-full text-text-secondary-on-section hover:bg-background/20 flex items-center justify-center text-lg leading-none"
+        >
+          ×
+        </button>
       </div>
     );
   }
@@ -138,62 +268,31 @@ function TopupResultBanner({ state }: { state: "success" | "cancelled" }) {
     <div
       role="status"
       aria-live="polite"
-      className="mb-6 rounded-card border border-border bg-surface-soft text-text p-4"
+      style={{ opacity: fading ? 0 : 1, ...transitionStyle }}
+      className="mb-6 rounded-card border border-border bg-surface-soft text-text p-4 flex items-start gap-3"
     >
-      <p className="font-body font-semibold">Checkout cancelled.</p>
-      <p className="font-body text-sm text-text-secondary mt-1">
-        Your balance is unchanged.
-      </p>
+      <div className="flex-1 min-w-0">
+        <p className="font-body font-semibold">Checkout cancelled.</p>
+        <p className="font-body text-sm text-text-secondary mt-1">
+          Your balance is unchanged.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={startDismiss}
+        aria-label="Dismiss"
+        className="shrink-0 -mr-1 -mt-1 h-8 w-8 rounded-full text-text-secondary hover:bg-background flex items-center justify-center text-lg leading-none"
+      >
+        ×
+      </button>
     </div>
   );
 }
 
 // ── Balance card ─────────────────────────────────────────────────────────────
 
-function BalanceCard({
-  balance,
-  topupState,
-}: {
-  balance: BalanceResponse | null;
-  topupState: "success" | "cancelled" | null;
-}) {
-  const [current, setCurrent] = useState(balance);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const settledRef = useRef(false);
-
-  useEffect(() => {
-    // Post-topup polling: /account/balance?topup=success → re-fetch
-    // the authoritative balance every 2s for up to 10s. Stops as soon
-    // as the server-rendered balance has moved from the snapshot that
-    // landed with the page. Server action keeps the session token
-    // off the browser.
-    if (topupState !== "success") return;
-    settledRef.current = false;
-    let attempts = 0;
-    const initialCents = balance?.balanceCents ?? 0;
-    pollRef.current = setInterval(async () => {
-      attempts += 1;
-      try {
-        const next = await refreshBalanceAction();
-        if (next) {
-          setCurrent(next);
-          if (next.balanceCents !== initialCents) {
-            settledRef.current = true;
-          }
-        }
-      } catch {
-        // swallow — the refresh is best-effort
-      }
-      if ((settledRef.current || attempts >= 5) && pollRef.current) {
-        clearInterval(pollRef.current);
-      }
-    }, 2000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [topupState, balance]);
-
-  const targetCents = current?.balanceCents ?? 0;
+function BalanceCard({ balance }: { balance: BalanceResponse | null }) {
+  const targetCents = balance?.balanceCents ?? 0;
   // Count-up animates from the previously-displayed value to the new
   // target. Mount counts from 0; a mid-session top-up counts from the
   // old balance to the new one. useCountUp jumps straight to target
@@ -221,7 +320,7 @@ function BalanceCard({
           ✦
         </div>
       </div>
-      {current ? <BalanceCoverage balance={current} /> : null}
+      {balance ? <BalanceCoverage balance={balance} /> : null}
     </section>
   );
 }

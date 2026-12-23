@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 // Mock the server actions so the render doesn't try to reach the DB.
 // Checkout + history actions are not exercised in these tests — they
@@ -10,6 +10,18 @@ vi.mock("@/content/AccountBalanceContent/actions", () => ({
   startLessonTopupAction: vi.fn(),
   fetchMoreHistoryAction: vi.fn(),
   refreshBalanceAction: vi.fn().mockResolvedValue(null),
+}));
+
+// Topup banner calls router.replace to scrub ?topup=success from the
+// URL on mount. The App Router isn't mounted in a bare render, so stub
+// the navigation hooks for this test file.
+const { routerReplaceSpy } = vi.hoisted(() => ({
+  routerReplaceSpy: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: routerReplaceSpy, push: vi.fn() }),
+  usePathname: () => "/account/balance",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // Pin prefers-reduced-motion to `matches: true` for this test file so
@@ -282,6 +294,37 @@ describe("AccountBalanceContent — topup result banner", () => {
     );
     expect(screen.getByText(/checkout cancelled/i)).toBeInTheDocument();
     expect(screen.getByText(/your balance is unchanged/i)).toBeInTheDocument();
+  });
+
+  it("scrubs ?topup from the URL on mount via router.replace", () => {
+    routerReplaceSpy.mockClear();
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState="success"
+        resumeBookingReturnTo={null}
+      />,
+    );
+    expect(routerReplaceSpy).toHaveBeenCalled();
+  });
+
+  it("hides the success banner immediately when the user clicks the close button (reduced motion)", async () => {
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState="success"
+        resumeBookingReturnTo={null}
+      />,
+    );
+    expect(screen.getByTestId("topup-success-banner")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("topup-banner-close"));
+    });
+    expect(screen.queryByTestId("topup-success-banner")).toBeNull();
   });
 });
 
