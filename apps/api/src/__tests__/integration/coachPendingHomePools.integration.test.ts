@@ -288,6 +288,87 @@ describe("GET /coach/home-pools/pending", () => {
     expect(bells[0]!.readAt).not.toBeNull();
   });
 
+  it("rejecting without a reason stores null and still flips status to rejected", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyB.householdId,
+      name: "Pool rejected without reason",
+      approvalStatus: "pending",
+    });
+
+    const res = await request(app)
+      .post(`/coach/households/${familyB.householdId}/home-pools/${poolId}/reject`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      approvalStatus: "rejected",
+      approvalReason: null,
+    });
+
+    const rows = await adminDb()
+      .select({
+        approvalStatus: lessonLocations.approvalStatus,
+        approvalReason: lessonLocations.approvalReason,
+      })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, poolId));
+    expect(rows[0]).toMatchObject({
+      approvalStatus: "rejected",
+      approvalReason: null,
+    });
+  });
+
+  it("GET /coach/households/:id/home-pools annotates each pool with the drive time from the default shared pool", async () => {
+    const approvedId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Family A approved pool",
+      approvalStatus: "approved",
+    });
+    const pendingId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Family A pending pool",
+      approvalStatus: "pending",
+    });
+    const noDriveId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Family A no-drive pool",
+      approvalStatus: "approved",
+      driveTimeFailedAt: new Date(),
+    });
+    await insertDriveTime(approvedId, sharedPoolId, 17);
+    await insertDriveTime(pendingId, sharedPoolId, 41);
+    // noDriveId: pool-level failure masks any matrix row.
+    await insertDriveTime(noDriveId, sharedPoolId, 55);
+
+    const res = await request(app)
+      .get(`/coach/households/${familyA.householdId}/home-pools`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(res.status).toBe(200);
+
+    const rows = res.body as Array<{
+      id: string;
+      approvalStatus: string;
+      driveMinutes: number | null;
+      defaultSharedPoolName: string | null;
+    }>;
+    const approved = rows.find((row) => row.id === approvedId);
+    const pending = rows.find((row) => row.id === pendingId);
+    const noDrive = rows.find((row) => row.id === noDriveId);
+
+    expect(approved).toMatchObject({
+      driveMinutes: 17,
+      defaultSharedPoolName: sharedPoolName,
+    });
+    expect(pending).toMatchObject({
+      driveMinutes: 41,
+      defaultSharedPoolName: sharedPoolName,
+    });
+    expect(noDrive).toMatchObject({
+      driveMinutes: null,
+      defaultSharedPoolName: null,
+    });
+  });
+
   it("omits approved and rejected and hidden home pools", async () => {
     const approvedId = await insertHomePool({
       householdId: familyA.householdId,

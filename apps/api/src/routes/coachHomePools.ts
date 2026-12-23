@@ -23,6 +23,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzl
 import { z } from "zod";
 import type {
   ApproveParentHomePoolBody,
+  CoachFamilyHomePool,
   CoachPendingHomePool,
   CoachPendingHomePoolsResponse,
   CreateHomePoolBody,
@@ -36,8 +37,6 @@ import {
   CreateHomePoolBodySchema,
   PatchHomePoolBodySchema,
   RejectParentHomePoolBodySchema,
-  resolveDefaultPool,
-  todayLA,
 } from "@swim-app/shared";
 import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHomePoolDecidedOutbox";
 import { getEnv } from "../lib/env";
@@ -49,14 +48,13 @@ import {
   lessonLocations,
   lessons,
   lessonSwimmers,
-  poolClosures,
-  poolClosuresYearly,
   poolDriveTimes,
   swimmers,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { recomputePoolDriveTimes } from "../services/driveTimes/compute";
+import { resolveDriveTimesFromDefaultPool } from "../services/driveTimes/fromDefaultPool";
 
 export const coachHomePoolsRouter = Router();
 
@@ -149,138 +147,45 @@ coachHomePoolsRouter.get(
   "/home-pools/pending",
   validate({}),
   asyncHandler(async (_req, res) => {
-    // Shared pools alone: home pools never route the "default pool"
-    // fallback, and the dashboard copy says "from Jason's default
-    // shared pool". Keep home pools out of the resolver input.
-    const sharedPools = await db
+    const pendingRows = await db
       .select({
-        id: lessonLocations.id,
-        name: lessonLocations.name,
-        isActive: lessonLocations.isActive,
-        priority: lessonLocations.priority,
+        poolId: lessonLocations.id,
+        poolName: lessonLocations.name,
+        address: lessonLocations.address,
+        city: lessonLocations.city,
+        householdId: lessonLocations.householdId,
+        householdName: households.name,
         createdAt: lessonLocations.createdAt,
+        driveTimeFailedAt: lessonLocations.driveTimeFailedAt,
       })
       .from(lessonLocations)
+      .innerJoin(households, eq(households.id, lessonLocations.householdId))
       .where(
         and(
-          isNull(lessonLocations.householdId),
+          isNotNull(lessonLocations.householdId),
           eq(lessonLocations.isActive, true),
+          eq(lessonLocations.approvalStatus, "pending"),
+          // docs/plans/pool-delete.md: deleted stubs carry
+          // is_active=false already, but stack the deleted_at filter
+          // too so a future accidental "hide a stub by flipping
+          // is_active back on" can't resurrect it on this list.
+          isNull(lessonLocations.deletedAt),
         ),
-      );
+      )
+      .orderBy(asc(lessonLocations.createdAt));
 
-    const [oneOffClosureRows, yearlyClosureRows, pendingRows] = await Promise.all([
-      db
-        .select({
-          locationId: poolClosures.locationId,
-          startDate: poolClosures.startDate,
-          endDate: poolClosures.endDate,
-        })
-        .from(poolClosures)
-        .innerJoin(
-          lessonLocations,
-          eq(lessonLocations.id, poolClosures.locationId),
-        )
-        .where(
-          and(
-            isNull(lessonLocations.householdId),
-            eq(lessonLocations.isActive, true),
-          ),
-        ),
-      db
-        .select({
-          locationId: poolClosuresYearly.locationId,
-          startMonth: poolClosuresYearly.startMonth,
-          startDay: poolClosuresYearly.startDay,
-          endMonth: poolClosuresYearly.endMonth,
-          endDay: poolClosuresYearly.endDay,
-        })
-        .from(poolClosuresYearly)
-        .innerJoin(
-          lessonLocations,
-          eq(lessonLocations.id, poolClosuresYearly.locationId),
-        )
-        .where(
-          and(
-            isNull(lessonLocations.householdId),
-            eq(lessonLocations.isActive, true),
-          ),
-        ),
-      db
-        .select({
-          poolId: lessonLocations.id,
-          poolName: lessonLocations.name,
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          householdId: lessonLocations.householdId,
-          householdName: households.name,
-          createdAt: lessonLocations.createdAt,
-          driveTimeFailedAt: lessonLocations.driveTimeFailedAt,
-        })
-        .from(lessonLocations)
-        .innerJoin(households, eq(households.id, lessonLocations.householdId))
-        .where(
-          and(
-            isNotNull(lessonLocations.householdId),
-            eq(lessonLocations.isActive, true),
-            eq(lessonLocations.approvalStatus, "pending"),
-            // docs/plans/pool-delete.md: deleted stubs carry
-            // is_active=false already, but stack the deleted_at filter
-            // too so a future accidental "hide a stub by flipping
-            // is_active back on" can't resurrect it on this list.
-            isNull(lessonLocations.deletedAt),
-          ),
-        )
-        .orderBy(asc(lessonLocations.createdAt)),
-    ]);
-
-    const today = todayLA();
-    const defaultSharedPoolId = resolveDefaultPool({
-      pools: sharedPools.map((pool) => ({
-        id: pool.id,
-        isActive: pool.isActive,
-        isHomePool: false,
-        isDefaultHomePool: false,
-        priority: pool.priority,
-        createdAt: pool.createdAt.toISOString(),
+    const driveByPool = await resolveDriveTimesFromDefaultPool(
+      pendingRows.map((row) => ({
+        poolId: row.poolId,
+        driveTimeFailedAt: row.driveTimeFailedAt,
       })),
-      oneOffClosures: oneOffClosureRows,
-      yearlyClosures: yearlyClosureRows,
-      forDateLA: today,
-    });
-    const defaultSharedPool =
-      defaultSharedPoolId === null
-        ? null
-        : (sharedPools.find((pool) => pool.id === defaultSharedPoolId) ?? null);
-
-    // Drive-time matrix lookup: one SELECT for every pending pool paired
-    // with the resolved default. Skipped when no default survives today's
-    // closures — every item will land with driveMinutes: null anyway.
-    const driveMinutesByPool = new Map<string, number>();
-    if (defaultSharedPool !== null && pendingRows.length > 0) {
-      const poolIds = pendingRows.map((row) => row.poolId);
-      const driveRows = await db
-        .select({
-          fromLocationId: poolDriveTimes.fromLocationId,
-          minutes: poolDriveTimes.minutes,
-        })
-        .from(poolDriveTimes)
-        .where(
-          and(
-            inArray(poolDriveTimes.fromLocationId, poolIds),
-            eq(poolDriveTimes.toLocationId, defaultSharedPool.id),
-          ),
-        );
-      for (const row of driveRows) {
-        driveMinutesByPool.set(row.fromLocationId, row.minutes);
-      }
-    }
+    );
 
     const items: CoachPendingHomePool[] = pendingRows.map((row) => {
-      const minutes = driveMinutesByPool.get(row.poolId);
-      const driveTimeAvailable =
-        defaultSharedPool !== null &&
-        row.driveTimeFailedAt === null &&
-        minutes !== undefined;
+      const drive = driveByPool.get(row.poolId) ?? {
+        driveMinutes: null,
+        defaultSharedPoolName: null,
+      };
       return {
         poolId: row.poolId,
         poolName: row.poolName,
@@ -289,8 +194,8 @@ coachHomePoolsRouter.get(
         householdId: row.householdId!,
         householdName: row.householdName,
         createdAt: row.createdAt.toISOString(),
-        driveMinutes: driveTimeAvailable ? minutes! : null,
-        defaultSharedPoolName: driveTimeAvailable ? defaultSharedPool!.name : null,
+        driveMinutes: drive.driveMinutes,
+        defaultSharedPoolName: drive.defaultSharedPoolName,
       };
     });
 
@@ -302,6 +207,13 @@ coachHomePoolsRouter.get(
 // GET /coach/households/:id/home-pools — all home pools (active + hidden) for
 // the family. Sorted by (is_active DESC, created_at ASC) so the live pools
 // render first and hidden pools slot into the Hidden collapser in order.
+//
+// Each row carries a resolved drive time from Jason's default shared
+// pool today, picked by the same resolver that powers the dashboard
+// Pool requests card so the two surfaces always agree. Approved and
+// pending pools both get a number; a missing matrix row,
+// `driveTimeFailedAt`, or no shared pool open today all surface as
+// null (UI renders "Drive time unavailable").
 coachHomePoolsRouter.get(
   "/households/:id/home-pools",
   validate({ params: HouseholdIdParamsSchema }),
@@ -318,7 +230,26 @@ coachHomePoolsRouter.get(
       .where(eq(lessonLocations.householdId, householdId))
       .orderBy(desc(lessonLocations.isActive), asc(lessonLocations.createdAt));
 
-    res.json(rows.map(toApi));
+    const driveByPool = await resolveDriveTimesFromDefaultPool(
+      rows.map((row) => ({
+        poolId: row.id,
+        driveTimeFailedAt: row.driveTimeFailedAt,
+      })),
+    );
+
+    const response: CoachFamilyHomePool[] = rows.map((row) => {
+      const drive = driveByPool.get(row.id) ?? {
+        driveMinutes: null,
+        defaultSharedPoolName: null,
+      };
+      return {
+        ...toApi(row),
+        driveMinutes: drive.driveMinutes,
+        defaultSharedPoolName: drive.defaultSharedPoolName,
+      };
+    });
+
+    res.json(response);
   }),
 );
 
@@ -813,11 +744,12 @@ coachHomePoolsRouter.post(
         .limit(1);
       if (!existing[0]) return null;
 
+      const rejectReason = body.reason ?? null;
       const rows = await tx
         .update(lessonLocations)
         .set({
           approvalStatus: "rejected",
-          approvalReason: body.reason,
+          approvalReason: rejectReason,
           // A rejected pool should not be the family's default anymore.
           isDefaultHomePool: false,
         })
@@ -833,14 +765,14 @@ coachHomePoolsRouter.post(
         householdId,
         actorId: req.profile.id,
         action: "parent_home_pool_rejected",
-        payload: { poolId, reason: body.reason },
+        payload: { poolId, reason: rejectReason },
       });
 
       await enqueueParentHomePoolDecidedEmail(tx, {
         householdId,
         decision: "rejected",
         poolName: rows[0]!.name,
-        reason: body.reason,
+        reason: rejectReason,
         siteUrl,
       });
 
