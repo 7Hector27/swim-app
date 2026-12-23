@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Contact block redesign</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors only. Build with the app's tokens. */
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Figtree,system-ui,sans-serif; }
+  .dark { --bg:#141A2E; --tile:#1D2440; --tile-hi:#252E52; --border:#2C3555; --text:#fff; --text-2:#A9B3C7; --accent:#7C96FF; --chip:#2A3360; }
+  .light { --bg:#F5F7FA; --tile:#fff; --tile-hi:#F0F3FF; --border:#DDE3EC; --text:#141A2E; --text-2:#4A5468; --accent:#1440F0; --chip:#E3E9FD; }
+  section { background:var(--bg); color:var(--text); padding:48px 20px; }
+  .label { max-width:880px; margin:0 auto 14px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-2); opacity:.7; }
+
+  /* Full block (FAQ, pricing, booking) */
+  .contact { max-width:880px; margin:0 auto; border:1px solid var(--border); border-radius:20px; padding:24px; background:color-mix(in srgb, var(--tile) 55%, transparent); }
+  .top { display:flex; align-items:center; gap:14px; margin-bottom:18px; }
+  .avatar { width:48px; height:48px; border-radius:50%; flex:none; background:linear-gradient(135deg,#1440F0,#4FD1C5); display:grid; place-items:center; font-family:Fraunces,Georgia,serif; font-size:20px; color:#fff; }
+  .top h3 { margin:0; font-family:Fraunces,Georgia,serif; font-weight:600; font-size:20px; }
+  .top p { margin:2px 0 0; color:var(--text-2); font-size:14px; }
+  .tiles { display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:12px; }
+  .tile { display:flex; flex-direction:column; gap:10px; background:var(--tile); border:1px solid var(--border); border-radius:14px; padding:14px 16px; min-width:0; transition:border-color .15s, background .15s, transform .15s; }
+  .tile:hover { border-color:var(--accent); background:var(--tile-hi); transform:translateY(-2px); }
+  .row { display:flex; align-items:center; gap:10px; }
+  .ic { width:34px; height:34px; flex:none; border-radius:10px; background:var(--chip); color:var(--accent); display:grid; place-items:center; }
+  .ic svg { width:18px; height:18px; }
+  .kind { font-size:12px; font-weight:600; color:var(--text-2); text-transform:uppercase; letter-spacing:.08em; }
+  .value { font-weight:600; font-size:15px; overflow-wrap:anywhere; }
+  .actions { display:flex; gap:8px; margin-top:auto; }
+  .btn { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; height:36px; border-radius:10px; font:inherit; font-size:13px; font-weight:600; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; text-decoration:none; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn svg { width:15px; height:15px; }
+  .copied { color:#4FD1C5; }
+
+  /* Compact (footer) */
+  .lead { max-width:880px; margin:0 auto 12px; color:var(--text-2); font-size:15px; }
+  .compact { max-width:880px; margin:0 auto; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .compact .pill { display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:var(--tile); color:var(--text); font-size:14px; font-weight:600; text-decoration:none; }
+  .compact .pill svg { width:16px; height:16px; color:var(--accent); }
+  .compact .copy { width:28px; height:28px; margin-right:-8px; border-radius:999px; border:0; background:var(--chip); color:var(--accent); display:grid; place-items:center; cursor:pointer; }
+  .compact .copy svg { width:14px; height:14px; color:var(--accent); }
+
+  @media (max-width:720px) { .tiles { grid-template-columns:1fr; } .contact { padding:18px; } }
+  .note { text-align:center; font-size:12px; color:#6B7590; padding:18px; background:#0B0F1C; margin:0; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+  <symbol id="ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+</svg>
+
+<template id="block">
+  <p class="lead">Still have questions? Contact me.</p>
+  <div class="compact">
+    <button class="pill copybtn" type="button" style="cursor:pointer;font:inherit;font-weight:600"><svg><use href="#mail"/></svg>jasonalcidesguzman@gmail.com<span class="copy"><svg><use href="#copy"/></svg></span></button>
+    <a class="pill" href="#"><svg><use href="#phone"/></svg>(949) 555-0123</a>
+    <a class="pill" href="#"><svg><use href="#ig"/></svg>Instagram</a>
+  </div>
+</template>
+
+<section class="dark"><div class="label">Dark section (under the FAQ, footer)</div><div class="slot"></div></section>
+<section class="light"><div class="label">Light section (pricing, booking)</div><div class="slot"></div></section>
+<p class="note">Mock only. Phone number is the placeholder. Email is copy-only (no mailto); tapping the email pill copies it. Pills wrap on phone.</p>
+
+<script>
+  const t = document.getElementById('block');
+  document.querySelectorAll('.slot').forEach(s => s.appendChild(t.content.cloneNode(true)));
+  document.querySelectorAll('.copybtn').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    const span = b.querySelector('span');
+    b.classList.add('copied'); if (span && !span.classList.contains('copy')) { b.dataset.t = span.textContent; span.textContent = 'Copied'; }
+    setTimeout(() => { b.classList.remove('copied'); if (span && b.dataset.t) span.textContent = b.dataset.t; }, 2000);
+  }));
+</script>
+</body>
+</html>
