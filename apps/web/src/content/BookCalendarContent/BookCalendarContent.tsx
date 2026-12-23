@@ -83,7 +83,6 @@ import InsufficientBalanceModal, {
   clearPendingBooking,
 } from "./InsufficientBalanceModal";
 import BookResumeBanner from "./BookResumeBanner";
-import ContactBlock from "@/components/ContactBlock";
 import { startBookingShortfallTopupAction } from "@/content/AccountBalanceContent/actions";
 import modeStyles from "./BookCalendarContent.module.css";
 
@@ -1991,8 +1990,6 @@ export default function BookCalendarContent({
           <Legend />
         )}
       </section>
-
-      <ContactBlock prompt="Can't find a time that works? Contact Coach Jason." />
 
       {calendarView === "week" && (
         <>
