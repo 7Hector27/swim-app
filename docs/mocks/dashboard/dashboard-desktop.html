@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent dashboard redesign, desktop, reference mock</title>
+<!-- Reference mock for the parent dashboard redesign. Layout and hierarchy are the spec; map colors to the app's existing tokens. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6FA}
+.navlink{color:#C4CAE6;text-decoration:none}
+.navlink:hover{color:#ffffff}
+.act:hover{background:rgba(255,255,255,.16)}
+.row:hover{background:#F7F9FE}
+.lnk:hover{background:#F7F9FE}
+.btn-blue:hover{background:#1538C4}
+.btn-out:hover{background:#EEF2FF}
+</style>
+</head>
+<body>
+<div style="min-height: 100%; background: #F4F6FA; font-family: 'Figtree', system-ui, sans-serif; color: #121735">
+
+<header style="background: #121735">
+<div style="max-width: 1152px; margin: 0 auto; height: 66px; padding: 0 24px; box-sizing: content-box; display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 10px; color: #ffffff"><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 28px; line-height: 1">A</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 14px; letter-spacing: .06em; font-variant: small-caps">Axiom Aquatics</span></div>
+<nav style="display: flex; gap: 34px; font-size: 15px; font-weight: 600">
+<a class="navlink" href="#home" style="color: #ffffff; box-shadow: inset 0 -2px 0 #7C95FF; padding: 6px 0">Home</a>
+<a class="navlink" href="#book" style="padding: 6px 0">Book</a>
+<a class="navlink" href="#lessons" style="padding: 6px 0">Lessons</a>
+<a class="navlink" href="#progress" style="padding: 6px 0">Progress</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 50%; background: #222A55; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg></div>
+<div style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: #222A55; color: #ffffff; font-size: 14px; font-weight: 600">My account</div>
+</div>
+</div>
+</header>
+
+<main style="max-width: 1152px; margin: 0 auto; padding: 48px 24px 80px; box-sizing: content-box">
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div>
+<h1 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 44px; line-height: 1.05">Hi, Aldo.</h1>
+<div style="margin-top: 8px; font-size: 16px; color: #5B6478">9 upcoming lessons · next one is tomorrow at 4:00 PM</div>
+</div>
+<div style="display: flex; gap: 12px">
+<a class="btn-out" href="#add-swimmer" style="display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 999px; border: 1.5px solid #121735; color: #121735; text-decoration: none; font-size: 15px; font-weight: 700; box-sizing: border-box">Add a swimmer</a>
+<a class="btn-blue" href="#book" style="display: inline-flex; align-items: center; height: 46px; padding: 0 24px; border-radius: 999px; background: #1A44E8; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700">Book a lesson</a>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; margin-top: 32px; align-items: start">
+
+<!-- left column -->
+<div>
+
+<section style="position: relative; border-radius: 24px; overflow: hidden; background: radial-gradient(circle at 100% 0%, rgba(26,68,232,.3), rgba(26,68,232,0) 50%), linear-gradient(160deg, #28326E 0%, #1A2150 50%, #121735 100%); color: #ffffff; padding: 26px 28px; box-shadow: 0 14px 30px rgba(18,23,53,.25); display: flex; justify-content: space-between; gap: 28px">
+<span aria-hidden="true" style="position: absolute; right: 250px; top: 24px; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.18); border-radius: 50%"></span>
+<span aria-hidden="true" style="position: absolute; right: 276px; top: 52px; width: 9px; height: 9px; border: 2px solid rgba(255,255,255,.15); border-radius: 50%"></span>
+<svg aria-hidden="true" viewBox="0 0 800 60" preserveAspectRatio="none" style="position: absolute; left: 0; bottom: 0; width: 100%; height: 56px"><path d="M0 32 Q 50 14 100 32 T 200 32 T 300 32 T 400 32 T 500 32 T 600 32 T 700 32 T 800 32 L800 60 L0 60 Z" fill="rgba(255,255,255,.045)"></path></svg>
+<div style="position: relative; min-width: 0">
+<div style="display: flex; gap: 8px">
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,.14); font-size: 12px; font-weight: 700; letter-spacing: .08em">NEXT LESSON</span>
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: #DCE3FF; color: #121735; font-size: 12px; font-weight: 700">Tomorrow</span>
+</div>
+<div style="margin-top: 14px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 38px; line-height: 1.05">Thu, Dec 24</div>
+<div style="margin-top: 6px; font-size: 20px; font-weight: 700">4:00 to 5:30 PM</div>
+<div style="margin-top: 4px; display: flex; align-items: center; gap: 6px; font-size: 14px; color: #DDE8FF">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9BF0C4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>3 lessons back to back · Confirmed</div>
+<div style="margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: #EAF1FF">
+<span style="display: inline-flex; align-items: center; gap: 7px; font-weight: 600"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 7px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>Aldo House Pool <span style="color: #B9C6EE">· 13490 Jamboree Rd, Irvine</span></span>
+</div>
+</div>
+<div style="position: relative; flex: none; width: 200px; display: flex; flex-direction: column; gap: 8px; justify-content: center">
+<a class="act" href="#directions" style="display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border-radius: 14px; background: rgba(255,255,255,.1); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"></path></svg>Directions</a>
+<a class="act" href="#calendar" style="display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border-radius: 14px; background: rgba(255,255,255,.1); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"></path></svg>Add to calendar</a>
+<a class="act" href="#reschedule" style="display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border-radius: 14px; background: rgba(255,255,255,.1); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>Reschedule</a>
+</div>
+</section>
+
+<section style="margin-top: 28px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h2 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px">Coming up</h2>
+<a href="#lessons" style="font-size: 14px; font-weight: 700; color: #1A44E8; text-decoration: none">See all 9 lessons</a>
+</div>
+<div style="margin-top: 12px; border-radius: 18px; background: #ffffff; border: 1px solid #E3E8F2; overflow: hidden">
+
+<a class="row" href="#lesson" style="display: flex; align-items: center; gap: 18px; padding: 16px 20px; color: inherit; text-decoration: none; border-bottom: 1px solid #EDF0F6">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">FRI</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">25</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 4px; font-size: 14px; color: #5B6478"><span style="font-weight: 600; color: #2A3150">Aldito</span> · Aldo House Pool · 13490 Jamboree Rd, Irvine</div>
+</div>
+<span style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: #FFF1D6; color: #8A5300; font-size: 12px; font-weight: 700"><span style="width: 7px; height: 7px; border-radius: 50%; background: #E39A12"></span>Waiting for Jason</span>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+
+<a class="row" href="#lesson" style="display: flex; align-items: center; gap: 18px; padding: 16px 20px; color: inherit; text-decoration: none; border-bottom: 1px solid #EDF0F6">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">TUE</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">29</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 4px; font-size: 14px; color: #5B6478"><span style="font-weight: 600; color: #2A3150">Aldito</span> · Aldo House Pool · 13490 Jamboree Rd, Irvine</div>
+</div>
+<span style="flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: #EEF2FF; color: #2E3A8C; font-size: 12px; font-weight: 600"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"></path><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><path d="M7 22l-4-4 4-4"></path><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg>Every Tuesday</span>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+
+<a class="row" href="#lesson" style="display: flex; align-items: center; gap: 18px; padding: 16px 20px; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">TUE</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">5</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 4px; font-size: 14px; color: #5B6478"><span style="font-weight: 600; color: #2A3150">Aldito</span> · Aldo House Pool · 13490 Jamboree Rd, Irvine</div>
+</div>
+<span style="flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: #EEF2FF; color: #2E3A8C; font-size: 12px; font-weight: 600"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"></path><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><path d="M7 22l-4-4 4-4"></path><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg>Every Tuesday</span>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+
+</div>
+</section>
+
+<section style="margin-top: 32px">
+<h2 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px">Your swimmers</h2>
+<div style="margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px">
+<div style="border-radius: 18px; background: #ffffff; border: 1px solid #E3E8F2; padding: 20px">
+<div style="display: flex; align-items: center; gap: 14px">
+<div style="flex: none; width: 52px; height: 52px; border-radius: 50%; background: #FFE3D8; color: #C2410C; display: flex; align-items: center; justify-content: center; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 19px">AQ</div>
+<div style="flex: 1; min-width: 0">
+<div style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 20px">Aldito Quintero</div>
+<div style="margin-top: 2px; font-size: 14px; color: #5B6478">Age 7 · Garden Grove Aquatics</div>
+</div>
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#9AA3B8"><circle cx="12" cy="5" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="12" cy="19" r="1.8"></circle></svg>
+</div>
+<div style="margin-top: 16px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #F4F6FA; font-size: 14px">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2350F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
+<span><span style="font-weight: 700">Next lesson</span> <span style="color: #5B6478">Tomorrow at 4:00 PM</span></span>
+</div>
+<div style="margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+<a class="btn-blue" href="#progress" style="display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 999px; background: #1A44E8; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700">View progress</a>
+<a class="btn-out" href="#profile" style="display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 999px; border: 1.5px solid #121735; color: #121735; text-decoration: none; font-size: 14px; font-weight: 700; box-sizing: border-box">View profile</a>
+</div>
+</div>
+<a class="lnk" href="#add-swimmer" style="border-radius: 18px; border: 2px dashed #CDD5E6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #3A4466; text-decoration: none; font-size: 15px; font-weight: 600; min-height: 200px">
+<span style="width: 44px; height: 44px; border-radius: 50%; background: #EEF2FF; color: #1A44E8; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></span>
+Add a swimmer
+</a>
+</div>
+</section>
+
+</div>
+
+<!-- right column -->
+<aside style="display: flex; flex-direction: column; gap: 16px">
+
+<section style="border-radius: 18px; background: #ffffff; border: 1px solid #E3E8F2; padding: 22px">
+<div style="font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #5B6478">BALANCE</div>
+<div style="margin-top: 8px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 42px; line-height: 1">$660.00</div>
+<div style="margin-top: 8px; font-size: 14px; color: #5B6478">About 5.5 hours of private lessons</div>
+<a class="btn-blue" href="#add-funds" style="margin-top: 18px; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 999px; background: #1A44E8; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700">Add funds</a>
+<div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 14px; font-weight: 600">
+<a href="#history" style="color: #1A44E8; text-decoration: none">See history</a>
+<a href="#covers" style="display: inline-flex; align-items: center; gap: 4px; color: #3A4466; text-decoration: none">What this covers<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg></a>
+</div>
+</section>
+
+<section style="border-radius: 18px; background: #EEF2FF; border: 1px solid #D9E1FF; padding: 20px">
+<div style="display: flex; gap: 12px">
+<span style="flex: none; width: 40px; height: 40px; border-radius: 50%; background: #ffffff; color: #1A44E8; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"></path></svg></span>
+<div>
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #2E3A8C">FINISH SETUP</div>
+<div style="margin-top: 4px; font-size: 16px; font-weight: 700">Add a phone number</div>
+<div style="margin-top: 2px; font-size: 14px; line-height: 1.45; color: #4A5470">So Jason can reach you on lesson day.</div>
+<a class="btn-out" href="#phone" style="margin-top: 12px; display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #121735; color: #121735; text-decoration: none; font-size: 14px; font-weight: 700; box-sizing: border-box; background: #ffffff">Add phone</a>
+</div>
+</div>
+</section>
+
+<section style="border-radius: 18px; background: #ffffff; border: 1px solid #E3E8F2; overflow: hidden">
+<div style="padding: 18px 20px 8px; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #5B6478">ACCOUNT</div>
+<a class="lnk" href="#profile" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px; color: #121735; text-decoration: none; font-size: 15px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg><span style="flex: 1">Profile and contact info</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a class="lnk" href="#household" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px; color: #121735; text-decoration: none; font-size: 15px; font-weight: 600; border-top: 1px solid #EDF0F6"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"></path></svg><span style="flex: 1">Household settings</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a class="lnk" href="#pools" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px; color: #121735; text-decoration: none; font-size: 15px; font-weight: 600; border-top: 1px solid #EDF0F6"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span style="flex: 1">Home pools</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a class="lnk" href="#privacy" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px 4px; color: #121735; text-decoration: none; font-size: 15px; font-weight: 600; border-top: 1px solid #EDF0F6"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg><span style="flex: 1">Privacy and data requests</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+</section>
+
+</aside>
+</div>
+</main>
+</div>
+</body>
+</html>
