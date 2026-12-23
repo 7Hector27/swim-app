@@ -696,9 +696,28 @@ parentHomePoolsRouter.patch(
   }),
 );
 
-// DELETE /households/me/home-pools/:poolId — soft-delete (is_active=false).
-// 409 with blocking-lessons payload when upcoming lessons still reference
-// the pool (same shape as the coach-hide 409 — ADR 040 pattern).
+// DELETE /households/me/home-pools/:poolId — docs/plans/pool-delete.md.
+//
+// Decision tree:
+//   - Upcoming lessons (pending/approved and starts_at >= now) → 409
+//     home_pool_delete_blocked with the blocking lessons payload. Same
+//     shape as the coach-hide 409; the error code changed so UI can
+//     tell the two surfaces apart.
+//   - Zero referencing lessons → hard DELETE the lesson_locations row.
+//     pool_drive_times rows cascade via their FKs (ADR 044 migration
+//     0115); no other cleanup is needed.
+//   - Past-only lessons → keep a stub row so lessons.location_id joins
+//     still render the pool name, but scrub the address + city + state
+//     + zip to empty strings, null the approval / drive-time reason
+//     fields, clear the default + active flags, and set deleted_at.
+//     Explicitly delete pool_drive_times rows for this pool so the
+//     coach's drive-times table stops reporting the stub.
+//
+// Also:
+//   - Any still-unread parent_pool_added bells for this pool get
+//     read_at set in the same tx, so a parent who deletes their
+//     pending pool doesn't leave Jason with a stale request.
+//   - Audit action parent_home_pool_deleted with mode ('hard' | 'stub').
 parentHomePoolsRouter.delete(
   "/households/me/home-pools/:poolId",
   requireUser,
@@ -730,31 +749,93 @@ parentHomePoolsRouter.delete(
     const blocking = await loadBlockingLessons(poolId);
     if (blocking.length > 0) {
       res.status(409).json({
-        error: "home_pool_hide_blocked",
+        error: "home_pool_delete_blocked",
         lessons: blocking,
       });
       return;
     }
 
     const result = await db.transaction(async (tx) => {
+      // Any lesson rows (past OR upcoming) still referencing the pool.
+      // Blocking already ruled out upcoming; this count distinguishes
+      // "no lessons at all" (hard delete) from "past-only" (stub).
+      const pastLessonCount = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lessons)
+        .where(eq(lessons.locationId, poolId));
+      const hasHistory = Number(pastLessonCount[0]?.count ?? 0) > 0;
+
+      // Close any still-unread parent_pool_added bells for this pool.
+      // Runs before the pool row changes so the sweep's WHERE still
+      // finds payload->>'poolId' = $poolId regardless of hard/stub.
+      await tx
+        .update(coachNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            sql`${coachNotifications.readAt} IS NULL`,
+            sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+          ),
+        );
+
+      if (!hasHistory) {
+        // Hard delete. pool_drive_times rows cascade via their FKs.
+        const deleted = await tx
+          .delete(lessonLocations)
+          .where(
+            and(
+              eq(lessonLocations.id, poolId),
+              eq(lessonLocations.householdId, householdId),
+            ),
+          )
+          .returning({ id: lessonLocations.id });
+        if (!deleted[0]) return null;
+        await tx.insert(householdAuditLog).values({
+          householdId,
+          actorId: req.profile.id,
+          action: "parent_home_pool_deleted",
+          payload: { poolId, mode: "hard" },
+        });
+        return { mode: "hard" as const };
+      }
+
+      // Past-only path: scrub to a stub. Drive-time rows go explicitly
+      // so the coach drive-times table drops the pair.
+      await tx
+        .delete(poolDriveTimes)
+        .where(
+          sql`${poolDriveTimes.fromLocationId} = ${poolId} OR ${poolDriveTimes.toLocationId} = ${poolId}`,
+        );
       const rows = await tx
         .update(lessonLocations)
-        .set({ isActive: false, isDefaultHomePool: false })
+        .set({
+          address: "",
+          city: "",
+          state: "",
+          zip: "",
+          approvalReason: null,
+          driveTimeFailedAt: null,
+          driveTimeFailedReason: null,
+          isActive: false,
+          isDefaultHomePool: false,
+          deletedAt: new Date(),
+        })
         .where(
           and(
             eq(lessonLocations.id, poolId),
             eq(lessonLocations.householdId, householdId),
           ),
         )
-        .returning();
+        .returning({ id: lessonLocations.id });
       if (!rows[0]) return null;
       await tx.insert(householdAuditLog).values({
         householdId,
         actorId: req.profile.id,
-        action: "parent_home_pool_hidden",
-        payload: { poolId },
+        action: "parent_home_pool_deleted",
+        payload: { poolId, mode: "stub" },
       });
-      return rows[0];
+      return { mode: "stub" as const };
     });
 
     if (!result) {
