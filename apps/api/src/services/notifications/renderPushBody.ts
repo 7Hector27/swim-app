@@ -133,6 +133,25 @@ export function renderPushBody(
         body: `${dollars} · ${payload.reason}${tail}`,
       };
     }
+    case "parent_pool_added": {
+      // ADR 044. Pending rows surface in the coach dashboard's Pool
+      // requests card; the push body is enough context for Jason to
+      // decide whether to open the family page from the bell.
+      const minutes =
+        payload.driveMinutes === null
+          ? "drive time unavailable"
+          : `${payload.driveMinutes} min drive`;
+      if (payload.status === "auto_approved") {
+        return {
+          title: "Home pool approved",
+          body: `${payload.poolName} auto-approved (${minutes}).`,
+        };
+      }
+      return {
+        title: "Home pool needs approval",
+        body: `${payload.poolName} is waiting for review (${minutes}).`,
+      };
+    }
   }
 }
 

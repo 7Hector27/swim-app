@@ -589,6 +589,8 @@ function categoryFallbackLabel(category: string): string {
       return "A family deleted their account";
     case "cash_refund_needs_manual_handling":
       return "Refund needs your attention";
+    case "parent_pool_added":
+      return "Home pool request";
     default:
       return "Notification";
   }

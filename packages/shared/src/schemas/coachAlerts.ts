@@ -17,6 +17,10 @@ export const CoachNotificationCategorySchema = z.enum([
   "daily_summary",
   "account_deleted",
   "cash_refund_needs_manual_handling",
+  // Parent added or edited a home pool (ADR 044). Written both when the
+  // pool auto-approves within the family-pool drive limit and when it
+  // lands as pending; the payload's `status` disambiguates.
+  "parent_pool_added",
 ]);
 export type CoachNotificationCategory = z.infer<typeof CoachNotificationCategorySchema>;
 

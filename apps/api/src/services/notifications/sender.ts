@@ -609,6 +609,13 @@ function isCategoryEnabled(
       // job landed in needs_manual_handling the coach has to settle
       // it off platform before cash balance invariants hold again.
       return true;
+    case "parent_pool_added":
+      // ADR 044. Temporary default until commit 3 of the pool-requests
+      // plan threads the dedicated `poolApprovalEnabled` preference
+      // into this switch. Treat as always-on so the push dispatch
+      // path matches the DB enqueue path that's been shipping since
+      // 044 landed.
+      return true;
   }
 }
 
