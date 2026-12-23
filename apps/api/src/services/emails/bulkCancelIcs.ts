@@ -59,7 +59,12 @@ export function buildBulkCancelIcs(opts: BuildBulkCancelIcsOptions): BuiltBulkCa
     const start = new Date(lesson.startsAtUtc);
     const end = new Date(start.getTime() + lesson.durationMinutes * 60_000);
     const summary = formatLessonSummary(lesson.swimmerFirstNames);
-    const location = `${lesson.locationName}, ${lesson.locationAddress}, ${lesson.locationCity}, ${lesson.locationState} ${lesson.locationZip}`;
+    // docs/plans/pool-delete.md: a stub pool (deleted but kept for
+    // history) carries an empty address, so fall back to the pool name
+    // alone rather than render "Pool, , , CA ".
+    const location = lesson.locationAddress
+      ? `${lesson.locationName}, ${lesson.locationAddress}, ${lesson.locationCity}, ${lesson.locationState} ${lesson.locationZip}`
+      : lesson.locationName;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${lesson.lessonId}@${ICS_UID_DOMAIN}`,

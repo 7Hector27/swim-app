@@ -29,7 +29,14 @@ export default function LessonCard({
   location,
   hideAddress = false,
 }: LessonCardProps) {
-  const addressLine = hideAddress
+  // docs/plans/pool-delete.md: a deleted home pool is retained as a
+  // scrubbed stub with an empty address but the name still present.
+  // Treat empty address the same as hideAddress so the email never
+  // renders "Pool, , , CA " for a stub pool (which can happen when a
+  // past-lesson reminder or completion email fires after the parent
+  // or coach deletes the home pool the lesson was booked at).
+  const showNameOnly = hideAddress || !location.address;
+  const addressLine = showNameOnly
     ? location.name
     : `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
   return (
