@@ -93,8 +93,8 @@ Updated as commits land.
 | 1. Shared enum fix (parent_pool_added) | 7813814 | committed |
 | 2. DB column + preferences shape | ab99a98 | committed |
 | 3. Push mapping | d4ab60f | committed |
-| 4. Pending endpoint + shared response schema | pending commit | in review |
-| 5. Stats rollup | — | pending |
+| 4. Pending endpoint + shared response schema | 07c433c | committed |
+| 5. Stats rollup | pending commit | in review |
 | 7. PoolRequestsCard | — | pending (turn 2) |
 | 8. Bell renderer | — | pending (turn 2) |
 | 9. Preferences toggle | — | pending (turn 2) |

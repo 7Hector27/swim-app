@@ -19,7 +19,7 @@
 //     index on (household_id) WHERE is_default_home_pool AND is_active)
 
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ApproveParentHomePoolBody,

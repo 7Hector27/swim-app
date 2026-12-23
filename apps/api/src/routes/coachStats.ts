@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   CoachStatsSchema,
   type CoachStats,
 } from "@swim-app/shared";
 
 import { db } from "../db/client";
-import { lessons, swimmers } from "../db/schema";
+import { lessonLocations, lessons, swimmers } from "../db/schema";
 import { nowUtc } from "../lib/clock";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -25,8 +25,14 @@ export const coachStatsRouter = Router();
 // "last lesson" value — these cards count no-shows as lessons that happened
 // (something was on the schedule), while the per-swimmer "last lesson"
 // pointer tracks the last actual interaction with the swimmer. Both are
-// intentional; keep them in sync if the product definition shifts. Pending
-// requests mirror BookingRequestsCard: status=pending with a future start.
+// intentional; keep them in sync if the product definition shifts.
+//
+// pendingRequests is the sum of two things coaches owe a decision on:
+// lesson requests (status=pending with a future start, mirrors
+// BookingRequestsCard) and home-pool approvals (ADR 044 /
+// docs/plans/pool-requests.md, lessonLocations with approvalStatus=
+// 'pending' that are still active). One number keeps the "Requests to
+// review" tile as the hub for anything waiting on Jason.
 
 coachStatsRouter.get(
   "/stats",
@@ -53,11 +59,21 @@ coachStatsRouter.get(
             AND ${lessons.anonymizedAt} IS NULL) AS week_count
     `);
 
-    const [pendingRows, swimmerRows] = await Promise.all([
+    const [pendingLessonRows, pendingPoolRows, swimmerRows] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(lessons)
         .where(and(eq(lessons.status, "pending"), gt(lessons.startsAt, nowUtc()))),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lessonLocations)
+        .where(
+          and(
+            isNotNull(lessonLocations.householdId),
+            eq(lessonLocations.isActive, true),
+            eq(lessonLocations.approvalStatus, "pending"),
+          ),
+        ),
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(swimmers)
@@ -65,10 +81,12 @@ coachStatsRouter.get(
     ]);
 
     const lessonCounts = lessonCountsRows[0] ?? { today_count: 0, week_count: 0 };
+    const pendingLessons = Number(pendingLessonRows[0]?.count ?? 0);
+    const pendingPools = Number(pendingPoolRows[0]?.count ?? 0);
     const body: CoachStats = {
       lessonsToday: Number(lessonCounts.today_count ?? 0),
       lessonsThisWeek: Number(lessonCounts.week_count ?? 0),
-      pendingRequests: Number(pendingRows[0]?.count ?? 0),
+      pendingRequests: pendingLessons + pendingPools,
       activeSwimmers: Number(swimmerRows[0]?.count ?? 0),
     };
     res.json(CoachStatsSchema.parse(body));
