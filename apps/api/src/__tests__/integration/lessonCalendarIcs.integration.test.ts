@@ -87,7 +87,11 @@ describe("GET /lessons/:id/calendar.ics", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/calendar");
-    expect(res.headers["content-disposition"]).toContain('attachment; filename="lesson.ics"');
+    // `inline` so iPhone Safari pops the "Add All" sheet instead of a
+    // download prompt. Filename is a stable "lessons.ics" rather than
+    // the builder's method-derived name.
+    expect(res.headers["content-disposition"]).toContain('inline; filename="lessons.ics"');
+    expect(res.headers["cache-control"]).toBe("private, no-store");
 
     const body = res.text;
     // PUBLISH (not REQUEST) so Apple / Outlook add the event directly
@@ -100,7 +104,11 @@ describe("GET /lessons/:id/calendar.ics", () => {
     expect(body).toContain("SUMMARY:Swim lesson with Coach Jason (Maya)");
     expect(body).toContain("DTSTART:20270412T173000Z");
     expect(body).toContain("DTEND:20270412T180000Z");
-    expect(body).toContain(`/dashboard/lessons/${lessonId}`);
+    // Unfold per RFC 5545 §3.1 before matching the DESCRIPTION URL —
+    // long lines are split onto continuations with a leading-space
+    // marker, and every calendar client unfolds before parsing.
+    const unfolded = body.replace(/\r\n /g, "");
+    expect(unfolded).toContain(`/dashboard/lessons/${lessonId}`);
     expect(body).toMatch(/LOCATION:.+/);
     // RFC 5545 CRLF termination.
     expect(body.endsWith("\r\n")).toBe(true);

@@ -1542,6 +1542,11 @@ export const BatchSubmitSuccessResponseSchema = z.object({
   lessonIds: z.array(z.string().uuid()),
   confirmedCount: z.number().int().nonnegative(),
   pendingCount: z.number().int().nonnegative(),
+  // Signed token covering the confirmedCount approved lessons. The
+  // post-booking "Add all to calendar" button links to
+  // /calendar/<calendarToken>, which serves the .ics without a session.
+  // Null when no lesson is confirmed (every lesson is still pending Jason).
+  calendarToken: z.string().nullable(),
 });
 export type BatchSubmitSuccessResponse = z.infer<typeof BatchSubmitSuccessResponseSchema>;
 

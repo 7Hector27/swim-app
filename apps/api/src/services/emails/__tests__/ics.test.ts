@@ -4,7 +4,7 @@
 // DTSTART/DTEND with Z suffix (no VTIMEZONE needed), SUMMARY format.
 
 import { describe, expect, it } from "vitest";
-import { buildIcs, ICS_UID_DOMAIN } from "../ics";
+import { buildIcs, buildIcsFromEvents, foldLine, ICS_UID_DOMAIN, type IcsEvent } from "../ics";
 import type { LessonEmailPayload } from "../types";
 
 const basePayload: LessonEmailPayload = {
@@ -36,6 +36,7 @@ const basePayload: LessonEmailPayload = {
   refundAmountCents: null,
   newBalanceCents: null,
   movedForClosure: null,
+  calendarToken: null,
 };
 
 const fixedNow = new Date("2026-10-20T15:00:00.000Z");
@@ -195,5 +196,125 @@ describe("buildIcs — escaping", () => {
     });
     expect(body).toContain("LOCATION:");
     expect(body).toContain("123 Example St\\; Apt 2\\, Rear");
+  });
+
+  it("escapes newlines inside DESCRIPTION values", () => {
+    const { body } = buildIcs({
+      method: "REQUEST",
+      sequence: 0,
+      payload: { ...basePayload, deepLink: "line-a\nline-b" },
+      now: fixedNow,
+    });
+    expect(body).toContain("DESCRIPTION:View in Axiom Aquatics: line-a\\nline-b");
+  });
+});
+
+// RFC 5545 §3.1: content lines are folded at 75 octets. The first piece
+// of a folded line keeps its raw first 75 bytes; each continuation is
+// " " (one leading space) + up to 74 content bytes. Every line in the
+// VCALENDAR body — not just the long ones — must be verified against
+// the 75-octet ceiling, counting the CRLF boundary.
+describe("foldLine — RFC 5545 line folding", () => {
+  it("passes short lines through untouched", () => {
+    expect(foldLine("UID:abc@axiomaquatics.io")).toBe("UID:abc@axiomaquatics.io");
+  });
+
+  it("folds a > 75 octet line onto one or more continuation lines", () => {
+    const long = `DESCRIPTION:View in Axiom Aquatics: ${"x".repeat(200)}`;
+    const folded = foldLine(long);
+    const pieces = folded.split("\r\n");
+    expect(pieces.length).toBeGreaterThan(1);
+    // Every piece after the first starts with a single space continuation marker.
+    for (const piece of pieces.slice(1)) {
+      expect(piece.startsWith(" ")).toBe(true);
+    }
+    // No piece exceeds the 75-octet ceiling.
+    for (const piece of pieces) {
+      expect(Buffer.byteLength(piece, "utf8")).toBeLessThanOrEqual(75);
+    }
+    // Round-trip: joining with CRLF + stripping the leading space on each
+    // continuation reassembles the original.
+    const rejoined = pieces
+      .map((piece, index) => (index === 0 ? piece : piece.slice(1)))
+      .join("");
+    expect(rejoined).toBe(long);
+  });
+
+  it("never splits a multi-byte UTF-8 code point across the fold boundary", () => {
+    // A UTF-8 emoji is 4 bytes. Build a prefix sized so the fold boundary
+    // lands mid-character if we sliced on byte count alone.
+    const prefix = "x".repeat(73);
+    const line = `${prefix}\u{1F3CA}\u{1F3CA}`; // two swimmers
+    const pieces = foldLine(line).split("\r\n");
+    // Reassemble and confirm no mojibake crept in.
+    const rejoined = pieces
+      .map((piece, index) => (index === 0 ? piece : piece.slice(1)))
+      .join("");
+    expect(rejoined).toBe(line);
+    // Each piece must itself be valid UTF-8 when decoded.
+    for (const piece of pieces) {
+      expect(Buffer.from(piece, "utf8").toString("utf8")).toBe(piece);
+    }
+  });
+
+  it("the full body folds every content line to <= 75 octets", () => {
+    const long = `DESCRIPTION:View in Axiom Aquatics: ${"x".repeat(200)}`;
+    const { body } = buildIcs({
+      method: "REQUEST",
+      sequence: 0,
+      payload: { ...basePayload, deepLink: `https://example.test/${"x".repeat(200)}` },
+      now: fixedNow,
+    });
+    for (const line of body.split("\r\n")) {
+      expect(Buffer.byteLength(line, "utf8")).toBeLessThanOrEqual(75);
+    }
+    void long;
+  });
+});
+
+// buildIcsFromEvents is the low-level multi-event entry point used by
+// the batch sender and the signed-token route.
+describe("buildIcsFromEvents — multi-event", () => {
+  const baseEvent: IcsEvent = {
+    uid: "lesson-a@axiomaquatics.io",
+    sequence: 0,
+    startsAtUtc: "2026-11-01T17:30:00.000Z",
+    endsAtUtc: "2026-11-01T18:00:00.000Z",
+    summary: "Swim lesson with Coach Jason (Alex)",
+    location: "Northwood Pool",
+    description: "View in Axiom Aquatics: https://app.test/lessons/a",
+  };
+
+  it("returns null for an empty event list so callers can short-circuit", () => {
+    expect(buildIcsFromEvents({ method: "REQUEST", events: [] })).toBeNull();
+  });
+
+  it("emits one VEVENT per event with distinct stable UIDs and SEQUENCEs", () => {
+    const built = buildIcsFromEvents({
+      method: "REQUEST",
+      events: [
+        { ...baseEvent },
+        {
+          ...baseEvent,
+          uid: "lesson-b@axiomaquatics.io",
+          startsAtUtc: "2026-11-08T17:30:00.000Z",
+          endsAtUtc: "2026-11-08T18:00:00.000Z",
+          sequence: 2,
+        },
+      ],
+      now: fixedNow,
+    });
+    expect(built).not.toBeNull();
+    expect(built!.eventCount).toBe(2);
+    const body = built!.body;
+    expect(body.match(/BEGIN:VEVENT/g)?.length).toBe(2);
+    expect(body.match(/END:VEVENT/g)?.length).toBe(2);
+    expect(body).toContain("UID:lesson-a@axiomaquatics.io");
+    expect(body).toContain("UID:lesson-b@axiomaquatics.io");
+    expect(body).toContain("DTSTART:20261101T173000Z");
+    expect(body).toContain("DTSTART:20261108T173000Z");
+    // No RRULE — cancelling one lesson never affects the others.
+    expect(body).not.toContain("RRULE");
+    expect(built!.filename).toBe("lessons.ics");
   });
 });

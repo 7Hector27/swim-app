@@ -4,12 +4,19 @@
 // original entry. Pending-only cancellations are not represented here (no
 // prior invite ever shipped); the template still lists them in the body.
 //
+// Thin wrapper over the shared ics builder in ./ics.ts.
+//
 // The caller filters `cancelledLessons` to the subset that still matches the
 // payload snapshot before passing them in — same send-time filter idea as
 // the batch sender's wasInvited check. If the filtered list is empty, no
 // attachment is produced.
 
-import { formatLessonSummary, ICS_ORGANIZER_EMAIL, ICS_UID_DOMAIN } from "./ics";
+import {
+  buildIcsFromEvents,
+  formatLessonSummary,
+  ICS_UID_DOMAIN,
+  type IcsEvent,
+} from "./ics";
 import type { BulkCancelEmailCancelledLesson } from "./bulkCancelTypes";
 
 export interface BulkCancelIcsFilteredLesson {
@@ -46,65 +53,34 @@ export interface BuiltBulkCancelIcs {
 
 export function buildBulkCancelIcs(opts: BuildBulkCancelIcsOptions): BuiltBulkCancelIcs | null {
   if (opts.lessons.length === 0) return null;
-  const dtstamp = formatUtc(opts.now ?? new Date());
 
-  const lines: string[] = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Axiom Aquatics//Booking//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:CANCEL",
-  ];
-  for (const lesson of opts.lessons) {
+  const events: IcsEvent[] = opts.lessons.map((lesson) => {
     const start = new Date(lesson.startsAtUtc);
     const end = new Date(start.getTime() + lesson.durationMinutes * 60_000);
-    const summary = formatLessonSummary(lesson.swimmerFirstNames);
     // docs/plans/pool-delete.md: a stub pool (deleted but kept for
     // history) carries an empty address, so fall back to the pool name
     // alone rather than render "Pool, , , CA ".
     const location = lesson.locationAddress
       ? `${lesson.locationName}, ${lesson.locationAddress}, ${lesson.locationCity}, ${lesson.locationState} ${lesson.locationZip}`
       : lesson.locationName;
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:${lesson.lessonId}@${ICS_UID_DOMAIN}`,
-      `SEQUENCE:${lesson.calendarSequence}`,
-      `DTSTAMP:${dtstamp}`,
-      `DTSTART:${formatUtc(start)}`,
-      `DTEND:${formatUtc(end)}`,
-      `SUMMARY:${escapeIcs(summary)}`,
-      `LOCATION:${escapeIcs(location)}`,
-      `DESCRIPTION:${escapeIcs("View your lessons in Axiom Aquatics.")}`,
-      "STATUS:CANCELLED",
-      `ORGANIZER;CN=Axiom Aquatics:MAILTO:${ICS_ORGANIZER_EMAIL}`,
-      "END:VEVENT",
-    );
-  }
-  lines.push("END:VCALENDAR");
+    return {
+      uid: `${lesson.lessonId}@${ICS_UID_DOMAIN}`,
+      sequence: lesson.calendarSequence,
+      startsAtUtc: start.toISOString(),
+      endsAtUtc: end.toISOString(),
+      summary: formatLessonSummary(lesson.swimmerFirstNames),
+      location,
+      description: "View your lessons in Axiom Aquatics.",
+    };
+  });
 
+  const built = buildIcsFromEvents({ method: "CANCEL", events, ...(opts.now && { now: opts.now }) });
+  if (!built) return null;
   return {
-    body: lines.join("\r\n") + "\r\n",
-    eventCount: opts.lessons.length,
+    body: built.body,
+    eventCount: built.eventCount,
     filename: "lessons-canceled.ics",
   };
-}
-
-function escapeIcs(input: string): string {
-  return input
-    .replace(/\\/g, "\\\\")
-    .replace(/\r?\n/g, "\\n")
-    .replace(/,/g, "\\,")
-    .replace(/;/g, "\\;");
-}
-
-function formatUtc(date: Date): string {
-  const year = date.getUTCFullYear().toString().padStart(4, "0");
-  const month = (date.getUTCMonth() + 1).toString().padStart(2, "0");
-  const day = date.getUTCDate().toString().padStart(2, "0");
-  const hour = date.getUTCHours().toString().padStart(2, "0");
-  const minute = date.getUTCMinutes().toString().padStart(2, "0");
-  const second = date.getUTCSeconds().toString().padStart(2, "0");
-  return `${year}${month}${day}T${hour}${minute}${second}Z`;
 }
 
 // Type guard for the sender's filter step: payload lessons expose everything

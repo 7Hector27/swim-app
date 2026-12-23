@@ -148,4 +148,9 @@ export interface LessonEmailPayload {
   // pool"; everything else about the render — same time, new location
   // block — is already right. Null on every normal reschedule.
   movedForClosure: boolean | null;
+  // Signed token that lets the "Add to calendar" button in a
+  // lesson_confirmed email serve the .ics without a session. Non-null on
+  // `lesson_confirmed` payloads; null on every other event because no
+  // other template surfaces the button. See lib/calendarToken.ts.
+  calendarToken: string | null;
 }

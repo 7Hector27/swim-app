@@ -20,6 +20,11 @@ supabase/snippets/
 .check-output/
 scripts/seed-*.sql
 
+# Scratch output from local-only preview scripts (e.g. the email render
+# helper at apps/api/scripts/renderLessonConfirmedEmail.ts). Developer-
+# only, never shipped.
+apps/api/tmp/
+
 # USA Swimming motivational standards: raw source files are copyrighted and
 # live only on developer machines. The parsed CSVs under
 # data/time-standards/parsed/ are the committed intermediate that prod seeds

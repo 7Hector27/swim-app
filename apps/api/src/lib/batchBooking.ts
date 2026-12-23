@@ -65,6 +65,7 @@ import {
   type Candidate,
 } from "./batchCandidates";
 import { mapConfigRow, mapOverrideRow, mapSeasonRow } from "./availabilityMappers";
+import { buildCalendarTokenForLessons } from "./calendarToken";
 import { needsApproval, notifyBatchBookingCreated } from "./lessonApproval";
 import { applyLedgerEntry, getHouseholdBalance } from "../services/balance";
 import { isActiveSwimmer } from "../db/queries";
@@ -986,6 +987,14 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
           calendarSequence: lesson.calendarSequence,
           swimmerFirstNames: firstNamesByLessonId.get(lesson.id) ?? [],
         })),
+        // Signed-token URL for "Add all to calendar" button in the email.
+        // Covers only the approved lessons; null when every lesson is
+        // still pending Jason.
+        calendarToken: buildCalendarTokenForLessons(
+          insertedLessons
+            .filter((lesson) => lesson.status === "approved")
+            .map((lesson) => ({ id: lesson.id, startsAt: lesson.startsAt })),
+        ),
       };
 
       const outboxInsert = await tx

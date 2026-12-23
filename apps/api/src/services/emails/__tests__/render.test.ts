@@ -36,6 +36,7 @@ const basePayload: LessonEmailPayload = {
   refundAmountCents: null,
   newBalanceCents: null,
   movedForClosure: null,
+  calendarToken: null,
 };
 
 const ALL_EVENTS: LessonEmailEvent[] = [
@@ -280,5 +281,28 @@ describe("renderEmail — every template", () => {
     });
     expect(html ?? "").toContain("The coach canceled this lesson");
     expect(text).toContain("The coach canceled this lesson");
+  });
+
+  it("lesson_confirmed renders an 'Add to calendar' button linking to the signed-token route", async () => {
+    const { html, text } = await renderEmail("lesson_confirmed", {
+      ...basePayload,
+      calendarToken: "demo-token-xyz",
+    });
+    // Button label and URL both present — Gmail / Outlook see the button
+    // with the signed-token URL as the primary CTA.
+    expect(html ?? "").toMatch(/Add to calendar/i);
+    expect(html ?? "").toContain("/calendar/demo-token-xyz");
+    expect(text).toMatch(/Add to calendar/i);
+    expect(text).toContain("/calendar/demo-token-xyz");
+    // "View your lessons" stays as the secondary action.
+    expect(html ?? "").toMatch(/View your lessons/i);
+    // The old "A calendar invite is attached" sentence is replaced with
+    // copy that points at the button.
+    expect(html ?? "").not.toMatch(/A calendar invite is attached/);
+  });
+
+  it("lesson_confirmed falls back to the old copy when no calendarToken is present", async () => {
+    const { html } = await renderEmail("lesson_confirmed", basePayload);
+    expect(html ?? "").toMatch(/A calendar invite is attached/i);
   });
 });

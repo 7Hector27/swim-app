@@ -97,6 +97,7 @@ import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 import { buildIcs } from "../services/emails/ics";
 import { buildDeepLink } from "../services/emails/format";
+import { buildCalendarTokenForLessons } from "../lib/calendarToken";
 import { getEnv } from "../lib/env";
 import {
   applyLedgerEntry,
@@ -1190,7 +1191,8 @@ lessonsRouter.post(
       void sendLessonEmailOutboxRow(result.outboxId);
     });
 
-    const confirmedCount = result.lessons.filter((lesson) => lesson.status === "approved").length;
+    const confirmedLessons = result.lessons.filter((lesson) => lesson.status === "approved");
+    const confirmedCount = confirmedLessons.length;
     const pendingCount = result.lessons.filter((lesson) => lesson.status === "pending").length;
 
     // Coach notification fires once with a batch summary. The inbox-count
@@ -1200,12 +1202,20 @@ lessonsRouter.post(
     // written inside the batch tx; this just queues the send.
     queueCoachNotificationSend(result.coachNotificationId);
 
+    // Signed token for the "Add all to calendar" button on the success
+    // screen (scoped to the confirmed lessons, expires 24h after the last
+    // start). Null when nothing is confirmed yet. See lib/calendarToken.ts.
+    const calendarToken = buildCalendarTokenForLessons(
+      confirmedLessons.map((lesson) => ({ id: lesson.id, startsAt: lesson.startsAt })),
+    );
+
     const response: BatchSubmitSuccessResponse = {
       batchId: result.batch.id,
       mode: body.mode,
       lessonIds: result.lessons.map((lesson) => lesson.id),
       confirmedCount,
       pendingCount,
+      calendarToken,
     };
     res.status(201).json(response);
   }),
@@ -1680,7 +1690,7 @@ lessonsRouter.get(
     const endsAt = new Date(startsAt.getTime() + lessonRow.durationMinutes * 60_000);
     const siteUrl = getEnv().siteUrl;
 
-    const { body, filename } = buildIcs({
+    const { body } = buildIcs({
       method: "PUBLISH",
       sequence: lessonRow.calendarSequence,
       payload: {
@@ -1702,7 +1712,10 @@ lessonsRouter.get(
     });
 
     res.setHeader("Content-Type", "text/calendar; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    // `inline` (not `attachment`) so iPhone Safari pops the native "Add
+    // All" sheet instead of a download prompt. Matches the public
+    // signed-token route for consistency across the two surfaces.
+    res.setHeader("Content-Disposition", `inline; filename="lessons.ics"`);
     res.setHeader("Cache-Control", "private, no-store");
     res.send(body);
   }),

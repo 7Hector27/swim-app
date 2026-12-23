@@ -72,4 +72,9 @@ export interface BatchEmailPayload {
   // the renderer rather than crashing the send.
   initiatedBy?: "parent" | "coach";
   coachFirstName?: string | null;
+  // Signed-token URL for the "Add all to calendar" button in the batch
+  // email. Covers only the confirmed lessons on this batch and expires
+  // 24 h after the last of them. Null when no lesson is confirmed (every
+  // lesson is still pending Jason). See lib/calendarToken.ts.
+  calendarToken?: string | null;
 }

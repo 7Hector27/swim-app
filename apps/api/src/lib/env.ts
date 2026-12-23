@@ -65,6 +65,13 @@ const STRIPE_WEBHOOK_SECRET_MIN_LEN = 32;
 const RESEND_API_KEY_MIN_LEN = 32;
 const CRON_SECRET_MIN_LEN = 32;
 const GOOGLE_OAUTH_STATE_SECRET_MIN_LEN = 32;
+// HMAC-SHA256 signing key for the parent "Add to calendar" email links
+// (apps/api/src/lib/calendarToken.ts). A rotation invalidates every
+// outstanding link, which is a conscious choice — those tokens live in
+// recipients' inboxes forever once sent, and a leaked key could be used
+// to forge .ics URLs for arbitrary lesson ids. Keep separate from
+// CRON_SECRET so one of them can rotate without the other.
+const CALENDAR_TOKEN_SECRET_MIN_LEN = 32;
 
 const DbEnvSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
@@ -92,6 +99,10 @@ const RawEnvSchema = z.object({
   SITE_URL: z.string().url("SITE_URL must be a valid URL").default("http://localhost:3000"),
   CORS_ORIGINS: z.string().default(""),
   CRON_SECRET: z.string().optional(),
+  // HMAC-SHA256 key for signing the "Add to calendar" email link tokens
+  // (lib/calendarToken.ts). Separate from CRON_SECRET so leaks and
+  // rotations are decoupled — see CALENDAR_TOKEN_SECRET_MIN_LEN above.
+  CALENDAR_TOKEN_SECRET: z.string().optional(),
   // Google Calendar integration (ADR 027).
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
@@ -173,6 +184,11 @@ export interface ApiEnv {
   siteUrl: string;
   corsOrigins: string[];
   cronSecret: string | undefined;
+  // Undefined on APP_ENV=local without CALENDAR_TOKEN_SECRET — the
+  // signer falls back to a static dev-only key so emails rendered in
+  // local dev still produce usable links. Non-null on dev and prod
+  // (parser enforces).
+  calendarTokenSecret: string | undefined;
   googleOAuth: GoogleOAuthEnv | undefined;
   // Undefined when APP_ENV=local AND no EMAIL_TRANSPORT is set — the sender
   // becomes a no-op in that case so writes don't accumulate. Non-null on dev
@@ -237,6 +253,15 @@ export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
         `CRON_SECRET: must be set and at least ${CRON_SECRET_MIN_LEN} characters when APP_ENV is 'dev' or 'prod'`,
       );
     }
+    if (
+      !parsed.CALENDAR_TOKEN_SECRET ||
+      parsed.CALENDAR_TOKEN_SECRET.length < CALENDAR_TOKEN_SECRET_MIN_LEN
+    ) {
+      issues.push(
+        `CALENDAR_TOKEN_SECRET: must be set and at least ${CALENDAR_TOKEN_SECRET_MIN_LEN} characters when APP_ENV is 'dev' or 'prod' ` +
+          "(HMAC key for signing the Add to calendar email link tokens — do not reuse CRON_SECRET)",
+      );
+    }
     // ADR 034 added auth.admin.deleteUser as part of the account-deletion
     // post-commit fan-out. The service-role key is required for that call;
     // without it the deployed API boots fine and only fails when a parent
@@ -279,6 +304,7 @@ export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
     siteUrl: parsed.SITE_URL,
     corsOrigins,
     cronSecret: parsed.CRON_SECRET,
+    calendarTokenSecret: parsed.CALENDAR_TOKEN_SECRET,
     googleOAuth,
     email,
     vapid,

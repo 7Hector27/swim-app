@@ -1,34 +1,42 @@
-// RFC 5545 .ics builder for parent booking invites. Minimal by design — the
-// invite only carries fields that Google Calendar, Apple Calendar, and
-// Outlook actually render. See docs/plans/parent-booking-emails.md.
+// RFC 5545 .ics builder. Single source of truth for every surface that
+// emits calendar data: the parent on-page download, the email attachment
+// (REQUEST/CANCEL), and the signed-token "Add to calendar" link that
+// email buttons point at.
+//
+// One VEVENT per lesson, never an RRULE, so cancelling one lesson in a
+// batch does not affect the siblings in the recipient's calendar. UID is
+// deterministic per lesson (`<lesson id>@axiomaquatics.io`) so a later
+// CANCEL supersedes the earlier REQUEST / PUBLISH when a client merges
+// events by UID.
 //
 // Dates are written in UTC with a 'Z' suffix (DTSTART:YYYYMMDDTHHMMSSZ)
 // rather than TZID=America/Los_Angeles. UTC avoids a VTIMEZONE block
 // entirely, which keeps the file short and sidesteps VTIMEZONE DST edge
 // cases that have broken Outlook renders in the past.
 //
-// UID is deterministic per lesson (`<lesson id>@axiomaquatics.io`) so a
-// later CANCEL supersedes the earlier REQUEST in the user's calendar.
-// SEQUENCE is the snapshot taken at outbox-write time and starts at 0.
+// Only confirmed lessons ever land in a body — callers filter the pending
+// ones out. A batch with zero confirmed lessons yields `null`.
 
 import type { LessonEmailLocation } from "./types";
 
 export const ICS_UID_DOMAIN = "axiomaquatics.io";
 export const ICS_ORGANIZER_EMAIL = "lessons@send.axiomaquatics.io";
 
-// Methods buildIcs understands. REQUEST / CANCEL ship over email and are
-// stored on the outbox row as `IcsMethod` from ./types; PUBLISH is used
-// only by the parent on-page "Add to calendar" download so Apple / Outlook
-// add it directly instead of treating it as an invitation that still
-// needs a reply. Same UID + SEQUENCE across methods keeps the three
-// surfaces merged into one event in the user's calendar.
 export type IcsBuildMethod = "REQUEST" | "CANCEL" | "PUBLISH";
 
-// Narrow input for buildIcs. The outbox sender passes a full
-// LessonEmailPayload (which structurally satisfies this), and the parent
-// on-page download constructs exactly these fields from the live lesson
-// row — no need to fabricate the render-only fields LessonEmailPayload
-// carries for template rendering.
+// A single, pre-resolved event. Low-level callers (batch sender, the
+// signed-token route) construct these from their own payload shape; the
+// LessonEmailPayload convenience below derives one from the outbox row.
+export interface IcsEvent {
+  uid: string;
+  sequence: number;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  summary: string;
+  location: string;
+  description: string;
+}
+
 export interface IcsLessonInput {
   lessonId: string;
   startsAtUtc: string;
@@ -45,56 +53,159 @@ export interface BuildIcsOptions {
   now?: Date;
 }
 
+export interface BuildMultiIcsOptions {
+  method: IcsBuildMethod;
+  events: IcsEvent[];
+  now?: Date;
+}
+
 export interface BuiltIcs {
-  // The RFC 5545 body. CRLF line endings per spec.
   body: string;
-  // The .ics UID. Exposed for logging / tests.
   uid: string;
-  // Attachment filename. invite.ics for REQUEST, cancel.ics for CANCEL.
   filename: string;
 }
 
-export function buildIcs(opts: BuildIcsOptions): BuiltIcs {
-  const { method, sequence, payload } = opts;
-  const now = opts.now ?? new Date();
-  const uid = `${payload.lessonId}@${ICS_UID_DOMAIN}`;
-  const summary = formatLessonSummary(payload.swimmerFirstNames);
-  const location = formatLocation(payload);
-  const description = `View in Axiom Aquatics: ${payload.deepLink}`;
-  const status = method === "CANCEL" ? "CANCELLED" : "CONFIRMED";
-  const dtstamp = formatUtc(now);
-  const dtstart = formatUtc(new Date(payload.startsAtUtc));
-  const dtend = formatUtc(new Date(payload.endsAtUtc));
+export interface BuiltMultiIcs {
+  body: string;
+  eventCount: number;
+  filename: string;
+}
 
-  const lines = [
+// Convenience: build a single-event body from a lesson-shaped payload.
+// Thin wrapper around buildIcsFromEvents.
+export function buildIcs(opts: BuildIcsOptions): BuiltIcs {
+  const event = lessonInputToEvent(opts.payload, opts.sequence);
+  const body = assembleCalendar({
+    method: opts.method,
+    events: [event],
+    now: opts.now ?? new Date(),
+  });
+  return {
+    body,
+    uid: event.uid,
+    filename: filenameFor(opts.method, false),
+  };
+}
+
+// Multi-event body. Returns null for an empty event list so callers can
+// use the result to decide whether to attach at all.
+export function buildIcsFromEvents(opts: BuildMultiIcsOptions): BuiltMultiIcs | null {
+  if (opts.events.length === 0) return null;
+  const body = assembleCalendar({
+    method: opts.method,
+    events: opts.events,
+    now: opts.now ?? new Date(),
+  });
+  return {
+    body,
+    eventCount: opts.events.length,
+    filename: filenameFor(opts.method, true),
+  };
+}
+
+export function lessonInputToEvent(payload: IcsLessonInput, sequence: number): IcsEvent {
+  return {
+    uid: `${payload.lessonId}@${ICS_UID_DOMAIN}`,
+    sequence,
+    startsAtUtc: payload.startsAtUtc,
+    endsAtUtc: payload.endsAtUtc,
+    summary: formatLessonSummary(payload.swimmerFirstNames),
+    location: formatLocation(payload.location),
+    description: `View in Axiom Aquatics: ${payload.deepLink}`,
+  };
+}
+
+// Builds a LOCATION value from a LessonEmailLocation, handling the
+// stub-pool carve-out (empty address → render just the name) that the
+// old single + batch builders both carried. Exported so the batch sender
+// can reuse it when constructing its IcsEvent[].
+export function formatLocation(location: LessonEmailLocation): string {
+  if (!location.address) return location.name;
+  return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
+}
+
+// Unified lesson summary used across the parent email .ics builders and the
+// on-page "Add to calendar" download. Shared so a UID shared between the
+// email-attached .ics and the download never shows two different SUMMARY
+// values after a calendar client merges them. Coach's Google Calendar sync
+// uses its own buildSummary() per ADR 027 — see googleCalendarSync.ts.
+export function formatLessonSummary(names: readonly string[]): string {
+  const base = "Swim lesson with Coach Jason";
+  const cleaned = names.map((name) => name.trim()).filter((name) => name.length > 0);
+  if (cleaned.length === 0) return base;
+  return `${base} (${cleaned.join(", ")})`;
+}
+
+// ── Internals ────────────────────────────────────────────────────────────
+
+interface AssembleOptions {
+  method: IcsBuildMethod;
+  events: IcsEvent[];
+  now: Date;
+}
+
+function assembleCalendar(opts: AssembleOptions): string {
+  const { method, events, now } = opts;
+  const dtstamp = formatUtc(now);
+  const status = method === "CANCEL" ? "CANCELLED" : "CONFIRMED";
+  const organizer = `ORGANIZER;CN=Axiom Aquatics:MAILTO:${ICS_ORGANIZER_EMAIL}`;
+
+  const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Axiom Aquatics//Booking//EN",
     "CALSCALE:GREGORIAN",
     `METHOD:${method}`,
-    "BEGIN:VEVENT",
-    `UID:${uid}`,
-    `SEQUENCE:${sequence}`,
-    `DTSTAMP:${dtstamp}`,
-    `DTSTART:${dtstart}`,
-    `DTEND:${dtend}`,
-    `SUMMARY:${escapeIcs(summary)}`,
-    `LOCATION:${escapeIcs(location)}`,
-    `DESCRIPTION:${escapeIcs(description)}`,
-    `STATUS:${status}`,
-    `ORGANIZER;CN=Axiom Aquatics:MAILTO:${ICS_ORGANIZER_EMAIL}`,
-    "END:VEVENT",
-    "END:VCALENDAR",
   ];
+  for (const event of events) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${event.uid}`,
+      `SEQUENCE:${event.sequence}`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART:${formatUtc(new Date(event.startsAtUtc))}`,
+      `DTEND:${formatUtc(new Date(event.endsAtUtc))}`,
+      `SUMMARY:${escapeIcs(event.summary)}`,
+      `LOCATION:${escapeIcs(event.location)}`,
+      `DESCRIPTION:${escapeIcs(event.description)}`,
+      `STATUS:${status}`,
+      organizer,
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
 
-  const filename =
-    method === "CANCEL" ? "cancel.ics" : method === "PUBLISH" ? "lesson.ics" : "invite.ics";
+  return lines.map(foldLine).join("\r\n") + "\r\n";
+}
 
-  return {
-    body: lines.join("\r\n") + "\r\n",
-    uid,
-    filename,
-  };
+// RFC 5545 §3.1 "content line" folding. Lines longer than 75 octets
+// (UTF-8 bytes, not characters) are split on an octet boundary and the
+// continuation starts with a single leading space. We fold on exact byte
+// counts so a multi-byte character cannot be split across the boundary.
+export function foldLine(line: string): string {
+  const MAX = 75;
+  const bytes = Buffer.from(line, "utf8");
+  if (bytes.length <= MAX) return line;
+
+  const pieces: string[] = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    const remaining = bytes.length - offset;
+    // After the first piece every continuation is " " + MAX-1 content
+    // bytes, so the on-wire line is exactly MAX octets including the
+    // leading space.
+    const take = pieces.length === 0 ? Math.min(MAX, remaining) : Math.min(MAX - 1, remaining);
+    // Walk back to a UTF-8 code-point boundary: a continuation byte has
+    // 10xxxxxx (0x80-0xBF). Never slice mid-character.
+    let end = offset + take;
+    while (end > offset && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) {
+      end--;
+    }
+    const slice = bytes.subarray(offset, end).toString("utf8");
+    pieces.push(pieces.length === 0 ? slice : ` ${slice}`);
+    offset = end;
+  }
+  return pieces.join("\r\n");
 }
 
 // RFC 5545 TEXT escape: backslash, newline, comma, semicolon. No colons —
@@ -117,30 +228,8 @@ function formatUtc(date: Date): string {
   return `${year}${month}${day}T${hour}${minute}${second}Z`;
 }
 
-// Unified lesson summary used across the parent email .ics builders and the
-// on-page "Add to calendar" download. Shared so a UID shared between the
-// email-attached .ics and the download never shows two different SUMMARY
-// values after a calendar client merges them. Coach's Google Calendar sync
-// uses its own buildSummary() per ADR 027 — see googleCalendarSync.ts.
-//
-// Empty / whitespace names are filtered before the paren list is composed
-// so the title never renders a trailing "()". Swimmers with legitimate
-// first names always clear the trim; the guard only kicks in if the
-// outbox payload (or a bad test fixture) handed us a blank.
-export function formatLessonSummary(names: readonly string[]): string {
-  const base = "Swim lesson with Coach Jason";
-  const cleaned = names.map((name) => name.trim()).filter((name) => name.length > 0);
-  if (cleaned.length === 0) return base;
-  return `${base} (${cleaned.join(", ")})`;
-}
-
-function formatLocation(payload: IcsLessonInput): string {
-  const { location } = payload;
-  // docs/plans/pool-delete.md: a deleted home pool is retained as a
-  // scrubbed stub (address + city + state + zip emptied, name kept).
-  // Render just the name for the calendar LOCATION field so the stub
-  // doesn't surface an empty "Pool, , , CA " line in an attendee's
-  // calendar app. Empty address is the whole signal we need.
-  if (!location.address) return location.name;
-  return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
+function filenameFor(method: IcsBuildMethod, multi: boolean): string {
+  if (method === "CANCEL") return multi ? "lessons-canceled.ics" : "cancel.ics";
+  if (method === "PUBLISH") return multi ? "lessons.ics" : "lesson.ics";
+  return multi ? "lessons.ics" : "invite.ics";
 }

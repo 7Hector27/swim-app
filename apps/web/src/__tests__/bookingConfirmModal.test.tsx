@@ -80,6 +80,22 @@ describe("BookingConfirmDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "View lesson", hidden: true }));
     expect(mockPush).toHaveBeenCalledWith("/dashboard/lessons/lesson-123");
   });
+
+  it("shows Add to calendar for approved lessons", () => {
+    render(<BookingConfirmDialog lesson={baseLesson} />);
+    const link = screen.getByRole("link", { name: /Add to calendar/i, hidden: true });
+    expect(link.getAttribute("href")).toBe("/api/lessons/lesson-123/calendar.ics");
+    expect(screen.queryByTestId("booking-confirm-pending-calendar-note")).toBeNull();
+  });
+
+  it("hides Add to calendar and shows the pending note for pending lessons", () => {
+    const lesson = { ...baseLesson, status: "pending" as const };
+    render(<BookingConfirmDialog lesson={lesson} />);
+    expect(screen.queryByRole("link", { name: /Add to calendar/i, hidden: true })).toBeNull();
+    expect(
+      screen.getByTestId("booking-confirm-pending-calendar-note").textContent,
+    ).toMatch(/calendar invite by email once Jason confirms/i);
+  });
 });
 
 // Generic variant: rendered when the booking succeeded but the follow-up

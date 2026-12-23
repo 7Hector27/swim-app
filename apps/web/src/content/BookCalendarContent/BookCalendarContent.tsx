@@ -266,6 +266,7 @@ export default function BookCalendarContent({
   const [success, setSuccess] = useState<{
     confirmedCount: number;
     pendingCount: number;
+    calendarToken: string | null;
     lessons: {
       startsAt: string;
       durationMinutes: LessonDurationMinutes;
@@ -1426,6 +1427,7 @@ export default function BookCalendarContent({
     setSuccess({
       confirmedCount: data.confirmedCount,
       pendingCount: data.pendingCount,
+      calendarToken: data.calendarToken,
       lessons,
     });
   }

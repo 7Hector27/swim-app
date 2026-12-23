@@ -87,6 +87,11 @@ interface SubmittedLesson {
 interface SuccessView {
   confirmedCount: number;
   pendingCount: number;
+  // Signed token that scopes the "Add all to calendar" button to the
+  // confirmed lessons on this booking (null when nothing confirmed).
+  // Lives in the server response so the same code path works for emails
+  // and the on-screen modal.
+  calendarToken: string | null;
   lessons: SubmittedLesson[];
 }
 
@@ -632,6 +637,16 @@ function SuccessContent({
 }) {
   const confirmed = success.lessons.filter((lesson) => lesson.status === "approved");
   const pending = success.lessons.filter((lesson) => lesson.status === "pending");
+  const calendarButtonLabel = success.confirmedCount === 1 ? "Add to calendar" : "Add all to calendar";
+  const showCalendarButton = success.calendarToken !== null && success.confirmedCount > 0;
+  const calendarHref =
+    success.calendarToken !== null
+      ? `/calendar/${encodeURIComponent(success.calendarToken)}`
+      : null;
+  // Partial-pending copy: when some lessons were auto-approved and some
+  // are waiting for Jason, name both counts so the parent sees exactly
+  // what the "Add" button covers.
+  const hasMixedStatus = success.confirmedCount > 0 && success.pendingCount > 0;
 
   return (
     <section aria-label="Lessons booked" data-testid="batch-success" className="flex flex-col gap-5">
@@ -646,7 +661,11 @@ function SuccessContent({
               : `${success.confirmedCount} confirmed, ${success.pendingCount} waiting.`}
         </h3>
         <p className="text-sm text-text-secondary mt-1">
-          A summary email is on its way with calendar invites for the confirmed lessons.
+          {success.confirmedCount === 0
+            ? "You will get a calendar invite by email once Jason confirms."
+            : hasMixedStatus
+              ? `A summary email is on its way. The ${success.confirmedCount} confirmed ${success.confirmedCount === 1 ? "lesson" : "lessons"} can be added to your calendar now; the ${success.pendingCount} waiting ${success.pendingCount === 1 ? "lesson" : "lessons"} will come through once Jason confirms.`
+              : "A summary email is on its way with calendar invites."}
         </p>
       </div>
 
@@ -684,10 +703,27 @@ function SuccessContent({
       )}
 
       <div className="flex flex-col gap-2">
+        {showCalendarButton && calendarHref !== null && (
+          <a
+            href={calendarHref}
+            data-testid="batch-success-add-to-calendar"
+            className="min-h-[52px] px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm flex items-center justify-center gap-2 transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none"
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3" y="4" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M7 2v4M13 2v4M3 9h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            {calendarButtonLabel}
+          </a>
+        )}
         <button
           type="button"
           onClick={onBackToCalendar}
-          className="min-h-[52px] px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none"
+          className={
+            showCalendarButton
+              ? "min-h-[52px] px-5 rounded-button border border-border text-text font-semibold text-sm hover:bg-surface-soft transition-colors duration-150 active:scale-[0.97] motion-reduce:transform-none"
+              : "min-h-[52px] px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none"
+          }
         >
           Back to calendar
         </button>

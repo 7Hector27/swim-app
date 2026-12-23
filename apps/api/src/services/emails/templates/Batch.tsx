@@ -3,7 +3,7 @@
 // the body renders two or three per-lesson sublists depending on the
 // snapshotted status of each lesson. See ADR 030.
 
-import { Heading, Section, Text } from "@react-email/components";
+import { Heading, Row, Section, Text } from "@react-email/components";
 import { LESSON_TIME_ZONE } from "../format";
 import type { BatchEmailEvent, BatchEmailLesson, BatchEmailPayload } from "../batchTypes";
 import EmailLayout from "./shared/EmailLayout";
@@ -97,8 +97,55 @@ export default function Batch({
         </Text>
       )}
 
-      <CtaButton href={deepLink} label="View your lessons" />
+      {renderCtas({
+        siteUrl,
+        deepLink,
+        calendarToken: payload.calendarToken ?? null,
+        confirmedCount: approvedLessons.length,
+        event,
+      })}
     </EmailLayout>
+  );
+}
+
+interface CtaInput {
+  siteUrl: string;
+  deepLink: string;
+  calendarToken: string | null;
+  confirmedCount: number;
+  event: BatchEmailEvent;
+}
+
+// The primary CTA is "Add all to calendar" whenever we have at least one
+// confirmed lesson plus a token; everything else falls back to the
+// pre-existing "View your lessons" button. Cancel emails keep the old
+// shape — nothing to add there.
+function renderCtas(input: CtaInput) {
+  const { siteUrl, deepLink, calendarToken, confirmedCount, event } = input;
+  if (event === "batch_canceled" || calendarToken === null || confirmedCount === 0) {
+    return <CtaButton href={deepLink} label="View your lessons" />;
+  }
+  const calendarHref = `${siteUrl.replace(/\/+$/, "")}/calendar/${encodeURIComponent(calendarToken)}`;
+  const label = confirmedCount === 1 ? "Add to calendar" : "Add all to calendar";
+  return (
+    <>
+      <CtaButton href={calendarHref} label={label} />
+      <Section style={{ textAlign: "center" as const, margin: "4px 0 8px" }}>
+        <Row>
+          <a
+            href={deepLink}
+            style={{
+              color: emailTheme.color.text,
+              fontSize: "14px",
+              fontWeight: 600,
+              textDecoration: "underline",
+            }}
+          >
+            View your lessons
+          </a>
+        </Row>
+      </Section>
+    </>
   );
 }
 
