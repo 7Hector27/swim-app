@@ -610,12 +610,12 @@ function isCategoryEnabled(
       // it off platform before cash balance invariants hold again.
       return true;
     case "parent_pool_added":
-      // ADR 044. Temporary default until commit 3 of the pool-requests
-      // plan threads the dedicated `poolApprovalEnabled` preference
-      // into this switch. Treat as always-on so the push dispatch
-      // path matches the DB enqueue path that's been shipping since
-      // 044 landed.
-      return true;
+      // ADR 044. Honors the dedicated per-coach toggle. Defaults true
+      // at the DB level so existing coaches start opted in; flipping
+      // it off silences the push while the bell row still lands in
+      // the dashboard's Pool requests card (which is the always-on
+      // source of truth per the pool-requests plan).
+      return prefs.poolApprovalEnabled;
   }
 }
 

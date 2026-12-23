@@ -91,8 +91,8 @@ Updated as commits land.
 | Step | Commit | Status |
 |---|---|---|
 | 1. Shared enum fix (parent_pool_added) | 7813814 | committed |
-| 2. DB column + preferences shape | pending commit | in review |
-| 3. Push mapping | — | pending |
+| 2. DB column + preferences shape | ab99a98 | committed |
+| 3. Push mapping | pending commit | in review |
 | 4. Pending endpoint + shared response schema | — | pending |
 | 5. Stats rollup | — | pending |
 | 7. PoolRequestsCard | — | pending (turn 2) |
