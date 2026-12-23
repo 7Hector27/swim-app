@@ -19,10 +19,12 @@
 //     index on (household_id) WHERE is_default_home_pool AND is_active)
 
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ApproveParentHomePoolBody,
+  CoachPendingHomePool,
+  CoachPendingHomePoolsResponse,
   CreateHomePoolBody,
   HomePoolHideBlockedLesson,
   LessonLocation,
@@ -34,6 +36,8 @@ import {
   CreateHomePoolBodySchema,
   PatchHomePoolBodySchema,
   RejectParentHomePoolBodySchema,
+  resolveDefaultPool,
+  todayLA,
 } from "@swim-app/shared";
 import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHomePoolDecidedOutbox";
 import { getEnv } from "../lib/env";
@@ -44,6 +48,9 @@ import {
   lessonLocations,
   lessons,
   lessonSwimmers,
+  poolClosures,
+  poolClosuresYearly,
+  poolDriveTimes,
   swimmers,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
@@ -84,6 +91,164 @@ async function requireHouseholdExists(householdId: string): Promise<boolean> {
     .limit(1);
   return rows.length > 0;
 }
+
+// GET /coach/home-pools/pending — dashboard-wide list of pending home
+// pools across every household. Each item carries the household name,
+// pool name + short address, and a pre-resolved drive time from the
+// coach's default shared pool for today LA. The default pool is the
+// first open shared pool today, resolved via the shared helper against
+// one-off + yearly closures. `driveMinutes` is null when the stored
+// matrix row is missing OR the pool's own `driveTimeFailedAt` is set
+// OR no shared pool survives today's closures — the coach dashboard
+// renders "Drive time unavailable" in all three cases.
+coachHomePoolsRouter.get(
+  "/home-pools/pending",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    // Shared pools alone: home pools never route the "default pool"
+    // fallback, and the dashboard copy says "from Jason's default
+    // shared pool". Keep home pools out of the resolver input.
+    const sharedPools = await db
+      .select({
+        id: lessonLocations.id,
+        name: lessonLocations.name,
+        isActive: lessonLocations.isActive,
+        priority: lessonLocations.priority,
+        createdAt: lessonLocations.createdAt,
+      })
+      .from(lessonLocations)
+      .where(
+        and(
+          isNull(lessonLocations.householdId),
+          eq(lessonLocations.isActive, true),
+        ),
+      );
+
+    const [oneOffClosureRows, yearlyClosureRows, pendingRows] = await Promise.all([
+      db
+        .select({
+          locationId: poolClosures.locationId,
+          startDate: poolClosures.startDate,
+          endDate: poolClosures.endDate,
+        })
+        .from(poolClosures)
+        .innerJoin(
+          lessonLocations,
+          eq(lessonLocations.id, poolClosures.locationId),
+        )
+        .where(
+          and(
+            isNull(lessonLocations.householdId),
+            eq(lessonLocations.isActive, true),
+          ),
+        ),
+      db
+        .select({
+          locationId: poolClosuresYearly.locationId,
+          startMonth: poolClosuresYearly.startMonth,
+          startDay: poolClosuresYearly.startDay,
+          endMonth: poolClosuresYearly.endMonth,
+          endDay: poolClosuresYearly.endDay,
+        })
+        .from(poolClosuresYearly)
+        .innerJoin(
+          lessonLocations,
+          eq(lessonLocations.id, poolClosuresYearly.locationId),
+        )
+        .where(
+          and(
+            isNull(lessonLocations.householdId),
+            eq(lessonLocations.isActive, true),
+          ),
+        ),
+      db
+        .select({
+          poolId: lessonLocations.id,
+          poolName: lessonLocations.name,
+          address: lessonLocations.address,
+          city: lessonLocations.city,
+          householdId: lessonLocations.householdId,
+          householdName: households.name,
+          createdAt: lessonLocations.createdAt,
+          driveTimeFailedAt: lessonLocations.driveTimeFailedAt,
+        })
+        .from(lessonLocations)
+        .innerJoin(households, eq(households.id, lessonLocations.householdId))
+        .where(
+          and(
+            isNotNull(lessonLocations.householdId),
+            eq(lessonLocations.isActive, true),
+            eq(lessonLocations.approvalStatus, "pending"),
+          ),
+        )
+        .orderBy(asc(lessonLocations.createdAt)),
+    ]);
+
+    const today = todayLA();
+    const defaultSharedPoolId = resolveDefaultPool({
+      pools: sharedPools.map((pool) => ({
+        id: pool.id,
+        isActive: pool.isActive,
+        isHomePool: false,
+        isDefaultHomePool: false,
+        priority: pool.priority,
+        createdAt: pool.createdAt.toISOString(),
+      })),
+      oneOffClosures: oneOffClosureRows,
+      yearlyClosures: yearlyClosureRows,
+      forDateLA: today,
+    });
+    const defaultSharedPool =
+      defaultSharedPoolId === null
+        ? null
+        : (sharedPools.find((pool) => pool.id === defaultSharedPoolId) ?? null);
+
+    // Drive-time matrix lookup: one SELECT for every pending pool paired
+    // with the resolved default. Skipped when no default survives today's
+    // closures — every item will land with driveMinutes: null anyway.
+    const driveMinutesByPool = new Map<string, number>();
+    if (defaultSharedPool !== null && pendingRows.length > 0) {
+      const poolIds = pendingRows.map((row) => row.poolId);
+      const driveRows = await db
+        .select({
+          fromLocationId: poolDriveTimes.fromLocationId,
+          minutes: poolDriveTimes.minutes,
+        })
+        .from(poolDriveTimes)
+        .where(
+          and(
+            inArray(poolDriveTimes.fromLocationId, poolIds),
+            eq(poolDriveTimes.toLocationId, defaultSharedPool.id),
+          ),
+        );
+      for (const row of driveRows) {
+        driveMinutesByPool.set(row.fromLocationId, row.minutes);
+      }
+    }
+
+    const items: CoachPendingHomePool[] = pendingRows.map((row) => {
+      const minutes = driveMinutesByPool.get(row.poolId);
+      const driveTimeAvailable =
+        defaultSharedPool !== null &&
+        row.driveTimeFailedAt === null &&
+        minutes !== undefined;
+      return {
+        poolId: row.poolId,
+        poolName: row.poolName,
+        address: row.address,
+        city: row.city,
+        householdId: row.householdId!,
+        householdName: row.householdName,
+        createdAt: row.createdAt.toISOString(),
+        driveMinutes: driveTimeAvailable ? minutes! : null,
+        defaultSharedPoolName: driveTimeAvailable ? defaultSharedPool!.name : null,
+      };
+    });
+
+    const body: CoachPendingHomePoolsResponse = { items };
+    res.json(body);
+  }),
+);
 
 // GET /coach/households/:id/home-pools — all home pools (active + hidden) for
 // the family. Sorted by (is_active DESC, created_at ASC) so the live pools

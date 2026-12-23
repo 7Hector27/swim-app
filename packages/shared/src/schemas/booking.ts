@@ -142,6 +142,33 @@ export const RejectParentHomePoolBodySchema = z
   .strict();
 export type RejectParentHomePoolBody = z.infer<typeof RejectParentHomePoolBodySchema>;
 
+// Dashboard-level list of pending home pools across all families. Each
+// item carries the household name, the pool's display address, and a
+// pre-resolved drive time from the coach's default shared pool for
+// today. `driveMinutes` is null when the drive-time matrix row is
+// missing OR the pool's own `driveTimeFailedAt` is set; the UI renders
+// "Drive time unavailable" in both cases. `defaultSharedPoolName` is
+// null when no shared pool is open today (one-off + yearly closures
+// knock them all out), which is also treated as "unavailable" by the
+// dashboard.
+export const CoachPendingHomePoolSchema = z.object({
+  poolId: z.string().uuid(),
+  poolName: z.string(),
+  address: z.string(),
+  city: z.string(),
+  householdId: z.string().uuid(),
+  householdName: z.string(),
+  createdAt: z.string().datetime({ offset: true }),
+  driveMinutes: z.number().int().nonnegative().nullable(),
+  defaultSharedPoolName: z.string().nullable(),
+});
+export type CoachPendingHomePool = z.infer<typeof CoachPendingHomePoolSchema>;
+
+export const CoachPendingHomePoolsResponseSchema = z.object({
+  items: z.array(CoachPendingHomePoolSchema),
+});
+export type CoachPendingHomePoolsResponse = z.infer<typeof CoachPendingHomePoolsResponseSchema>;
+
 export const CreateLocationBodySchema = z.object({
   name: z.string().min(1),
   address: z.string().min(1),
