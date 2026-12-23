@@ -2024,6 +2024,10 @@ export const coachNotificationPreferences = pgTable(
     bookingRequestEmailBackupEnabled: boolean("booking_request_email_backup_enabled").notNull().default(true),
     requestExpiringSoonEnabled: boolean("request_expiring_soon_enabled").notNull().default(true),
     parentChangeEnabled: boolean("parent_change_enabled").notNull().default(true),
+    // ADR 044 / docs/plans/pool-requests.md. Controls both the push
+    // dispatch for parent_pool_added notifications and the bell row's
+    // "is quiet"able state. Defaults true so coaches start opted in.
+    poolApprovalEnabled: boolean("pool_approval_enabled").notNull().default(true),
     // 'off' | 'summary' | 'immediate'. 'summary' is the default — auto-
     // approved rows roll into the daily summary count rather than firing
     // immediately. calendar_disconnected has no toggle; it is always on.

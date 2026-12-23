@@ -1,0 +1,1 @@
+ALTER TABLE "coach_notification_preferences" ADD COLUMN "pool_approval_enabled" boolean DEFAULT true NOT NULL;

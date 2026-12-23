@@ -471,6 +471,7 @@ interface PreferencesLike {
   bookingRequestEmailBackupEnabled: boolean;
   requestExpiringSoonEnabled: boolean;
   parentChangeEnabled: boolean;
+  poolApprovalEnabled: boolean;
   autoApprovedMode: "off" | "summary" | "immediate";
   dailySummaryEnabled: boolean;
   dailySummaryTimeLocal: string;
@@ -486,6 +487,7 @@ function toPreferencesResponse(row: PreferencesLike): CoachNotificationPreferenc
     bookingRequestEmailBackupEnabled: row.bookingRequestEmailBackupEnabled,
     requestExpiringSoonEnabled: row.requestExpiringSoonEnabled,
     parentChangeEnabled: row.parentChangeEnabled,
+    poolApprovalEnabled: row.poolApprovalEnabled,
     autoApprovedMode: row.autoApprovedMode,
     dailySummaryEnabled: row.dailySummaryEnabled,
     dailySummaryTimeLocal: row.dailySummaryTimeLocal,

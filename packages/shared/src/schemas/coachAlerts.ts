@@ -155,6 +155,10 @@ export const CoachNotificationPreferencesSchema = z.object({
   bookingRequestEmailBackupEnabled: z.boolean(),
   requestExpiringSoonEnabled: z.boolean(),
   parentChangeEnabled: z.boolean(),
+  // ADR 044. Controls push dispatch for parent_pool_added rows. Mirrors
+  // the server-side default (true) so the Preferences form lands on
+  // "opted in" for coaches who haven't customized yet.
+  poolApprovalEnabled: z.boolean(),
   autoApprovedMode: AutoApprovedModeSchema,
   dailySummaryEnabled: z.boolean(),
   dailySummaryTimeLocal: WallTimeSchema,

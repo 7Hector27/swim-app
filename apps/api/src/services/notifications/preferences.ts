@@ -18,6 +18,7 @@ export interface CoachNotificationPreferencesRow {
   bookingRequestEmailBackupEnabled: boolean;
   requestExpiringSoonEnabled: boolean;
   parentChangeEnabled: boolean;
+  poolApprovalEnabled: boolean;
   autoApprovedMode: "off" | "summary" | "immediate";
   dailySummaryEnabled: boolean;
   dailySummaryTimeLocal: string;
@@ -80,6 +81,7 @@ export async function readCoachNotificationPreferences(
     bookingRequestEmailBackupEnabled: true,
     requestExpiringSoonEnabled: true,
     parentChangeEnabled: true,
+    poolApprovalEnabled: true,
     autoApprovedMode: "summary",
     dailySummaryEnabled: true,
     dailySummaryTimeLocal: "08:00:00",
@@ -114,6 +116,7 @@ function mapRow(
     bookingRequestEmailBackupEnabled: row.bookingRequestEmailBackupEnabled,
     requestExpiringSoonEnabled: row.requestExpiringSoonEnabled,
     parentChangeEnabled: row.parentChangeEnabled,
+    poolApprovalEnabled: row.poolApprovalEnabled,
     autoApprovedMode: row.autoApprovedMode as "off" | "summary" | "immediate",
     dailySummaryEnabled: row.dailySummaryEnabled,
     dailySummaryTimeLocal: row.dailySummaryTimeLocal,
