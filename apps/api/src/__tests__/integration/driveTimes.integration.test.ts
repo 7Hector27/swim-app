@@ -305,6 +305,86 @@ describe("Parent POST /households/me/home-pools", () => {
     }
   });
 
+  it("GET /coach/notifications renders a parent_pool_added row without crashing the list", async () => {
+    // Regression: the writer used to omit `kind` from the payload, so
+    // renderPushBody fell through its switch and `rendered.body` threw,
+    // returning 500 and surfacing "Could not load notifications" in
+    // the bell. The payload now includes kind + listTitle, and the
+    // list handler also wraps each row in a try/catch so any future
+    // shape drift can't tank the whole response.
+    //
+    // Test setup note: the writer picks "any coach" (LIMIT 1 unordered)
+    // and the integration DB has multiple coach profiles (seed + each
+    // suite's test coach). To make the HTTP GET as THIS test's coach
+    // see the row the real POST wrote, reassign the bell's profile_id
+    // to the test coach after the insert. The payload / category /
+    // clickUrl — the fields under regression — are untouched.
+    __setFakeDriveTimeMatrixFailure({
+      ok: false,
+      failure: { reason: "timeout", detail: "test" },
+    });
+    try {
+      const create = await request(app)
+        .post("/households/me/home-pools")
+        .set("Authorization", `Bearer ${familyB.accessToken}`)
+        .send({
+          name: "Bell-crash pool",
+          address: "7 Crash Ln",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+        });
+      expect(create.status).toBe(201);
+      const poolId = create.body.pool.id as string;
+
+      // Find the bell the writer created and reassign it to the test
+      // coach so the HTTP GET as this coach can see it.
+      const rows = await adminDb()
+        .select()
+        .from(coachNotifications)
+        .where(eq(coachNotifications.category, "parent_pool_added"));
+      const inserted = rows.find((row) => {
+        const payload = row.payload as { poolId?: string } | null;
+        return payload?.poolId === poolId;
+      });
+      expect(inserted).toBeDefined();
+      // Writer sanity: the row has the fields the renderer needs.
+      const writtenPayload = inserted!.payload as Record<string, unknown>;
+      expect(writtenPayload.kind).toBe("parent_pool_added");
+      expect(typeof writtenPayload.listTitle).toBe("string");
+
+      await adminDb()
+        .update(coachNotifications)
+        .set({ profileId: coach.userId })
+        .where(eq(coachNotifications.id, inserted!.id));
+
+      const list = await request(app)
+        .get("/coach/notifications")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(list.status).toBe(200);
+      const match = (list.body.items as Array<{
+        category: string;
+        title: string;
+        body: string;
+        clickUrl: string;
+        scrubbed: boolean;
+      }>).find(
+        (item) =>
+          item.category === "parent_pool_added" &&
+          item.clickUrl === `/coach/families/${familyB.householdId}`,
+      );
+      expect(match).toBeDefined();
+      expect(match!.scrubbed).toBe(false);
+      // listTitle from the payload wins over renderPushBody's title; the
+      // body still comes from renderPushBody. "drive time unavailable"
+      // mirrors the matrix-failure path the test forces above.
+      expect(match!.title).toMatch(/home pool needs approval/i);
+      expect(match!.body).toMatch(/drive time unavailable/i);
+    } finally {
+      __setFakeDriveTimeMatrixFailure(null);
+    }
+  });
+
   it("returns 422 and inserts nothing when Google reports no route to the address", async () => {
     // Force every outbound cell to be unroutable, mirroring Google's
     // ROUTE_NOT_FOUND response.

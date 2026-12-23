@@ -108,6 +108,21 @@ Not in scope here:
 
 Updated as commits land.
 
+### Follow-up: bell list 500 on parent_pool_added rows
+
+The parentHomePools writer was omitting `kind` and `listTitle` from
+the inserted payload, so `renderPushBody`'s exhaustive switch fell
+through and the subsequent `rendered.body` access threw. The GET
+responded 500 and the client showed "Could not load notifications."
+Fixed by aligning the writer with `ParentPoolAddedPayload` (kind +
+listTitle on both the POST and the pending-address-edit PATCH), and
+by isolating each row with a try/catch so one bad row renders as a
+scrubbed-style fallback instead of 500-ing the whole list.
+Integration test added in driveTimes suite: real parent POST →
+reassign bell to the test coach → GET /coach/notifications returns
+200 with the row rendered through renderPushBody.
+
+
 | Step | Commit | Status |
 |---|---|---|
 | 1. Shared enum fix (parent_pool_added) | 7813814 | committed |
@@ -115,8 +130,8 @@ Updated as commits land.
 | 3. Push mapping | d4ab60f | committed |
 | 4. Pending endpoint + shared response schema | 07c433c | committed |
 | 5. Stats rollup | 05dac65 | committed |
-| A. Mark bell read on approve/reject | pending commit | in review |
-| B. Stat tile links to requests section | — | pending (turn 2) |
-| 7. PoolRequestsCard (hide when empty) | — | pending (turn 2) |
-| 8. Bell renderer | — | pending (turn 2) |
-| 9. Preferences toggle | — | pending (turn 2) |
+| A. Mark bell read on approve/reject | a5e7772 | committed |
+| B. Stat tile links to requests section | pending UI review | in review |
+| 7. PoolRequestsCard (hide when empty) | pending UI review | in review |
+| 8. Bell renderer | 7813814 (turn 1) | committed |
+| 9. Preferences toggle | pending UI review | in review |

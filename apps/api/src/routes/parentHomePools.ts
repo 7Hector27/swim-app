@@ -325,7 +325,18 @@ parentHomePoolsRouter.post(
           profileId: coach.id,
           category: "parent_pool_added",
           urgency: "standard",
+          // Shape matches ParentPoolAddedPayload in
+          // apps/api/src/services/notifications/types.ts. `kind` drives
+          // renderPushBody's switch; `listTitle` is the short label the
+          // bell list prefers over the push title. Missing either one
+          // tanks the whole GET /coach/notifications parse — hence the
+          // explicit fields.
           payload: {
+            kind: "parent_pool_added",
+            listTitle:
+              notificationStatus === "auto_approved"
+                ? "Home pool approved"
+                : "Home pool needs approval",
             householdId,
             poolId: newPoolId,
             poolName: body.name,
@@ -644,7 +655,13 @@ parentHomePoolsRouter.patch(
             profileId: coach.id,
             category: "parent_pool_added",
             urgency: "standard",
+            // Matches the POST path's shape (ParentPoolAddedPayload). The
+            // PATCH path only writes this row when the edit lands as
+            // pending, so listTitle is fixed to the "needs approval"
+            // voice.
             payload: {
+              kind: "parent_pool_added",
+              listTitle: "Home pool needs approval",
               householdId,
               poolId,
               poolName: rows[0]?.name ?? existing.name,

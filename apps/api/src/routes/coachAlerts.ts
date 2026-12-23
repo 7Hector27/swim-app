@@ -343,9 +343,47 @@ coachAlertsRouter.get(
       );
     const unreadCount = Number(unreadCountRows[0]?.count ?? 0);
 
-    const items: CoachNotificationListItem[] = pageRows.map((row) =>
-      buildListItem(row, prefs.lockScreenDetail),
-    );
+    // Isolate per-row failures. buildListItem walks the payload through
+    // renderPushBody, which exhaustive-switches on `payload.kind`; a row
+    // with a shape renderPushBody doesn't recognise would otherwise
+    // throw and crash the whole GET (the "Could not load notifications"
+    // failure mode the pool-requests plan caught). Falling back to a
+    // scrubbed-style item keeps the rest of the list on screen; the
+    // row itself still identifies its category via the fallback label,
+    // and the real failure is logged so we can backfill the bad row.
+    const items: CoachNotificationListItem[] = pageRows.map((row) => {
+      try {
+        return buildListItem(row, prefs.lockScreenDetail);
+      } catch (error) {
+        const payloadKeys =
+          row.payload !== null && typeof row.payload === "object"
+            ? Object.keys(row.payload as Record<string, unknown>)
+            : [];
+        req.log.error(
+          {
+            notificationId: row.id,
+            category: row.category,
+            payloadKeys,
+            errorName: error instanceof Error ? error.name : "unknown",
+            errorMessage: error instanceof Error ? error.message : String(error),
+          },
+          "coach-alerts bell list: row failed to render; falling back to scrubbed-style item",
+        );
+        return {
+          id: row.id,
+          category: row.category as CoachNotificationListItem["category"],
+          urgency: row.urgency as CoachNotificationListItem["urgency"],
+          title: categoryFallbackLabel(row.category),
+          body: `No longer available \u00b7 ${row.createdAt.toISOString().slice(0, 10)}`,
+          clickUrl: "",
+          createdAt: row.createdAt.toISOString(),
+          readAt: row.readAt?.toISOString() ?? null,
+          lessonId: row.lessonId,
+          batchId: row.batchId,
+          scrubbed: true,
+        };
+      }
+    });
 
     const body: CoachNotificationListResponse = { items, unreadCount, hasMore };
     res.json(CoachNotificationListResponseSchema.parse(body));
