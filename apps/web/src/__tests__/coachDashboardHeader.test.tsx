@@ -21,12 +21,22 @@ vi.mock("@/lib/api/coachSwimmers", () => ({
   fetchCoachSwimmers: vi.fn().mockResolvedValue({ ok: true, data: [] }),
 }));
 
+vi.mock("@/lib/api/coachHouseholds", () => ({
+  fetchCoachPendingHomePools: vi
+    .fn()
+    .mockResolvedValue({ ok: true, data: { items: [] } }),
+}));
+
 vi.mock("@/content/CoachDashboardContent/TodayScheduleCard", () => ({
   default: () => <div data-testid="today-schedule-card" />,
 }));
 
 vi.mock("@/content/CoachDashboardContent/BookingRequestsCard", () => ({
   default: () => <div data-testid="booking-requests-card" />,
+}));
+
+vi.mock("@/content/CoachDashboardContent/PoolRequestsCard", () => ({
+  default: () => <div data-testid="pool-requests-card-stub" />,
 }));
 
 vi.mock("@/content/CoachDashboardContent/SwimmersTable", () => ({
@@ -71,5 +81,21 @@ describe("CoachDashboardContent — header buttons removed", () => {
   it("does not render an Add swimmer button", async () => {
     await renderDashboard();
     expect(screen.queryByText("Add swimmer")).not.toBeInTheDocument();
+  });
+});
+
+describe("CoachDashboardContent — Requests to review stat tile", () => {
+  it("links the Requests to review tile to the sidebar scroll target", async () => {
+    const { container } = render(await CoachDashboardContent({ accessToken: "test-token" }));
+    const link = container.querySelector(
+      '[data-testid="coach-dashboard-requests-stat-link"]',
+    );
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute("href")).toBe("#coach-dashboard-requests");
+    const target = container.querySelector("#coach-dashboard-requests");
+    expect(target).not.toBeNull();
+    // The target region hosts both cards.
+    expect(target?.querySelector('[data-testid="booking-requests-card"]')).not.toBeNull();
+    expect(target?.querySelector('[data-testid="pool-requests-card-stub"]')).not.toBeNull();
   });
 });

@@ -18,6 +18,7 @@ const defaultPrefs = {
   bookingRequestEmailBackupEnabled: true,
   requestExpiringSoonEnabled: true,
   parentChangeEnabled: true,
+  poolApprovalEnabled: true,
   autoApprovedMode: "summary" as const,
   dailySummaryEnabled: true,
   dailySummaryTimeLocal: "08:00:00",
@@ -70,6 +71,19 @@ describe("PreferencesForm", () => {
     fireEvent.change(timeField, { target: { value: "22:30" } });
     await waitFor(() =>
       expect(mockPatch).toHaveBeenCalledWith({ quietHoursStartLocal: "22:30" }),
+    );
+  });
+
+  it("toggles the Home pool approval requests preference and persists poolApprovalEnabled", async () => {
+    render(<PreferencesForm />);
+    const label = await screen.findByText(/home pool approval requests/i);
+    const row = label.closest("label");
+    expect(row).not.toBeNull();
+    const checkbox = row!.querySelector("input[type=checkbox]") as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    await waitFor(() =>
+      expect(mockPatch).toHaveBeenCalledWith({ poolApprovalEnabled: false }),
     );
   });
 

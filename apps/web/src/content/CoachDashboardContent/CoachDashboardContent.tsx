@@ -2,9 +2,11 @@ import type { CoachSwimmer } from "@swim-app/shared";
 import { todayLA } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
+import { fetchCoachPendingHomePools } from "@/lib/api/coachHouseholds";
 import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
 import { coachGetPendingLessons, fetchCoachSchedule, fetchCoachStats } from "@/lib/api/lessons";
 import BookingRequestsCard from "./BookingRequestsCard";
+import PoolRequestsCard from "./PoolRequestsCard";
 import SwimmersTable from "./SwimmersTable";
 import TodayScheduleCard from "./TodayScheduleCard";
 
@@ -14,11 +16,18 @@ interface Props {
 
 export default async function CoachDashboardContent({ accessToken }: Props) {
   const today = todayLA();
-  const [swimmersResult, pendingLessonsResult, scheduleItemsResult, statsResult] = await Promise.all([
+  const [
+    swimmersResult,
+    pendingLessonsResult,
+    scheduleItemsResult,
+    statsResult,
+    pendingPoolsResult,
+  ] = await Promise.all([
     fetchCoachSwimmers(accessToken),
     coachGetPendingLessons(accessToken),
     fetchCoachSchedule(accessToken, today),
     fetchCoachStats(accessToken),
+    fetchCoachPendingHomePools(accessToken),
   ]);
 
   // Dashboard is a hub — every card is secondary. A roster outage must not
@@ -35,6 +44,10 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
     : { ok: false as const };
   const scheduleSection = scheduleItemsResult.ok
     ? { ok: true as const, data: scheduleItemsResult.data }
+    : { ok: false as const };
+  const pendingPools = pendingPoolsResult.ok ? pendingPoolsResult.data.items : [];
+  const pendingPoolsSection = pendingPoolsResult.ok
+    ? { ok: true as const, data: pendingPoolsResult.data.items }
     : { ok: false as const };
 
   const dateLabel = new Intl.DateTimeFormat("en-US", {
@@ -64,7 +77,12 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
           {/* Stat cards */}
           <div className="grid grid-cols-2 tablet:grid-cols-4 gap-4 mb-8">
             <StatCard label="Lessons today" value={formatStat(stats?.lessonsToday)} />
-            <StatCard label="Requests to review" value={formatStat(stats?.pendingRequests)} accent />
+            <StatCard
+              label="Requests to review"
+              value={formatStat(stats?.pendingRequests)}
+              accent
+              href="#coach-dashboard-requests"
+            />
             <StatCard label="Active swimmers" value={formatStat(stats?.activeSwimmers)} />
             <StatCard label="Lessons this week" value={formatStat(stats?.lessonsThisWeek)} />
           </div>
@@ -97,9 +115,15 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
               )}
             </div>
 
-            {/* Sidebar */}
-            <div className="w-full tablet:w-[272px] desktop:w-[300px] flex-shrink-0 flex flex-col gap-4">
+            {/* Sidebar — scroll target for the Requests to review stat tile.
+                Groups the Booking requests and Pool requests cards so one
+                anchor serves both surfaces. */}
+            <div
+              id="coach-dashboard-requests"
+              className="w-full tablet:w-[272px] desktop:w-[300px] flex-shrink-0 flex flex-col gap-4 scroll-mt-[calc(var(--header-height)+1rem)]"
+            >
               <BookingRequestsCard initialLessons={pendingLessons} initialResult={pendingLessonsSection} />
+              <PoolRequestsCard initialItems={pendingPools} initialResult={pendingPoolsSection} />
             </div>
           </div>
         </div>
@@ -118,21 +142,39 @@ function StatCard({
   label,
   value,
   accent = false,
+  href,
 }: {
   label: string;
   value: string;
   accent?: boolean;
+  // When present the card renders as an anchor that scrolls to the
+  // in-page target. Used by the "Requests to review" tile to jump to
+  // the booking + pool requests cards.
+  href?: string;
 }) {
-  return (
-    <div className="rounded-card border border-border p-5">
+  const content = (
+    <>
       <p className="text-[10px] font-semibold text-text-secondary uppercase tracking-widest mb-2">
         {label}
       </p>
       <p className={`text-4xl font-heading ${accent ? "text-accent" : "text-heading"}`}>
         {value}
       </p>
-    </div>
+    </>
   );
+  const base = "block rounded-card border border-border p-5";
+  if (href) {
+    return (
+      <a
+        href={href}
+        data-testid="coach-dashboard-requests-stat-link"
+        className={`${base} transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]`}
+      >
+        {content}
+      </a>
+    );
+  }
+  return <div className={base}>{content}</div>;
 }
 
 function SwimmersSection({ swimmers }: { swimmers: CoachSwimmer[] }) {

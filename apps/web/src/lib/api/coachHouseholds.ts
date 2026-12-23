@@ -5,15 +5,19 @@ import {
   CashOutResponseSchema,
   CashRefundNeedsAttentionResponseSchema,
   CoachAdjustBalanceResponseSchema,
+  CoachFamilyHomePoolSchema,
   CoachHouseholdBalanceListResponseSchema,
   CoachHouseholdBalanceSummaryResponseSchema,
   CoachLegacyHoursImportResponseSchema,
+  CoachPendingHomePoolsResponseSchema,
   CoachSwimmerSchema,
   HomePoolHideBlockedBodySchema,
   HouseholdBillingSummarySchema,
   LessonLocationSchema,
   NeedsManualRefundListResponseSchema,
   type ApproveParentHomePoolBody,
+  type CoachFamilyHomePool,
+  type CoachPendingHomePoolsResponse,
   type BalanceHistoryResponse,
   type BalanceResponse,
   type CashOutBreakdown,
@@ -39,6 +43,36 @@ import {
 } from "@swim-app/shared";
 
 import { loadError, loadOk, type LoadResult } from "@/lib/loadResult";
+
+export async function fetchCoachPendingHomePools(
+  accessToken: string,
+): Promise<LoadResult<CoachPendingHomePoolsResponse>> {
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/home-pools/pending`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) {
+      console.warn(`fetchCoachPendingHomePools: non-2xx response — ${response.status}`);
+      return loadError("server");
+    }
+    const parsed = CoachPendingHomePoolsResponseSchema.safeParse(await response.json());
+    if (!parsed.success) {
+      const detail = parsed.error.issues
+        .map((issue) => `${issue.path.join(".")} (${issue.message})`)
+        .join("; ");
+      console.warn(`fetchCoachPendingHomePools: response shape mismatch — ${detail}`);
+      return loadError("schema");
+    }
+    return loadOk(parsed.data);
+  } catch (error) {
+    console.warn("fetchCoachPendingHomePools: network error —", error);
+    return loadError("network");
+  }
+}
 
 export interface FetchCoachFamiliesParams {
   page?: number;
@@ -364,7 +398,7 @@ export async function markCashRefundHandled(
 export async function fetchCoachFamilyHomePools(
   accessToken: string,
   householdId: string,
-): Promise<LoadResult<LessonLocation[]> | { kind: "not_found" }> {
+): Promise<LoadResult<CoachFamilyHomePool[]> | { kind: "not_found" }> {
   try {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools`,
@@ -373,7 +407,7 @@ export async function fetchCoachFamilyHomePools(
     if (response.status === 404) return { kind: "not_found" };
     if (!response.ok) return loadError("server");
     const body: unknown = await response.json();
-    const parsed = LessonLocationSchema.array().safeParse(body);
+    const parsed = CoachFamilyHomePoolSchema.array().safeParse(body);
     if (!parsed.success) return loadError("schema");
     return loadOk(parsed.data);
   } catch {
@@ -498,6 +532,52 @@ export async function deleteCoachFamilyHomePool(
   }
   if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
   return { kind: "error", message: "Could not hide the pool. Please try again." };
+}
+
+// POST /coach/households/:id/home-pools/:poolId/delete
+// (docs/plans/pool-delete.md). Hard delete when no lessons reference
+// the pool; scrubbed stub when only past lessons do; 409 when upcoming
+// lessons still reference the pool.
+export async function deleteCoachFamilyHomePoolHard(
+  accessToken: string,
+  householdId: string,
+  poolId: string,
+): Promise<CoachHomePoolHideResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/households/${householdId}/home-pools/${poolId}/delete`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+  } catch {
+    return { kind: "error", message: "Could not reach the server. Please try again." };
+  }
+  if (response.status === 204) return { kind: "ok" };
+  if (response.status === 409) {
+    // Backend ships `home_pool_delete_blocked`; the shared schema is
+    // still pinned to the legacy `home_pool_hide_blocked` literal, so
+    // read the raw body and normalize before parsing.
+    const raw = (await response.json().catch(() => null)) as
+      | { error?: string; lessons?: unknown }
+      | null;
+    if (
+      raw !== null &&
+      (raw.error === "home_pool_delete_blocked" ||
+        raw.error === "home_pool_hide_blocked")
+    ) {
+      const parsed = HomePoolHideBlockedBodySchema.safeParse({
+        error: "home_pool_hide_blocked",
+        lessons: raw.lessons,
+      });
+      if (parsed.success) return { kind: "blocked", blocked: parsed.data };
+    }
+    return { kind: "error", message: "Unexpected server response." };
+  }
+  if (response.status === 404) return { kind: "error", message: "This pool is no longer here." };
+  return { kind: "error", message: "Could not delete the pool. Please try again." };
 }
 
 // ── Approve / reject parent-added home pool (ADR 044) ──────────────────
