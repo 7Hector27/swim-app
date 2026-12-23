@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import styles from "./AccountContent.module.css";
 
@@ -92,9 +92,10 @@ export default function AccountSectionNav({ items }: Props) {
   }, [items]);
 
   // Slide the desktop indicator to the active anchor every time the
-  // active id changes. The anchor map is populated via callback refs so
-  // we don't depend on layout ordering.
-  useEffect(() => {
+  // active id changes. useLayoutEffect so the first-paint position is
+  // applied before the browser composits, otherwise the indicator
+  // flashes at translateY(0) before snapping into place on mount.
+  useLayoutEffect(() => {
     const anchor = anchorRefs.current.get(activeId);
     const indicator = indicatorRef.current;
     if (!anchor || !indicator) return;
@@ -184,7 +185,10 @@ export default function AccountSectionNav({ items }: Props) {
                   : isActive
                     ? "text-heading"
                     : "text-text-secondary hover:text-heading",
-                isDanger && !isActive ? "" : "",
+                // Danger items share the sliding indicator with the rest;
+                // give the inactive state its own hover affordance so the
+                // row still responds before the user clicks.
+                isDanger && !isActive ? "hover:bg-surface-soft" : "",
                 isDanger ? "mt-2" : "",
               ].join(" ")}
             >

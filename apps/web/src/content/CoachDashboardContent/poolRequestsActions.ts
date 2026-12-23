@@ -16,7 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 // calls the coach family detail page uses (ADR 044). Living here
 // keeps the dashboard card self-contained while letting both surfaces
 // flow through the single server endpoint.
-async function token(): Promise<string | null> {
+async function getAccessToken(): Promise<string | null> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
@@ -27,9 +27,9 @@ export async function approvePoolRequestAction(
   poolId: string,
   body: ApproveParentHomePoolBody = {},
 ): Promise<CoachHomePoolMutationResult> {
-  const t = await token();
-  if (!t) return { kind: "error", message: "Please sign in and try again." };
-  return approveCoachFamilyHomePool(t, householdId, poolId, body);
+  const accessToken = await getAccessToken();
+  if (!accessToken) return { kind: "error", message: "Please sign in and try again." };
+  return approveCoachFamilyHomePool(accessToken, householdId, poolId, body);
 }
 
 export async function rejectPoolRequestAction(
@@ -37,7 +37,7 @@ export async function rejectPoolRequestAction(
   poolId: string,
   body: RejectParentHomePoolBody,
 ): Promise<CoachHomePoolMutationResult> {
-  const t = await token();
-  if (!t) return { kind: "error", message: "Please sign in and try again." };
-  return rejectCoachFamilyHomePool(t, householdId, poolId, body);
+  const accessToken = await getAccessToken();
+  if (!accessToken) return { kind: "error", message: "Please sign in and try again." };
+  return rejectCoachFamilyHomePool(accessToken, householdId, poolId, body);
 }

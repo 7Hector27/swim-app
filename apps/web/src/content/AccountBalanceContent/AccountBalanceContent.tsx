@@ -128,8 +128,6 @@ export default function AccountBalanceContent({
 
         <BalanceCard balance={current} />
 
-
-
         <BuyLessonsSection
           defaultSwimmerCount={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
           allowFourKidLessons={balance?.allowFourKidLessons ?? false}
