@@ -116,8 +116,13 @@ describe("CoachFamilyDetailContent — home pool delete", () => {
     await waitFor(() => {
       expect(mockDeleteHomePool).toHaveBeenCalledWith(HOUSEHOLD_ID, POOL_ID);
     });
-    expect(screen.queryByTestId("family-home-pool-row")).toBeNull();
-    expect(screen.queryByTestId("family-home-pool-delete-modal")).toBeNull();
+    // The row plays a 200ms exit transition before unmounting; wait it out.
+    await waitFor(() =>
+      expect(screen.queryByTestId("family-home-pool-row")).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("family-home-pool-delete-modal")).toBeNull(),
+    );
   });
 
   it("shows the blocked-lessons dialog on 409", async () => {

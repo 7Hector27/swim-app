@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CoachPendingHomePool } from "@swim-app/shared";
 
@@ -33,6 +33,11 @@ function makeItem(overrides: Partial<CoachPendingHomePool> = {}): CoachPendingHo
 }
 
 describe("PoolRequestsCard", () => {
+  beforeEach(() => {
+    approveSpy.mockReset();
+    rejectSpy.mockReset();
+  });
+
   it("renders nothing when there are no pending items", () => {
     const { container } = render(<PoolRequestsCard initialItems={[]} />);
     expect(container.firstChild).toBeNull();
@@ -103,6 +108,58 @@ describe("PoolRequestsCard", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("pool-requests-card")).toBeNull(),
     );
+  });
+
+  it("does not fire approve twice when the button is clicked during the exit window", async () => {
+    // Hold the first call open so both clicks land while the first
+    // approve is still in-flight — simulating a user double-clicking
+    // or a stray second click during the 220ms row exit.
+    let resolveApprove: (value: unknown) => void = () => {};
+    approveSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveApprove = resolve;
+        }),
+    );
+
+    const item = makeItem();
+    render(<PoolRequestsCard initialItems={[item]} />);
+    const button = screen.getByTestId(`pool-request-approve-${item.poolId}`);
+
+    // Two clicks before the server call returns. The in-flight guard
+    // should drop the second one.
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(approveSpy).toHaveBeenCalledTimes(1);
+
+    // Resolve the held promise so the row finishes its exit cleanly.
+    await act(async () => {
+      resolveApprove({
+        kind: "ok",
+        data: {
+          id: "pool",
+          name: "Backyard pool",
+          address: "12 Ridgeview",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+          isHomePool: true,
+          isActive: true,
+          priority: 999,
+          isDefaultHomePool: false,
+          approvalStatus: "approved" as const,
+          approvalReason: null,
+          driveTimeFailedAt: null,
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId("pool-requests-card")).toBeNull(),
+    );
+    // Still only one server call after the row unmounts.
+    expect(approveSpy).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a pool with a note and forwards it to the server action", async () => {

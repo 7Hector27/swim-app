@@ -168,7 +168,7 @@ function StatCard({
       <a
         href={href}
         data-testid="coach-dashboard-requests-stat-link"
-        className={`${base} transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]`}
+        className={`${base} transition-[transform,background-color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] hover:bg-surface-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] motion-reduce:transform-none`}
       >
         {content}
       </a>

@@ -1,0 +1,15 @@
+/* Native <dialog> UA styles vary across browsers, and Tailwind v4's
+   preflight resets margin to 0, which wipes the UA's margin: auto that
+   normally centers a .showModal()'d dialog. Pin inset + margin so the
+   dialog is reliably centered in the viewport. The UA default ::backdrop
+   is rgba(0, 0, 0, 0.1) — almost invisible; override with a dark overlay
+   to match the other modals on this page. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}

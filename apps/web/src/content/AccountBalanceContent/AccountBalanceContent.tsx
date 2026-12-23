@@ -231,9 +231,14 @@ function TopupResultBanner({
   if (!visible) return null;
 
   const reduced = typeof window !== "undefined" && prefersReducedMotion();
+  // Reduced-motion: keep the fade, drop the slide-up — same rule the
+  // animate skill applies elsewhere in the codebase.
   const transitionStyle = reduced
-    ? undefined
-    : { transition: `opacity ${SUCCESS_BANNER_FADE_MS}ms ease-out` };
+    ? { transition: `opacity ${SUCCESS_BANNER_FADE_MS}ms ease-out` }
+    : {
+        transition: `opacity ${SUCCESS_BANNER_FADE_MS}ms cubic-bezier(0.23, 1, 0.32, 1), transform ${SUCCESS_BANNER_FADE_MS}ms cubic-bezier(0.23, 1, 0.32, 1)`,
+      };
+  const transform = reduced ? undefined : fading ? "translateY(-4px)" : "translateY(0)";
 
   if (state === "success") {
     return (
@@ -241,7 +246,7 @@ function TopupResultBanner({
         role="status"
         aria-live="polite"
         data-testid="topup-success-banner"
-        style={{ opacity: fading ? 0 : 1, ...transitionStyle }}
+        style={{ opacity: fading ? 0 : 1, transform, ...transitionStyle }}
         className="mb-6 rounded-card border border-divider-section bg-card text-text-on-section p-4 flex items-start gap-3"
       >
         <div className="flex-1 min-w-0">
@@ -266,7 +271,7 @@ function TopupResultBanner({
     <div
       role="status"
       aria-live="polite"
-      style={{ opacity: fading ? 0 : 1, ...transitionStyle }}
+      style={{ opacity: fading ? 0 : 1, transform, ...transitionStyle }}
       className="mb-6 rounded-card border border-border bg-surface-soft text-text p-4 flex items-start gap-3"
     >
       <div className="flex-1 min-w-0">

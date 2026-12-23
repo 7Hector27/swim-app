@@ -7,11 +7,22 @@ import type { BalanceHistoryEntry } from "@swim-app/shared";
 
 import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
 
-export function HistoryRow({ entry }: { entry: BalanceHistoryEntry }) {
+interface HistoryRowProps {
+  entry: BalanceHistoryEntry;
+  // Optional pass-through for callers that need to tag the row for
+  // fade/stagger animations (the full-history "Load more" surface).
+  className?: string | undefined;
+  "data-newly-appended"?: boolean | undefined;
+  "data-stagger"?: number | undefined;
+}
+
+export function HistoryRow({ entry, className, ...dataAttrs }: HistoryRowProps) {
   return (
     <BalanceHistoryRow
       entry={entry}
       hrefForLessonId={(id) => `/dashboard/lessons/${id}`}
+      className={className}
+      {...dataAttrs}
     />
   );
 }

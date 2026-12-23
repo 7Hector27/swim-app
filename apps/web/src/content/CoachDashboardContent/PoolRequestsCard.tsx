@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { CoachPendingHomePool } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
@@ -10,6 +10,10 @@ import {
   approvePoolRequestAction,
   rejectPoolRequestAction,
 } from "./poolRequestsActions";
+import styles from "./PoolRequestsCard.module.css";
+
+// Matches the 220ms exit on `.row[data-exiting="true"]`. Keep in sync.
+const ROW_EXIT_MS = 220;
 
 type SectionResult = { ok: true; data: CoachPendingHomePool[] } | { ok: false };
 
@@ -24,6 +28,21 @@ interface Props {
 // exists so the sidebar stays quiet on quiet weeks.
 export default function PoolRequestsCard({ initialItems, initialResult }: Props) {
   const [items, setItems] = useState(initialItems);
+  // Rows flip to data-exiting="true" after a successful approve/reject
+  // so the CSS transition can run before the parent unmounts the row.
+  const [exitingIds, setExitingIds] = useState<Set<string>>(() => new Set());
+  // One timer per exiting pool id. Cleared on unmount so leaving the
+  // dashboard mid-animation doesn't fire setState on an unmounted card.
+  const exitTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
+  useEffect(() => {
+    const timers = exitTimersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   if (initialResult && !initialResult.ok) {
     return (
@@ -36,6 +55,24 @@ export default function PoolRequestsCard({ initialItems, initialResult }: Props)
 
   if (items.length === 0) return null;
 
+  function handleDone(poolId: string) {
+    setExitingIds((prev) => {
+      const next = new Set(prev);
+      next.add(poolId);
+      return next;
+    });
+    const timer = setTimeout(() => {
+      exitTimersRef.current.delete(poolId);
+      setItems((prev) => prev.filter((other) => other.poolId !== poolId));
+      setExitingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(poolId);
+        return next;
+      });
+    }, ROW_EXIT_MS);
+    exitTimersRef.current.set(poolId, timer);
+  }
+
   return (
     <div className="rounded-card border border-border p-5" data-testid="pool-requests-card">
       <h3 className="text-base font-semibold text-heading mb-4">Pool requests</h3>
@@ -44,9 +81,8 @@ export default function PoolRequestsCard({ initialItems, initialResult }: Props)
           <PoolRequestRow
             key={item.poolId}
             item={item}
-            onDone={(poolId) =>
-              setItems((prev) => prev.filter((other) => other.poolId !== poolId))
-            }
+            exiting={exitingIds.has(item.poolId)}
+            onDone={handleDone}
           />
         ))}
       </div>
@@ -56,16 +92,25 @@ export default function PoolRequestsCard({ initialItems, initialResult }: Props)
 
 interface RowProps {
   item: CoachPendingHomePool;
+  exiting: boolean;
   onDone: (poolId: string) => void;
 }
 
-function PoolRequestRow({ item, onDone }: RowProps) {
+function PoolRequestRow({ item, exiting, onDone }: RowProps) {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const reasonInputRef = useRef<HTMLTextAreaElement>(null);
   const reasonFieldId = useId();
+  // Ref-based in-flight guard. Flipped synchronously on the first
+  // click so a second click within the same tick bails, and reset in
+  // a `finally` so a failed request leaves the button usable again.
+  // Belt-and-braces with the `inert` attribute on the row — inert
+  // blocks real user clicks during the exit transition, this ref
+  // covers synthesized events (tests, programmatic focus) where the
+  // browser's inert semantics don't apply.
+  const inFlightRef = useRef(false);
 
   const driveLabel =
     item.driveMinutes !== null && item.defaultSharedPoolName !== null
@@ -77,10 +122,16 @@ function PoolRequestRow({ item, onDone }: RowProps) {
     .join(", ");
 
   function handleApprove() {
+    if (inFlightRef.current || exiting) return;
+    inFlightRef.current = true;
     setError(null);
     startTransition(async () => {
       const result = await approvePoolRequestAction(item.householdId, item.poolId);
       if (result.kind !== "ok") {
+        // Reset the guard only on failure so the user can retry;
+        // success keeps it locked because the row is already playing
+        // its exit animation and will unmount in POOL_ROW_EXIT_MS.
+        inFlightRef.current = false;
         setError(result.message);
         return;
       }
@@ -102,6 +153,8 @@ function PoolRequestRow({ item, onDone }: RowProps) {
   }
 
   function handleReject() {
+    if (inFlightRef.current || exiting) return;
+    inFlightRef.current = true;
     const trimmed = reason.trim();
     setError(null);
     startTransition(async () => {
@@ -114,6 +167,7 @@ function PoolRequestRow({ item, onDone }: RowProps) {
         payload,
       );
       if (result.kind !== "ok") {
+        inFlightRef.current = false;
         setError(result.message);
         return;
       }
@@ -122,7 +176,11 @@ function PoolRequestRow({ item, onDone }: RowProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+    <div
+      className={`${styles.row} flex flex-col gap-3 py-4 first:pt-0 last:pb-0`}
+      data-exiting={exiting || undefined}
+      inert={exiting || undefined}
+    >
       <div className="flex flex-col gap-0.5">
         <p className="text-sm font-semibold text-text">{item.householdName}</p>
         <Link

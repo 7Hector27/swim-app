@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LessonLocation } from "@swim-app/shared";
 
+import styles from "./HomePoolDialog.module.css";
+
 // ADR 040 — Add / Edit modal for a family's home pool.
 //
 // Shared by the Add and Edit flows on the coach family page. The caller
@@ -21,6 +23,10 @@ interface FormValues {
 
 interface Props {
   open: boolean;
+  // Parent flips this true for the duration of the exit transition —
+  // the dialog stays mounted, the form plays its data-state="closed"
+  // animation, then the parent flips `open` false to actually close.
+  closing: boolean;
   mode: "create" | "edit";
   initial: LessonLocation | null;
   // When true, there's already another active default; the "Use as default"
@@ -48,6 +54,7 @@ function initialForm(initial: LessonLocation | null): FormValues {
 
 export default function HomePoolDialog({
   open,
+  closing,
   mode,
   initial,
   anotherDefaultExists,
@@ -66,6 +73,9 @@ export default function HomePoolDialog({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    // Keep the dialog in the top layer while `closing` is true so the
+    // exit transition can play; only call .close() once the parent
+    // flips open to false.
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
@@ -76,14 +86,31 @@ export default function HomePoolDialog({
   }
 
   const title = mode === "create" ? "Add home pool" : "Edit home pool";
+  const dataState = closing ? "closed" : "open";
 
   return (
     <dialog
       ref={dialogRef}
-      onCancel={onClose}
-      className="rounded-card border border-border bg-background p-0 max-w-md w-full backdrop:bg-overlay/60"
+      // Esc fires the native 'cancel' event which closes the dialog
+      // immediately — bypassing the animated close. preventDefault
+      // keeps the dialog in the top layer; onClose then runs the
+      // same animated path the Cancel button uses, and the useEffect
+      // below calls .close() once `open` flips (which also returns
+      // focus to the trigger).
+      onCancel={(event) => {
+        event.preventDefault();
+        if (submitting) return;
+        onClose();
+      }}
+      data-state={dataState}
+      className={`${styles.dialog} rounded-card border border-border bg-background p-0 max-w-md w-full`}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+      <form
+        onSubmit={handleSubmit}
+        className={`${styles.form} flex flex-col gap-4 p-5`}
+        data-state={dataState}
+        inert={closing || undefined}
+      >
         <h2 className="font-heading text-xl text-heading">{title}</h2>
 
         <label className="flex flex-col gap-1 text-sm text-text">
