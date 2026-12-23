@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { UpcomingLesson } from "@swim-app/shared";
 
-import { lessonDateLA, weekGroupLabel, groupLessonsByWeek } from "../content/ParentLessonsContent/weekGroups";
+import { lessonDateLA, groupUpcoming } from "../content/ParentLessonsContent/weekGroups";
 
 // Fixed anchor: today's Monday is 2026-10-19 (Mon Oct 19, 2026 PDT)
 const TODAY_MONDAY = "2026-10-19";
@@ -52,114 +52,87 @@ describe("lessonDateLA", () => {
   });
 });
 
-// ── weekGroupLabel ────────────────────────────────────────────────────────────
+// ── groupUpcoming ─────────────────────────────────────────────────────────────
 
-describe("weekGroupLabel", () => {
-  it("returns 'This week' for the current Monday", () => {
-    expect(weekGroupLabel(TODAY_MONDAY, TODAY_MONDAY)).toBe("This week");
-  });
-
-  it("returns 'Next week' for the following Monday", () => {
-    expect(weekGroupLabel("2026-10-26", TODAY_MONDAY)).toBe("Next week");
-  });
-
-  it("returns 'Week of Nov 2' for the week starting Nov 2", () => {
-    expect(weekGroupLabel("2026-11-02", TODAY_MONDAY)).toBe("Week of Nov 2");
-  });
-
-  it("returns 'Week of Nov 9' for the week starting Nov 9", () => {
-    expect(weekGroupLabel("2026-11-09", TODAY_MONDAY)).toBe("Week of Nov 9");
-  });
-
-  it("returns 'Week of Dec 28' for a week crossing into the new year", () => {
-    expect(weekGroupLabel("2026-12-28", TODAY_MONDAY)).toBe("Week of Dec 28");
-  });
-
-  it("returns a 'Week of' label for a past week (not This/Next)", () => {
-    expect(weekGroupLabel("2026-10-12", TODAY_MONDAY)).toBe("Week of Oct 12");
-  });
-});
-
-// ── groupLessonsByWeek ────────────────────────────────────────────────────────
-
-describe("groupLessonsByWeek", () => {
-  it("puts two lessons in the same week into one group", () => {
+describe("groupUpcoming", () => {
+  it("places lessons in the current ISO week into thisWeek", () => {
     const lessons = [
-      makeLesson("a", "2026-10-19T20:00:00.000Z"), // Mon Oct 19 1PM PDT — this week
-      makeLesson("b", "2026-10-23T20:00:00.000Z"), // Fri Oct 23 1PM PDT — this week
+      makeLesson("a", "2026-10-19T20:00:00.000Z"), // Mon Oct 19 1PM PDT
+      makeLesson("b", "2026-10-23T20:00:00.000Z"), // Fri Oct 23
     ];
-    const groups = groupLessonsByWeek(lessons, TODAY_MONDAY);
-    expect(groups).toHaveLength(1);
-    expect(groups[0]?.label).toBe("This week");
-    expect(groups[0]?.lessons).toHaveLength(2);
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.thisWeek?.lessons).toHaveLength(2);
+    expect(groups.nextWeek).toBeNull();
+    expect(groups.months).toHaveLength(0);
   });
 
-  it("splits lessons across different weeks into separate groups", () => {
+  it("places Mon-of-next-week through Sun-of-next-week into nextWeek", () => {
     const lessons = [
-      makeLesson("a", "2026-10-19T20:00:00.000Z"), // this week
-      makeLesson("b", "2026-10-26T20:00:00.000Z"), // next week
-      makeLesson("c", "2026-11-02T20:00:00.000Z"), // Week of Nov 2
+      makeLesson("a", "2026-10-26T20:00:00.000Z"), // Mon Oct 26 — next week
+      makeLesson("b", "2026-11-01T20:00:00.000Z"), // Sun Nov 1 — next week (still in next-week bucket)
     ];
-    const groups = groupLessonsByWeek(lessons, TODAY_MONDAY);
-    expect(groups).toHaveLength(3);
-    expect(groups[0]?.label).toBe("This week");
-    expect(groups[1]?.label).toBe("Next week");
-    expect(groups[2]?.label).toBe("Week of Nov 2");
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.thisWeek).toBeNull();
+    expect(groups.nextWeek?.lessons).toHaveLength(2);
+    expect(groups.months).toHaveLength(0);
   });
 
-  it("lessons across a month boundary land in the right week", () => {
-    // Oct 31 (Sat, this week's week ends Oct 25; Oct 26 starts next week; Oct 31 is next week's Saturday)
-    // next week = Oct 26 to Nov 1; week after = Nov 2–8
+  it("buckets lessons two or more weeks out by calendar month", () => {
     const lessons = [
-      makeLesson("a", "2026-10-31T20:00:00.000Z"), // Sat Oct 31 — next week
-      makeLesson("b", "2026-11-01T20:00:00.000Z"), // Sun Nov 1 — next week
-      makeLesson("c", "2026-11-02T20:00:00.000Z"), // Mon Nov 2 — Week of Nov 2
-      makeLesson("d", "2026-11-03T20:00:00.000Z"), // Tue Nov 3 — Week of Nov 2
+      makeLesson("a", "2026-11-02T20:00:00.000Z"), // Mon Nov 2 — November
+      makeLesson("b", "2026-11-20T20:00:00.000Z"), // November
+      makeLesson("c", "2026-12-05T20:00:00.000Z"), // December
     ];
-    const groups = groupLessonsByWeek(lessons, TODAY_MONDAY);
-    expect(groups).toHaveLength(2);
-    expect(groups[0]?.label).toBe("Next week");
-    expect(groups[0]?.lessons).toHaveLength(2);
-    expect(groups[1]?.label).toBe("Week of Nov 2");
-    expect(groups[1]?.lessons).toHaveLength(2);
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.thisWeek).toBeNull();
+    expect(groups.nextWeek).toBeNull();
+    expect(groups.months).toHaveLength(2);
+    expect(groups.months[0]?.label).toBe("November");
+    expect(groups.months[0]?.lessons).toHaveLength(2);
+    expect(groups.months[1]?.label).toBe("December");
+    expect(groups.months[1]?.lessons).toHaveLength(1);
   });
 
-  it("returns an empty array for no lessons", () => {
-    expect(groupLessonsByWeek([], TODAY_MONDAY)).toHaveLength(0);
+  it("appends the year to month labels in a later year", () => {
+    const lessons = [
+      makeLesson("a", "2027-01-05T20:00:00.000Z"), // January next year
+      makeLesson("b", "2027-02-02T20:00:00.000Z"), // February next year
+    ];
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.months.map((month) => month.label)).toEqual(["January 2027", "February 2027"]);
   });
 
-  it("preserves lesson order within a group", () => {
+  it("returns empty structure when no upcoming lessons exist", () => {
+    const groups = groupUpcoming([], TODAY_MONDAY);
+    expect(groups.thisWeek).toBeNull();
+    expect(groups.nextWeek).toBeNull();
+    expect(groups.months).toEqual([]);
+  });
+
+  it("preserves input order within each bucket", () => {
     const lessons = [
       makeLesson("early", "2026-10-19T17:00:00.000Z"), // 10 AM PDT
-      makeLesson("late",  "2026-10-19T23:00:00.000Z"), // 4 PM PDT
+      makeLesson("late", "2026-10-19T23:00:00.000Z"), // 4 PM PDT
     ];
-    const groups = groupLessonsByWeek(lessons, TODAY_MONDAY);
-    expect(groups[0]?.lessons[0]?.id).toBe("early");
-    expect(groups[0]?.lessons[1]?.id).toBe("late");
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.thisWeek?.lessons[0]?.id).toBe("early");
+    expect(groups.thisWeek?.lessons[1]?.id).toBe("late");
   });
 
-  it("merges page 2 lessons into existing week groups correctly", () => {
-    // Page 1: this week + start of next week
-    const page1 = [
-      makeLesson("p1-a", "2026-10-20T20:00:00.000Z"), // this week
-      makeLesson("p1-b", "2026-10-21T20:00:00.000Z"), // this week
-      makeLesson("p1-c", "2026-10-26T20:00:00.000Z"), // next week
-      makeLesson("p1-d", "2026-10-27T20:00:00.000Z"), // next week
+  it("splits across This week, Next week, and month buckets together", () => {
+    const lessons = [
+      makeLesson("a", "2026-10-21T20:00:00.000Z"), // this week
+      makeLesson("b", "2026-10-28T20:00:00.000Z"), // next week
+      makeLesson("c", "2026-11-04T20:00:00.000Z"), // November
+      makeLesson("d", "2026-11-11T20:00:00.000Z"), // November
+      makeLesson("e", "2026-12-02T20:00:00.000Z"), // December
     ];
-    // Page 2: more of next week + new week
-    const page2 = [
-      makeLesson("p2-a", "2026-10-28T20:00:00.000Z"), // next week
-      makeLesson("p2-b", "2026-10-29T20:00:00.000Z"), // next week
-      makeLesson("p2-c", "2026-11-02T20:00:00.000Z"), // Week of Nov 2
-    ];
-
-    const groups = groupLessonsByWeek([...page1, ...page2], TODAY_MONDAY);
-    expect(groups).toHaveLength(3);
-    expect(groups[0]?.label).toBe("This week");
-    expect(groups[0]?.lessons).toHaveLength(2);
-    expect(groups[1]?.label).toBe("Next week");
-    expect(groups[1]?.lessons).toHaveLength(4); // 2 from page1 + 2 from page2
-    expect(groups[2]?.label).toBe("Week of Nov 2");
-    expect(groups[2]?.lessons).toHaveLength(1);
+    const groups = groupUpcoming(lessons, TODAY_MONDAY);
+    expect(groups.thisWeek?.lessons).toHaveLength(1);
+    expect(groups.nextWeek?.lessons).toHaveLength(1);
+    expect(groups.months.map((month) => `${month.label}:${month.lessons.length}`)).toEqual([
+      "November:2",
+      "December:1",
+    ]);
   });
 });

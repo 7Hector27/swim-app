@@ -29,6 +29,15 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+const { mockRouterReplace, mockSearchParams } = vi.hoisted(() => ({
+  mockRouterReplace: vi.fn(),
+  mockSearchParams: new URLSearchParams(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockRouterReplace, push: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => mockSearchParams,
+}));
+
 // SwimmerProfileContent toggles via a server action and useActionState; stub
 // both so the render test doesn't drag the server-action module in.
 const { mockUseActionState } = vi.hoisted(() => ({ mockUseActionState: vi.fn() }));
@@ -47,6 +56,8 @@ import SwimmerProfileContent from "../content/SwimmerProfileContent/SwimmerProfi
 const SWIMMER_ID = "11111111-1111-4111-8111-111111111111";
 
 const PAST_LESSON_ID = "22222222-2222-4222-8222-222222222222";
+
+const NOW_ISO = "2026-10-26T17:00:00.000Z";
 
 const pastLesson: UpcomingLesson = {
   id: PAST_LESSON_ID,
@@ -71,6 +82,9 @@ const pastLesson: UpcomingLesson = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockUseActionState.mockReturnValue([{ status: "idle" }, vi.fn(), false]);
+  // Reset the shared URLSearchParams between tests so a seeded tab value
+  // from one test doesn't bleed into the next.
+  for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
 });
 
 describe("fetchPastLessons — parses the merged { items, total } response", () => {
@@ -122,32 +136,31 @@ describe("fetchPastLessons — error branches", () => {
 });
 
 describe("Past lessons render on the parent lessons page", () => {
-  it("renders a past lesson row under the Past section", () => {
+  it("renders a past lesson row under the Past tab", () => {
+    mockSearchParams.set("tab", "past");
     render(
       <ParentLessonsContent
         initialLessons={[]}
         initialHasMore={false}
         initialPast={[pastLesson]}
         initialPastCursor={null}
+        nowIso={NOW_ISO}
       />,
     );
-    expect(screen.getByRole("heading", { name: /^past$/i })).toBeInTheDocument();
-    // The row links to /dashboard/lessons/:id. Finding the one with THIS
-    // lesson's id proves the past row rendered (not an empty-state fallback).
-    const link = screen
+    const row = screen
       .getAllByRole("link")
       .find((element) => element.getAttribute("href") === `/dashboard/lessons/${pastLesson.id}`);
-    expect(link).toBeDefined();
-    // The link is an absolute-positioned overlay so the Directions anchor can
-    // live as a sibling; the swimmer name appears in the surrounding row.
-    const row = link?.closest("li");
+    expect(row).toBeDefined();
     expect(row?.textContent).toMatch(/Maya/);
     expect(screen.queryByText(/No past lessons yet/i)).toBeNull();
   });
 });
 
-describe("Parent lessons — pool name, address, and Directions link", () => {
-  const sharedPoolLesson: UpcomingLesson = {
+describe("Parent lessons — pool name and address on the row", () => {
+  // Directions moved to the Next lesson card. Past rows now carry just the
+  // pool name and address lines (no Directions link, no Home pool chip),
+  // since tapping a past lesson opens its detail page.
+  const sharedPoolPastLesson: UpcomingLesson = {
     ...pastLesson,
     id: "44444444-4444-4444-8444-444444444444",
     locationName: "Rose Bowl Aquatics Center",
@@ -157,7 +170,7 @@ describe("Parent lessons — pool name, address, and Directions link", () => {
     locationState: "CA",
     locationZip: "91103",
   };
-  const homePoolLesson: UpcomingLesson = {
+  const homePoolPastLesson: UpcomingLesson = {
     ...pastLesson,
     id: "55555555-5555-4555-8555-555555555555",
     locationName: "Rivera home pool",
@@ -168,41 +181,37 @@ describe("Parent lessons — pool name, address, and Directions link", () => {
     locationZip: "91104",
   };
 
-  it("for a shared pool: shows pool name, address, and a Google Maps Directions link; no 'Home pool' chip", () => {
+  it("shared pool past row shows pool name and address but no row-level Directions or Home pool chip", () => {
+    mockSearchParams.set("tab", "past");
     render(
       <ParentLessonsContent
         initialLessons={[]}
         initialHasMore={false}
-        initialPast={[sharedPoolLesson]}
+        initialPast={[sharedPoolPastLesson]}
         initialPastCursor={null}
+        nowIso={NOW_ISO}
       />,
     );
     expect(screen.getByText(/Rose Bowl Aquatics Center/)).toBeInTheDocument();
     expect(screen.getByText(/360 N Arroyo Blvd, Pasadena, CA 91103/)).toBeInTheDocument();
-    expect(screen.queryByText("Home pool")).toBeNull();
-    const directions = screen.getByRole("link", { name: /Directions to Rose Bowl Aquatics Center/ });
-    expect(directions).toHaveAttribute(
-      "href",
-      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-        "360 N Arroyo Blvd, Pasadena, CA 91103",
-      )}`,
-    );
-    expect(directions).toHaveAttribute("target", "_blank");
-    expect(directions).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByText(/Home pool/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Directions/ })).toBeNull();
   });
 
-  it("for a home pool: shows pool name, 'Home pool' chip, and the address but NO Directions link", () => {
+  it("home pool past row shows pool name and address but no Home pool chip and no Directions link", () => {
+    mockSearchParams.set("tab", "past");
     render(
       <ParentLessonsContent
         initialLessons={[]}
         initialHasMore={false}
-        initialPast={[homePoolLesson]}
+        initialPast={[homePoolPastLesson]}
         initialPastCursor={null}
+        nowIso={NOW_ISO}
       />,
     );
     expect(screen.getByText(/Rivera home pool/)).toBeInTheDocument();
-    expect(screen.getByText("Home pool")).toBeInTheDocument();
     expect(screen.getByText(/12 Dove Court, Pasadena, CA 91104/)).toBeInTheDocument();
+    expect(screen.queryByText(/Home pool/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Directions/ })).toBeNull();
   });
 });
