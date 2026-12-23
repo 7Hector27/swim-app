@@ -311,14 +311,9 @@ describe("Parent POST /households/me/home-pools", () => {
     // returning 500 and surfacing "Could not load notifications" in
     // the bell. The payload now includes kind + listTitle, and the
     // list handler also wraps each row in a try/catch so any future
-    // shape drift can't tank the whole response.
-    //
-    // Test setup note: the writer picks "any coach" (LIMIT 1 unordered)
-    // and the integration DB has multiple coach profiles (seed + each
-    // suite's test coach). To make the HTTP GET as THIS test's coach
-    // see the row the real POST wrote, reassign the bell's profile_id
-    // to the test coach after the insert. The payload / category /
-    // clickUrl — the fields under regression — are untouched.
+    // shape drift can't tank the whole response. The writer also fans
+    // out one row per active coach, so this test's coach is guaranteed
+    // to own a row without any post-insert surgery.
     __setFakeDriveTimeMatrixFailure({
       ok: false,
       failure: { reason: "timeout", detail: "test" },
@@ -337,26 +332,25 @@ describe("Parent POST /households/me/home-pools", () => {
       expect(create.status).toBe(201);
       const poolId = create.body.pool.id as string;
 
-      // Find the bell the writer created and reassign it to the test
-      // coach so the HTTP GET as this coach can see it.
+      // Writer sanity: this coach owns a bell row for the pool, and
+      // its payload carries the fields the renderer needs.
       const rows = await adminDb()
         .select()
         .from(coachNotifications)
-        .where(eq(coachNotifications.category, "parent_pool_added"));
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            eq(coachNotifications.profileId, coach.userId),
+          ),
+        );
       const inserted = rows.find((row) => {
         const payload = row.payload as { poolId?: string } | null;
         return payload?.poolId === poolId;
       });
       expect(inserted).toBeDefined();
-      // Writer sanity: the row has the fields the renderer needs.
       const writtenPayload = inserted!.payload as Record<string, unknown>;
       expect(writtenPayload.kind).toBe("parent_pool_added");
       expect(typeof writtenPayload.listTitle).toBe("string");
-
-      await adminDb()
-        .update(coachNotifications)
-        .set({ profileId: coach.userId })
-        .where(eq(coachNotifications.id, inserted!.id));
 
       const list = await request(app)
         .get("/coach/notifications")
