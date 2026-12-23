@@ -60,22 +60,42 @@ Backend tests to update / add:
 - coach home-pools pending integration test (happy path + drive-time
   unavailable + empty state)
 
-### Turn 2 — UI (web + web tests) — waits for user review
+### Turn 2 — UI (web + web tests) — in progress
 
 Items:
 7. `PoolRequestsCard` with Approve + Reject, reuses existing server
    actions from `/coach/families/[id]`, links row to the family page.
+   Hidden entirely when the pending list is empty (per turn-2
+   addition).
 8. Coach bell renderer for `parent_pool_added` (title / body /
-   clickUrl).
+   clickUrl). The shared renderer already covers the push body
+   switch; the bell list surface picks up `clickUrl` from the row,
+   which parentHomePools sets to `/coach/families/{id}`. Verify end
+   to end but no new renderer code is expected.
 9. `PreferencesForm` toggle for `poolApprovalEnabled`.
+
+Turn-2 additions (from user review of turn 1):
+
+A. Approving or rejecting a pending home pool from either the
+   dashboard card or the family page marks the matching
+   `parent_pool_added` bell notification as read so it doesn't
+   linger after Jason has handled it. Match by profile +
+   category='parent_pool_added' + payload->>'poolId' = poolId. Done
+   in the same transaction as the status flip so a crash between
+   the two states can't leave a stale bell.
+B. The "Requests to review" stat tile wraps in an anchor link to
+   `#coach-dashboard-requests` that scrolls to a region containing
+   both the Booking requests and Pool requests cards. One scroll
+   target covers both surfaces.
 
 Web tests to update / add:
 - coach dashboard header + failures tests already cover the stats
-  tile; no change needed beyond rendering.
-- new PoolRequestsCard test (empty, list, drive-time unavailable,
-  Approve + Reject wired).
+  tile; add a stat-tile link assertion.
+- new PoolRequestsCard test (list, drive-time unavailable, hidden
+  when empty, Approve + Reject wired).
 - notifications preferences form test (toggle present + round-trip).
 - coach bell test (new category renders a row with the right link).
+- api test for the bell-mark-read behavior on approve + reject.
 
 Not in scope here:
 - Converting the parent-side auto-approved `parent_pool_added` bell
@@ -95,6 +115,8 @@ Updated as commits land.
 | 3. Push mapping | d4ab60f | committed |
 | 4. Pending endpoint + shared response schema | 07c433c | committed |
 | 5. Stats rollup | 05dac65 | committed |
-| 7. PoolRequestsCard | — | pending (turn 2) |
+| A. Mark bell read on approve/reject | pending commit | in review |
+| B. Stat tile links to requests section | — | pending (turn 2) |
+| 7. PoolRequestsCard (hide when empty) | — | pending (turn 2) |
 | 8. Bell renderer | — | pending (turn 2) |
 | 9. Preferences toggle | — | pending (turn 2) |

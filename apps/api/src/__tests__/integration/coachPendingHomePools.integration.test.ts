@@ -1,5 +1,5 @@
-// Integration test for GET /coach/home-pools/pending (ADR 044 +
-// docs/plans/pool-requests.md).
+// Integration tests for the coach pending home-pools surfaces
+// (ADR 044 + docs/plans/pool-requests.md).
 //
 // Behaviors under test:
 //   1. A pending home pool with a drive-time matrix row to the default
@@ -9,12 +9,15 @@
 //      whether a matrix row exists.
 //   3. A pool with approvalStatus != 'pending' or isActive=false does
 //      not appear in the list.
-//   4. The list is empty when no household has a pending pool.
+//   4. Approving a pending pool marks the matching parent_pool_added
+//      bell row as read in the same transaction.
+//   5. Rejecting a pending pool marks the matching parent_pool_added
+//      bell row as read in the same transaction.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { createApp } from "../../app";
 import {
@@ -24,6 +27,8 @@ import {
   type TestUser,
 } from "./helpers";
 import {
+  coachNotifications,
+  lessonEmailOutbox,
   lessonLocations,
   poolDriveTimes,
   profiles,
@@ -80,6 +85,34 @@ afterAll(async () => {
       .where(inArray(poolDriveTimes.fromLocationId, createdPoolIds));
     await adminDb().delete(lessonLocations).where(inArray(lessonLocations.id, createdPoolIds));
   }
+  // Any parent_pool_added bells this suite may have seeded land in the
+  // coach's notification list. Clean by the pool ids we tracked so
+  // other suites' bells aren't touched.
+  if (createdPoolIds.length > 0) {
+    await adminDb()
+      .delete(coachNotifications)
+      .where(
+        and(
+          eq(coachNotifications.category, "parent_pool_added"),
+          inArray(
+            sql`${coachNotifications.payload}->>'poolId'`,
+            createdPoolIds,
+          ),
+        ),
+      );
+  }
+  // The approve + reject handlers enqueue a parent_home_pool_decided
+  // email row referencing the test households; drop those first so
+  // the TestUser cleanup can delete the household without tripping
+  // the email-outbox FK.
+  await adminDb()
+    .delete(lessonEmailOutbox)
+    .where(
+      inArray(lessonEmailOutbox.householdId, [
+        familyA.householdId,
+        familyB.householdId,
+      ]),
+    );
   await familyA.cleanup();
   await familyB.cleanup();
   await coach.cleanup();
@@ -172,6 +205,87 @@ describe("GET /coach/home-pools/pending", () => {
     expect(match).toBeDefined();
     expect(match!.driveMinutes).toBeNull();
     expect(match!.defaultSharedPoolName).toBeNull();
+  });
+
+  it("approving a pending pool marks the matching parent_pool_added bell read", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Pool pending approval",
+      approvalStatus: "pending",
+    });
+    // Seed a parent_pool_added bell that the handler should sweep.
+    await adminDb().insert(coachNotifications).values({
+      profileId: coach.userId,
+      category: "parent_pool_added",
+      urgency: "standard",
+      payload: {
+        householdId: familyA.householdId,
+        poolId,
+        poolName: "Pool pending approval",
+        status: "pending",
+        driveMinutes: null,
+      },
+      clickUrl: `/coach/families/${familyA.householdId}`,
+      tag: `parent-pool-added:${poolId}:approve-test`,
+    });
+
+    const res = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/approve`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+
+    const bells = await adminDb()
+      .select({ readAt: coachNotifications.readAt })
+      .from(coachNotifications)
+      .where(
+        and(
+          eq(coachNotifications.category, "parent_pool_added"),
+          sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+        ),
+      );
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.readAt).not.toBeNull();
+  });
+
+  it("rejecting a pending pool marks the matching parent_pool_added bell read", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyB.householdId,
+      name: "Pool pending rejection",
+      approvalStatus: "pending",
+    });
+    await adminDb().insert(coachNotifications).values({
+      profileId: coach.userId,
+      category: "parent_pool_added",
+      urgency: "standard",
+      payload: {
+        householdId: familyB.householdId,
+        poolId,
+        poolName: "Pool pending rejection",
+        status: "pending",
+        driveMinutes: null,
+      },
+      clickUrl: `/coach/families/${familyB.householdId}`,
+      tag: `parent-pool-added:${poolId}:reject-test`,
+    });
+
+    const res = await request(app)
+      .post(`/coach/households/${familyB.householdId}/home-pools/${poolId}/reject`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ reason: "Too far" });
+    expect(res.status).toBe(200);
+
+    const bells = await adminDb()
+      .select({ readAt: coachNotifications.readAt })
+      .from(coachNotifications)
+      .where(
+        and(
+          eq(coachNotifications.category, "parent_pool_added"),
+          sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+        ),
+      );
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.readAt).not.toBeNull();
   });
 
   it("omits approved and rejected and hidden home pools", async () => {

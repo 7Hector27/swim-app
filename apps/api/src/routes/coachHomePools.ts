@@ -19,7 +19,7 @@
 //     index on (household_id) WHERE is_default_home_pool AND is_active)
 
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ApproveParentHomePoolBody,
@@ -43,6 +43,7 @@ import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHome
 import { getEnv } from "../lib/env";
 import { db } from "../db/client";
 import {
+  coachNotifications,
   households,
   householdAuditLog,
   lessonLocations,
@@ -678,6 +679,23 @@ coachHomePoolsRouter.post(
         siteUrl,
       });
 
+      // Mark the matching parent_pool_added bell(s) read so the row
+      // doesn't linger in the coach's notification list after Jason
+      // has handled it. Match by category + payload.poolId; readAt is
+      // skipped when already set so we don't rewrite history on a
+      // re-approve. Same-tx so the status flip and the bell sweep
+      // commit together.
+      await tx
+        .update(coachNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            sql`${coachNotifications.readAt} IS NULL`,
+            sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+          ),
+        );
+
       return rows[0] ?? null;
     });
 
@@ -777,6 +795,20 @@ coachHomePoolsRouter.post(
         reason: body.reason,
         siteUrl,
       });
+
+      // Same sweep as the approve path: mark any pending
+      // parent_pool_added bell for this pool as read so a handled
+      // request stops surfacing in the coach bell list.
+      await tx
+        .update(coachNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            sql`${coachNotifications.readAt} IS NULL`,
+            sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+          ),
+        );
 
       return rows[0] ?? null;
     });
