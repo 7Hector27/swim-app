@@ -240,6 +240,30 @@ describe("LessonDetailContent — map link", () => {
       "https://www.google.com/maps/search/?api=1&query=Egret%20Park",
     );
   });
+
+  it("hides the maps link entirely when the location is a scrubbed stub", () => {
+    const stubLocation: LessonLocation = {
+      ...locations[0]!,
+      address: "",
+      city: "",
+      state: "",
+      zip: "",
+      isActive: false,
+    };
+    const futureLesson: UpcomingLesson = { ...lesson, startsAt: "2099-01-01T00:00:00.000Z" };
+    render(
+      <LessonDetailContent
+        lesson={futureLesson}
+        locations={[stubLocation]}
+        isViewer={false}
+        isCoach={false}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /Open in Maps/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Palm Street/ })).toBeNull();
+    // Pool name still renders in the header.
+    expect(screen.getByText(/Egret Park/)).toBeInTheDocument();
+  });
 });
 
 describe("LessonDetailContent — isCoach guard", () => {

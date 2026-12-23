@@ -164,8 +164,11 @@ function LessonRow({ lesson }: { lesson: UpcomingLesson }) {
   const startsAt = new Date(lesson.startsAt);
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
   const isHomePool = lesson.isHomePool === true;
+  // Stub home pools (docs/plans/pool-delete.md) ship empty strings
+  // rather than null, so check both to keep ", , CA " off the row.
   const hasAddress =
-    lesson.locationAddress != null && lesson.locationCity != null;
+    lesson.locationAddress != null && lesson.locationAddress !== "" &&
+    lesson.locationCity != null && lesson.locationCity !== "";
   const streetLine = hasAddress
     ? `${lesson.locationAddress}, ${lesson.locationCity}${
         lesson.locationState != null ? `, ${lesson.locationState}` : ""
