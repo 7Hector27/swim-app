@@ -247,6 +247,13 @@ describe("DELETE /households/me/home-pools/:poolId", () => {
       address: "42 Back Lot",
       city: "Irvine",
     });
+    // Seed the pool as rejected so the stub assertion proves
+    // approvalStatus + approvalReason are reset, not just the
+    // address block.
+    await adminDb()
+      .update(lessonLocations)
+      .set({ approvalStatus: "rejected", approvalReason: "too far" })
+      .where(eq(lessonLocations.id, poolId));
     await insertDriveTime(poolId, sharedPoolId, 22);
     const pastLessonMs = Date.now() - 1000 * 60 * 60 * 24 * 30;
     await insertLessonAt(poolId, familyA.householdId, pastLessonMs, "completed");
@@ -276,6 +283,12 @@ describe("DELETE /households/me/home-pools/:poolId", () => {
     expect(stub.isActive).toBe(false);
     expect(stub.isDefaultHomePool).toBe(false);
     expect(stub.deletedAt).not.toBeNull();
+    // The rejected-at-delete-time setup above should land on an
+    // approved-reason-null stub after the scrub.
+    expect(stub.approvalStatus).toBe("approved");
+    expect(stub.approvalReason).toBeNull();
+    expect(stub.driveTimeFailedAt).toBeNull();
+    expect(stub.driveTimeFailedReason).toBeNull();
 
     const driveRows = await adminDb()
       .select({ fromId: poolDriveTimes.fromLocationId })
@@ -401,8 +414,16 @@ describe("POST /coach/households/:id/home-pools/:poolId/delete", () => {
     const stub = rows[0]!;
     expect(stub.name).toBe("Coach-past pool");
     expect(stub.address).toBe("");
+    expect(stub.city).toBe("");
+    expect(stub.state).toBe("");
+    expect(stub.zip).toBe("");
     expect(stub.isActive).toBe(false);
+    expect(stub.isDefaultHomePool).toBe(false);
     expect(stub.deletedAt).not.toBeNull();
+    expect(stub.approvalStatus).toBe("approved");
+    expect(stub.approvalReason).toBeNull();
+    expect(stub.driveTimeFailedAt).toBeNull();
+    expect(stub.driveTimeFailedReason).toBeNull();
 
     const audits = await adminDb()
       .select({ action: householdAuditLog.action, payload: householdAuditLog.payload })

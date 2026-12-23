@@ -991,6 +991,10 @@ coachHomePoolsRouter.post(
           city: "",
           state: "",
           zip: "",
+          // A deleted pool has no approval workflow state anymore —
+          // reset to the schema default so a pool deleted while
+          // pending or rejected doesn't carry that stale label.
+          approvalStatus: "approved",
           approvalReason: null,
           driveTimeFailedAt: null,
           driveTimeFailedReason: null,

@@ -17,9 +17,13 @@ and add a coach-side delete surface that follows the same rules.
 - **Scrub set**: `address`, `city`, `state`, `zip` → empty strings
   (the text columns are NOT NULL); `approval_reason`,
   `drive_time_failed_reason`, `drive_time_failed_at` → NULL;
-  `is_active = false`, `is_default_home_pool = false`; `deleted_at =
-  now()`. `name` is kept so lesson history still shows the pool. The
-  schema has no lat/lng/placeId columns (verified against
+  `approval_status` → `'approved'` (the schema default — a deleted
+  pool is not in any workflow state, so pending/rejected can't
+  linger on the stub); `is_active = false`,
+  `is_default_home_pool = false`; `deleted_at = now()`. `name` is
+  kept so lesson history still shows the pool. `priority` is left
+  alone — it's a sort key for shared pools, never read on a home
+  pool. The schema has no lat/lng/placeId columns (verified against
   `apps/api/src/db/schema.ts:493-559`), so empty-string scrubs are
   exhaustive for location data.
 - **`deleted_at` column, new**: distinguishes a scrubbed stub from a
