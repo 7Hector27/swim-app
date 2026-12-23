@@ -72,6 +72,10 @@ coachStatsRouter.get(
             isNotNull(lessonLocations.householdId),
             eq(lessonLocations.isActive, true),
             eq(lessonLocations.approvalStatus, "pending"),
+            // docs/plans/pool-delete.md: deleted stubs are is_active=false
+            // today, but keep the deleted_at filter here too so this stat
+            // never includes a scrubbed row.
+            isNull(lessonLocations.deletedAt),
           ),
         ),
       db

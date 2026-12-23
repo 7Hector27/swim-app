@@ -84,6 +84,49 @@ function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
   };
 }
 
+// Pending/approved lessons at `poolId` whose start is still in the
+// future, grouped by lesson with swimmer first names attached. Matches
+// the parent-side loadBlockingLessons; shared shape is the
+// HomePoolHideBlockedLesson schema. Empty array = free to delete.
+async function loadBlockingLessons(poolId: string): Promise<HomePoolHideBlockedLesson[]> {
+  const now = new Date();
+  const blocking = await db
+    .select({
+      lessonId: lessons.id,
+      startsAt: lessons.startsAt,
+    })
+    .from(lessons)
+    .where(
+      and(
+        eq(lessons.locationId, poolId),
+        gte(lessons.startsAt, now),
+        inArray(lessons.status, ["pending", "approved"]),
+      ),
+    )
+    .orderBy(asc(lessons.startsAt));
+  if (blocking.length === 0) return [];
+  const lessonIds = blocking.map((row) => row.lessonId);
+  const swimmerRows = await db
+    .select({
+      lessonId: lessonSwimmers.lessonId,
+      firstName: swimmers.firstName,
+    })
+    .from(lessonSwimmers)
+    .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
+    .where(inArray(lessonSwimmers.lessonId, lessonIds));
+  const nameByLesson = new Map<string, string[]>();
+  for (const row of swimmerRows) {
+    const list = nameByLesson.get(row.lessonId) ?? [];
+    list.push(row.firstName);
+    nameByLesson.set(row.lessonId, list);
+  }
+  return blocking.map((row) => ({
+    lessonId: row.lessonId,
+    startsAt: row.startsAt.toISOString(),
+    swimmerFirstNames: nameByLesson.get(row.lessonId) ?? [],
+  }));
+}
+
 async function requireHouseholdExists(householdId: string): Promise<boolean> {
   const rows = await db
     .select({ id: households.id })
@@ -180,6 +223,11 @@ coachHomePoolsRouter.get(
             isNotNull(lessonLocations.householdId),
             eq(lessonLocations.isActive, true),
             eq(lessonLocations.approvalStatus, "pending"),
+            // docs/plans/pool-delete.md: deleted stubs carry
+            // is_active=false already, but stack the deleted_at filter
+            // too so a future accidental "hide a stub by flipping
+            // is_active back on" can't resurrect it on this list.
+            isNull(lessonLocations.deletedAt),
           ),
         )
         .orderBy(asc(lessonLocations.createdAt)),
@@ -818,5 +866,159 @@ coachHomePoolsRouter.post(
       return;
     }
     res.json(toApi(updated));
+  }),
+);
+
+// POST /coach/households/:id/home-pools/:poolId/delete —
+// docs/plans/pool-delete.md commit 4. Same decision tree as the
+// parent-side DELETE:
+//   - Upcoming lessons → 409 home_pool_delete_blocked.
+//   - Zero referencing lessons → hard delete; pool_drive_times
+//     cascades via the ADR 044 FKs.
+//   - Past-only lessons → scrub to a stub row so lesson-history joins
+//     render the pool name; drive-time rows explicitly dropped.
+// Plus two coach-only concerns:
+//   - Enqueue a parent_home_pool_decided outbox email with
+//     decision='removed' so the family hears about it.
+//   - Sweep any still-unread parent_pool_added bells for the pool so
+//     the Pool requests card / bell list / dashboard count all drop
+//     the row in the same tx as the state change.
+// Runs as POST, not DELETE, so the existing DELETE-as-hide endpoint
+// (ADR 040) stays wired for future hide/unhide affordances; the UI
+// will surface Delete only for home pools today.
+coachHomePoolsRouter.post(
+  "/households/:id/home-pools/:poolId/delete",
+  validate({ params: HomePoolIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: householdId, poolId } = req.params as {
+      id: string;
+      poolId: string;
+    };
+
+    if (!(await requireHouseholdExists(householdId))) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const existing = await db
+      .select({ id: lessonLocations.id, name: lessonLocations.name })
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.id, poolId),
+          eq(lessonLocations.householdId, householdId),
+        ),
+      )
+      .limit(1);
+    if (!existing[0]) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const poolName = existing[0].name;
+
+    const blocking = await loadBlockingLessons(poolId);
+    if (blocking.length > 0) {
+      res.status(409).json({
+        error: "home_pool_delete_blocked",
+        lessons: blocking,
+      });
+      return;
+    }
+
+    const siteUrl = getEnv().siteUrl;
+    const result = await db.transaction(async (tx) => {
+      const pastLessonCount = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lessons)
+        .where(eq(lessons.locationId, poolId));
+      const hasHistory = Number(pastLessonCount[0]?.count ?? 0) > 0;
+
+      // Close any still-unread parent_pool_added bells for this pool,
+      // same sweep the approve/reject path landed in a5e7772. Runs
+      // before the row state change so the WHERE on payload->>poolId
+      // matches regardless of hard-vs-stub below.
+      await tx
+        .update(coachNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            sql`${coachNotifications.readAt} IS NULL`,
+            sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+          ),
+        );
+
+      // Email the family inside the same tx as the state change — same
+      // pattern as approve/reject, so a rollback doesn't leak a
+      // decided-but-not-persisted email.
+      await enqueueParentHomePoolDecidedEmail(tx, {
+        householdId,
+        decision: "removed",
+        poolName,
+        reason: null,
+        siteUrl,
+      });
+
+      if (!hasHistory) {
+        const deleted = await tx
+          .delete(lessonLocations)
+          .where(
+            and(
+              eq(lessonLocations.id, poolId),
+              eq(lessonLocations.householdId, householdId),
+            ),
+          )
+          .returning({ id: lessonLocations.id });
+        if (!deleted[0]) return null;
+        await tx.insert(householdAuditLog).values({
+          householdId,
+          actorId: req.profile.id,
+          action: "coach_home_pool_deleted",
+          payload: { poolId, mode: "hard" },
+        });
+        return { mode: "hard" as const };
+      }
+
+      await tx
+        .delete(poolDriveTimes)
+        .where(
+          sql`${poolDriveTimes.fromLocationId} = ${poolId} OR ${poolDriveTimes.toLocationId} = ${poolId}`,
+        );
+      const rows = await tx
+        .update(lessonLocations)
+        .set({
+          address: "",
+          city: "",
+          state: "",
+          zip: "",
+          approvalReason: null,
+          driveTimeFailedAt: null,
+          driveTimeFailedReason: null,
+          isActive: false,
+          isDefaultHomePool: false,
+          deletedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+          ),
+        )
+        .returning({ id: lessonLocations.id });
+      if (!rows[0]) return null;
+      await tx.insert(householdAuditLog).values({
+        householdId,
+        actorId: req.profile.id,
+        action: "coach_home_pool_deleted",
+        payload: { poolId, mode: "stub" },
+      });
+      return { mode: "stub" as const };
+    });
+
+    if (!result) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.status(204).end();
   }),
 );

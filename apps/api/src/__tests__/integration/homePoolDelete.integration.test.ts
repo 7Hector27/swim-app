@@ -8,6 +8,11 @@
 //      matching parent_pool_added bells marked read.
 //   3. Upcoming lessons → 409 home_pool_delete_blocked, row untouched.
 //   4. Parent tries another household's pool id → 404.
+//
+// Coach POST /coach/households/:id/home-pools/:poolId/delete:
+//   5. No lessons → 204, row gone, 'removed' email enqueued, bell swept.
+//   6. Past-only → 204, stub, coach_home_pool_deleted audit.
+//   7. Upcoming → 409 home_pool_delete_blocked, row untouched, no email.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
@@ -24,6 +29,7 @@ import {
 import {
   coachNotifications,
   households,
+  householdAuditLog,
   lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
@@ -326,6 +332,137 @@ describe("DELETE /households/me/home-pools/:poolId", () => {
       .from(lessonLocations)
       .where(eq(lessonLocations.id, poolId));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("POST /coach/households/:id/home-pools/:poolId/delete", () => {
+  it("hard-deletes the pool, enqueues a removed-pool email, and sweeps the parent_pool_added bell when no lessons reference the pool", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Coach-nuked pool",
+    });
+    await insertDriveTime(poolId, sharedPoolId, 18);
+    const bellId = await insertPendingPoolBell(
+      coach.userId,
+      poolId,
+      familyA.householdId,
+    );
+
+    const res = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/delete`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(res.status).toBe(204);
+
+    const remaining = await adminDb()
+      .select({ id: lessonLocations.id })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, poolId));
+    expect(remaining).toHaveLength(0);
+
+    const emails = await adminDb()
+      .select({ event: lessonEmailOutbox.event, payload: lessonEmailOutbox.payload })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.event, "parent_home_pool_decided"),
+          eq(lessonEmailOutbox.householdId, familyA.householdId),
+        ),
+      );
+    const removedEmail = emails.find(
+      (row) => (row.payload as { decision: string }).decision === "removed",
+    );
+    expect(removedEmail).toBeDefined();
+
+    const bellRows = await adminDb()
+      .select({ readAt: coachNotifications.readAt })
+      .from(coachNotifications)
+      .where(eq(coachNotifications.id, bellId));
+    expect(bellRows[0]!.readAt).not.toBeNull();
+  });
+
+  it("converts to a scrubbed stub when only past lessons reference the pool", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Coach-past pool",
+    });
+    const pastLessonMs = Date.now() - 1000 * 60 * 60 * 24 * 30;
+    await insertLessonAt(poolId, familyA.householdId, pastLessonMs, "completed");
+
+    const res = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/delete`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(res.status).toBe(204);
+
+    const rows = await adminDb()
+      .select()
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, poolId));
+    expect(rows).toHaveLength(1);
+    const stub = rows[0]!;
+    expect(stub.name).toBe("Coach-past pool");
+    expect(stub.address).toBe("");
+    expect(stub.isActive).toBe(false);
+    expect(stub.deletedAt).not.toBeNull();
+
+    const audits = await adminDb()
+      .select({ action: householdAuditLog.action, payload: householdAuditLog.payload })
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, familyA.householdId),
+          eq(householdAuditLog.action, "coach_home_pool_deleted"),
+        ),
+      );
+    const match = audits.find(
+      (row) => (row.payload as { poolId: string }).poolId === poolId,
+    );
+    expect(match).toBeDefined();
+    expect((match!.payload as { mode: string }).mode).toBe("stub");
+  });
+
+  it("returns 409 home_pool_delete_blocked when an upcoming lesson still references the pool", async () => {
+    const poolId = await insertHomePool({
+      householdId: familyA.householdId,
+      name: "Coach-blocked pool",
+    });
+    const futureLessonMs = Date.now() + 1000 * 60 * 60 * 24 * 14;
+    await insertLessonAt(poolId, familyA.householdId, futureLessonMs, "approved");
+
+    const beforeEmails = await adminDb()
+      .select({ id: lessonEmailOutbox.id })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.event, "parent_home_pool_decided"),
+          eq(lessonEmailOutbox.householdId, familyA.householdId),
+        ),
+      );
+
+    const res = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/delete`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("home_pool_delete_blocked");
+    expect(Array.isArray(res.body.lessons)).toBe(true);
+    expect(res.body.lessons.length).toBeGreaterThan(0);
+
+    const rows = await adminDb()
+      .select({ id: lessonLocations.id, isActive: lessonLocations.isActive })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, poolId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.isActive).toBe(true);
+
+    const afterEmails = await adminDb()
+      .select({ id: lessonEmailOutbox.id })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.event, "parent_home_pool_decided"),
+          eq(lessonEmailOutbox.householdId, familyA.householdId),
+        ),
+      );
+    expect(afterEmails.length).toBe(beforeEmails.length);
   });
 });
 
