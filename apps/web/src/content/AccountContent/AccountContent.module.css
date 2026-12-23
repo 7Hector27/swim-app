@@ -1,0 +1,186 @@
+/* Motion + layout styles for the /account redesign. Everything
+   animated here follows the animate + emil-design-eng skills:
+   - transform / opacity only (GPU-accelerated),
+   - custom strong easing (--ease-out / --ease-in-out),
+   - UI motion under 300ms,
+   - hover gated behind (hover:hover) + (pointer:fine),
+   - prefers-reduced-motion keeps opacity / color, drops movement.
+*/
+
+/* ── Hero stat tiles ─────────────────────────────────────────────── */
+
+.statTile {
+  transition:
+    border-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+  animation: statIn 300ms var(--ease-out) both;
+}
+
+.statTile:nth-child(1) {
+  animation-delay: 0ms;
+}
+.statTile:nth-child(2) {
+  animation-delay: 50ms;
+}
+.statTile:nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.statTile:active {
+  transform: scale(0.97);
+}
+
+@keyframes statIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .statTile:hover {
+    border-color: var(--color-accent-on-section);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statTile {
+    animation: none;
+    transition: border-color 160ms ease;
+  }
+  .statTile:active {
+    transform: none;
+  }
+}
+
+/* ── Side menu sliding indicator ─────────────────────────────────── */
+
+/* isolation: isolate alone gives the sidebar its own stacking context
+   for the z-index: -1 indicator that sits behind the links. We do NOT
+   set position: relative here — this class is applied to the same
+   element that Tailwind's `sticky` utility targets, and because CSS
+   modules land after the utilities layer in the cascade, setting
+   position: relative here would silently defeat position: sticky
+   (which is what was happening). A sticky element is itself a
+   positioned element, so the absolute-positioned indicator still
+   anchors to this nav regardless. */
+.sideNav {
+  isolation: isolate;
+}
+
+.sideIndicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+  z-index: -1;
+  transition: transform 250ms var(--ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sideIndicator {
+    transition: none;
+  }
+}
+
+/* Phone fallback: no indicator, just bg fade between pills. */
+.sideNavMobileItem {
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sideNavMobileItem {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
+  }
+}
+
+/* ── Password reveal: height + opacity via grid-template-rows ────── */
+
+.passwordReveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.passwordReveal > .passwordRevealInner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.passwordRevealOpen {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passwordReveal {
+    transition: opacity 200ms ease;
+  }
+}
+
+/* ── Save button label crossfade ─────────────────────────────────── */
+
+.saveLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition:
+    opacity 160ms var(--ease-out),
+    filter 160ms ease;
+}
+
+.saveSwap .saveLabel {
+  opacity: 0;
+  filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saveLabel {
+    transition: opacity 160ms ease;
+    filter: none;
+  }
+  .saveSwap .saveLabel {
+    filter: none;
+  }
+}
+
+/* ── Delete confirm inline reveal ────────────────────────────────── */
+
+.deleteExpand {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: center top;
+  transition:
+    opacity 250ms var(--ease-out),
+    transform 250ms var(--ease-out);
+}
+
+@starting-style {
+  .deleteExpand {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deleteExpand {
+    transition: opacity 250ms ease;
+  }
+  @starting-style {
+    .deleteExpand {
+      transform: none;
+    }
+  }
+}

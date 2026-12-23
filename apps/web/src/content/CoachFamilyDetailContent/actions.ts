@@ -20,7 +20,7 @@ import {
   adjustCoachFamilyBalance,
   approveCoachFamilyHomePool,
   createCoachFamilyHomePool,
-  deleteCoachFamilyHomePool,
+  deleteCoachFamilyHomePoolHard,
   executeCoachFamilyCashOut,
   fetchCashOutPreview,
   fetchCoachFamilyBalance,
@@ -30,7 +30,6 @@ import {
   patchCoachFamilyBilling,
   patchCoachFamilyHomePool,
   rejectCoachFamilyHomePool,
-  unhideCoachFamilyHomePool,
   type AdjustBalanceResult,
   type CoachHomePoolHideResult,
   type CoachHomePoolMutationResult,
@@ -149,22 +148,16 @@ export async function patchCoachFamilyHomePoolAction(
   return patchCoachFamilyHomePool(t, householdId, poolId, body);
 }
 
-export async function hideCoachFamilyHomePoolAction(
+// docs/plans/pool-delete.md — hard delete the home pool (or scrub to
+// a stub when past lessons still reference it). Enqueues the family's
+// `parent_home_pool_decided` email with decision='removed' server-side.
+export async function deleteCoachFamilyHomePoolAction(
   householdId: string,
   poolId: string,
 ): Promise<CoachHomePoolHideResult> {
   const t = await token();
   if (!t) return { kind: "error", message: "Please sign in and try again." };
-  return deleteCoachFamilyHomePool(t, householdId, poolId);
-}
-
-export async function unhideCoachFamilyHomePoolAction(
-  householdId: string,
-  poolId: string,
-): Promise<CoachHomePoolMutationResult> {
-  const t = await token();
-  if (!t) return { kind: "error", message: "Please sign in and try again." };
-  return unhideCoachFamilyHomePool(t, householdId, poolId);
+  return deleteCoachFamilyHomePoolHard(t, householdId, poolId);
 }
 
 export async function approveParentHomePoolAction(

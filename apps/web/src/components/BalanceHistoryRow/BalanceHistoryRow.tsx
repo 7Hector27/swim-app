@@ -28,9 +28,21 @@ interface Props {
   // after this row. Coach view surfaces it, parent view does too so
   // behavior matches the previous layout.
   showRunningBalance?: boolean;
+  // Pass-through for animation tags on the root <li>. The full-history
+  // page uses these to fade newly-appended rows with a small stagger
+  // while leaving server-rendered rows still on first paint.
+  className?: string | undefined;
+  "data-newly-appended"?: boolean | undefined;
+  "data-stagger"?: number | undefined;
 }
 
-export function BalanceHistoryRow({ entry, hrefForLessonId, showRunningBalance = true }: Props) {
+export function BalanceHistoryRow({
+  entry,
+  hrefForLessonId,
+  showRunningBalance = true,
+  className,
+  ...dataAttrs
+}: Props) {
   const view = viewFromBalanceEntry(entry);
   const href = entry.lessonId !== null && hrefForLessonId
     ? hrefForLessonId(entry.lessonId)
@@ -74,7 +86,7 @@ export function BalanceHistoryRow({ entry, hrefForLessonId, showRunningBalance =
   );
 
   return (
-    <li className="group">
+    <li className={`group ${className ?? ""}`} {...dataAttrs}>
       {href !== null ? (
         <Link
           href={href}

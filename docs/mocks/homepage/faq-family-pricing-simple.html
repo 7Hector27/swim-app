@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Simpler family pricing table</title>
+<style>
+  body { margin:0; background:#F5F7FA; color:#1E2433; font-family:Figtree,"Segoe UI",system-ui,sans-serif; }
+  main { max-width:820px; margin:0 auto; padding:36px 20px; }
+  .q { display:flex; justify-content:space-between; font-weight:600; font-size:16px; padding:18px 0; border-top:1px solid #DDE3EC; color:#141A2E; }
+  p { color:#4A5468; font-size:14px; line-height:1.65; margin:0; }
+  .tbl { margin:12px 0 0; max-width:520px; border:1px solid #DDE3EC; border-radius:12px; background:#EBEFF5; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  caption { text-align:left; padding:10px 16px; font-size:12px; font-weight:600; color:#4A5468; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid #DDE3EC; }
+  th { text-align:right; padding:10px 16px; font-weight:600; border-bottom:1px solid #DDE3EC; color:#141A2E; }
+  th:first-child, td:first-child { text-align:left; }
+  td { text-align:right; padding:11px 16px; border-bottom:1px solid #DDE3EC; font-variant-numeric:tabular-nums; }
+  tr:last-child td { border-bottom:0; }
+  td.save { color:#0F7A4A; font-weight:600; }
+  .pkg { margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:14px; color:#4A5468; }
+  .pkg .tag { background:#E2F5EC; color:#0F7A4A; font-weight:600; font-size:12px; padding:3px 9px; border-radius:999px; }
+  .pkg a { color:#1440F0; font-weight:600; text-decoration:none; }
+  .tip { margin-top:12px; }
+  .foot { color:#8A93A8; font-size:12px; text-align:center; margin-top:28px; }
+</style></head>
+<body><main>
+  <div class="q">Do you teach group lessons? <span>⌃</span></div>
+  <p>Family lessons only: brothers and sisters from the same household, sharing one booking and one balance. I don't mix swimmers from different families in one lesson.</p>
+  <div class="tbl"><table>
+    <caption>Family lesson pricing</caption>
+    <thead><tr><th>Swimmers</th><th>Per hour</th><th>Per swimmer</th></tr></thead>
+    <tbody>
+      <tr><td>1 swimmer</td><td>$120</td><td>$120</td></tr>
+      <tr><td>2 siblings</td><td>$160</td><td class="save">$80</td></tr>
+      <tr><td>3 siblings</td><td>$216</td><td class="save">$72</td></tr>
+      <tr><td>4 siblings</td><td>$288</td><td class="save">$72</td></tr>
+    </tbody>
+  </table></div>
+  <div class="pkg"><span class="tag">Save 10% or 20%</span> with a Cannonball or Deep End package. <a href="#">See full pricing →</a></div>
+  <p class="tip">Want a friend to join? Book them their own private lesson right before or after yours.</p>
+  <p class="tip">For which lengths work at each size, see "How long is a lesson?" above.</p>
+  <p class="foot">Mock only, light mode. Package columns removed; packages live on /pricing.</p>
+</main></body></html>

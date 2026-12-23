@@ -28,6 +28,18 @@ Values hard-coded in the repo that must be swapped before production launch. Eac
 | `siteLinks.email` | `jasonalcidesguzman@gmail.com` | `apps/web/src/lib/siteLinks.ts` | SiteFooter + ContactBlock (mailto) |
 | `siteLinks.phone` | `(949) 555-0123` / `+19495550123` | `apps/web/src/lib/siteLinks.ts` | ContactBlock (tap-to-call) in footer, homepage FAQ, booking page, /account/balance |
 
+## Waiting on Jason
+
+Questions drafted for the FAQ redesign that still need Jason's own words before they can ship. Each row holds the question and the shape of the answer we're looking for; move the entry out of this section into `apps/web/src/content/HomepageContent/faqItems.tsx` (under the matching category) once Jason gives the answer.
+
+| Question | Category | Needed detail |
+|---|---|---|
+| What happens at the first lesson? | Lessons | Jason's intake flow: assessment, how long it runs, how he sets the first goals. |
+| Do I need to stay poolside? | Lessons | Expected parent presence during a lesson, by swimmer age. |
+| What if it rains or the pool is cold? | Lessons | Weather and pool-temperature policy for cancellations and reschedules. |
+| What fins do you recommend? | Getting ready | Preferred fin type and length (short vs long blade), plus any brands. |
+| Are you certified and insured? | Safety | CPR / lifeguard / coaching certifications and liability insurance. |
+
 ## Operating rules
 
 - Any new flow that sends PII to a third party gets a row in **Third-party PII flows** AND is noted in the owning ADR's Privacy section.

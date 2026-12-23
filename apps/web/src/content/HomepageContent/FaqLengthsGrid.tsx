@@ -1,16 +1,20 @@
-// FAQ grid showing which (group size × duration) lesson shapes a parent
-// can book online, derived from the shared LENGTHS_ALLOWED_BY_GROUP map
-// and priceForLesson. 4-swimmer × 60 min is a third "by arrangement"
-// state — the Zod rule allows the shape at the schema level, but
-// per-household it still needs allow_four_kid_lessons, so the FAQ
-// consistently nudges parents to message the coach.
+// FAQ grid showing which (group size x duration) lesson shapes a parent
+// can book online. Lengths and prices come from the shared rate card
+// (LENGTHS_ALLOWED_BY_GROUP + priceForLesson). 4-swimmer by 60 is the
+// "by arrangement" state: the rate card allows the shape, but it is
+// also gated at the household level on allow_four_kid_lessons
+// (packages/shared pricing.ts), so the FAQ shows the price with a
+// chat icon and nudges families to message before booking.
 //
-// Matches docs/mocks/pricing/faq-lengths-grid.html for layout and state
-// semantics; colors + typography come from the app's design tokens so
-// both themes work. Uses a <table> with table-fixed layout so the
-// colgroup widths apply, and keeps the chip styles on a <div> inside
-// each <td> — putting flex utilities on a <td> would override
-// display:table-cell and collapse all three cells into the first column.
+// Lives inside the /faq "How long is a lesson?" answer only (homepage
+// FAQ never includes it, and the group lessons answer points here
+// rather than duplicating the grid). Colors + typography resolve from
+// the on-section tokens; on /faq those are remapped to theme-aware
+// values by the page surface class, so the grid reads correctly in
+// both light and dark modes. Uses a <table> with table-fixed layout so
+// the colgroup widths apply, and keeps the chip styles on a <div>
+// inside each <td>. Flex utilities on a <td> itself would override
+// display:table-cell and collapse the row into the first column.
 
 import {
   LENGTHS_ALLOWED_BY_GROUP,
@@ -24,14 +28,18 @@ import { formatPrice } from "@/lib/formatPrice";
 
 const DURATIONS: readonly LessonDurationMinutes[] = [30, 45, 60];
 
-type CellState = "yes" | "no" | "ask";
+type CellState = "yes" | "ask" | "no";
 
 function cellStateFor(
   group: SwimmerCount,
   duration: LessonDurationMinutes,
 ): CellState {
-  if (group === 4 && duration === 60) return "ask";
-  return LENGTHS_ALLOWED_BY_GROUP[group].includes(duration) ? "yes" : "no";
+  if (!LENGTHS_ALLOWED_BY_GROUP[group].includes(duration)) return "no";
+  // 4-swimmer lessons sit behind allow_four_kid_lessons at the household
+  // level (packages/shared pricing.ts). Show the price with a chat icon
+  // so parents can see the rate and know to message first.
+  if (group === 4) return "ask";
+  return "yes";
 }
 
 function groupLabel(count: SwimmerCount): string {
@@ -49,7 +57,8 @@ export default function FaqLengthsGrid() {
   return (
     <div>
       <p className="text-text-secondary-on-section leading-relaxed text-sm mb-3">
-        Siblings from the same family can share a lesson. Here&rsquo;s what you can book online.
+        Siblings from the same family can share a lesson. Here&rsquo;s what you
+        can book online.
       </p>
 
       <table
@@ -109,7 +118,7 @@ export default function FaqLengthsGrid() {
           <CheckIcon className="text-accent-on-section" /> Book online
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
-          <MessageIcon className="text-accent-on-section" /> By arrangement, message me
+          <MessageIcon className="text-accent-on-section" /> By arrangement, requires my approval
         </span>
         <span role="listitem" className="inline-flex items-center gap-1.5">
           <DashIcon /> Not available
@@ -153,7 +162,7 @@ function Cell({
   if (state === "ask") {
     return (
       <td
-        aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, by arrangement, message me`}
+        aria-label={`${groupLabel(group)}, ${duration} minutes, ${priceText}, by arrangement, requires my approval`}
         className="p-0 align-middle"
       >
         <div className={`${chipBase} border border-accent-on-section text-accent-on-section`}>

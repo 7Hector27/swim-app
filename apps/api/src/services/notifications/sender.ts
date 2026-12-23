@@ -609,6 +609,13 @@ function isCategoryEnabled(
       // job landed in needs_manual_handling the coach has to settle
       // it off platform before cash balance invariants hold again.
       return true;
+    case "parent_pool_added":
+      // ADR 044. Honors the dedicated per-coach toggle. Defaults true
+      // at the DB level so existing coaches start opted in; flipping
+      // it off silences the push while the bell row still lands in
+      // the dashboard's Pool requests card (which is the always-on
+      // source of truth per the pool-requests plan).
+      return prefs.poolApprovalEnabled;
   }
 }
 

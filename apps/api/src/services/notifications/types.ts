@@ -9,7 +9,8 @@ export type CoachNotificationCategory =
   | "auto_approved_summary"
   | "daily_summary"
   | "account_deleted"
-  | "cash_refund_needs_manual_handling";
+  | "cash_refund_needs_manual_handling"
+  | "parent_pool_added";
 
 export type CoachNotificationUrgency = "standard" | "urgent";
 
@@ -145,6 +146,22 @@ export interface CashRefundNeedsManualHandlingPayload extends BasePayload {
   stripePaymentIntentId: string | null;
 }
 
+// ADR 044. Written when a parent adds or edits a home pool. The pool
+// either auto-approves (within the family-pool drive limit) or lands
+// as pending; the `status` field disambiguates so the renderer reads
+// the two voices from one row shape.
+export interface ParentPoolAddedPayload extends BasePayload {
+  kind: "parent_pool_added";
+  householdId: string;
+  poolId: string;
+  poolName: string;
+  status: "auto_approved" | "pending";
+  // Minutes to the nearest shared pool. Null when Google was down or
+  // no shared pool existed at insert time — the pool still lands as
+  // pending so Jason reviews it manually.
+  driveMinutes: number | null;
+}
+
 export type CoachNotificationPayload =
   | BookingRequestLessonPayload
   | BookingRequestBatchPayload
@@ -155,4 +172,5 @@ export type CoachNotificationPayload =
   | CalendarDisconnectedPayload
   | DailySummaryPayload
   | AccountDeletedPayload
-  | CashRefundNeedsManualHandlingPayload;
+  | CashRefundNeedsManualHandlingPayload
+  | ParentPoolAddedPayload;

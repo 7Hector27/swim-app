@@ -90,6 +90,12 @@ export default function PreferencesForm() {
           checked={prefs.parentChangeEnabled}
           onChange={(value) => persist({ parentChangeEnabled: value })}
         />
+        <Toggle
+          label="Home pool approval requests"
+          description="A parent added a home pool that needs your review."
+          checked={prefs.poolApprovalEnabled}
+          onChange={(value) => persist({ poolApprovalEnabled: value })}
+        />
 
         <div className="flex items-center justify-between gap-3 py-2">
           <div className="flex flex-col gap-0.5">

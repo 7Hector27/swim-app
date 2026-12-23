@@ -360,6 +360,12 @@ function AccountCard() {
           Household settings
         </Link>
         <Link
+          href="/account/pools"
+          className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
+        >
+          Home pools
+        </Link>
+        <Link
           href="/privacy"
           className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
         >

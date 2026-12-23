@@ -533,6 +533,14 @@ export const lessonLocations = pgTable(
     // successful recompute lands.
     driveTimeFailedAt: timestamp("drive_time_failed_at", { withTimezone: true }),
     driveTimeFailedReason: text("drive_time_failed_reason"),
+    // docs/plans/pool-delete.md: non-null when a home pool was deleted
+    // (parent or coach-initiated) but retained as a scrubbed stub so
+    // lessons.location_id joins still render the pool name. Address +
+    // city + state + zip are cleared on stub rows. Live and coach-
+    // hidden rows carry deleted_at IS NULL — a hidden-but-recoverable
+    // row (is_active = false, deleted_at IS NULL) keeps its address
+    // and can be unhidden; a stub cannot.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
   },
@@ -2024,6 +2032,10 @@ export const coachNotificationPreferences = pgTable(
     bookingRequestEmailBackupEnabled: boolean("booking_request_email_backup_enabled").notNull().default(true),
     requestExpiringSoonEnabled: boolean("request_expiring_soon_enabled").notNull().default(true),
     parentChangeEnabled: boolean("parent_change_enabled").notNull().default(true),
+    // ADR 044 / docs/plans/pool-requests.md. Controls both the push
+    // dispatch for parent_pool_added notifications and the bell row's
+    // "is quiet"able state. Defaults true so coaches start opted in.
+    poolApprovalEnabled: boolean("pool_approval_enabled").notNull().default(true),
     // 'off' | 'summary' | 'immediate'. 'summary' is the default — auto-
     // approved rows roll into the daily summary count rather than firing
     // immediately. calendar_disconnected has no toggle; it is always on.

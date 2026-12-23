@@ -355,7 +355,7 @@ export default function CoachBookLessonContent({
           >
             {([
               { value: "single" as const, label: "Single" },
-              { value: "manual" as const, label: "Multiple" },
+              { value: "manual" as const, label: "Multiple dates" },
               { value: "weekly" as const, label: "Weekly" },
             ]).map((option) => {
               const isActive = mode === option.value;

@@ -136,5 +136,11 @@ export function formatLessonSummary(names: readonly string[]): string {
 
 function formatLocation(payload: IcsLessonInput): string {
   const { location } = payload;
+  // docs/plans/pool-delete.md: a deleted home pool is retained as a
+  // scrubbed stub (address + city + state + zip emptied, name kept).
+  // Render just the name for the calendar LOCATION field so the stub
+  // doesn't surface an empty "Pool, , , CA " line in an attendee's
+  // calendar app. Empty address is the whole signal we need.
+  if (!location.address) return location.name;
   return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
 }

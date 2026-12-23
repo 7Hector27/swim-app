@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Parent account page (brand pass)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/700.css">
+<style>
+  /* Token values copied from the axiom-aquatics-design skill. Build with var(--color-*), never hex. */
+  .frame {
+    --color-background:#F5F7FA; --color-section:#141A2E; --color-surface-soft:#EBEFF5; --color-surface:#FFFFFF;
+    --color-border:#DDE3EC; --color-divider-section:#2C3553; --color-heading:#141A2E; --color-text:#1E2433;
+    --color-text-secondary:#4A5468; --color-text-on-section:#FFFFFF; --color-text-secondary-on-section:#A9B3C7;
+    --color-accent:#1440F0; --color-accent-on-section:#7C96FF; --color-link:#1440F0; --color-button-outline:#141A2E;
+    --color-on-accent:#FFFFFF; --color-danger:#C8102E; --color-icon-button-background:#EBEFF5; --color-focus-ring:#1440F0;
+    --radius-card:18px; --radius-button:999px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  }
+  .frame[data-theme="dark"] {
+    --color-background:#10131C; --color-section:#171C2A; --color-surface-soft:#1A2030; --color-surface:#1A2030;
+    --color-border:#2C3448; --color-divider-section:#333C52; --color-heading:#FFFFFF; --color-text:#E8EBF1;
+    --color-text-secondary:#A0A7B5; --color-text-on-section:#E8EBF1; --color-text-secondary-on-section:#A0A7B5;
+    --color-accent:#5B7CFF; --color-link:#7C96FF; --color-button-outline:#E8EBF1; --color-on-accent:#07080B;
+    --color-danger:#FF6B6B; --color-icon-button-background:#212839; --color-focus-ring:#5B7CFF;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#07080B; font-family:Figtree,system-ui,sans-serif; }
+  .switch { position:sticky; top:0; z-index:9; display:flex; gap:6px; justify-content:center; padding:10px; background:#07080B; flex-wrap:wrap; }
+  .switch button { font:inherit; font-size:13px; font-weight:600; color:#A9B3C7; background:#1A2030; border:1px solid #2C3555; border-radius:999px; padding:6px 14px; cursor:pointer; }
+  .switch button[aria-pressed="true"] { color:#fff; background:#1440F0; border-color:#1440F0; }
+  .switch .gap { width:12px; }
+
+  .frame { margin:0 auto 30px; background:var(--color-background); color:var(--color-text); container-type:inline-size; }
+  h1, h2, h3 { font-family:"Fraunces Variable", Fraunces, Georgia, serif; font-weight:600; line-height:1.1; font-variation-settings:"SOFT" 100, "WONK" 0; margin:0; }
+  .wrap { max-width:1100px; margin:0 auto; padding:0 24px; }
+
+  /* Header block: dark section, the page's "face" */
+  .hero { background:var(--color-section); color:var(--color-text-on-section); padding:44px 0 36px; }
+  .hero h1 { font-size:3rem; color:var(--color-text-on-section); }
+  .who { display:flex; align-items:center; gap:18px; margin-top:24px; flex-wrap:wrap; }
+  .initials { width:64px; height:64px; border-radius:50%; border:2px solid var(--color-accent-on-section); display:grid; place-items:center; font-family:"Fraunces Variable",Fraunces,serif; font-size:24px; color:var(--color-text-on-section); flex:none; }
+  .who-txt b { display:block; font-size:19px; font-weight:700; }
+  .who-txt span { color:var(--color-text-secondary-on-section); font-size:15px; }
+  .stats { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; }
+  .stat { min-width:136px; border:1px solid var(--color-divider-section); border-radius:16px; padding:12px 16px; text-decoration:none; color:inherit; transition:border-color 160ms var(--ease-out), transform 160ms var(--ease-out); }
+  .stat small { display:block; font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--color-text-secondary-on-section); }
+  .stat .v { font-family:"Fraunces Variable",Fraunces,serif; font-size:26px; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .stat .v.sm { font-size:18px; margin-top:8px; font-family:Figtree,sans-serif; font-weight:700; }
+  .stat:active { transform:scale(.97); }
+  .stat { animation:statIn 300ms var(--ease-out) both; }
+  .stat:nth-child(2) { animation-delay:50ms; } .stat:nth-child(3) { animation-delay:100ms; }
+  @keyframes statIn { from { opacity:0; transform:translateY(8px); } }
+  @media (hover:hover) and (pointer:fine) { .stat:hover { border-color:var(--color-accent-on-section); } }
+  .wave { display:block; width:100%; height:56px; }
+
+  /* Body */
+  .layout { display:grid; grid-template-columns:220px 1fr; gap:40px; align-items:start; padding:8px 0 80px; }
+  .side { position:sticky; top:64px; display:flex; isolation:isolate; flex-direction:column; gap:2px; }
+  .side a { display:flex; align-items:center; gap:10px; min-height:44px; padding:0 12px; border-radius:12px; font-size:15px; font-weight:600; color:var(--color-text-secondary); text-decoration:none; transition:background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+  .side a svg { width:18px; height:18px; flex:none; }
+  .side a.on { color:var(--color-heading); }
+  .ind { position:absolute; left:0; right:0; top:0; height:44px; border-radius:12px; background:var(--color-surface-soft); z-index:-1; transition:transform 250ms var(--ease-in-out); }
+  .side a.on svg { color:var(--color-accent); }
+  .side a.danger { color:var(--color-danger); margin-top:10px; }
+  @media (hover:hover) and (pointer:fine) { .side a:hover { color:var(--color-heading); } }
+
+  .cards { display:flex; flex-direction:column; gap:16px; }
+  .cards::after { content:""; height:30vh; }
+  .card { background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-card); padding:24px; scroll-margin-top:64px; }
+  .card-head { display:flex; align-items:flex-start; gap:14px; }
+  .ico { width:40px; height:40px; border-radius:12px; background:var(--color-surface-soft); color:var(--color-heading); display:grid; place-items:center; flex:none; }
+  .ico svg { width:20px; height:20px; }
+  .card h2 { font-size:1.5rem; color:var(--color-heading); }
+  .desc { color:var(--color-text-secondary); font-size:15px; line-height:1.55; margin:6px 0 0; }
+  .body { margin-top:20px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  label { display:block; font-size:14px; font-weight:600; margin-bottom:6px; color:var(--color-heading); }
+  label small { font-weight:400; color:var(--color-text-secondary); }
+  input { width:100%; height:48px; border:1px solid var(--color-border); border-radius:12px; padding:0 14px; font:inherit; font-size:16px; background:var(--color-background); color:var(--color-text); }
+  input:focus { outline:2px solid var(--color-focus-ring); outline-offset:1px; }
+  input[readonly] { background:var(--color-surface-soft); color:var(--color-text-secondary); }
+  .help { font-size:13px; color:var(--color-text-secondary); margin-top:6px; }
+  .actions { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; flex-wrap:wrap; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:52px; padding:0 24px; border-radius:var(--radius-button); font:inherit; font-size:15px; font-weight:700; cursor:pointer; border:2px solid var(--color-button-outline); background:transparent; color:var(--color-button-outline); text-decoration:none; white-space:nowrap; transition:transform 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+  .btn:active { transform:scale(.97); }
+  .btn.primary { background:var(--color-accent); border-color:var(--color-accent); color:var(--color-on-accent); }
+  .btn.primary:disabled { opacity:.4; cursor:default; transform:none; }
+  .btn .lbl { transition:opacity 160ms var(--ease-out), filter 160ms ease; }
+  .btn.swap .lbl { opacity:0; filter:blur(2px); }
+  .btn.danger { border-color:var(--color-danger); color:var(--color-danger); }
+  .btn.quiet { border-color:transparent; min-height:44px; padding:0 14px; }
+  .rowx { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .rowx .txt { flex:1; min-width:220px; }
+  .rowx b { font-size:16px; color:var(--color-heading); }
+  .sep { height:1px; background:var(--color-border); margin:20px 0; }
+  .pools { display:flex; flex-direction:column; gap:8px; margin-top:4px; }
+  .pool { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border:1px solid var(--color-border); border-radius:12px; font-size:15px; }
+  .pool span { color:var(--color-text-secondary); font-size:13px; display:block; }
+  .tag { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; border:1px solid var(--color-border); color:var(--color-text-secondary); white-space:nowrap; }
+  .tag.ok { color:var(--color-text); }
+  .tag.ok::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#0E7A3E; margin-right:6px; vertical-align:1px; }
+  /* Password reveal: height + opacity, ease-out, under 300ms */
+  .pw { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 200ms var(--ease-out), opacity 200ms var(--ease-out); }
+  .pw > div { overflow:hidden; }
+  .pw.open { grid-template-rows:1fr; opacity:1; }
+  .pw .inner { padding-top:18px; display:flex; flex-direction:column; gap:14px; }
+  .danger-card { border-color:var(--color-danger); }
+  .danger-card h2 { color:var(--color-danger); }
+  .danger-card .ico { color:var(--color-danger); }
+.dlg { border:1px solid var(--color-border); border-radius:var(--radius-card); background:var(--color-surface); color:var(--color-text); padding:24px; width:min(440px, 92vw);
+    opacity:1; transform:scale(1); transform-origin:center;
+    transition:opacity 250ms var(--ease-out), transform 250ms var(--ease-out), overlay 250ms allow-discrete, display 250ms allow-discrete; }
+  .dlg:not([open]) { opacity:0; transform:scale(.96); }
+  @starting-style { .dlg[open] { opacity:0; transform:scale(.96); } }
+  .dlg h2 { font-size:1.5rem; color:var(--color-heading); }
+  .dlg::backdrop { background:rgb(7 8 11 / .55); transition:opacity 250ms var(--ease-out), overlay 250ms allow-discrete, display 250ms allow-discrete; }
+  @starting-style { .dlg[open]::backdrop { opacity:0; } }
+  .note { text-align:center; font-size:12px; color:#6B7590; padding:0 20px 30px; margin:0; }
+  @media (prefers-reduced-motion:reduce) {
+    .ind, .pw, .stat, .btn, .side a { transition-property:opacity, background-color, color !important; }
+    .stat { animation:none; } .btn:active, .stat:active { transform:none; }
+    .dlg, .dlg:not([open]) { transform:none; }
+  }
+
+  @container (max-width:820px) {
+    .hero { padding:30px 0 26px; } .hero h1 { font-size:2.125rem; }
+    .stats { margin-left:0; width:100%; } .stat { flex:1; min-width:0; }
+    .layout { grid-template-columns:1fr; gap:16px; }
+    .side { position:sticky; top:52px; z-index:2; flex-direction:row; overflow-x:auto; gap:6px; padding:8px 0; background:var(--color-background); }
+    .side a { white-space:nowrap; border:1px solid var(--color-border); border-radius:999px; padding:0 14px; min-height:40px; font-size:14px; }
+    .side a svg { display:none; }
+    .ind { display:none; }
+    .side a { transition:background-color 160ms ease, border-color 160ms ease; }
+    .side a.on { background:var(--color-surface-soft); border-color:var(--color-heading); }
+    .side a.danger { margin-top:0; }
+  }
+  @container (max-width:560px) {
+    .wrap { padding:0 16px; } .card { padding:18px; }
+    .grid2 { grid-template-columns:1fr; }
+    .actions .btn, .rowx .btn { width:100%; }
+    .stat { padding:10px 12px; } .stat .v { font-size:22px; } .stat .v.sm { font-size:14px; margin-top:7px; } .stat small { font-size:10.5px; letter-spacing:.06em; }
+  }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<div class="switch">
+  <button aria-pressed="true" data-w="1280px">Desktop</button>
+  <button aria-pressed="false" data-w="900px">Tablet</button>
+  <button aria-pressed="false" data-w="390px">Phone</button>
+  <span class="gap"></span>
+  <button aria-pressed="true" data-t="light">Light</button>
+  <button aria-pressed="false" data-t="dark">Dark</button>
+</div>
+
+<div class="frame" id="frame" style="width:1280px">
+  <section class="hero"><div class="wrap">
+    <h1>Account</h1>
+    <div class="who">
+      <div class="initials">AQ</div>
+      <div class="who-txt"><b>Aldo Quintero</b><span>Aldo@mail.com</span></div>
+      <div class="stats">
+        <a class="stat" href="#s-balance"><small>Balance</small><div class="v">$360</div></a>
+        <a class="stat" href="#"><small>Swimmers</small><div class="v">2</div></a>
+        <a class="stat" href="#"><small>Next lesson</small><div class="v sm">Thu, 4:30 PM</div></a>
+      </div>
+    </div>
+  </div></section>
+  <svg class="wave" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h1440v20c-120 22-240 30-360 18S840 6 720 14 480 44 360 44 120 26 0 20z" fill="var(--color-section)"/></svg>
+
+  <div class="wrap">
+    <div class="layout">
+      <nav class="side" aria-label="Account sections">
+        <span class="ind" id="ind" aria-hidden="true"></span>
+        <a class="on" href="#s-profile"><svg><use href="#user"/></svg>Profile</a>
+        <a href="#s-balance"><svg><use href="#wallet"/></svg>Balance</a>
+        <a href="#s-pools"><svg><use href="#home"/></svg>Home pools</a>
+        <a href="#s-security"><svg><use href="#lock"/></svg>Security</a>
+        <a class="danger" href="#s-delete"><svg><use href="#trash"/></svg>Delete account</a>
+      </nav>
+
+      <div class="cards">
+        <section class="card" id="s-profile">
+          <div class="card-head"><span class="ico"><svg><use href="#user"/></svg></span>
+            <div><h2>Profile</h2><p class="desc">How Coach Jason reaches you about lessons.</p></div></div>
+          <div class="body grid2">
+            <div><label for="n">Full name</label><input id="n" value="Aldo Quintero"></div>
+            <div><label for="p">Phone <small>(optional)</small></label><input id="p" placeholder="(949) 555-0000"></div>
+            <div style="grid-column:1/-1"><label for="e">Email</label><input id="e" value="Aldo@mail.com" readonly><div class="help">This is your sign-in email.</div></div>
+          </div>
+          <div class="actions"><button class="btn primary" id="save" disabled><span class="lbl">Save changes</span></button></div>
+        </section>
+
+        <section class="card" id="s-balance">
+          <div class="card-head"><span class="ico"><svg><use href="#wallet"/></svg></span>
+            <div style="flex:1"><h2>Balance</h2><p class="desc">$360 of lesson credit. Credit never expires.</p></div></div>
+          <div class="actions"><a class="btn" href="#">Add credit or buy a package <svg width="18" height="18"><use href="#arrow"/></svg></a></div>
+        </section>
+
+        <section class="card" id="s-pools">
+          <div class="card-head"><span class="ico"><svg><use href="#home"/></svg></span>
+            <div><h2>Home pools</h2><p class="desc">Have a pool at home? Add it and Coach Jason can teach there. Pools that are a longer drive are reviewed before they go live.</p></div></div>
+          <div class="body pools">
+            <div class="pool"><div>Backyard pool<span>12 Ridgeview, Irvine</span></div><span class="tag ok">Approved</span></div>
+          </div>
+          <div class="actions"><a class="btn" href="#">Manage home pools <svg width="18" height="18"><use href="#arrow"/></svg></a></div>
+        </section>
+
+        <section class="card" id="s-security">
+          <div class="card-head"><span class="ico"><svg><use href="#lock"/></svg></span>
+            <div><h2>Security</h2><p class="desc">Your password and this device.</p></div></div>
+          <div class="body">
+            <div class="rowx"><div class="txt"><b>Password</b><div class="help" style="margin-top:2px">Change the password you sign in with.</div></div>
+              <button class="btn" id="pwbtn" aria-expanded="false" aria-controls="pw">Change password</button></div>
+            <div class="pw" id="pw"><div><div class="inner">
+              <div><label for="c">Current password</label><input id="c" type="password"></div>
+              <div class="grid2">
+                <div><label for="np">New password</label><input id="np" type="password"><div class="help">At least 8 characters.</div></div>
+                <div><label for="cp">Confirm new password</label><input id="cp" type="password"></div>
+              </div>
+              <div class="actions" style="margin-top:4px"><button class="btn quiet" id="pwcancel">Cancel</button><button class="btn primary">Update password</button></div>
+            </div></div></div>
+            <div class="sep"></div>
+            <div class="rowx"><div class="txt"><b>Log out</b><div class="help" style="margin-top:2px">Sign out of this device. You can sign back in anytime.</div></div>
+              <button class="btn">Log out</button></div>
+          </div>
+        </section>
+
+        <section class="card danger-card" id="s-delete">
+          <div class="rowx">
+            <div class="card-head txt"><span class="ico"><svg><use href="#trash"/></svg></span>
+              <div><h2>Delete account</h2><p class="desc">Permanently close this account. This cannot be undone.</p></div></div>
+            <button class="btn danger" id="delbtn">Delete account</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <dialog id="dlg" class="dlg" aria-labelledby="dlg-t">
+    <h2 id="dlg-t">Delete your account?</h2>
+    <p class="desc">This permanently closes your account. This cannot be undone.</p>
+    <div class="actions"><button class="btn quiet" id="dlgno">Cancel</button><button class="btn danger" id="dlgyes">Delete account</button></div>
+  </dialog>
+</div>
+<p class="note">Mock only, sample data. Built from the axiom-aquatics-design skill (tokens, Fraunces/Figtree, pill buttons, dark section + wave, blue kept to one primary action) and the emil-design-eng skill (press scale 0.97, hover only on hover devices, ease-out under 300ms, password reveal animates height + opacity, reduced motion respected). Animate pass: side-menu highlight slides between sections (250ms), header stats fade up with a 50ms stagger on load, Save changes swaps to "Saved ✓" with a blur crossfade, password opens in 200ms, Delete account opens a confirm dialog that scales from 0.96. Skipped on purpose: card hover lifts and scroll reveals (this is a working page, not marketing). Toggle Light/Dark at the top.</p>
+
+<script>
+  const frame = document.getElementById('frame');
+  document.querySelectorAll('.switch [data-w]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.switch [data-w]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    frame.style.width = b.dataset.w;
+  }));
+  document.querySelectorAll('.switch [data-t]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.switch [data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (b.dataset.t === 'dark') frame.setAttribute('data-theme','dark'); else frame.removeAttribute('data-theme');
+  }));
+  // Save enables after an edit
+  const save = document.getElementById('save');
+  ['n','p'].forEach(id => document.getElementById(id).addEventListener('input', () => save.disabled = false));
+  save.addEventListener('click', () => {
+    const l = save.querySelector('.lbl');
+    save.classList.add('swap');
+    setTimeout(() => { l.textContent = 'Saved ✓'; save.classList.remove('swap'); }, 160);
+    setTimeout(() => { save.classList.add('swap'); }, 1600);
+    setTimeout(() => { l.textContent = 'Save changes'; save.classList.remove('swap'); save.disabled = true; }, 1760);
+  });
+  const dlg = document.getElementById('dlg');
+  document.getElementById('delbtn').addEventListener('click', () => dlg.showModal());
+  ['dlgno','dlgyes'].forEach(id => document.getElementById(id).addEventListener('click', () => dlg.close()));
+  // Password reveal
+  const pw = document.getElementById('pw'), pb = document.getElementById('pwbtn');
+  pb.addEventListener('click', () => { pw.classList.add('open'); pb.style.visibility = 'hidden'; pb.setAttribute('aria-expanded','true'); setTimeout(() => document.getElementById('c').focus(), 200); });
+  document.getElementById('pwcancel').addEventListener('click', () => { pw.classList.remove('open'); pb.style.visibility = ''; pb.setAttribute('aria-expanded','false'); });
+  // Side menu: jump + highlight on scroll
+  const links = [...document.querySelectorAll('.side a')];
+  const secs = [...document.querySelectorAll('.cards > section')];
+  let lock = false;
+  const ind = document.getElementById('ind');
+  function setOn(id) {
+    links.forEach(x => x.classList.toggle('on', x.getAttribute('href') === '#' + id));
+    const a = links.find(x => x.classList.contains('on'));
+    if (a) ind.style.transform = `translateY(${a.offsetTop}px)`;
+  }
+  setOn('s-profile');
+  document.querySelectorAll('a[href^="#s-"]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); const id = a.getAttribute('href').slice(1);
+    document.getElementById(id).scrollIntoView({ behavior:'smooth', block:'start' });
+    setOn(id); lock = true; setTimeout(() => lock = false, 900);
+  }));
+  window.addEventListener('scroll', () => {
+    if (lock) return; let cur = secs[0];
+    secs.forEach(s => { if (s.getBoundingClientRect().top <= 140) cur = s; });
+    setOn(cur.id);
+  });
+</script>
+</body></html>

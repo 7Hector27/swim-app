@@ -7,6 +7,7 @@
 // book. A single-pool household sees the row but no Change control.
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 interface Location {
   id: string;
@@ -43,6 +44,11 @@ interface Props {
   // Family-level opt-in gate. False = parent can't book a 4-swimmer
   // lesson here; show "message Coach Jason" copy when swimmerIds hits 4.
   allowFourKidLessons?: boolean;
+  // Household has at least one home pool approved or pending. Drives
+  // the small "Add your home pool" nudge under the Pool row; hidden
+  // once they have any home pool. Defaults to true for older test
+  // callers so they don't flash the nudge.
+  hasHomePool?: boolean;
   // Nonce that increments every time the parent asks us to replay the
   // "no swimmer picked" feedback. Each new value re-fires the scroll +
   // highlight + focus side effects so repeated taps on Confirm or Review
@@ -177,6 +183,7 @@ export default function CalendarConfigRow({
   swimmerIds,
   allowedLengths,
   allowFourKidLessons = true,
+  hasHomePool = true,
   swimmerErrorNonce,
   swimmerLabel = "Who\u2019s swimming",
   durationLabel = "Length",
@@ -376,6 +383,21 @@ export default function CalendarConfigRow({
                 {selectedLocationName || "No pool selected"}
               </p>
             </div>
+          )}
+
+          {!hasHomePool && (
+            <p
+              data-testid="pool-row-home-pool-nudge"
+              className="px-4 tablet:px-5 pb-4 tablet:pb-5 -mt-2 text-xs text-text-secondary leading-relaxed"
+            >
+              Have a pool at home?{" "}
+              <Link
+                href="/account/pools"
+                className="text-link font-semibold hover:underline"
+              >
+                Add your home pool
+              </Link>
+            </p>
           )}
 
           {canChangePool && poolPickerOpen && (

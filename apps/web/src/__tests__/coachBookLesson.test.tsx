@@ -142,6 +142,22 @@ describe("CoachBookLessonContent", () => {
     const next = screen.getByRole("button", { name: /^next$/i });
     expect(next).toBeDisabled();
   });
+
+  it("labels the batch booking tab as Multiple dates", async () => {
+    fetchCoachRangeSpy.mockResolvedValue(emptyWeek("2026-10-22"));
+    render(
+      <CoachBookLessonContent
+        initialHousehold={HOUSEHOLD}
+        initialSwimmerIds={[SWIMMER_ID]}
+        namedPools={NAMED_POOLS}
+        bookingMaxAdvanceWeeks={10}
+      />,
+    );
+    await screen.findByText(/booking for/i);
+    expect(
+      screen.getByRole("tab", { name: "Multiple dates" }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("ConfirmBookingDialog warnings + 409 flow", () => {

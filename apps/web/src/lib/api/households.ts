@@ -191,8 +191,25 @@ export async function deleteParentHomePool(
   if (response.status === 204) return { kind: "ok" };
   if (response.status === 404) return { kind: "not_found" };
   if (response.status === 409) {
-    const parsed = HomePoolHideBlockedBodySchema.safeParse(await response.json().catch(() => null));
-    if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
+    // Parent DELETE returns `home_pool_delete_blocked` (docs/plans/
+    // pool-delete.md); older coach-side hides still return
+    // `home_pool_hide_blocked`. Both ship the same { error, lessons }
+    // envelope — accept either and normalize into the shared
+    // HomePoolHideBlockedBody shape the UI knows how to render.
+    const raw = (await response.json().catch(() => null)) as
+      | { error?: string; lessons?: unknown }
+      | null;
+    if (
+      raw !== null &&
+      (raw.error === "home_pool_delete_blocked" ||
+        raw.error === "home_pool_hide_blocked")
+    ) {
+      const parsed = HomePoolHideBlockedBodySchema.safeParse({
+        error: "home_pool_hide_blocked",
+        lessons: raw.lessons,
+      });
+      if (parsed.success) return { kind: "blocked_by_lessons", blocked: parsed.data };
+    }
     return { kind: "error", message: "This pool has upcoming lessons. Reschedule or cancel them first, or ask Coach Jason." };
   }
   return { kind: "error", message: "Could not delete the pool. Please try again." };

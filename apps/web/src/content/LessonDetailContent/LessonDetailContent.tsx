@@ -78,7 +78,6 @@ export default function LessonDetailContent({
     !isViewer && !isCoach && lesson.batchId !== null && batchSiblings.length > 1;
 
   const location = locations.find((candidate) => candidate.id === lesson.locationId) ?? null;
-  const mapHref = buildMapHref(location, lesson.locationName);
   // Hide the download when the lesson no longer belongs on a parent's
   // calendar: cancellation/decline/expiry already shipped a METHOD:CANCEL
   // via the email .ics, and past/completed lessons aren't actionable.
@@ -86,9 +85,17 @@ export default function LessonDetailContent({
     !isCoach &&
     !lessonHasStarted &&
     (lesson.status === "approved" || lesson.status === "pending");
-  const addressLine = location
+  // A deleted home pool keeps a stub row with the address scrubbed to
+  // empty strings (docs/plans/pool-delete.md). Hide the maps link
+  // entirely for stubs; the pool name alone has no useful map query.
+  // The "location missing from list" fallback below is a different
+  // case (e.g., an old location id not in the parent's visible set) —
+  // there, falling back to a name-only Google search is still useful.
+  const isStubPool = location !== null && location.address === "";
+  const addressLine = location !== null && !isStubPool
     ? `${location.address}, ${location.city}, ${location.state} ${location.zip}`
     : null;
+  const mapHref = isStubPool ? null : buildMapHref(location, lesson.locationName);
 
   const otherFutureSiblings = batchSiblings
     .filter((sibling) => sibling.id !== lesson.id)
@@ -173,15 +180,17 @@ export default function LessonDetailContent({
                   Pool
                 </p>
                 <p className="text-lg font-semibold text-text-on-section">{lesson.locationName}</p>
-                <a
-                  href={mapHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 self-start tablet:self-end text-sm font-semibold text-accent-on-section hover:underline break-words"
-                >
-                  {addressLine ?? "Open in Maps"}
-                  <ArrowOutIcon />
-                </a>
+                {mapHref !== null && (
+                  <a
+                    href={mapHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 self-start tablet:self-end text-sm font-semibold text-accent-on-section hover:underline break-words"
+                  >
+                    {addressLine ?? "Open in Maps"}
+                    <ArrowOutIcon />
+                  </a>
+                )}
               </div>
             </div>
           </section>
@@ -507,7 +516,9 @@ function CalendarIcon() {
 }
 
 function buildMapHref(location: LessonLocation | null, locationName: string): string {
-  const query = location
+  // Empty address = scrubbed stub (docs/plans/pool-delete.md); drop
+  // back to a name-only query so the Google Maps link still works.
+  const query = location && location.address !== ""
     ? `${location.address}, ${location.city}, ${location.state} ${location.zip}`
     : locationName;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;

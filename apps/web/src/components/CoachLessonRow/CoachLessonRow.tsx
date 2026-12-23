@@ -75,8 +75,13 @@ export default function CoachLessonRow({ item }: Props) {
   const showEvaluate = !isCanceled && !isAnonymized && lesson.swimmers.length > 0;
   // Only show the address line when the pool is a home pool and we actually
   // have the street address on hand. Anonymized rows always have null here.
+  // A deleted home-pool stub (docs/plans/pool-delete.md) ships empty strings
+  // instead of null, so check for both to keep the Directions link off a
+  // scrubbed row.
   const showHomePoolAddress =
-    isHomePool && locationAddress !== null && locationCity !== null;
+    isHomePool &&
+    locationAddress !== null && locationAddress !== "" &&
+    locationCity !== null && locationCity !== "";
   const streetLine = showHomePoolAddress
     ? `${locationAddress}, ${locationCity}${locationState !== null ? `, ${locationState}` : ""}${locationZip !== null ? ` ${locationZip}` : ""}`
     : null;

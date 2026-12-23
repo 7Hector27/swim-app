@@ -27,12 +27,22 @@ vi.mock("@/lib/api/coachSwimmers", () => ({
   fetchCoachSwimmers: mockFetchCoachSwimmers,
 }));
 
+vi.mock("@/lib/api/coachHouseholds", () => ({
+  fetchCoachPendingHomePools: vi
+    .fn()
+    .mockResolvedValue({ ok: true, data: { items: [] } }),
+}));
+
 vi.mock("@/content/CoachDashboardContent/TodayScheduleCard", () => ({
   default: () => <div data-testid="today-schedule-card" />,
 }));
 
 vi.mock("@/content/CoachDashboardContent/BookingRequestsCard", () => ({
   default: () => <div data-testid="booking-requests-card" />,
+}));
+
+vi.mock("@/content/CoachDashboardContent/PoolRequestsCard", () => ({
+  default: () => null,
 }));
 
 vi.mock("@/content/CoachDashboardContent/SwimmersTable", () => ({

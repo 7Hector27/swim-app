@@ -14,7 +14,7 @@ type Tx = PostgresJsDatabase<typeof schema>;
 
 export interface EnqueueParentHomePoolDecidedInput {
   householdId: string;
-  decision: "approved" | "rejected";
+  decision: "approved" | "rejected" | "removed";
   poolName: string;
   reason: string | null;
   siteUrl: string;

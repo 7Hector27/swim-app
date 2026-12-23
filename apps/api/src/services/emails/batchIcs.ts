@@ -101,6 +101,10 @@ function formatUtc(date: Date): string {
 
 function formatLocation(payload: BatchEmailPayload): string {
   const { location } = payload;
+  // docs/plans/pool-delete.md: stub pools carry an empty address. Fall
+  // back to the pool name so the calendar LOCATION field never
+  // renders "Pool, , , CA " for a deleted home pool.
+  if (!location.address) return location.name;
   return `${location.name}, ${location.address}, ${location.city}, ${location.state} ${location.zip}`;
 }
 

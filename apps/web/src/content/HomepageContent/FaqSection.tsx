@@ -1,68 +1,63 @@
+import Link from "next/link";
+
 import ContactBlock from "@/components/ContactBlock";
+import FaqAccordion from "@/components/FaqAccordion";
 
-import { FAQ_ITEMS } from "./faqItems";
-import styles from "./FaqSection.module.css";
-
-function ChevronIcon() {
-  return (
-    <svg
-      className={styles.chevron}
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M5 7.5l5 5 5-5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { getHomepageFaqItems } from "./faqItems";
 
 export default function FaqSection() {
+  const items = getHomepageFaqItems().map((item) => ({
+    id: item.id,
+    question: item.question,
+    answer: item.homepageAnswer ?? item.answer,
+  }));
+
   return (
     <section id="faq" className="scroll-mt-16 bg-section text-text-on-section">
       <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
-        <div className="flex flex-col gap-0 tablet:flex-row tablet:gap-16">
-          {/* Sticky heading column */}
-          <div className="flex flex-col gap-3 mb-10 tablet:mb-0 tablet:w-72 tablet:sticky tablet:top-24 tablet:self-start">
-            <p className="text-eyebrow text-accent-on-section font-bold uppercase tracking-[0.08em]">
-              FAQ
-            </p>
-            <h2 className="text-text-on-section">
-              Frequently asked questions
-            </h2>
+        <div className="mx-auto max-w-3xl">
+          <p className="text-eyebrow text-accent-on-section font-bold uppercase tracking-[0.08em]">
+            FAQ
+          </p>
+          <h2 className="text-text-on-section mb-8">
+            Frequently asked questions
+          </h2>
+
+          <FaqAccordion items={items} />
+
+          <div className="mt-8 flex justify-start">
+            <Link
+              href="/faq"
+              className="inline-flex items-center gap-2 h-11 px-5 rounded-button border border-text-on-section text-text-on-section text-sm font-semibold hover:bg-section-item-hover transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
+            >
+              See all questions
+              <ArrowIcon />
+            </Link>
           </div>
 
-          {/* Accordion column */}
-          <div className="flex-1">
-            <div className="border-t border-divider-section">
-              {FAQ_ITEMS.map((faq, index) => (
-                <details key={index} className="group border-b border-divider-section">
-                  <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none text-text-on-section font-semibold text-base select-none hover:text-accent-on-section transition-colors duration-150 [&::-webkit-details-marker]:hidden">
-                    {faq.question}
-                    <ChevronIcon />
-                  </summary>
-                  <div className={`pb-5 ${styles.content}`}>
-                    {faq.answer}
-                  </div>
-                </details>
-              ))}
-            </div>
-            <div className="mt-8">
-              <ContactBlock
-                variant="on-section"
-                prompt="Still have questions? Contact me."
-              />
-            </div>
+          <div className="mt-10">
+            <ContactBlock prompt="Still have questions? Contact me." />
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function ArrowIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14M13 5l7 7-7 7" />
+    </svg>
   );
 }

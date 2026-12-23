@@ -19,10 +19,12 @@ const {
   mockGetUser,
   mockDbSelect,
   mockDbTransaction,
+  mockResolveDriveTimes,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
   mockDbTransaction: vi.fn(),
+  mockResolveDriveTimes: vi.fn(),
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -42,6 +44,14 @@ vi.mock("../db/client", () => ({
 vi.mock("../services/driveTimes/compute", () => ({
   recomputePoolDriveTimes: vi.fn().mockResolvedValue({ computed: false }),
   recomputeAllPoolDriveTimes: vi.fn().mockResolvedValue({ computed: false, cellCount: 0 }),
+}));
+
+// Drive-time-from-default-pool resolver reads pools + closures + drive-
+// time matrix under the hood; the GET /home-pools route calls it so the
+// family page gets "N min from <pool>" alongside the rows. Stub it here
+// so the unit test doesn't need to chain the extra db.select mocks.
+vi.mock("../services/driveTimes/fromDefaultPool", () => ({
+  resolveDriveTimesFromDefaultPool: mockResolveDriveTimes,
 }));
 
 import { createApp } from "../app";
@@ -187,6 +197,9 @@ function captureTx(ops: {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // Drive-time resolver is called from GET /home-pools; default to
+  // "no drive times known" so every test doesn't have to re-seed it.
+  mockResolveDriveTimes.mockResolvedValue(new Map());
 });
 
 // ── GET /coach/households/:id/home-pools ─────────────────────────────────────

@@ -6,8 +6,12 @@
 //     lands on today's LA calendar date. Pending is excluded (it's
 //     counted separately by pendingRequests).
 //   - lessonsThisWeek: same status set, LA calendar week Mon-Sun.
-//   - pendingRequests: status=pending AND starts_at > now (past
-//     pending rows that expired naturally stay out of the card).
+//   - pendingRequests: sum of future pending lesson rows
+//     (status=pending AND starts_at > now; past pending rows that
+//     expired naturally stay out of the card) and pending home-pool
+//     approvals (lessonLocations with approvalStatus='pending' that
+//     are still active). One "Requests to review" tile rolls up both
+//     surfaces per docs/plans/pool-requests.md.
 //   - activeSwimmers: non-archived rows only.
 //
 // Seeds a self-contained set of rows for one parent + one coach, pins
@@ -30,6 +34,7 @@ import {
 } from "./helpers";
 import {
   lessonEmailOutbox,
+  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -269,6 +274,75 @@ describe("GET /coach/stats", () => {
     // Gained exactly 2 pending future lessons. The past-pending row
     // does not move the counter.
     expect(after.pendingRequests - baseline.pendingRequests).toBe(2);
+  });
+
+  it("pendingRequests rolls pending home-pool approvals into the lesson count", async () => {
+    const baseline = await fetchStats();
+    const createdPoolIds: string[] = [];
+    try {
+      // Pending home pool → counts.
+      const pending = await adminDb()
+        .insert(lessonLocations)
+        .values({
+          name: "Pending pool",
+          address: "1 Pending Way",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+          householdId: parent.householdId,
+          isActive: true,
+          priority: 999,
+          isDefaultHomePool: false,
+          approvalStatus: "pending",
+        })
+        .returning({ id: lessonLocations.id });
+      createdPoolIds.push(pending[0]!.id);
+
+      // Hidden pending → does not count (is_active=false).
+      const hidden = await adminDb()
+        .insert(lessonLocations)
+        .values({
+          name: "Hidden pending",
+          address: "2 Hidden Way",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+          householdId: parent.householdId,
+          isActive: false,
+          priority: 999,
+          isDefaultHomePool: false,
+          approvalStatus: "pending",
+        })
+        .returning({ id: lessonLocations.id });
+      createdPoolIds.push(hidden[0]!.id);
+
+      // Approved home pool → does not count.
+      const approved = await adminDb()
+        .insert(lessonLocations)
+        .values({
+          name: "Approved",
+          address: "3 Approved Way",
+          city: "Irvine",
+          state: "CA",
+          zip: "92618",
+          householdId: parent.householdId,
+          isActive: true,
+          priority: 999,
+          isDefaultHomePool: false,
+          approvalStatus: "approved",
+        })
+        .returning({ id: lessonLocations.id });
+      createdPoolIds.push(approved[0]!.id);
+
+      const after = await fetchStats();
+      expect(after.pendingRequests - baseline.pendingRequests).toBe(1);
+    } finally {
+      if (createdPoolIds.length > 0) {
+        await adminDb()
+          .delete(lessonLocations)
+          .where(inArray(lessonLocations.id, createdPoolIds));
+      }
+    }
   });
 
   it("activeSwimmers counts non-archived rows only", async () => {

@@ -24,7 +24,7 @@
 
 import { randomUUID } from "crypto";
 import { Router } from "express";
-import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   CreateParentHomePoolBody,
@@ -247,7 +247,7 @@ parentHomePoolsRouter.post(
       ? "auto_approved"
       : "pending";
 
-    const { inserted, coachId } = await db.transaction(async (tx) => {
+    const { inserted, coachCount } = await db.transaction(async (tx) => {
       if (body.isDefault) {
         // The partial unique index requires at most one active default
         // per household. Flip the prior default off in the same tx so the
@@ -312,41 +312,57 @@ parentHomePoolsRouter.post(
         },
       });
 
-      // Coach bell — one row with category='parent_pool_added', no
-      // lesson_id / batch_id. Loaded through the ADR 031 drain.
-      const coachRow = await tx
+      // Coach bell — one row per active coach. The project is single-
+      // coach in production today, but the test environment runs
+      // multiple coach profiles and the LIMIT 1 pick was non-deterministic
+      // across them. Fanning out gives every coach the bell so the list
+      // stays in lockstep with the Pool requests card (which is a
+      // household-wide read anyway), and a future second coach picks it
+      // up automatically. Rows share the same payload + tag so the
+      // mark-read sweep in approve/reject clears them together.
+      const coachRows = await tx
         .select({ id: profiles.id })
         .from(profiles)
-        .where(eq(profiles.role, "coach"))
-        .limit(1);
-      const coach = coachRow[0];
-      if (coach) {
-        await tx.insert(coachNotifications).values({
-          profileId: coach.id,
-          category: "parent_pool_added",
-          urgency: "standard",
-          payload: {
-            householdId,
-            poolId: newPoolId,
-            poolName: body.name,
-            status: notificationStatus,
-            driveMinutes: minDrive,
-          },
-          clickUrl: `/coach/families/${householdId}`,
-          tag: `parent-pool-added:${newPoolId}`,
-        });
+        .where(and(eq(profiles.role, "coach"), isNull(profiles.disabledAt)))
+        .orderBy(asc(profiles.createdAt), asc(profiles.id));
+      if (coachRows.length > 0) {
+        await tx.insert(coachNotifications).values(
+          coachRows.map((coach) => ({
+            profileId: coach.id,
+            category: "parent_pool_added" as const,
+            urgency: "standard" as const,
+            // Shape matches ParentPoolAddedPayload in
+            // apps/api/src/services/notifications/types.ts. `kind` drives
+            // renderPushBody's switch; `listTitle` is the short label the
+            // bell list prefers over the push title. Missing either one
+            // tanks the whole GET /coach/notifications parse — hence the
+            // explicit fields.
+            payload: {
+              kind: "parent_pool_added",
+              listTitle:
+                notificationStatus === "auto_approved"
+                  ? "Home pool approved"
+                  : "Home pool needs approval",
+              householdId,
+              poolId: newPoolId,
+              poolName: body.name,
+              status: notificationStatus,
+              driveMinutes: minDrive,
+            },
+            clickUrl: `/coach/families/${householdId}`,
+            tag: `parent-pool-added:${newPoolId}`,
+          })),
+        );
       }
 
-      return { inserted: row, coachId: coach?.id ?? null };
+      return { inserted: row, coachCount: coachRows.length };
     });
 
     const responseBody: ParentHomePoolCreateResponse = {
       pool: toApi(inserted),
       driveMinutesToNearestSharedPool: minDrive,
     };
-    // coachId is captured only for future diagnostics — the notification
-    // itself is already enqueued.
-    void coachId;
+    void coachCount;
     res.status(201).json(responseBody);
   }),
 );
@@ -542,7 +558,7 @@ parentHomePoolsRouter.patch(
     const allCells: MatrixCell[] =
       outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
 
-    const { updated, coachId } = await db.transaction(async (tx) => {
+    const { updated, coachCount } = await db.transaction(async (tx) => {
       if (body.isDefault === true) {
         await tx
           .update(lessonLocations)
@@ -630,48 +646,78 @@ parentHomePoolsRouter.patch(
 
       // Coach bell when an edit lands as pending (parallel to the POST
       // flow). Auto-approved edits don't notify — same quiet behavior
-      // Jason gets for the no-noise add path.
-      let coach: { id: string } | undefined;
+      // Jason gets for the no-noise add path. Fans out to every active
+      // coach so a future multi-coach world works without touching the
+      // writer again; the single-coach case ships one row as before.
+      let coachCount = 0;
       if (nextApprovalStatus === "pending") {
-        const coachRow = await tx
+        const coachRows = await tx
           .select({ id: profiles.id })
           .from(profiles)
-          .where(eq(profiles.role, "coach"))
-          .limit(1);
-        coach = coachRow[0];
-        if (coach) {
-          await tx.insert(coachNotifications).values({
-            profileId: coach.id,
-            category: "parent_pool_added",
-            urgency: "standard",
-            payload: {
-              householdId,
-              poolId,
-              poolName: rows[0]?.name ?? existing.name,
-              status: notificationStatus,
-              driveMinutes: minDrive,
-            },
-            clickUrl: `/coach/families/${householdId}`,
-            tag: `parent-pool-added:${poolId}:${Date.now()}`,
-          });
+          .where(and(eq(profiles.role, "coach"), isNull(profiles.disabledAt)))
+          .orderBy(asc(profiles.createdAt), asc(profiles.id));
+        coachCount = coachRows.length;
+        if (coachRows.length > 0) {
+          const timestamp = Date.now();
+          await tx.insert(coachNotifications).values(
+            coachRows.map((coach) => ({
+              profileId: coach.id,
+              category: "parent_pool_added" as const,
+              urgency: "standard" as const,
+              // Matches the POST path's shape (ParentPoolAddedPayload).
+              // PATCH only writes this row when the edit lands as
+              // pending, so listTitle is fixed to the "needs approval"
+              // voice.
+              payload: {
+                kind: "parent_pool_added",
+                listTitle: "Home pool needs approval",
+                householdId,
+                poolId,
+                poolName: rows[0]?.name ?? existing.name,
+                status: notificationStatus,
+                driveMinutes: minDrive,
+              },
+              clickUrl: `/coach/families/${householdId}`,
+              tag: `parent-pool-added:${poolId}:${timestamp}`,
+            })),
+          );
         }
       }
 
-      return { updated: rows[0] ?? null, coachId: coach?.id ?? null };
+      return { updated: rows[0] ?? null, coachCount };
     });
 
     if (!updated) {
       res.status(404).json({ error: "Not found" });
       return;
     }
-    void coachId;
+    void coachCount;
     res.json(toApi(updated));
   }),
 );
 
-// DELETE /households/me/home-pools/:poolId — soft-delete (is_active=false).
-// 409 with blocking-lessons payload when upcoming lessons still reference
-// the pool (same shape as the coach-hide 409 — ADR 040 pattern).
+// DELETE /households/me/home-pools/:poolId — docs/plans/pool-delete.md.
+//
+// Decision tree:
+//   - Upcoming lessons (pending/approved and starts_at >= now) → 409
+//     home_pool_delete_blocked with the blocking lessons payload. Same
+//     shape as the coach-hide 409; the error code changed so UI can
+//     tell the two surfaces apart.
+//   - Zero referencing lessons → hard DELETE the lesson_locations row.
+//     pool_drive_times rows cascade via their FKs (ADR 044 migration
+//     0115); no other cleanup is needed.
+//   - Past-only lessons → keep a stub row so lessons.location_id joins
+//     still render the pool name, but scrub the address + city + state
+//     + zip to empty strings, null the approval / drive-time reason
+//     fields, clear the default + active flags, and set deleted_at.
+//     Explicitly delete pool_drive_times rows for this pool so the
+//     coach's drive-times table stops reporting the stub.
+//
+// Also:
+//   - Any still-unread parent_pool_added bells for this pool get
+//     read_at set in the same tx, so a parent who deletes their
+//     pending pool doesn't leave Jason with a stale request.
+//   - Audit action parent_home_pool_deleted with mode ('hard' | 'stub').
 parentHomePoolsRouter.delete(
   "/households/me/home-pools/:poolId",
   requireUser,
@@ -703,31 +749,97 @@ parentHomePoolsRouter.delete(
     const blocking = await loadBlockingLessons(poolId);
     if (blocking.length > 0) {
       res.status(409).json({
-        error: "home_pool_hide_blocked",
+        error: "home_pool_delete_blocked",
         lessons: blocking,
       });
       return;
     }
 
     const result = await db.transaction(async (tx) => {
+      // Any lesson rows (past OR upcoming) still referencing the pool.
+      // Blocking already ruled out upcoming; this count distinguishes
+      // "no lessons at all" (hard delete) from "past-only" (stub).
+      const pastLessonCount = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lessons)
+        .where(eq(lessons.locationId, poolId));
+      const hasHistory = Number(pastLessonCount[0]?.count ?? 0) > 0;
+
+      // Close any still-unread parent_pool_added bells for this pool.
+      // Runs before the pool row changes so the sweep's WHERE still
+      // finds payload->>'poolId' = $poolId regardless of hard/stub.
+      await tx
+        .update(coachNotifications)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(coachNotifications.category, "parent_pool_added"),
+            sql`${coachNotifications.readAt} IS NULL`,
+            sql`${coachNotifications.payload}->>'poolId' = ${poolId}`,
+          ),
+        );
+
+      if (!hasHistory) {
+        // Hard delete. pool_drive_times rows cascade via their FKs.
+        const deleted = await tx
+          .delete(lessonLocations)
+          .where(
+            and(
+              eq(lessonLocations.id, poolId),
+              eq(lessonLocations.householdId, householdId),
+            ),
+          )
+          .returning({ id: lessonLocations.id });
+        if (!deleted[0]) return null;
+        await tx.insert(householdAuditLog).values({
+          householdId,
+          actorId: req.profile.id,
+          action: "parent_home_pool_deleted",
+          payload: { poolId, mode: "hard" },
+        });
+        return { mode: "hard" as const };
+      }
+
+      // Past-only path: scrub to a stub. Drive-time rows go explicitly
+      // so the coach drive-times table drops the pair.
+      await tx
+        .delete(poolDriveTimes)
+        .where(
+          sql`${poolDriveTimes.fromLocationId} = ${poolId} OR ${poolDriveTimes.toLocationId} = ${poolId}`,
+        );
       const rows = await tx
         .update(lessonLocations)
-        .set({ isActive: false, isDefaultHomePool: false })
+        .set({
+          address: "",
+          city: "",
+          state: "",
+          zip: "",
+          // A deleted pool has no approval workflow state anymore —
+          // reset to the schema default so a pool deleted while
+          // pending or rejected doesn't carry that stale label.
+          approvalStatus: "approved",
+          approvalReason: null,
+          driveTimeFailedAt: null,
+          driveTimeFailedReason: null,
+          isActive: false,
+          isDefaultHomePool: false,
+          deletedAt: new Date(),
+        })
         .where(
           and(
             eq(lessonLocations.id, poolId),
             eq(lessonLocations.householdId, householdId),
           ),
         )
-        .returning();
+        .returning({ id: lessonLocations.id });
       if (!rows[0]) return null;
       await tx.insert(householdAuditLog).values({
         householdId,
         actorId: req.profile.id,
-        action: "parent_home_pool_hidden",
-        payload: { poolId },
+        action: "parent_home_pool_deleted",
+        payload: { poolId, mode: "stub" },
       });
-      return rows[0];
+      return { mode: "stub" as const };
     });
 
     if (!result) {

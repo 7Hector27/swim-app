@@ -86,7 +86,10 @@ export default function CoachLessonDetailContent({ lesson, notes, toastAction }:
     hasStarted && (lesson.status === "approved" || lesson.status === "completed");
   const isNoShow = lesson.status === "no_show";
 
-  const poolAddress = lesson.isHomePool
+  // Scrubbed home-pool stubs (docs/plans/pool-delete.md) ship empty
+  // address fields on the lesson join; hide the Address row entirely
+  // rather than render ", , CA ".
+  const poolAddress = lesson.isHomePool && lesson.locationAddress !== ""
     ? `${lesson.locationAddress}, ${lesson.locationCity}, ${lesson.locationState} ${lesson.locationZip}`
     : null;
 

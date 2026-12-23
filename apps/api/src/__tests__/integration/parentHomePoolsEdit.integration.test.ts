@@ -9,8 +9,12 @@
 //   - PATCH + DELETE for a pool that belongs to a different household
 //     return 404 (never 403 — other households learn nothing about
 //     another family's pool ids).
-//   - DELETE with upcoming lessons returns 409 home_pool_hide_blocked.
-//   - Successful DELETE flips is_active=false and writes an audit row.
+//   - DELETE with upcoming lessons returns 409 home_pool_delete_blocked
+//     (docs/plans/pool-delete.md).
+//   - Successful DELETE on a pool with no referencing lessons hard-
+//     deletes the row and its drive-time rows; past-only lessons leave
+//     a scrubbed stub. Details live in homePoolDelete.integration.test.
+//     This suite pins the audit row and the error-code contract.
 //
 // The APP_ENV=test fake drive-time service is installed by default;
 // tests toggle its matrix failure via __setFakeDriveTimeMatrixFailure.
@@ -164,6 +168,7 @@ afterEach(async () => {
           "parent_home_pool_requested",
           "parent_home_pool_updated",
           "parent_home_pool_hidden",
+          "parent_home_pool_deleted",
         ]),
       ),
     );
@@ -377,7 +382,7 @@ describe("Parent PATCH /households/me/home-pools/:poolId — address change", ()
 });
 
 describe("Parent DELETE /households/me/home-pools/:poolId", () => {
-  it("soft-deletes the pool and writes a parent_home_pool_hidden audit row", async () => {
+  it("hard-deletes a pool with no lessons and writes a parent_home_pool_deleted audit row", async () => {
     const poolId = await seedPool(familyA, "Delete me");
 
     const res = await request(app)
@@ -389,7 +394,7 @@ describe("Parent DELETE /households/me/home-pools/:poolId", () => {
       .select()
       .from(lessonLocations)
       .where(eq(lessonLocations.id, poolId));
-    expect(rows[0]!.isActive).toBe(false);
+    expect(rows).toHaveLength(0);
 
     const audits = await adminDb()
       .select()
@@ -397,7 +402,7 @@ describe("Parent DELETE /households/me/home-pools/:poolId", () => {
       .where(
         and(
           eq(householdAuditLog.householdId, familyA.householdId),
-          eq(householdAuditLog.action, "parent_home_pool_hidden"),
+          eq(householdAuditLog.action, "parent_home_pool_deleted"),
         ),
       );
     const match = audits.find((row) => {
@@ -405,9 +410,10 @@ describe("Parent DELETE /households/me/home-pools/:poolId", () => {
       return payload.poolId === poolId;
     });
     expect(match).toBeDefined();
+    expect((match!.payload as { mode: string }).mode).toBe("hard");
   });
 
-  it("returns 409 home_pool_hide_blocked with lesson details when upcoming lessons exist", async () => {
+  it("returns 409 home_pool_delete_blocked with lesson details when upcoming lessons exist", async () => {
     const poolId = await seedPool(familyA, "Blocked delete");
     const swimmerId = await seedSwimmer(familyA);
     await seedUpcomingLesson(familyA, swimmerId, poolId);
@@ -416,7 +422,7 @@ describe("Parent DELETE /households/me/home-pools/:poolId", () => {
       .delete(`/households/me/home-pools/${poolId}`)
       .set("Authorization", `Bearer ${familyA.accessToken}`);
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe("home_pool_hide_blocked");
+    expect(res.body.error).toBe("home_pool_delete_blocked");
     expect(Array.isArray(res.body.lessons)).toBe(true);
     expect(res.body.lessons[0].swimmerFirstNames).toContain("PoolEdit");
 

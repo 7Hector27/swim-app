@@ -1,35 +1,34 @@
 import type {
   DeletionPreviewResponse,
   GoogleCalendarStatusResponse,
+  LessonLocation,
   MeResponse,
 } from "@swim-app/shared";
 
-import Button from "@/components/Button";
-import { capitalizeFirst } from "@/lib/capitalizeFirst";
-
-import AccountSectionNav from "./AccountSectionNav";
-import ChangePasswordForm from "./ChangePasswordForm";
+import AccountHero, { type AccountHeroStat } from "./AccountHero";
+import AccountSectionNav, { type NavItem } from "./AccountSectionNav";
+import BalanceSection from "./BalanceSection";
 import DeleteAccountSection from "./DeleteAccountSection";
 import EditProfileForm from "./EditProfileForm";
 import GoogleCalendarCard from "./GoogleCalendarCard";
+import HomePoolsSection from "./HomePoolsSection";
 import NotificationsSection from "./NotificationsSection";
-import { logout } from "./actions";
+import SecuritySection from "./SecuritySection";
 
 interface AccountContentProps {
   profile: MeResponse;
   googleCalendarStatus: GoogleCalendarStatusResponse | null;
-  // True when the account page was loaded with ?google=error after a failed
-  // OAuth callback. Rendered as an inline message above the card actions.
   googleConnectError: boolean;
-  // True when the DELETE /coach/calendar call failed (?google=disconnect_error).
   googleDisconnectError: boolean;
-  // Threaded down to PushSubscriptionManager so client code never touches
-  // @/lib/env. Undefined when not configured (local dev without VAPID keys).
   vapidPublicKey: string | undefined;
-  // ADR 034 Phase 4. Server-side pre-fetch so the Delete account section
-  // can render its per-case copy without a client round-trip. Null for
-  // coaches (not supported in v1) and when the preview endpoint failed.
   deletionPreview: DeletionPreviewResponse | null;
+  // Parent-only data for the hero stat tiles + per-section cards. Null
+  // when the role isn't parent or when the backing fetch failed; the
+  // relevant card renders its own empty state.
+  balanceCents: number | null;
+  swimmerCount: number | null;
+  nextLesson: { startsAtUtc: string; label: string } | null;
+  homePools: LessonLocation[] | null;
 }
 
 export default function AccountContent({
@@ -39,135 +38,83 @@ export default function AccountContent({
   googleDisconnectError,
   vapidPublicKey,
   deletionPreview,
+  balanceCents,
+  swimmerCount,
+  nextLesson,
+  homePools,
 }: AccountContentProps) {
-  // Hide the Calendar section entirely when the API hasn't been configured
-  // for Google (dev without env vars, or an API deploy that doesn't support
-  // it) and for parents — only coaches get the integration.
   const showCalendarCard =
     profile.role === "coach" &&
     googleCalendarStatus !== null &&
     googleCalendarStatus.status !== "not_configured";
 
   const showNotifications = profile.role === "coach";
-  // Parent-only (ADR 034). Coaches don't self-delete through this flow
-  // in v1. The preview being null is treated as "section unavailable" —
-  // the component renders a short apology but the nav entry stays so
-  // the user can still find it.
   const showDeleteAccount = profile.role === "parent";
-  // ADR 036 Phase 5: parents get a Balance link out to /account/balance.
-  // The link is a scrollspy anchor on this page, then the Balance card's
-  // body is a single CTA that navigates out.
   const showBalance = profile.role === "parent";
-  // ADR 044: parents can add their own home pool. Coaches manage pools
-  // through /coach/availability?tab=pools and /coach/families.
   const showPools = profile.role === "parent";
+  const isParent = profile.role === "parent";
 
-  // Only list sections the role actually sees — no placeholder entries for
-  // features the current role can't touch.
-  const navItems: Array<{ id: string; label: string }> = [
-    { id: "profile", label: "Profile" },
-  ];
-  if (showBalance) navItems.push({ id: "balance", label: "Balance" });
-  if (showPools) navItems.push({ id: "pools", label: "Home pools" });
-  if (showCalendarCard) navItems.push({ id: "calendar", label: "Calendar" });
-  if (showNotifications) navItems.push({ id: "notifications", label: "Notifications" });
-  navItems.push({ id: "security", label: "Security" });
-  if (showDeleteAccount) navItems.push({ id: "delete-account", label: "Delete account" });
+  const navItems: NavItem[] = [{ id: "profile", label: "Profile", icon: "user" }];
+  if (showBalance) navItems.push({ id: "balance", label: "Balance", icon: "wallet" });
+  if (showPools) navItems.push({ id: "pools", label: "Home pools", icon: "home" });
+  if (showCalendarCard)
+    navItems.push({ id: "calendar", label: "Calendar", icon: "calendar" });
+  if (showNotifications)
+    navItems.push({ id: "notifications", label: "Notifications", icon: "bell" });
+  navItems.push({ id: "security", label: "Security", icon: "lock" });
+  if (showDeleteAccount)
+    navItems.push({
+      id: "delete-account",
+      label: "Delete account",
+      icon: "trash",
+      tone: "danger",
+    });
+
+  const heroStats: AccountHeroStat[] = isParent
+    ? buildHeroStats({
+        balanceCents,
+        swimmerCount,
+        nextLesson,
+      })
+    : [];
+
+  const displayName = profile.fullName?.trim() || profile.email;
 
   return (
     <div className="flex flex-col flex-1">
-      <main id="main-content" className="flex-1 px-page py-16">
-        <div className="mx-auto max-w-content flex flex-col gap-6 desktop:gap-10">
-          <h1 className="text-heading">Account</h1>
+      <main id="main-content" className="flex-1">
+        <AccountHero fullName={displayName} email={profile.email} stats={heroStats} />
 
-          <div className="flex flex-col gap-6 desktop:flex-row desktop:items-start desktop:gap-10">
+        <div className="mx-auto max-w-content px-page pt-6 pb-16 desktop:pt-10 desktop:pb-24">
+          <div className="flex flex-col gap-4 desktop:flex-row desktop:items-start desktop:gap-10">
             <AccountSectionNav items={navItems} />
 
-            <div className="flex flex-col gap-6 flex-1 min-w-0 desktop:max-w-[640px]">
-              <section
+            <div className="flex flex-col gap-4 flex-1 min-w-0">
+              <SectionCard
                 id="profile"
-                aria-labelledby="account-profile-heading"
-                className="flex flex-col gap-5 rounded-card border border-border p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
+                headingId="account-profile-heading"
+                icon="user"
+                title="Profile"
+                description="How Coach Jason reaches you about lessons."
               >
-                <h2
-                  id="account-profile-heading"
-                  className="font-heading text-xl text-heading"
-                  style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-                >
-                  Profile
-                </h2>
-                <div className="flex flex-col gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-text-secondary mb-0.5">Email</p>
-                    <p className="text-text">{capitalizeFirst(profile.email)}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-text-secondary mb-0.5">Role</p>
-                    <p className="text-text">{capitalizeFirst(profile.role)}</p>
-                  </div>
-                </div>
-                <div className="border-t border-border" aria-hidden="true" />
                 <EditProfileForm
                   initialFullName={profile.fullName}
                   initialPhone={profile.phone}
+                  email={profile.email}
                 />
-              </section>
+              </SectionCard>
 
               {showBalance && (
-                <section
-                  id="balance"
-                  aria-labelledby="account-balance-heading"
-                  className="flex flex-col gap-3 rounded-card border border-border p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
-                >
-                  <h2
-                    id="account-balance-heading"
-                    className="font-heading text-xl text-heading"
-                  >
-                    Balance
-                  </h2>
-                  <p className="text-text-secondary">
-                    See your lesson credit, top up, or buy a package. Credit never expires.
-                  </p>
-                  <div>
-                    <a
-                      href="/account/balance"
-                      className="inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 bg-button-primary-background text-button-primary-text"
-                    >
-                      Open balance
-                    </a>
-                  </div>
-                </section>
+                <BalanceSection balanceCents={balanceCents} />
               )}
 
-              {showPools && (
-                <section
-                  id="pools"
-                  aria-labelledby="account-pools-heading"
-                  className="flex flex-col gap-3 rounded-card border border-border p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
-                >
-                  <h2
-                    id="account-pools-heading"
-                    className="font-heading text-xl text-heading"
-                  >
-                    Home pools
-                  </h2>
-                  <p className="text-text-secondary">
-                    Add a pool near you. Jason reviews pools that are far from
-                    his named pools before they go live.
-                  </p>
-                  <div>
-                    <a
-                      href="/account/pools"
-                      className="inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 bg-button-primary-background text-button-primary-text"
-                    >
-                      Manage home pools
-                    </a>
-                  </div>
-                </section>
-              )}
+              {showPools && <HomePoolsSection pools={homePools} />}
 
               {showCalendarCard && (
-                <div id="calendar" className="scroll-mt-[calc(var(--header-height)+1rem)]">
+                <div
+                  id="calendar"
+                  className="scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
+                >
                   <GoogleCalendarCard
                     status={googleCalendarStatus}
                     connectError={googleConnectError}
@@ -177,45 +124,20 @@ export default function AccountContent({
               )}
 
               {showNotifications && (
-                <div id="notifications" className="scroll-mt-[calc(var(--header-height)+1rem)]">
+                <div
+                  id="notifications"
+                  className="scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
+                >
                   <NotificationsSection vapidPublicKey={vapidPublicKey} />
                 </div>
               )}
 
-              <section
-                id="security"
-                aria-labelledby="account-security-heading"
-                className="flex flex-col gap-4 rounded-card border border-border p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
-              >
-                <h2
-                  id="account-security-heading"
-                  className="font-heading text-xl text-heading"
-                  style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-                >
-                  Security
-                </h2>
-                <div className="flex flex-col gap-3">
-                  <h3 className="font-heading text-lg text-heading">Change password</h3>
-                  <ChangePasswordForm />
-                </div>
-
-                <div className="flex flex-col gap-3 border-t border-border pt-5">
-                  <h3 className="font-heading text-lg text-heading">Log out</h3>
-                  <p className="text-sm text-text-secondary">
-                    Sign out of this device. You can sign back in anytime.
-                  </p>
-                  <form action={logout}>
-                    <Button type="submit" variant="outline">
-                      Log out
-                    </Button>
-                  </form>
-                </div>
-              </section>
+              <SecuritySection />
 
               {showDeleteAccount && (
                 <div
                   id="delete-account"
-                  className="scroll-mt-[calc(var(--header-height)+1rem)]"
+                  className="scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
                 >
                   <DeleteAccountSection preview={deletionPreview} />
                 </div>
@@ -226,4 +148,130 @@ export default function AccountContent({
       </main>
     </div>
   );
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function buildHeroStats({
+  balanceCents,
+  swimmerCount,
+  nextLesson,
+}: {
+  balanceCents: number | null;
+  swimmerCount: number | null;
+  nextLesson: { startsAtUtc: string; label: string } | null;
+}): AccountHeroStat[] {
+  const stats: AccountHeroStat[] = [];
+  stats.push({
+    label: "Balance",
+    value: balanceCents === null ? "..." : formatWholeDollars(balanceCents),
+    href: "/account/balance",
+  });
+  stats.push({
+    label: "Swimmers",
+    value: swimmerCount === null ? "..." : String(swimmerCount),
+    href: "/dashboard",
+  });
+  if (nextLesson !== null) {
+    stats.push({
+      label: "Next lesson",
+      value: nextLesson.label,
+      valueSize: "sm",
+      href: "/lessons",
+    });
+  }
+  return stats;
+}
+
+function formatWholeDollars(cents: number): string {
+  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
+}
+
+// ── Shared section card wrapper ────────────────────────────────────────────
+
+function SectionCard({
+  id,
+  headingId,
+  icon,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  headingId: string;
+  icon: "user" | "wallet" | "home" | "lock";
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-5 rounded-card border border-border p-6 scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
+    >
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="w-10 h-10 rounded-[12px] bg-surface-soft text-heading grid place-items-center shrink-0"
+        >
+          <SectionIcon name={icon} />
+        </span>
+        <div>
+          <h2
+            id={headingId}
+            className="font-heading text-2xl text-heading"
+            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+          >
+            {title}
+          </h2>
+          <p className="text-text-secondary leading-relaxed mt-1">{description}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function SectionIcon({ name }: { name: "user" | "wallet" | "home" | "lock" }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (name) {
+    case "user":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+        </svg>
+      );
+    case "wallet":
+      return (
+        <svg {...common}>
+          <rect x="3" y="6" width="18" height="13" rx="2" />
+          <path d="M3 10h18M16 14.5h2" />
+        </svg>
+      );
+    case "home":
+      return (
+        <svg {...common}>
+          <path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9z" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...common}>
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V8a4 4 0 018 0v3" />
+        </svg>
+      );
+  }
 }

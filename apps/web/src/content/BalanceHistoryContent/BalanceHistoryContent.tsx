@@ -8,9 +8,16 @@ import type { BalanceHistoryEntry, BalanceHistoryResponse } from "@swim-app/shar
 import { fetchMoreHistoryAction } from "@/content/AccountBalanceContent/actions";
 import { HistoryRow } from "@/content/AccountBalanceContent/HistoryRow";
 
+import styles from "./BalanceHistoryContent.module.css";
+
 interface BalanceHistoryContentProps {
   initial: BalanceHistoryResponse | null;
 }
+
+// Rows appended via Load more fade in with a 20ms stagger capped at 6
+// so the 20th row doesn't delay 400ms. Matches the stagger-N selectors
+// in BalanceHistoryContent.module.css.
+const STAGGER_CAP = 6;
 
 // ADR 036 Phase 8 Part B Stop 3 piece 7: full transaction history at
 // /account/balance/history. The API already returns 20 rows per page
@@ -22,6 +29,12 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
   const [cursor, setCursor] = useState<string | null>(initial?.nextCursor ?? null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Tracks entry ids added since mount. The CSS reads data-newly-appended
+  // to trigger the fade; server-rendered rows don't carry the attribute
+  // and stay still on first paint.
+  const [newlyAppendedIds, setNewlyAppendedIds] = useState<
+    Map<string, number>
+  >(() => new Map());
 
   function handleLoadMore() {
     if (!cursor) return;
@@ -32,6 +45,15 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
         setError(result.message);
         return;
       }
+      // Stamp a stagger index on each appended row so the CSS can
+      // delay the fade in groups of 20ms.
+      setNewlyAppendedIds((prev) => {
+        const next = new Map(prev);
+        result.data.entries.forEach((entry, index) => {
+          next.set(entry.id, Math.min(index, STAGGER_CAP - 1));
+        });
+        return next;
+      });
       setEntries((prev) => [...prev, ...result.data.entries]);
       setCursor(result.data.nextCursor);
     });
@@ -69,9 +91,21 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
             data-testid="balance-history-list"
             className="rounded-card border border-border bg-background divide-y divide-border"
           >
-            {entries.map((entry) => (
-              <HistoryRow key={entry.id} entry={entry} />
-            ))}
+            {entries.map((entry) => {
+              const staggerIndex = newlyAppendedIds.get(entry.id);
+              const newlyAppended = staggerIndex !== undefined;
+              return (
+                <HistoryRow
+                  key={entry.id}
+                  entry={entry}
+                  {...(newlyAppended && {
+                    className: styles.row,
+                    "data-newly-appended": true,
+                    "data-stagger": staggerIndex,
+                  })}
+                />
+              );
+            })}
           </ul>
         )}
 

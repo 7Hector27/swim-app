@@ -4,10 +4,12 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { HomePoolHideBlockedBody } from "@swim-app/shared";
 
-// ADR 040 — Shown when the coach tries to hide a home pool that still
-// has upcoming lessons. The API returns the lesson list on the 409; the
-// coach reschedules each one by hand (no auto-move for home pools) and
-// retries the hide afterward.
+import styles from "./HomePoolHideBlockedDialog.module.css";
+
+// docs/plans/pool-delete.md — shown when the coach tries to delete a
+// home pool that still has upcoming lessons. The API returns the
+// lesson list on the 409; the coach reschedules each one by hand (no
+// auto-move for home pools) and retries the delete afterward.
 
 interface Props {
   open: boolean;
@@ -47,16 +49,16 @@ export default function HomePoolHideBlockedDialog({
     <dialog
       ref={dialogRef}
       onCancel={onClose}
-      className="rounded-card border border-border bg-background p-0 max-w-md w-full backdrop:bg-overlay/60"
+      className={`${styles.dialog} rounded-card border border-border bg-background p-0 max-w-md w-full`}
     >
       <div className="flex flex-col gap-4 p-5">
-        <h2 className="font-heading text-xl text-heading">Can't hide this pool yet</h2>
+        <h2 className="font-heading text-xl text-heading">Can't delete this pool yet</h2>
         <p className="text-sm text-text">
           {blocked.lessons.length === 1
             ? "1 upcoming lesson"
             : `${blocked.lessons.length} upcoming lessons`}{" "}
           at <span className="font-semibold">{poolName}</span> need to be
-          moved or canceled before you can hide it. Home pools don't
+          moved or canceled before you can delete it. Home pools don't
           auto-move the way shared pools do.
         </p>
         <ul className="flex flex-col divide-y divide-border rounded-card border border-border">

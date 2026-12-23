@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type {
   BalanceHistoryEntry,
   BalanceHistoryResponse,
   BalanceResponse,
   CashOutBreakdown,
+  CoachFamilyHomePool,
   CoachSwimmer,
   HomePoolHideBlockedBody,
   HouseholdBillingSummary,
@@ -21,23 +22,124 @@ import { formatDollars } from "@/lib/formatDollars";
 import {
   approveParentHomePoolAction,
   createCoachFamilyHomePoolAction,
+  deleteCoachFamilyHomePoolAction,
   executeCashOutAction,
   fetchCashOutPreviewAction,
   fetchMoreFamilyHistoryAction,
-  hideCoachFamilyHomePoolAction,
   markCashRefundHandledAction,
   patchCoachFamilyHomePoolAction,
   refreshFamilyBalanceAction,
   rejectParentHomePoolAction,
   submitCoachAdjustmentAction,
-  unhideCoachFamilyHomePoolAction,
 } from "./actions";
 import BillingSettingsCard from "./BillingSettingsCard";
 import HomePoolDialog from "./HomePoolDialog";
 import HomePoolHideBlockedDialog from "./HomePoolHideBlockedDialog";
 import LegacyHoursDialog from "./LegacyHoursDialog";
+import styles from "./CoachFamilyDetailContent.module.css";
 
 const LOW_BALANCE_THRESHOLD_CENTS = 6_000;
+// Matches the 160ms exit transition on .modalPanel[data-state="closed"]
+// in the CSS module. Keep in sync.
+const MODAL_EXIT_MS = 160;
+// Matches the 200ms row collapse on .poolRowWrap[data-exiting="true"].
+const POOL_ROW_EXIT_MS = 200;
+
+// Parent-controlled animated close. The modal keeps rendering while
+// `closing` is true so its CSS exit transition can play; after the
+// configured delay, `actuallyClose` unmounts it for real. Callers
+// trigger this on any path that ends the dialog — Cancel, submit
+// success, Esc, backdrop click — so every exit path feels identical.
+//
+// The deferred-unmount timer is stored in a ref and cleared on
+// component unmount so navigating away mid-exit doesn't call
+// setState on an unmounted parent.
+function useAnimatedClose(exitMs = MODAL_EXIT_MS): {
+  closing: boolean;
+  startClose: (actuallyClose: () => void) => void;
+} {
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  closingRef.current = closing;
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    },
+    [],
+  );
+  const startClose = useCallback(
+    (actuallyClose: () => void) => {
+      if (closingRef.current) return;
+      setClosing(true);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setClosing(false);
+        actuallyClose();
+      }, exitMs);
+    },
+    [exitMs],
+  );
+  return { closing, startClose };
+}
+
+// Keyboard + backdrop dismiss for the inline modals. Routes both paths
+// through the same onClose the Cancel button uses so the parent's
+// useAnimatedClose plays the exit transition. `disabled` blocks dismiss
+// while the dialog is already closing OR mid-submission — gated on
+// mount via useEffect so the window-level listener exists only while
+// this modal is fully open. onClose is kept in a ref so an inline
+// arrow at the call site doesn't re-register the listener on every
+// render.
+function useDialogDismiss(
+  onClose: () => void,
+  options: { disabled?: boolean } = {},
+): {
+  onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onBackdropClick: (event: React.MouseEvent<HTMLDivElement>) => void;
+} {
+  const { disabled = false } = options;
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    if (disabled) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [disabled]);
+
+  // Backdrop dismiss only fires when BOTH the pointerdown and the
+  // click landed on the backdrop. A drag that starts inside the panel
+  // (selecting text in a textarea or amount field) and releases over
+  // the backdrop would otherwise close the modal and lose the input.
+  const pointerDownOnBackdropRef = useRef(false);
+
+  function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    pointerDownOnBackdropRef.current = event.target === event.currentTarget;
+  }
+
+  function onBackdropClick(event: React.MouseEvent<HTMLDivElement>) {
+    const startedOnBackdrop = pointerDownOnBackdropRef.current;
+    pointerDownOnBackdropRef.current = false;
+    if (disabled) return;
+    if (startedOnBackdrop && event.target === event.currentTarget) {
+      onCloseRef.current();
+    }
+  }
+
+  return { onPointerDown, onBackdropClick };
+}
 
 interface Props {
   householdId: string;
@@ -58,7 +160,9 @@ interface Props {
   // page fetches these alongside the summary. Failure renders a retry
   // instead of crashing the whole page. Optional for pre-ADR-040 test
   // fixtures that don't need the section (defaults to an empty ok list).
-  initialHomePools?: { ok: true; data: LessonLocation[] } | { ok: false };
+  // Each row carries the drive time from Jason's current default
+  // shared pool (same resolver as the dashboard Pool requests card).
+  initialHomePools?: { ok: true; data: CoachFamilyHomePool[] } | { ok: false };
   // ADR 043: billing settings (per-family toggles + derived effective
   // group). Optional for pre-ADR-043 test fixtures; when absent the
   // Billing settings card + legacy-hours action are hidden.
@@ -118,22 +222,29 @@ export default function CoachFamilyDetailContent(props: Props) {
 
   // Home pools (ADR 040) — client-managed list. We hot-swap rows on
   // create/patch/hide so the page doesn't need a server refresh.
+  // Each row carries the drive time from Jason's default shared pool
+  // today (same resolver that powers the dashboard Pool requests card).
   const homePoolsInitial = props.initialHomePools;
   const homePoolsOk = homePoolsInitial === undefined
-    ? { ok: true as const, data: [] as LessonLocation[] }
+    ? { ok: true as const, data: [] as CoachFamilyHomePool[] }
     : homePoolsInitial;
-  const [homePools, setHomePools] = useState<LessonLocation[]>(
+  const [homePools, setHomePools] = useState<CoachFamilyHomePool[]>(
     homePoolsOk.ok ? homePoolsOk.data : [],
   );
   const homePoolsFailed = !homePoolsOk.ok;
-  const [showHiddenPools, setShowHiddenPools] = useState(false);
   const [homePoolDialog, setHomePoolDialog] = useState<
-    { mode: "create" } | { mode: "edit"; pool: LessonLocation } | null
+    { mode: "create" } | { mode: "edit"; pool: CoachFamilyHomePool } | null
   >(null);
   const [homePoolSubmitting, setHomePoolSubmitting] = useState(false);
   const [homePoolDialogError, setHomePoolDialogError] = useState<string | null>(null);
-  const [hideBlocked, setHideBlocked] = useState<
+  const [deleteBlocked, setDeleteBlocked] = useState<
     { poolName: string; blocked: HomePoolHideBlockedBody } | null
+  >(null);
+  // docs/plans/pool-delete.md: coach delete uses a confirm dialog with
+  // the pool name + the family-is-emailed notice. Independent of the
+  // 409 blocked-lessons dialog above.
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    { pool: LessonLocation; submitting: boolean; errorMessage: string | null } | null
   >(null);
   const [homePoolError, setHomePoolError] = useState<string | null>(null);
   const [decisionDialog, setDecisionDialog] = useState<
@@ -147,13 +258,69 @@ export default function CoachFamilyDetailContent(props: Props) {
     | null
   >(null);
 
+  // One useAnimatedClose per modal so each can run its 160ms exit
+  // transition before the parent sets its state back to null/false.
+  const adjustAnim = useAnimatedClose();
+  const cashOutAnim = useAnimatedClose();
+  const markHandledAnim = useAnimatedClose();
+  const legacyHoursAnim = useAnimatedClose();
+  const homePoolDialogAnim = useAnimatedClose();
+  const deleteConfirmAnim = useAnimatedClose();
+  const decisionAnim = useAnimatedClose();
+
+  // Tracks ids added after initial mount so new rows animate in via
+  // @starting-style while server-rendered rows stay still. useRef so
+  // the frozen first-mount set doesn't trigger re-renders.
+  const initialPoolIdsRef = useRef<Set<string>>(
+    new Set((homePoolsOk.ok ? homePoolsOk.data : []).map((pool) => pool.id)),
+  );
+  // Rows pending exit animation — kept in the list during the collapse.
+  const [exitingPoolIds, setExitingPoolIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  // Timers per exiting pool id, cleared on unmount so a mid-exit
+  // navigation doesn't fire the deferred setState.
+  const poolExitTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
+  useEffect(() => {
+    const timers = poolExitTimersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
+  function markPoolExiting(poolId: string, afterUnmount: () => void) {
+    setExitingPoolIds((prev) => {
+      const next = new Set(prev);
+      next.add(poolId);
+      return next;
+    });
+    const timer = setTimeout(() => {
+      poolExitTimersRef.current.delete(poolId);
+      setExitingPoolIds((prev) => {
+        const next = new Set(prev);
+        next.delete(poolId);
+        return next;
+      });
+      afterUnmount();
+    }, POOL_ROW_EXIT_MS);
+    poolExitTimersRef.current.set(poolId, timer);
+  }
+
+  // docs/plans/pool-delete.md: coach UI surfaces Delete only; hide /
+  // unhide routes stay wired but unsurfaced, and any pre-plan
+  // is_active=false rows are handled by the one-off cleanup SQL.
+  // Keeping the filter so an in-flight stub (is_active=false) stops
+  // appearing right after delete without a server refresh.
   const activeHomePools = homePools.filter((pool) => pool.isActive);
-  const hiddenHomePools = homePools.filter((pool) => !pool.isActive);
   const currentDefault = activeHomePools.find((pool) => pool.isDefaultHomePool) ?? null;
 
   function closeHomePoolDialog() {
-    setHomePoolDialog(null);
-    setHomePoolDialogError(null);
+    homePoolDialogAnim.startClose(() => {
+      setHomePoolDialog(null);
+      setHomePoolDialogError(null);
+    });
   }
 
   async function handleHomePoolSubmit(values: {
@@ -176,12 +343,20 @@ export default function CoachFamilyDetailContent(props: Props) {
         }
         setHomePools((prev) => {
           // Flipping a new row's default off on every other pool, since the
-          // server already flipped them on its side.
+          // server already flipped them on its side. Drive time is
+          // unknown for a brand-new pool until the next page load
+          // (compute runs post-commit); the row renders
+          // "Drive time unavailable" in the meantime.
           const nextDefault = result.data.isDefaultHomePool;
           const cleared = nextDefault
             ? prev.map((pool) => ({ ...pool, isDefaultHomePool: false }))
             : prev;
-          return [...cleared, result.data];
+          const added: CoachFamilyHomePool = {
+            ...result.data,
+            driveMinutes: null,
+            defaultSharedPoolName: null,
+          };
+          return [...cleared, added];
         });
         closeHomePoolDialog();
       } else {
@@ -197,7 +372,18 @@ export default function CoachFamilyDetailContent(props: Props) {
         setHomePools((prev) => {
           const nextDefault = result.data.isDefaultHomePool;
           return prev.map((pool) => {
-            if (pool.id === result.data.id) return result.data;
+            if (pool.id === result.data.id) {
+              // Preserve the drive-time annotation on edits; the
+              // server returns a bare LessonLocation here (same as
+              // pre-drive-time), so grafting the fields on from the
+              // existing row keeps the "N min from <pool>" line
+              // steady across name / default-flag edits.
+              return {
+                ...result.data,
+                driveMinutes: pool.driveMinutes,
+                defaultSharedPoolName: pool.defaultSharedPoolName,
+              };
+            }
             if (nextDefault) return { ...pool, isDefaultHomePool: false };
             return pool;
           });
@@ -209,27 +395,41 @@ export default function CoachFamilyDetailContent(props: Props) {
     }
   }
 
-  async function handleHidePool(pool: LessonLocation) {
+  function openDeleteConfirm(pool: CoachFamilyHomePool) {
     setHomePoolError(null);
-    const result = await hideCoachFamilyHomePoolAction(props.householdId, pool.id);
+    setDeleteConfirm({ pool, submitting: false, errorMessage: null });
+  }
+
+  function closeDeleteConfirm() {
+    if (deleteConfirm?.submitting) return;
+    deleteConfirmAnim.startClose(() => setDeleteConfirm(null));
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteConfirm) return;
+    const { pool } = deleteConfirm;
+    setDeleteConfirm({ ...deleteConfirm, submitting: true, errorMessage: null });
+    const result = await deleteCoachFamilyHomePoolAction(props.householdId, pool.id);
     if (result.kind === "ok") {
-      setHomePools((prev) =>
-        prev.map((row) =>
-          row.id === pool.id
-            ? { ...row, isActive: false, isDefaultHomePool: false }
-            : row,
-        ),
-      );
+      // Close the confirm first; the row then plays its collapse exit
+      // and unmounts after POOL_ROW_EXIT_MS.
+      deleteConfirmAnim.startClose(() => setDeleteConfirm(null));
+      markPoolExiting(pool.id, () => {
+        setHomePools((prev) => prev.filter((row) => row.id !== pool.id));
+      });
       return;
     }
     if (result.kind === "blocked") {
-      setHideBlocked({ poolName: pool.name, blocked: result.blocked });
+      deleteConfirmAnim.startClose(() => {
+        setDeleteConfirm(null);
+        setDeleteBlocked({ poolName: pool.name, blocked: result.blocked });
+      });
       return;
     }
-    setHomePoolError(result.message);
+    setDeleteConfirm({ ...deleteConfirm, submitting: false, errorMessage: result.message });
   }
 
-  function openDecision(mode: "approve" | "reject", pool: LessonLocation) {
+  function openDecision(mode: "approve" | "reject", pool: CoachFamilyHomePool) {
     setDecisionDialog({
       mode,
       pool,
@@ -241,20 +441,17 @@ export default function CoachFamilyDetailContent(props: Props) {
 
   function closeDecision() {
     if (decisionDialog?.submitting) return;
-    setDecisionDialog(null);
+    decisionAnim.startClose(() => setDecisionDialog(null));
   }
 
   async function submitDecision() {
     if (!decisionDialog) return;
     const { mode, pool, reason } = decisionDialog;
     const trimmed = reason.trim();
-    if (mode === "reject" && trimmed.length === 0) {
-      setDecisionDialog({
-        ...decisionDialog,
-        errorMessage: "A reason is required.",
-      });
-      return;
-    }
+    // Both approve and reject accept an optional note. Empty is fine
+    // for either path — the API stores null and the email omits the
+    // note line cleanly.
+    const payload = trimmed.length > 0 ? { reason: trimmed } : {};
     setDecisionDialog({
       ...decisionDialog,
       submitting: true,
@@ -262,14 +459,8 @@ export default function CoachFamilyDetailContent(props: Props) {
     });
     const result =
       mode === "approve"
-        ? await approveParentHomePoolAction(
-            props.householdId,
-            pool.id,
-            trimmed.length > 0 ? { reason: trimmed } : {},
-          )
-        : await rejectParentHomePoolAction(props.householdId, pool.id, {
-            reason: trimmed,
-          });
+        ? await approveParentHomePoolAction(props.householdId, pool.id, payload)
+        : await rejectParentHomePoolAction(props.householdId, pool.id, payload);
     if (result.kind !== "ok") {
       setDecisionDialog({
         ...decisionDialog,
@@ -279,31 +470,25 @@ export default function CoachFamilyDetailContent(props: Props) {
       return;
     }
     setHomePools((prev) =>
-      prev.map((row) => (row.id === result.data.id ? result.data : row)),
+      prev.map((row) => {
+        if (row.id !== result.data.id) return row;
+        return {
+          ...result.data,
+          driveMinutes: row.driveMinutes,
+          defaultSharedPoolName: row.defaultSharedPoolName,
+        };
+      }),
     );
-    setDecisionDialog(null);
-  }
-
-  async function handleUnhidePool(pool: LessonLocation) {
-    setHomePoolError(null);
-    const result = await unhideCoachFamilyHomePoolAction(
-      props.householdId,
-      pool.id,
-    );
-    if (result.kind !== "ok") {
-      setHomePoolError(result.message);
-      return;
-    }
-    setHomePools((prev) => prev.map((row) => (row.id === pool.id ? result.data : row)));
+    decisionAnim.startClose(() => setDecisionDialog(null));
   }
 
   function handleNeedsManualResolved(jobId: string): void {
     setNeedsManualJobs((prev) => prev.filter((job) => job.id !== jobId));
-    setMarkHandledForJobId(null);
+    markHandledAnim.startClose(() => setMarkHandledForJobId(null));
   }
 
   async function handleCashOutCompleted(): Promise<void> {
-    setCashOutOpen(false);
+    cashOutAnim.startClose(() => setCashOutOpen(false));
     const refreshed = await refreshFamilyBalanceAction(props.householdId);
     if (refreshed.ok) setBalance(refreshed.data);
     const historyReload = await fetchMoreFamilyHistoryAction(props.householdId, "");
@@ -330,7 +515,7 @@ export default function CoachFamilyDetailContent(props: Props) {
   }
 
   async function handleAdjustmentCommitted(nextBalanceCents: number) {
-    setAdjustOpen(false);
+    adjustAnim.startClose(() => setAdjustOpen(false));
     // Refresh both the headline balance and the history so the new row
     // shows up without a page reload.
     setBalance((prev) => ({ ...prev, balanceCents: nextBalanceCents }));
@@ -381,7 +566,7 @@ export default function CoachFamilyDetailContent(props: Props) {
         <section
           aria-label="Refunds needing manual handling"
           data-testid="family-needs-manual-banner"
-          className="rounded-card border border-danger bg-surface-soft p-4 flex flex-col gap-3"
+          className={`${styles.banner} rounded-card border border-danger bg-surface-soft p-4 flex flex-col gap-3`}
         >
           <p className="text-sm font-heading text-danger font-bold">
             Refund needed manually
@@ -484,25 +669,27 @@ export default function CoachFamilyDetailContent(props: Props) {
         />
       ) : null}
 
-      <LegacyHoursDialog
-        open={legacyHoursOpen}
-        householdId={props.householdId}
-        onClose={() => setLegacyHoursOpen(false)}
-        onSuccess={async (newBalanceCents) => {
-          setLegacyHoursOpen(false);
-          setBalance((prev) => ({ ...prev, balanceCents: newBalanceCents }));
-          const refreshed = await refreshFamilyBalanceAction(props.householdId);
-          if (refreshed.ok) setBalance(refreshed.data);
-          const historyReload = await fetchMoreFamilyHistoryAction(
-            props.householdId,
-            "",
-          );
-          if (historyReload.ok) {
-            setEntries(historyReload.data.entries);
-            setNextCursor(historyReload.data.nextCursor);
-          }
-        }}
-      />
+      {legacyHoursOpen && (
+        <LegacyHoursDialog
+          householdId={props.householdId}
+          onClose={() => legacyHoursAnim.startClose(() => setLegacyHoursOpen(false))}
+          onSuccess={async (newBalanceCents) => {
+            legacyHoursAnim.startClose(() => setLegacyHoursOpen(false));
+            setBalance((prev) => ({ ...prev, balanceCents: newBalanceCents }));
+            const refreshed = await refreshFamilyBalanceAction(props.householdId);
+            if (refreshed.ok) setBalance(refreshed.data);
+            const historyReload = await fetchMoreFamilyHistoryAction(
+              props.householdId,
+              "",
+            );
+            if (historyReload.ok) {
+              setEntries(historyReload.data.entries);
+              setNextCursor(historyReload.data.nextCursor);
+            }
+          }}
+          closing={legacyHoursAnim.closing}
+        />
+      )}
 
       <section
         aria-label="Swimmers"
@@ -592,7 +779,7 @@ export default function CoachFamilyDetailContent(props: Props) {
           <div className="p-4">
             <InlineError message="Couldn't load home pools." reloadOnRetry />
           </div>
-        ) : activeHomePools.length === 0 && hiddenHomePools.length === 0 ? (
+        ) : activeHomePools.length === 0 ? (
           <p className="px-4 py-6 text-sm text-text-secondary text-center">
             No home pools yet. Add one so booking + Jason's calendar carry
             the address.
@@ -602,10 +789,14 @@ export default function CoachFamilyDetailContent(props: Props) {
             {activeHomePools.map((pool) => (
               <li
                 key={pool.id}
-                className="flex flex-col gap-2 px-4 py-3"
+                className={styles.poolRowWrap}
                 data-testid="family-home-pool-row"
+                data-enter={!initialPoolIdsRef.current.has(pool.id) || undefined}
+                data-exiting={exitingPoolIds.has(pool.id) || undefined}
+                inert={exitingPoolIds.has(pool.id) || undefined}
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className={`${styles.poolRowInner} flex flex-col gap-2 px-4 py-3`}>
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-text truncate flex items-center gap-2 flex-wrap">
                       {pool.name}
@@ -631,10 +822,19 @@ export default function CoachFamilyDetailContent(props: Props) {
                     <p className="text-xs text-text-secondary truncate">
                       {pool.address}, {pool.city}, {pool.state} {pool.zip}
                     </p>
+                    <p
+                      className="text-xs text-text-secondary mt-0.5"
+                      data-testid="family-home-pool-drive-time"
+                    >
+                      {pool.driveMinutes !== null &&
+                      pool.defaultSharedPoolName !== null
+                        ? `${pool.driveMinutes} min from ${pool.defaultSharedPoolName}`
+                        : "Drive time unavailable"}
+                    </p>
                     {pool.approvalStatus === "rejected" &&
                       pool.approvalReason !== null && (
                         <p className="text-xs text-text-secondary mt-1">
-                          Reason: {pool.approvalReason}
+                          Note: {pool.approvalReason}
                         </p>
                       )}
                   </div>
@@ -678,53 +878,17 @@ export default function CoachFamilyDetailContent(props: Props) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleHidePool(pool)}
-                      data-testid="family-home-pools-hide"
-                      className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
+                      onClick={() => openDeleteConfirm(pool)}
+                      data-testid="family-home-pools-delete"
+                      className="min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-bold"
                     >
-                      Hide
+                      Delete
                     </button>
+                  </div>
                   </div>
                 </div>
               </li>
             ))}
-            {hiddenHomePools.length > 0 && (
-              <li className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setShowHiddenPools((prev) => !prev)}
-                  className="text-xs font-bold uppercase tracking-wider text-text-secondary hover:text-text"
-                >
-                  {showHiddenPools ? "Hide" : "Show"} hidden ({hiddenHomePools.length})
-                </button>
-                {showHiddenPools && (
-                  <ul className="mt-3 flex flex-col divide-y divide-border border-t border-border">
-                    {hiddenHomePools.map((pool) => (
-                      <li
-                        key={pool.id}
-                        className="flex items-center justify-between gap-3 py-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm text-text-secondary truncate">
-                            {pool.name}
-                          </p>
-                          <p className="text-xs text-text-secondary truncate">
-                            {pool.city}, {pool.state}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleUnhidePool(pool)}
-                          className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
-                        >
-                          Unhide
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
           </ul>
         )}
         {homePoolError !== null && (
@@ -782,7 +946,8 @@ export default function CoachFamilyDetailContent(props: Props) {
           householdId={props.householdId}
           balanceCents={balance.balanceCents}
           onCommitted={handleAdjustmentCommitted}
-          onClose={() => setAdjustOpen(false)}
+          onClose={() => adjustAnim.startClose(() => setAdjustOpen(false))}
+          closing={adjustAnim.closing}
         />
       )}
 
@@ -790,7 +955,8 @@ export default function CoachFamilyDetailContent(props: Props) {
         <CashOutModal
           householdId={props.householdId}
           onDone={handleCashOutCompleted}
-          onClose={() => setCashOutOpen(false)}
+          onClose={() => cashOutAnim.startClose(() => setCashOutOpen(false))}
+          closing={cashOutAnim.closing}
         />
       )}
 
@@ -798,12 +964,14 @@ export default function CoachFamilyDetailContent(props: Props) {
         <MarkCashRefundHandledModal
           jobId={markHandledForJobId}
           onResolved={handleNeedsManualResolved}
-          onClose={() => setMarkHandledForJobId(null)}
+          onClose={() => markHandledAnim.startClose(() => setMarkHandledForJobId(null))}
+          closing={markHandledAnim.closing}
         />
       )}
 
       <HomePoolDialog
         open={homePoolDialog !== null}
+        closing={homePoolDialogAnim.closing}
         mode={homePoolDialog?.mode ?? "create"}
         initial={homePoolDialog?.mode === "edit" ? homePoolDialog.pool : null}
         anotherDefaultExists={
@@ -817,11 +985,22 @@ export default function CoachFamilyDetailContent(props: Props) {
       />
 
       <HomePoolHideBlockedDialog
-        open={hideBlocked !== null}
-        poolName={hideBlocked?.poolName ?? ""}
-        blocked={hideBlocked?.blocked ?? null}
-        onClose={() => setHideBlocked(null)}
+        open={deleteBlocked !== null}
+        poolName={deleteBlocked?.poolName ?? ""}
+        blocked={deleteBlocked?.blocked ?? null}
+        onClose={() => setDeleteBlocked(null)}
       />
+
+      {deleteConfirm && (
+        <HomePoolDeleteConfirmDialog
+          poolName={deleteConfirm.pool.name}
+          submitting={deleteConfirm.submitting}
+          errorMessage={deleteConfirm.errorMessage}
+          onConfirm={handleConfirmDelete}
+          onClose={closeDeleteConfirm}
+          closing={deleteConfirmAnim.closing}
+        />
+      )}
 
       {decisionDialog && (
         <DecisionDialog
@@ -837,8 +1016,85 @@ export default function CoachFamilyDetailContent(props: Props) {
           }
           onConfirm={submitDecision}
           onClose={closeDecision}
+          closing={decisionAnim.closing}
         />
       )}
+    </div>
+  );
+}
+
+interface HomePoolDeleteConfirmDialogProps {
+  poolName: string;
+  submitting: boolean;
+  errorMessage: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+  closing: boolean;
+}
+
+function HomePoolDeleteConfirmDialog({
+  poolName,
+  submitting,
+  errorMessage,
+  onConfirm,
+  onClose,
+  closing,
+}: HomePoolDeleteConfirmDialogProps) {
+  const dataState = closing ? "closed" : "open";
+  const { onPointerDown, onBackdropClick } = useDialogDismiss(onClose, {
+    disabled: closing || submitting,
+  });
+  return (
+    <div
+      className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="family-home-pool-delete-title"
+      data-testid="family-home-pool-delete-modal"
+      data-state={dataState}
+      inert={closing || undefined}
+      onPointerDown={onPointerDown}
+      onClick={onBackdropClick}
+    >
+      <div
+        className={`${styles.modalPanel} w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4`}
+        data-state={dataState}
+      >
+        <h2
+          id="family-home-pool-delete-title"
+          className="font-heading text-xl text-heading"
+        >
+          Delete {poolName}?
+        </h2>
+        <p className="text-sm text-text-secondary">
+          You won't be able to book lessons there anymore. Past lessons at
+          this pool stay in history. The family will get an email.
+        </p>
+        {errorMessage !== null && (
+          <p role="alert" className="text-sm text-danger">
+            {errorMessage}
+          </p>
+        )}
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={submitting}
+            data-testid="family-home-pool-delete-confirm"
+            className="min-h-[44px] px-4 rounded-full border border-danger text-danger font-bold disabled:opacity-60"
+          >
+            {submitting ? "Deleting…" : "Delete pool"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -852,6 +1108,7 @@ interface DecisionDialogProps {
   onReasonChange: (reason: string) => void;
   onConfirm: () => void;
   onClose: () => void;
+  closing: boolean;
 }
 
 function DecisionDialog({
@@ -863,17 +1120,29 @@ function DecisionDialog({
   onReasonChange,
   onConfirm,
   onClose,
+  closing,
 }: DecisionDialogProps) {
   const isApprove = mode === "approve";
+  const dataState = closing ? "closed" : "open";
+  const { onPointerDown, onBackdropClick } = useDialogDismiss(onClose, {
+    disabled: closing || submitting,
+  });
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pool-decision-title"
       data-testid="family-home-pool-decision-modal"
+      data-state={dataState}
+      inert={closing || undefined}
+      onPointerDown={onPointerDown}
+      onClick={onBackdropClick}
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div
+        className={`${styles.modalPanel} w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4`}
+        data-state={dataState}
+      >
         <h2
           id="pool-decision-title"
           className="font-heading text-xl text-heading"
@@ -883,11 +1152,11 @@ function DecisionDialog({
         <p className="text-sm text-text-secondary">
           {isApprove
             ? `Approving ${poolName} will make it bookable right away. The family will be notified.`
-            : `Rejecting ${poolName} will hide it from booking. The family will see your reason.`}
+            : `Rejecting ${poolName} will hide it from booking. The family will be notified.`}
         </p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-secondary">
-            {isApprove ? "Note (optional)" : "Reason (required)"}
+            {isApprove ? "Note (optional)" : "Note to the family (optional)"}
           </span>
           <textarea
             value={reason}
@@ -898,7 +1167,7 @@ function DecisionDialog({
             placeholder={
               isApprove
                 ? "Jotted down for your own records."
-                : "Shown to the family verbatim."
+                : "Included in the rejection email when you add one."
             }
             className="px-3 py-2 rounded border border-border bg-background text-text placeholder:text-text-secondary resize-none"
           />
@@ -943,6 +1212,7 @@ interface AdjustBalanceModalProps {
   balanceCents: number;
   onCommitted: (nextBalanceCents: number) => void;
   onClose: () => void;
+  closing: boolean;
 }
 
 function AdjustBalanceModal({
@@ -950,6 +1220,7 @@ function AdjustBalanceModal({
   balanceCents,
   onCommitted,
   onClose,
+  closing,
 }: AdjustBalanceModalProps) {
   type Step = "form" | "confirm";
   const [step, setStep] = useState<Step>("form");
@@ -1018,15 +1289,25 @@ function AdjustBalanceModal({
   const nextBalanceCents =
     amountCents !== null ? balanceCents + amountCents : balanceCents;
 
+  const dataState = closing ? "closed" : "open";
+  // Esc-only dismiss: adjust-balance has a multi-step form with
+  // amount + reason input — a stray backdrop click would discard
+  // that. Esc still fires because the coach can type it deliberately.
+  useDialogDismiss(onClose, { disabled: closing || submitting });
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="adjust-balance-title"
       data-testid="adjust-balance-modal"
+      data-state={dataState}
+      inert={closing || undefined}
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div
+        className={`${styles.modalPanel} w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4`}
+        data-state={dataState}
+      >
         <h2
           id="adjust-balance-title"
           className="font-heading text-xl text-heading"
@@ -1208,9 +1489,10 @@ interface CashOutModalProps {
   householdId: string;
   onDone: () => void | Promise<void>;
   onClose: () => void;
+  closing: boolean;
 }
 
-function CashOutModal({ householdId, onDone, onClose }: CashOutModalProps) {
+function CashOutModal({ householdId, onDone, onClose, closing }: CashOutModalProps) {
   type Step = "loading" | "breakdown" | "working" | "done" | "error";
   const [step, setStep] = useState<Step>("loading");
   const [preview, setPreview] = useState<CashOutBreakdown | null>(null);
@@ -1264,15 +1546,28 @@ function CashOutModal({ householdId, onDone, onClose }: CashOutModalProps) {
     })();
   }
 
+  const dataState = closing ? "closed" : "open";
+  // Don't allow dismiss during the active refund step — the user might
+  // lose track of whether Stripe got the call.
+  const working = step === "working";
+  // Esc-only dismiss: cash-out has a multi-step breakdown → confirm
+  // flow and a working/done terminal state; backdrop click would be
+  // too easy to trigger accidentally mid-refund.
+  useDialogDismiss(onClose, { disabled: closing || working });
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="cash-out-title"
       data-testid="cash-out-modal"
+      data-state={dataState}
+      inert={closing || undefined}
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div
+        className={`${styles.modalPanel} w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4`}
+        data-state={dataState}
+      >
         <h2 id="cash-out-title" className="font-heading text-xl text-heading">
           {step === "done" ? "Refund on the way" : "Refund leftover balance"}
         </h2>
@@ -1403,12 +1698,14 @@ interface MarkCashRefundHandledModalProps {
   jobId: string;
   onResolved: (jobId: string) => void;
   onClose: () => void;
+  closing: boolean;
 }
 
 function MarkCashRefundHandledModal({
   jobId,
   onResolved,
   onClose,
+  closing,
 }: MarkCashRefundHandledModalProps) {
   const [note, setNote] = useState("");
   const [submitting, startSubmitting] = useTransition();
@@ -1438,15 +1735,26 @@ function MarkCashRefundHandledModal({
     });
   }
 
+  const dataState = closing ? "closed" : "open";
+  const { onPointerDown, onBackdropClick } = useDialogDismiss(onClose, {
+    disabled: closing || submitting,
+  });
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      className={`${styles.modalBackdrop} fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="mark-handled-title"
       data-testid="mark-handled-modal"
+      data-state={dataState}
+      inert={closing || undefined}
+      onPointerDown={onPointerDown}
+      onClick={onBackdropClick}
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div
+        className={`${styles.modalPanel} w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4`}
+        data-state={dataState}
+      >
         <h2 id="mark-handled-title" className="font-heading text-xl text-heading">
           Mark as refunded
         </h2>

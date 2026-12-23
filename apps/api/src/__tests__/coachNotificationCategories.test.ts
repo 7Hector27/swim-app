@@ -38,6 +38,7 @@ const DB_ALLOWED_CATEGORIES = [
   "daily_summary",
   "account_deleted",
   "cash_refund_needs_manual_handling",
+  "parent_pool_added",
 ] as const;
 
 // Mirror of `categoryFallbackLabel` in apps/api/src/routes/coachAlerts.ts.
@@ -54,6 +55,7 @@ const EXPECTED_FALLBACK_LABELS: Record<(typeof DB_ALLOWED_CATEGORIES)[number], s
   daily_summary: "Daily summary",
   account_deleted: "A family deleted their account",
   cash_refund_needs_manual_handling: "Refund needs your attention",
+  parent_pool_added: "Home pool request",
 };
 
 describe("coach notification category wiring", () => {

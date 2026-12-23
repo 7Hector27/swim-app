@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Homepage FAQ (top 5) + full FAQ page</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fraunces/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree/600.css">
+<style>
+  /* Mock colors only. Build with the app's tokens. */
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Figtree,system-ui,sans-serif; background:#0B0F1C; }
+  .switch { position:sticky; top:0; z-index:5; display:flex; gap:6px; justify-content:center; padding:10px; background:#0B0F1C; }
+  .switch button { font:inherit; font-size:13px; font-weight:600; color:#A9B3C7; background:#1A2030; border:1px solid #2C3555; border-radius:999px; padding:6px 14px; cursor:pointer; }
+  .switch button[aria-pressed="true"] { color:#fff; background:#1440F0; border-color:#1440F0; }
+  .view[hidden] { display:none; }
+  .dark { --bg:#141A2E; --line:#2C3555; --text:#fff; --text-2:#A9B3C7; --accent:#7C96FF; --chip:#1D2440; }
+  .light { --bg:#F5F7FA; --line:#DDE3EC; --text:#141A2E; --text-2:#4A5468; --accent:#1440F0; --chip:#fff; }
+  section { background:var(--bg); color:var(--text); padding:64px 20px 72px; }
+  .wrap { max-width:820px; margin:0 auto; }
+  .eyebrow { color:var(--accent); font-weight:600; font-size:13px; letter-spacing:.1em; text-transform:uppercase; }
+  h1, h2 { font-family:Fraunces,Georgia,serif; font-weight:600; margin:8px 0 8px; }
+  h1 { font-size:42px; } h2 { font-size:34px; }
+  .sub { color:var(--text-2); margin:0 0 28px; line-height:1.6; }
+  details { border-top:1px solid var(--line); }
+  details:last-of-type { border-bottom:1px solid var(--line); }
+  summary { list-style:none; cursor:pointer; display:flex; justify-content:flex-start; align-items:center; gap:12px; padding:18px 0; font-weight:600; font-size:16px; }
+  summary::-webkit-details-marker { display:none; }
+  summary .chev { color:var(--text-2); transition:transform .2s; flex:none; margin-left:auto; }
+  details[open] summary .chev { transform:rotate(180deg); }
+  .ans { padding:0 0 20px; color:var(--text-2); line-height:1.65; font-size:15px; }
+  .ans p { margin:0 0 10px; } .ans p:last-child { margin:0; }
+  .ans a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .ans ul { margin:6px 0 0; padding-left:18px; }
+  .ages { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .age { border:1px solid var(--line); border-radius:12px; padding:8px 12px; font-size:13px; background:var(--chip); }
+  .age b { color:var(--text); display:block; font-size:14px; }
+  .more { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:22px; }
+  .more a.btn { display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 20px; border-radius:999px; border:1.5px solid var(--text); color:var(--text); font-weight:600; text-decoration:none; }
+  .pending { display:inline-block; font-size:11px; font-weight:600; color:#9A5B00; background:#FFF3DC; border-radius:999px; padding:2px 8px; margin-left:8px; vertical-align:middle; }
+  .cats { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 28px; }
+  .cats a { border:1px solid var(--line); background:var(--chip); border-radius:999px; padding:8px 14px; font-weight:600; font-size:14px; color:var(--text); text-decoration:none; }
+  .cats a:first-child { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .group { margin-top:36px; }
+  .group h3 { font-family:Fraunces,Georgia,serif; font-size:22px; margin:0 0 6px; }
+  /* Contact pills: always the dark styling */
+  .contact { margin-top:36px; }
+  .contact p { color:var(--text-2); margin:0 0 12px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 14px; border-radius:999px; border:1px solid #2C3555; background:#1D2440; color:#fff; font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; max-width:100%; }
+  .pill svg { width:16px; height:16px; color:#7C96FF; flex:none; }
+  .pill .addr { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pill .copy { width:26px; height:26px; margin-right:-8px; border-radius:999px; background:#2A3360; display:grid; place-items:center; flex:none; }
+  .pill .copy svg { width:13px; height:13px; }
+  .note { text-align:center; font-size:12px; color:#6B7590; padding:16px 20px 28px; margin:0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+  <symbol id="ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></symbol>
+</svg>
+
+<template id="pills">
+  <div class="contact">
+    <p>Still have questions? Contact me.</p>
+    <div class="pills">
+      <button class="pill copybtn" type="button"><svg><use href="#mail"/></svg><span class="addr">jasonalcidesguzman@gmail.com</span><span class="copy"><svg><use href="#copy"/></svg></span></button>
+      <a class="pill" href="#"><svg><use href="#phone"/></svg>(949) 555-0123</a>
+      <a class="pill" href="#"><svg><use href="#ig"/></svg>Instagram</a>
+    </div>
+  </div>
+</template>
+
+<div class="switch" role="group" aria-label="View">
+  <button aria-pressed="true" data-v="home">Homepage FAQ</button>
+  <button aria-pressed="false" data-v="page">Full FAQ page (/faq)</button>
+</div>
+
+<!-- ───────── HOMEPAGE: top 5 ───────── -->
+<div class="view" id="home">
+<section class="dark"><div class="wrap">
+  <div class="eyebrow">FAQ</div>
+  <h2 style="margin-bottom:24px">Frequently asked questions</h2>
+
+  <details open><summary>How much do lessons cost? <span class="chev">⌄</span></summary>
+    <div class="ans"><p>One swimmer is $120 an hour: $60 for 30 minutes, $90 for 45 and $120 for 60. Siblings can share a lesson for less per swimmer, and two packages save you 10% or 20%. <a href="#">See full pricing →</a></p></div></details>
+  <details><summary>Where are lessons held? <span class="chev">⌄</span></summary>
+    <div class="ans"><p>At your home pool or a nearby community pool anywhere in the Irvine area. I come to you. No pool? Ask and I'll suggest a nearby option.</p></div></details>
+  <details><summary>What ages and levels do you teach? <span class="chev">⌄</span></summary>
+    <div class="ans"><p>Ages 3 to 99, from first-timers to competitive, high school and masters swimmers.</p>
+      <div class="ages"><span class="age"><b>3 to 5</b>Little swimmers</span><span class="age"><b>6 to 12</b>Kids</span><span class="age"><b>13 to 17</b>Teens</span><span class="age"><b>18 to 99</b>Adults and masters</span></div></div></details>
+  <details><summary>How do you track progress? <span class="chev">⌄</span></summary>
+    <div class="ans"><p>I rate every skill from 1 to 5, Emerging to Mastery, across nine skill groups from water confidence to racing. Ratings update after each evaluation, so you always see what's mastered and what's next.</p></div></details>
+  <details><summary>What's your cancellation policy? <span class="chev">⌄</span></summary>
+    <div class="ans"><p>It runs on the honor system. Life happens, and I won't penalize a family for an emergency or illness. All I ask is as much notice as you can give, so the slot can go to another swimmer.</p></div></details>
+
+  <div class="more"><a class="btn" href="#" data-go="page">See all questions →</a></div>
+  <div class="slot"></div>
+</div></section>
+</div>
+
+<!-- ───────── FULL FAQ PAGE ───────── -->
+<div class="view" id="page" hidden>
+<section class="light"><div class="wrap">
+  <div class="eyebrow">FAQ</div>
+  <h1>Frequently asked questions</h1>
+  <p class="sub">Everything about lessons, pricing, progress and getting ready.</p>
+  <nav class="cats"><a href="#">All</a><a href="#">Lessons</a><a href="#">Pricing and payment</a><a href="#">Progress</a><a href="#">Getting ready</a><a href="#">Safety</a></nav>
+
+  <div class="group"><h3>Lessons</h3>
+    <details><summary>Where are lessons held? <span class="chev">⌄</span></summary><div class="ans"><p>At your home pool or a nearby community pool anywhere in the Irvine area. I come to you.</p></div></details>
+    <details><summary>When do you teach? <span class="chev">⌄</span></summary><div class="ans"><p>Weekday afternoons and evenings. Open times are always live on the <a href="#">booking page</a>.</p></div></details>
+    <details><summary>How long is a lesson? <span class="chev">⌄</span></summary><div class="ans"><p>30, 45 or 60 minutes. One swimmer can book any length; 2 siblings book 45 or 60; 3 or 4 siblings book 60.</p></div></details>
+    <details><summary>Do you teach group lessons? <span class="chev">⌄</span></summary><div class="ans"><p>Siblings only, sharing one lesson. I don't mix swimmers from different families. Want a friend to join? Book them their own lesson right before or after yours.</p></div></details>
+    <details><summary>What happens at the first lesson? <span class="pending">Needs Jason</span> <span class="chev">⌄</span></summary><div class="ans"><p>Answer from Jason.</p></div></details>
+    <details><summary>Do I need to stay poolside? <span class="pending">Needs Jason</span> <span class="chev">⌄</span></summary><div class="ans"><p>Answer from Jason.</p></div></details>
+    <details><summary>What if it rains or the pool is cold? <span class="pending">Needs Jason</span> <span class="chev">⌄</span></summary><div class="ans"><p>Answer from Jason.</p></div></details>
+  </div>
+
+  <div class="group"><h3>Pricing and payment</h3>
+    <details><summary>How much do lessons cost? <span class="chev">⌄</span></summary><div class="ans"><p>One swimmer is $120 an hour. Siblings share a lesson for less per swimmer, and packages save 10% or 20%. <a href="#">See full pricing →</a></p></div></details>
+    <details><summary>How does payment work? <span class="chev">⌄</span></summary><div class="ans"><p>Pay by card in the app. Add credit or buy a package, and each lesson draws from your balance when you book. Credit never expires.</p></div></details>
+    <details><summary>What's your cancellation policy? <span class="chev">⌄</span></summary><div class="ans"><p>Honor system. As much notice as you can give, so the slot can go to another swimmer.</p></div></details>
+  </div>
+
+  <div class="group"><h3>Progress</h3>
+    <details><summary>What ages and levels do you teach? <span class="chev">⌄</span></summary><div class="ans"><p>Ages 3 to 99, every level welcome.</p></div></details>
+    <details><summary>How do you track progress? <span class="chev">⌄</span></summary><div class="ans"><p>Every skill rated 1 to 5 across nine skill groups, updated after each evaluation.</p></div></details>
+  </div>
+
+  <div class="group"><h3>Getting ready</h3>
+    <details><summary>What should I bring? <span class="chev">⌄</span></summary><div class="ans"><p>A training swimsuit, goggles, a kickboard, fins and a towel. A swim cap if hair covers the eyes or mouth. A pull buoy is recommended.</p>
+      <ul><li>Training suit: jammers or briefs, or a competitive one or two-piece. No board shorts or fashion suits.</li><li>Fins: <span class="pending" style="margin:0">Needs Jason</span> recommended type and length.</li></ul></div></details>
+  </div>
+
+  <div class="group"><h3>Safety</h3>
+    <details><summary>Are you certified and insured? <span class="pending">Needs Jason</span> <span class="chev">⌄</span></summary><div class="ans"><p>Answer from Jason (CPR, lifeguard or coaching certifications, insurance).</p></div></details>
+  </div>
+
+  <div class="slot"></div>
+</div></section>
+</div>
+
+<p class="note">Mock only. Homepage keeps 5 questions + "See all questions"; /faq holds everything, grouped. Orange tags are answers Jason still needs to give. Contact pills always use the dark style.</p>
+<script>
+  const t = document.getElementById('pills');
+  document.querySelectorAll('.slot').forEach(s => s.appendChild(t.content.cloneNode(true)));
+  function show(v) {
+    document.querySelectorAll('.switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+    document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== v);
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.switch button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+  document.querySelectorAll('[data-go]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(a.dataset.go); }));
+  document.querySelectorAll('.copybtn').forEach(b => b.addEventListener('click', () => {
+    const a = b.querySelector('.addr'), old = a.textContent; a.textContent = 'Copied'; setTimeout(() => a.textContent = old, 2000);
+  }));
+</script>
+</body>
+</html>

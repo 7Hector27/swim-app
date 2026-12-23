@@ -104,3 +104,34 @@ describe("CoachLessonDetailContent — existing notes", () => {
     expect(screen.queryByText("Should not appear")).toBeNull();
   });
 });
+
+describe("CoachLessonDetailContent — stub home pool", () => {
+  it("renders the pool name but no Address row when the home pool is a deleted stub", () => {
+    const stubLesson: CoachLessonDetail = {
+      ...lesson,
+      isHomePool: true,
+      locationName: "Smith Family Pool",
+      locationAddress: "",
+      locationCity: "",
+      locationState: "",
+      locationZip: "",
+    };
+    render(<CoachLessonDetailContent lesson={stubLesson} notes={{ ok: true, data: [] }} />);
+    expect(screen.getByText("Smith Family Pool")).toBeInTheDocument();
+    expect(screen.queryByText(/Address/)).toBeNull();
+  });
+
+  it("renders the Address row when the home pool is live", () => {
+    const liveHomePoolLesson: CoachLessonDetail = {
+      ...lesson,
+      isHomePool: true,
+      locationName: "Smith Family Pool",
+      locationAddress: "100 Sunset Dr",
+      locationCity: "Irvine",
+      locationState: "CA",
+      locationZip: "92618",
+    };
+    render(<CoachLessonDetailContent lesson={liveHomePoolLesson} notes={{ ok: true, data: [] }} />);
+    expect(screen.getByText(/100 Sunset Dr, Irvine, CA 92618/)).toBeInTheDocument();
+  });
+});

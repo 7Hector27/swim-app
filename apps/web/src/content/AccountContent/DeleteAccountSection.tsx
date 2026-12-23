@@ -12,6 +12,7 @@ import {
 import Button from "@/components/Button";
 import { formatDollars } from "@/lib/formatDollars";
 
+import styles from "./AccountContent.module.css";
 import { confirmDeletionAction } from "./deleteAccountActions";
 import {
   classifyDeleteAccountCase,
@@ -53,15 +54,9 @@ export default function DeleteAccountSection({ preview }: DeleteAccountSectionPr
     return (
       <section
         aria-labelledby={sectionHeadingId}
-        className="flex flex-col gap-3 rounded-card border-2 border-danger p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
+        className="flex flex-col gap-3 rounded-card border-2 border-danger p-6 scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
       >
-        <h2
-          id={sectionHeadingId}
-          className="font-heading text-xl text-danger"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-        >
-          Delete account
-        </h2>
+        <DeleteCardHeader headingId={sectionHeadingId} />
         <p className="text-sm text-text-secondary">
           We couldn&apos;t load your deletion preview right now. Reload the page or try again
           later.
@@ -76,59 +71,94 @@ export default function DeleteAccountSection({ preview }: DeleteAccountSectionPr
     <section
       aria-labelledby={sectionHeadingId}
       data-testid="delete-account-section"
-      className="flex flex-col gap-4 rounded-card border-2 border-danger p-5 scroll-mt-[calc(var(--header-height)+1rem)]"
+      className="flex flex-col gap-4 rounded-card border-2 border-danger p-6 scroll-mt-32 desktop:scroll-mt-[calc(var(--header-height)+1rem)]"
     >
-      <h2
-        id={sectionHeadingId}
-        className="font-heading text-xl text-danger"
-        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-      >
-        Delete account
-      </h2>
-
-      <p className="text-sm text-text-secondary">
-        Permanently close this account. This cannot be undone.
-      </p>
-
-      {!expanded && (
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <DeleteCardHeader headingId={sectionHeadingId} />
+        {!expanded && (
           <Button
             type="button"
             variant="outline"
             onClick={() => setExpanded(true)}
             data-testid="delete-account-expand"
+            className="border-danger text-danger"
           >
             Delete account
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       {expanded && (
-        <>
-          <div className="border-t border-border" aria-hidden="true" />
-          <DeletionPreviewCopy preview={preview} deletionCase={deletionCase} />
+        <div className={styles.deleteExpand}>
+          <div className="flex flex-col gap-4">
+            <div className="border-t border-border" aria-hidden="true" />
+            <DeletionPreviewCopy preview={preview} deletionCase={deletionCase} />
 
-          {deletionCase === "blocked_owner_must_transfer" ? (
-            <BlockedOwnerPanel />
-          ) : (
-            <ConfirmForm
-              formAction={formAction}
-              state={state}
-              isPending={isPending}
-              passwordId={passwordId}
-              phraseId={phraseId}
-              confirmationPhrase={confirmationPhrase}
-              onPhraseChange={setConfirmationPhrase}
-              phraseMatches={phraseMatches}
-              onCancel={() => {
-                setExpanded(false);
-                setConfirmationPhrase("");
-              }}
-            />
-          )}
-        </>
+            {deletionCase === "blocked_owner_must_transfer" ? (
+              <BlockedOwnerPanel />
+            ) : (
+              <ConfirmForm
+                formAction={formAction}
+                state={state}
+                isPending={isPending}
+                passwordId={passwordId}
+                phraseId={phraseId}
+                confirmationPhrase={confirmationPhrase}
+                onPhraseChange={setConfirmationPhrase}
+                phraseMatches={phraseMatches}
+                onCancel={() => {
+                  setExpanded(false);
+                  setConfirmationPhrase("");
+                }}
+              />
+            )}
+          </div>
+        </div>
       )}
     </section>
+  );
+}
+
+function DeleteCardHeader({ headingId }: { headingId: string }) {
+  return (
+    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+      <span
+        aria-hidden="true"
+        className="w-10 h-10 rounded-[12px] bg-surface-soft text-danger grid place-items-center shrink-0"
+      >
+        <TrashIcon />
+      </span>
+      <div className="min-w-0">
+        <h2
+          id={headingId}
+          className="font-heading text-2xl text-danger"
+          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+        >
+          Delete account
+        </h2>
+        <p className="text-text-secondary leading-relaxed mt-1 text-sm">
+          Permanently close this account. This cannot be undone.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </svg>
   );
 }
 
