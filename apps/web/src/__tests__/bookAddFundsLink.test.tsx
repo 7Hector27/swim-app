@@ -131,16 +131,17 @@ function firstSlotButton(timeLabel: RegExp): HTMLElement {
 
 describe("Book bottom bar — Add funds link (ADR 036 Phase 8 Part B Stop 3 piece 4)", () => {
   it("Single mode: stashes the current pick and navigates to /account/balance?resume=book", async () => {
-    // Balance is plenty so there's no "Short by" line — the Add funds
-    // link still renders next to Balance, same as the shortfall case.
-    await renderCalendar(500_000);
+    // Single-mode v2 shows the Add funds button only when the balance is
+    // short, so the fixture sets a balance under the 1-swimmer / 30-min
+    // $60 price.
+    await renderCalendar(2000);
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("single-add-funds")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-add-funds")).toBeInTheDocument();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId("single-add-funds"));
+      fireEvent.click(screen.getByTestId("confirm-bar-add-funds"));
     });
 
     const raw = window.sessionStorage.getItem("axiom:pending-booking");
@@ -177,12 +178,11 @@ describe("Book bottom bar — Add funds link (ADR 036 Phase 8 Part B Stop 3 piec
     expect(window.location.href).toBe("/account/balance?resume=book");
   });
 
-  it("Single mode: still navigates even without picks (no stash written when picks missing)", async () => {
-    // No slot click → no selection → Balance line is hidden, so the
-    // Add funds link isn't rendered either. The handler is covered by
-    // the batch-flow Buy a package test — this guard confirms the
-    // button is gated by the balance-line visibility rule.
+  it("Single mode: no Add funds button when there's no selection yet", async () => {
+    // Single-mode v2 hides Add funds until a time is picked AND balance
+    // is short. Here the balance is plenty so even picking a time would
+    // not surface it — this test just confirms the un-picked state.
     await renderCalendar(500_000);
-    expect(screen.queryByTestId("single-add-funds")).toBeNull();
+    expect(screen.queryByTestId("confirm-bar-add-funds")).toBeNull();
   });
 });

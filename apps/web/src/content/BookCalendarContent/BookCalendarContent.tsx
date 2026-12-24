@@ -72,6 +72,8 @@ import WaveDivider from "@/components/WaveDivider";
 import BookSetupCard from "./BookSetupCard";
 import BookDayPicker from "./BookDayPicker";
 import BookTimeGrid from "./BookTimeGrid";
+import BookConfirmBar from "./BookConfirmBar";
+import BookSummaryCard from "./BookSummaryCard";
 import CalendarConfigRow from "./CalendarConfigRow";
 import WeekNav from "./WeekNav";
 import { useWeekPrefetch } from "./useWeekPrefetch";
@@ -80,7 +82,6 @@ import WeekGrid from "./WeekGrid";
 import MonthGrid from "./MonthGrid";
 import PhoneDayStrip from "./PhoneDayStrip";
 import PhoneTimeList from "./PhoneTimeList";
-import BottomBar from "./BottomBar";
 import ReviewSheet from "./ReviewSheet";
 import ConfirmDiscardDialog from "./ConfirmDiscardDialog";
 import InsufficientBalanceModal, {
@@ -90,7 +91,6 @@ import InsufficientBalanceModal, {
 } from "./InsufficientBalanceModal";
 import BookResumeBanner from "./BookResumeBanner";
 import { startBookingShortfallTopupAction } from "@/content/AccountBalanceContent/actions";
-import modeStyles from "./BookCalendarContent.module.css";
 
 interface Location {
   id: string;
@@ -1842,6 +1842,14 @@ export default function BookCalendarContent({
           </p>
         )}
 
+      <div
+        className={
+          bookingMode === "single"
+            ? "desktop:grid desktop:grid-cols-[1fr_360px] desktop:gap-6 desktop:items-start"
+            : ""
+        }
+      >
+        <div className="flex flex-col gap-4">
       {bookingMode === "single" ? (
         <BookSetupCard
           locations={locations}
@@ -2100,22 +2108,6 @@ export default function BookCalendarContent({
               {errorMessage}
             </p>
           )}
-          {bookingMode === "single" && (
-            <BottomBar
-              selectedStartsAt={selectedStartsAt}
-              tooSoon={tooSoon}
-              durationMinutes={durationMinutes}
-              swimmerIds={swimmerIds}
-              swimmers={swimmers}
-              needsApproval={weekData?.needsApproval ?? false}
-              bookingMinAdvanceHours={bookingMinAdvanceHours}
-              balanceCents={balanceCents}
-              totalPriceCents={totalPriceCents}
-              onConfirm={handleConfirmSingle}
-              isConfirming={isBooking}
-              onAddFunds={handleAddFundsFromBottomBar}
-            />
-          )}
           {bookingMode === "multiple" && (
             <MultipleBottomBar
               picks={multiplePicks}
@@ -2166,6 +2158,43 @@ export default function BookCalendarContent({
             />
           )}
         </>
+      )}
+        </div>
+
+        {bookingMode === "single" && (
+          <BookSummaryCard
+            selectedStartsAt={tooSoon ? null : selectedStartsAt}
+            tooSoon={tooSoon}
+            durationMinutes={durationMinutes}
+            swimmerIds={swimmerIds}
+            swimmers={swimmers}
+            poolName={locations.find((location) => location.id === locationId)?.name ?? ""}
+            needsApproval={weekData?.needsApproval ?? false}
+            bookingMinAdvanceHours={bookingMinAdvanceHours}
+            balanceCents={balanceCents}
+            totalPriceCents={totalPriceCents}
+            onConfirm={handleConfirmSingle}
+            isConfirming={isBooking}
+            onAddFunds={handleAddFundsFromBottomBar}
+          />
+        )}
+      </div>
+
+      {bookingMode === "single" && calendarView === "week" && (
+        <BookConfirmBar
+          selectedStartsAt={selectedStartsAt}
+          tooSoon={tooSoon}
+          durationMinutes={durationMinutes}
+          swimmerIds={swimmerIds}
+          swimmers={swimmers}
+          needsApproval={weekData?.needsApproval ?? false}
+          bookingMinAdvanceHours={bookingMinAdvanceHours}
+          balanceCents={balanceCents}
+          totalPriceCents={totalPriceCents}
+          onConfirm={handleConfirmSingle}
+          isConfirming={isBooking}
+          onAddFunds={handleAddFundsFromBottomBar}
+        />
       )}
 
       <form
@@ -2262,71 +2291,6 @@ function ErrorShell({ title, detail }: ErrorShellProps) {
         </div>
       </div>
     </>
-  );
-}
-
-// ── Mode switch ──────────────────────────────────────────────────────────────
-
-interface ModeSwitchProps {
-  mode: BookingMode;
-  onChange: (mode: BookingMode) => void;
-}
-
-const MODE_BUTTON_BASE =
-  "relative z-[2] flex-1 min-h-[44px] px-3 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none";
-const MODE_ACTIVE_TEXT = "text-background";
-const MODE_INACTIVE_TEXT = "text-text hover:bg-surface-soft";
-
-function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Booking mode"
-      data-testid="mode-switch"
-      className={`${modeStyles.modeTrack} flex rounded-full border border-border overflow-hidden`}
-    >
-      {/* Clipped active layer sits under the real buttons and slides between
-          the three thirds. Buttons stay as the accessible controls. */}
-      <div
-        aria-hidden="true"
-        data-mode={mode}
-        className={modeStyles.modeActiveLayer}
-      >
-        <span className={modeStyles.modeActiveItem}>Single</span>
-        <span className={modeStyles.modeActiveItem}>Multiple dates</span>
-        <span className={modeStyles.modeActiveItem}>Recurring</span>
-      </div>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "single"}
-        onClick={() => onChange("single")}
-        data-testid="mode-single"
-        className={`${MODE_BUTTON_BASE} ${mode === "single" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Single
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "multiple"}
-        onClick={() => onChange("multiple")}
-        data-testid="mode-multiple"
-        className={`${MODE_BUTTON_BASE} border-l border-border ${mode === "multiple" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Multiple dates
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "recurring"}
-        onClick={() => onChange("recurring")}
-        data-testid="mode-recurring"
-        className={`${MODE_BUTTON_BASE} border-l border-border ${mode === "recurring" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Recurring
-      </button>
-    </div>
   );
 }
 

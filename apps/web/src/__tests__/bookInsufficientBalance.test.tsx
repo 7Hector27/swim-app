@@ -157,16 +157,16 @@ function firstSlotButton(timeLabel: RegExp): HTMLElement {
 // ── Single mode ────────────────────────────────────────────────────────────
 
 describe("Single mode balance + insufficient-funds", () => {
-  it("shows the balance line and 'Short by' copy in the bottom bar when the lesson costs more than the balance", async () => {
+  it("shows the balance line and 'short by' copy in the confirm bar when the lesson costs more than the balance", async () => {
     // 1-swimmer 30-min lesson = $60 ($6000c). Balance $20 → short by $40.
     await renderCalendar(2000);
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("single-balance-line")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
-    const line = screen.getByTestId("single-balance-line").textContent ?? "";
-    expect(line).toMatch(/Balance:\s*\$20\.00/);
-    expect(line).toMatch(/Short by\s*\$40\.00/);
+    const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+    expect(line).toMatch(/Balance\s*\$20\.00/);
+    expect(line).toMatch(/short by\s*\$40\.00/i);
   });
 
   it("opens the insufficient-funds modal preemptively instead of calling the API when balance is short", async () => {
