@@ -303,6 +303,54 @@ describe("Groups and page chrome", () => {
     expect(screen.getByText(/2 more lessons/)).toBeInTheDocument();
   });
 
+  it("gives the first visible group heading no top margin, even when a next-lesson card exists and 'This week' is empty", () => {
+    // Anchor on today (consumes nothing else), then two lessons that both
+    // land in next-week in LA — no 'This week' group should be produced.
+    const anchor = makeLesson({ id: "anchor", startsAt: "2026-10-27T17:00:00-07:00" });
+    const nextWeekA = makeLesson({ id: "nw-a", startsAt: "2026-11-03T17:00:00-07:00" });
+    const nextWeekB = makeLesson({ id: "nw-b", startsAt: "2026-11-05T17:00:00-07:00" });
+    const { container } = render(
+      <ParentLessonsContent
+        initialLessons={[anchor, nextWeekA, nextWeekB]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const nextWeekSection = container.querySelector('[data-group-key="next-week"]');
+    expect(nextWeekSection).not.toBeNull();
+    // First visible group should be flush — no "mt-6" / "mt-8" top margin,
+    // so on desktop its heading lines up with the next-lesson card to its
+    // left in the grid.
+    const className = nextWeekSection?.className ?? "";
+    expect(className).toContain("mt-0");
+    expect(className).not.toMatch(/\bmt-6\b/);
+    expect(className).not.toMatch(/\bmt-8\b/);
+  });
+
+  it("still separates subsequent groups with a top margin", () => {
+    // Three lessons: the first is picked as the next-lesson, the second
+    // stays in "This week" (first visible group, expected mt-0), the
+    // third lands in November (second visible group, expected mt-6).
+    const anchor = makeLesson({ id: "a", startsAt: "2026-10-27T17:00:00-07:00" }); // this week
+    const extraThisWeek = makeLesson({ id: "x", startsAt: "2026-10-30T17:00:00-07:00" }); // this week
+    const monthLesson = makeLesson({ id: "m", startsAt: "2026-11-10T17:00:00-07:00" }); // November
+    const { container } = render(
+      <ParentLessonsContent
+        initialLessons={[anchor, extraThisWeek, monthLesson]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const thisWeekSection = container.querySelector('[data-group-key="this-week"]');
+    const novSection = container.querySelector('[data-group-key="2026-11"]');
+    expect(thisWeekSection?.className).toContain("mt-0");
+    expect(novSection?.className).toMatch(/\bmt-6\b/);
+  });
+
   it("renders 'Tap any lesson to reschedule or cancel.' below the upcoming list", () => {
     const next = makeLesson({ id: "l1", startsAt: "2026-10-27T17:00:00-07:00" });
     render(
