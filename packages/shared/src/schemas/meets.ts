@@ -324,6 +324,20 @@ export type ParentSwimmerSummaryNextSkill = z.infer<
   typeof ParentSwimmerSummaryNextSkillSchema
 >;
 
+// Count of distinct skills with any non-voided, non-superseded rating for the
+// swimmer, over the total count of active catalog skills. Drives the
+// "<rated> of <total> skills rated" chip on the returning-family hero. Null
+// when the swimmer has never been evaluated so the hero can hide the line.
+export const ParentSwimmerSummarySkillsRatedSchema = z
+  .object({
+    rated: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ParentSwimmerSummarySkillsRated = z.infer<
+  typeof ParentSwimmerSummarySkillsRatedSchema
+>;
+
 export const ParentSwimmerSummarySchema = z
   .object({
     swimmerId: z.string().uuid(),
@@ -334,6 +348,7 @@ export const ParentSwimmerSummarySchema = z
     lastCompletedLesson: ParentSwimmerSummaryLastCompletedLessonSchema.nullable(),
     recentlyMasteredSkill: ParentSwimmerSummaryRecentMasterySchema.nullable(),
     nextSkill: ParentSwimmerSummaryNextSkillSchema.nullable(),
+    skillsRated: ParentSwimmerSummarySkillsRatedSchema.nullable(),
   })
   .strict();
 export type ParentSwimmerSummary = z.infer<typeof ParentSwimmerSummarySchema>;

@@ -48,6 +48,7 @@ import {
   type ParentSwimmerSummaryNextLesson,
   type ParentSwimmerSummaryNextSkill,
   type ParentSwimmerSummaryRecentMastery,
+  type ParentSwimmerSummarySkillsRated,
   type ParentSwimmerProgressResponse,
   type SwimStroke,
 } from "@swim-app/shared";
@@ -453,6 +454,8 @@ parentProgressRouter.get(
       lastCompletedRows,
       recentMasteryRows,
       nextSkillRows,
+      ratedCountRows,
+      totalSkillsRows,
     ] = await Promise.all([
       // (2) DISTINCT ON (ls.swimmer_id): one row per swimmer, the earliest
       // upcoming lesson they're on. Upcoming = status in (pending, approved)
@@ -630,6 +633,32 @@ parentProgressRouter.get(
           AND (cg.grade IS NULL OR cg.grade < ${MASTERY_LEVEL})
         ORDER BY sw.swimmer_id, ${skillCategories.sortOrder} ASC, ${skills.sortOrder} ASC
       `),
+      // (8) Per-swimmer count of distinct catalog skills with any non-voided,
+      // non-superseded rating. Powers the returning-family hero's
+      // "<rated> of <total> skills rated" line.
+      db
+        .select({
+          swimmerId: skillRatings.swimmerId,
+          rated: sql<number>`COUNT(DISTINCT ${skillRatings.skillId})`.as("rated"),
+        })
+        .from(skillRatings)
+        .where(
+          and(
+            inArray(skillRatings.swimmerId, swimmerIds),
+            isNull(skillRatings.voidedAt),
+            isNull(skillRatings.supersededAt),
+          ),
+        )
+        .groupBy(skillRatings.swimmerId),
+      // (9) Total count of active catalog skills — household-independent, but
+      // bundled into the same Promise.all so the summary endpoint stays a
+      // single-round-trip aggregator.
+      db
+        .select({
+          total: sql<number>`COUNT(*)`.as("total"),
+        })
+        .from(skills)
+        .where(isNull(skills.archivedAt)),
     ]);
 
     // db.execute returns a RowList that still exposes array semantics; iterate
@@ -701,9 +730,20 @@ parentProgressRouter.get(
       nextSkillBySwimmer.set(row.swimmer_id, { skillName: row.skill_name });
     }
 
+    const ratedBySwimmer = new Map<string, number>();
+    for (const row of ratedCountRows) {
+      ratedBySwimmer.set(row.swimmerId, Number(row.rated));
+    }
+    const totalSkills = Number(totalSkillsRows[0]?.total ?? 0);
+
     const summaries: ParentSwimmerSummary[] = activeSwimmers.map((swimmer) => {
       const pbs = pbsBySwimmer.get(swimmer.id) ?? [];
       const bestEvent = pickBestEvent(pbs);
+      const rated = ratedBySwimmer.get(swimmer.id) ?? 0;
+      // Hide the "X of Y skills rated" chip for swimmers who've never been
+      // evaluated. The hero's fallback copy already covers this branch.
+      const skillsRated: ParentSwimmerSummarySkillsRated | null =
+        rated > 0 ? { rated, total: totalSkills } : null;
       return {
         swimmerId: swimmer.id,
         nextLesson: nextLessonBySwimmer.get(swimmer.id) ?? null,
@@ -713,6 +753,7 @@ parentProgressRouter.get(
         lastCompletedLesson: lastCompletedBySwimmer.get(swimmer.id) ?? null,
         recentlyMasteredSkill: recentMasteryBySwimmer.get(swimmer.id) ?? null,
         nextSkill: nextSkillBySwimmer.get(swimmer.id) ?? null,
+        skillsRated,
       };
     });
 
