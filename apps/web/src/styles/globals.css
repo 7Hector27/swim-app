@@ -1,6 +1,13 @@
 @import "./tokens.css";
 @import "tailwindcss";
 
+/* Tie Tailwind's dark: variant to the app's own theme toggle. Decision
+   013 locks dark mode behind an explicit data-theme="dark" on <html>;
+   Tailwind v4's default dark: ties to prefers-color-scheme, which
+   contradicts that. Without this, any dark:bg-* / dark:text-* class
+   fires from OS dark mode even when the app's toggle says light. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
   /* Canonical motion curves. --ease-out matches --ease-out-strong; the
      older alias stays so existing modules keep working. New code uses
