@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import type { UpcomingLesson } from "@swim-app/shared";
 
+import NextLessonHero from "@/components/NextLessonHero";
+
 import { loadMorePastLessons, loadMoreUpcomingLessons } from "./actions";
 import { groupUpcoming, lessonDateLA, todayMondayLA, type UpcomingGroup } from "./weekGroups";
 import { pickNextLesson, lessonEndsAt, dayTagFor, type NextLessonSelection } from "./nextLesson";
@@ -398,37 +400,13 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
   const detailHref = `/dashboard/lessons/${anchor.id}`;
 
   return (
-    <section
+    <NextLessonHero
       id="next-lesson"
       tabIndex={-1}
       aria-label="Next lesson"
-      className="relative overflow-hidden rounded-[24px] text-white shadow-[0_14px_30px_rgba(18,23,53,.3)] bg-[radial-gradient(circle_at_100%_0%,rgba(26,68,232,.32),rgba(26,68,232,0)_55%),linear-gradient(160deg,#28326E_0%,#1A2150_50%,#121735_100%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-6 top-5 h-[18px] w-[18px] rounded-full border-2 border-white/20"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[54px] top-[52px] h-[10px] w-[10px] rounded-full border-2 border-white/15"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-5 top-[70px] h-[7px] w-[7px] rounded-full border-2 border-white/15"
-      />
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 390 60"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute left-0 bottom-0 h-[60px] w-full"
-      >
-        <path
-          d="M0 30 Q 49 10 98 30 T 195 30 T 293 30 T 390 30 L390 60 L0 60 Z"
-          fill="rgba(255,255,255,.045)"
-        />
-      </svg>
-
-      <div className="relative p-5 pt-5 pb-[18px]">
+      <div className="relative">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-[.08em]">
             NEXT LESSON
@@ -490,7 +468,7 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
           rescheduleHref={`${detailHref}/reschedule`}
         />
       </div>
-    </section>
+    </NextLessonHero>
   );
 }
 

@@ -1,11 +1,17 @@
-/* Ambient motion for the parent dashboard next-lesson card. Mocks:
-   docs/mocks/dashboard/dashboard-{phone,tablet,desktop}.html — search for
-   `nl-`. Only transform/opacity animate. prefers-reduced-motion disables
-   every layer.
+/* Shared next-lesson hero shell: dark gradient card with ambient motion.
+   Used by the parent dashboard and the parent lessons page so the two
+   can't drift apart. Content is a child; this module owns the
+   background and animation layers.
 
-   The one-shot `card` fade runs on first mount of the section element;
-   it does not re-run on parent re-renders because CSS animations only
-   fire when an element enters the DOM. */
+   Backgrounds are set here (not via Tailwind arbitrary values) so the
+   `[data-theme="dark"]` toggle swaps them directly without depending on
+   Tailwind v4's `dark:` variant, which binds to `prefers-color-scheme`
+   by default and misses the app's class-based theme switch.
+
+   Only transform and opacity animate. prefers-reduced-motion disables
+   every layer. The one-shot `card` fade runs on first mount of the
+   section element; it does not re-run on parent re-renders because CSS
+   animations only fire when an element enters the DOM. */
 
 @keyframes nlRise {
   0% {
@@ -53,10 +59,6 @@
   }
 }
 
-/* Background gradients are set here (not via Tailwind arbitrary values) so
-   the `[data-theme="dark"]` toggle swaps them directly without depending on
-   Tailwind v4's `dark:` variant, which binds to `prefers-color-scheme` by
-   default and misses the app's class-based theme switch. */
 .card {
   background:
     radial-gradient(circle at 100% 0%, rgba(26, 68, 232, 0.16), rgba(26, 68, 232, 0) 55%),
