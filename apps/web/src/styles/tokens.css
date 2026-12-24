@@ -8,6 +8,10 @@
   --color-section: #141A2E;
   --color-surface-soft: #EBEFF5;
   --color-card: #1D2440;
+  /* White elevated card on light pages; flips to a dark navy in dark mode
+     (see the dashboard mocks). Distinct from `--color-card`, which is a
+     dark section surface in both themes. */
+  --color-surface-raised: #FFFFFF;
 
   /* Lines */
   --color-border: #DDE3EC;
@@ -72,39 +76,41 @@
 }
 
 :root[data-theme="dark"] {
-  --color-background: #10131C;
-  --color-section: #171C2A;
-  --color-surface-soft: #1A2030;
-  --color-card: #212839;
+  /* Palette matches docs/mocks/dashboard/*-dark.html */
+  --color-background: #0B1022;
+  --color-section: #0E1330;
+  --color-surface-soft: #222B4E;
+  --color-card: #1A2242;
+  --color-surface-raised: #1A2242;
 
-  --color-border: #2C3448;
-  --color-divider-section: #333C52;
-  --color-placeholder-border: #424C66;
+  --color-border: #2C3660;
+  --color-divider-section: #1F2846;
+  --color-placeholder-border: #3E4A7A;
 
-  --color-heading: #FFFFFF;
-  --color-text: #E8EBF1;
-  --color-text-secondary: #A0A7B5;
-  --color-text-on-section: #E8EBF1;
-  --color-text-secondary-on-section: #A0A7B5;
+  --color-heading: #EEF1FA;
+  --color-text: #EEF1FA;
+  --color-text-secondary: #A7B0CC;
+  --color-text-on-section: #EEF1FA;
+  --color-text-secondary-on-section: #A7B0CC;
 
-  --color-accent: #5B7CFF;
-  --color-accent-on-section: #7C96FF;
-  --color-ink: #E8EBF1;
-  --color-link: #7C96FF;
+  --color-accent: #4566FF;
+  --color-accent-on-section: #8FA6FF;
+  --color-ink: #EEF1FA;
+  --color-link: #8FA6FF;
   --color-link-hover: #FFFFFF;
 
-  --color-button-primary-background: #5B7CFF;
-  --color-button-primary-text: #10131C;
-  --color-button-outline: #E8EBF1;
-  --color-icon-button-background: #212839;
+  --color-button-primary-background: #4566FF;
+  --color-button-primary-text: #FFFFFF;
+  --color-button-outline: #EEF1FA;
+  --color-icon-button-background: #222B4E;
 
   /* Semantic */
-  --color-focus-ring: #5B7CFF;
-  --color-on-accent: #07080B;
+  --color-focus-ring: #4566FF;
+  --color-on-accent: #FFFFFF;
   --color-success: #4ADE80;
   --color-danger: #FF6B6B;
-  --color-on-danger: #141A2E;
-  --color-button-danger-text: #141A2E;
+  --color-on-danger: #0B1022;
+  --color-button-danger-text: #0B1022;
   --color-section-item-hover: rgba(255, 255, 255, 0.07);
   --color-backdrop: rgba(0, 0, 0, 0.6);
 }

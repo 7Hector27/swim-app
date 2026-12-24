@@ -114,7 +114,7 @@ export default function DriveTimeSettingsPanel({
             />
             <span className="text-sm text-text-secondary">min</span>
           </div>
-          <p className="text-[11px] text-text-secondary">
+          <p className="text-xs text-text-secondary">
             Whole minutes from 0 to {MAX_DRIVE_MAX}.
           </p>
         </div>
@@ -146,7 +146,7 @@ export default function DriveTimeSettingsPanel({
             />
             <span className="text-sm text-text-secondary">min</span>
           </div>
-          <p className="text-[11px] text-text-secondary">
+          <p className="text-xs text-text-secondary">
             Whole minutes from 0 to {BUFFER_MAX}.
           </p>
         </div>

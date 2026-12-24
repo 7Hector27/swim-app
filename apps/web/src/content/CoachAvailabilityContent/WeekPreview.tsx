@@ -76,7 +76,7 @@ export default function WeekPreview({
               }`}
             >
               <p
-                className={`text-[10px] font-semibold uppercase tracking-widest ${
+                className={`text-xs font-semibold uppercase tracking-widest ${
                   isClosed ? "text-text-secondary" : styles.previewDayLabel
                 }`}
               >

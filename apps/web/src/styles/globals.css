@@ -10,7 +10,7 @@
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --text-eyebrow: 0.8125rem;
+  --text-eyebrow: 0.75rem;
 }
 
 @theme {
@@ -21,6 +21,20 @@
   --breakpoint-2xl: initial;
   --breakpoint-tablet: 769px;
   --breakpoint-desktop: 1248px;
+
+  /* Site-wide type scale: only six font sizes site-wide. Tailwind's
+     default text-* utilities are overridden here so every text-xs
+     through text-5xl snaps to one of these six values. One-off sizes
+     (text-[11px], inline fontSize) must map to one of these six too. */
+  --text-xs: 0.75rem;     /* 12 */
+  --text-sm: 0.875rem;    /* 14 */
+  --text-base: 1rem;      /* 16 */
+  --text-lg: 1.25rem;     /* 20 (was 18 in Tailwind default) */
+  --text-xl: 1.25rem;     /* 20 */
+  --text-2xl: 1.75rem;    /* 28 (was 24) */
+  --text-3xl: 1.75rem;    /* 28 (was 30) */
+  --text-4xl: 2.5rem;     /* 40 (was 36) */
+  --text-5xl: 2.5rem;     /* 40 (was 48) */
 }
 
 @theme inline {
@@ -28,6 +42,7 @@
   --color-section: var(--color-section);
   --color-surface-soft: var(--color-surface-soft);
   --color-card: var(--color-card);
+  --color-surface-raised: var(--color-surface-raised);
   --color-border: var(--color-border);
   --color-divider-section: var(--color-divider-section);
   --color-placeholder-border: var(--color-placeholder-border);
@@ -139,11 +154,11 @@ details[open]::details-content {
   }
 
   h1 {
-    font-size: clamp(2.125rem, 1.6rem + 2.25vw, 3.75rem);
+    font-size: 2.5rem;
   }
 
   section h2 {
-    font-size: clamp(1.875rem, 1.6rem + 1.16vw, 2.5rem);
+    font-size: 1.75rem;
   }
 
   :focus-visible {

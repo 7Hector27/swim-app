@@ -675,7 +675,7 @@ export default function CoachSwimmerDetailContent({
                     aria-label="Drafts"
                     className="rounded-lg border border-accent bg-background p-4 flex flex-col gap-2"
                   >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    <p className="text-xs font-bold uppercase tracking-wider text-accent">
                       Drafts waiting
                     </p>
                     {drafts.map((draft) => (
@@ -713,13 +713,13 @@ export default function CoachSwimmerDetailContent({
                   aria-label="Details"
                   className="rounded-lg border border-border bg-background p-4 flex flex-col gap-4"
                 >
-                  <h2 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                     Details
                   </h2>
 
                   {swimmer.members.length > 0 && (
                     <div className="flex flex-col gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                         Household
                       </p>
                       <ul className="flex flex-col gap-2">
@@ -747,7 +747,7 @@ export default function CoachSwimmerDetailContent({
 
                   {swimmer.clubs.length > 0 && (
                     <div className="flex flex-col gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                         Clubs
                       </p>
                       <ul className="flex flex-col gap-1 text-sm text-text">
@@ -900,7 +900,7 @@ function GlanceTile({ label, primary, secondary, tone = "neutral", href }: Glanc
   const baseClass = `rounded-lg border ${border} bg-background p-4 flex flex-col gap-1`;
   const body = (
     <>
-      <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+      <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
         {label}
       </span>
       <span className={`font-heading text-lg leading-tight ${primaryColor}`}>{primary}</span>
@@ -1061,11 +1061,11 @@ function FamilyBalanceSnippet({
       className="rounded-lg border border-border bg-background p-4 flex flex-col gap-2"
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
           Family balance
         </h2>
         {isLow && (
-          <span className="inline-flex items-center rounded-full border border-danger/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
+          <span className="inline-flex items-center rounded-full border border-danger/50 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-danger">
             Low
           </span>
         )}
@@ -1200,7 +1200,7 @@ function TimesViewLayout({ view }: { view: TimesViewResponse }) {
           {/* Focus events: 2-3 closest cuts across the course's events. */}
           {activeBlock.focusEvents.length > 0 && (
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+              <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                 Focus events
               </p>
               <ul className="flex flex-col gap-1">
@@ -1301,7 +1301,7 @@ function TimesEventCard({ card }: TimesEventCardProps) {
       {/* Meet history list. */}
       {card.history.length > 0 && (
         <div className="flex flex-col gap-2 pt-3 border-t border-border">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Meet history
           </p>
           <ul className="flex flex-col">

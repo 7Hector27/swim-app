@@ -1062,15 +1062,15 @@ function EventRowView({
             </span>
           )}
           {row.savedSwimId === null ? (
-            <span className="text-[10px] uppercase tracking-wide font-semibold text-link">
+            <span className="text-xs uppercase tracking-wide font-semibold text-link">
               New
             </span>
           ) : isDirty ? (
-            <span className="text-[10px] uppercase tracking-wide font-semibold text-warning">
+            <span className="text-xs uppercase tracking-wide font-semibold text-warning">
               Unsaved
             </span>
           ) : (
-            <span className="text-[10px] uppercase tracking-wide font-semibold text-text-secondary">
+            <span className="text-xs uppercase tracking-wide font-semibold text-text-secondary">
               Saved
             </span>
           )}

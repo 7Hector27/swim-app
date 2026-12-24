@@ -44,22 +44,20 @@ describe("UpcomingLessonsCard — lesson row", () => {
     expect(screen.getByText("19")).toBeInTheDocument();
   });
 
-  it("renders time range with en-dash", () => {
+  it("renders time range in '4:00 to 4:30 PM' form", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
-    // 4:00 – 4:30 PM
     const timeEl = screen.getByText(/4:00/);
-    expect(timeEl.textContent).toMatch(/–/);
-    expect(timeEl.textContent).toMatch(/PM/);
+    expect(timeEl.textContent).toMatch(/4:00 to 4:30 PM/);
   });
 
   it("renders location name", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
-    expect(screen.getByText("Egret Park")).toBeInTheDocument();
+    expect(screen.getByText(/Egret Park/)).toBeInTheDocument();
   });
 
   it("renders swimmer first name", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
-    expect(screen.getByText("Alex")).toBeInTheDocument();
+    expect(screen.getByText(/Alex/)).toBeInTheDocument();
   });
 
   it("whole card is a link to the lesson detail page", () => {
@@ -84,15 +82,15 @@ describe("UpcomingLessonsCard — lesson row", () => {
   });
 });
 
-describe("UpcomingLessonsCard — total count and See all", () => {
-  it("shows total count in heading", () => {
+describe("UpcomingLessonsCard — heading and See all", () => {
+  it("renders the 'Coming up' heading", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Upcoming lessons (17)");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Coming up");
   });
 
-  it("shows 'See all' link when total exceeds shown lessons", () => {
+  it("shows 'See all N' link when total exceeds shown lessons", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
-    const seeAll = screen.getByRole("link", { name: /See all/i });
+    const seeAll = screen.getByRole("link", { name: /See all 17/i });
     expect(seeAll).toBeInTheDocument();
     expect((seeAll as HTMLAnchorElement).href).toContain("/dashboard/lessons");
   });
@@ -102,9 +100,8 @@ describe("UpcomingLessonsCard — total count and See all", () => {
     expect(screen.queryByRole("link", { name: /See all/i })).not.toBeInTheDocument();
   });
 
-  it("heading count matches the API total, not the number of rows shown", () => {
+  it("See all link surfaces the real API total, not the shown count", () => {
     render(<UpcomingLessonsCard lessons={[baseLesson]} total={9} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("(9)");
-    expect(screen.queryByText("(1)")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /See all 9/i })).toBeInTheDocument();
   });
 });

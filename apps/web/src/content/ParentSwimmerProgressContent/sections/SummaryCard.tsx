@@ -108,7 +108,7 @@ function StackedLevelBar({ entries, total, srText }: StackedLevelBarProps) {
         return (
           <span
             key={entry.level}
-            className="relative flex items-center justify-center min-h-[32px] px-1 text-[11px] font-semibold tabular-nums whitespace-nowrap overflow-hidden"
+            className="relative flex items-center justify-center min-h-[32px] px-1 text-xs font-semibold tabular-nums whitespace-nowrap overflow-hidden"
             style={{
               flexGrow: entry.count,
               flexBasis: 0,

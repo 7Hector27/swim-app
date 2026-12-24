@@ -100,7 +100,7 @@ export default function AccountBalanceContent({
   return (
     <main className={`${styles.base} min-h-screen bg-background`}>
       <div className="mx-auto w-full max-w-[720px] px-4 py-8 tablet:py-12">
-        <h1 className="text-text font-heading text-[2.125rem] tablet:text-[2.5rem] leading-tight mb-6">
+        <h1 className="text-text font-heading text-4xl tablet:text-4xl leading-tight mb-6">
           Balance
         </h1>
 
@@ -310,7 +310,7 @@ function BalanceCard({ balance }: { balance: BalanceResponse | null }) {
             Current balance
           </p>
           <p
-            className="font-heading text-[2.5rem] tablet:text-[3.25rem] leading-none mt-2 text-heading"
+            className="font-heading text-4xl leading-none mt-2 text-heading"
             style={{ fontVariantNumeric: "tabular-nums" }}
           >
             {formatDollars(balanceCents)}
@@ -318,7 +318,7 @@ function BalanceCard({ balance }: { balance: BalanceResponse | null }) {
         </div>
         <div
           aria-hidden="true"
-          className="font-heading text-[2rem] text-accent leading-none opacity-70"
+          className="font-heading text-2xl text-accent leading-none opacity-70"
         >
           ✦
         </div>
@@ -412,7 +412,7 @@ function BuyLessonsSection({
     <section className="mb-6" aria-labelledby="buy-lessons-heading">
       <h2
         id="buy-lessons-heading"
-        className="font-heading text-[1.5rem] tablet:text-[1.75rem] leading-tight mb-3 text-heading"
+        className="font-heading text-2xl tablet:text-2xl leading-tight mb-3 text-heading"
       >
         Buy lessons
       </h2>
@@ -502,7 +502,7 @@ function BuyLessonsSection({
             </p>
           </div>
           <p
-            className="font-heading text-[2rem] leading-none text-heading shrink-0"
+            className="font-heading text-3xl leading-none text-heading shrink-0"
             style={{ fontVariantNumeric: "tabular-nums", letterSpacing: "0.01em" }}
           >
             <span key={totalCents} className={styles.valuePulse}>
@@ -566,7 +566,7 @@ function PackagesSection({
     <section className="mb-6" aria-labelledby="packages-heading">
       <h2
         id="packages-heading"
-        className="font-heading text-[1.5rem] tablet:text-[1.75rem] leading-tight mb-3 text-heading"
+        className="font-heading text-2xl tablet:text-2xl leading-tight mb-3 text-heading"
       >
         Packages
       </h2>
@@ -621,10 +621,10 @@ function PackageCard({
   return (
     <div className="rounded-card bg-section text-text-on-section border border-divider-section p-5 flex flex-col gap-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-heading text-[1.5rem] leading-tight text-text-on-section">
+        <h3 className="font-heading text-2xl leading-tight text-text-on-section">
           {copy.name}
         </h3>
-        <span className="font-body text-[10px] font-bold uppercase tracking-[0.2em] text-accent-on-section">
+        <span className="font-body text-xs font-bold uppercase tracking-[0.2em] text-accent-on-section">
           {copy.discount}% off
         </span>
       </div>
@@ -641,7 +641,7 @@ function PackageCard({
       >
         <span
           key={`price-${priceCents}`}
-          className={`${styles.valuePulse} font-heading text-[1.875rem] leading-none text-text-on-section`}
+          className={`${styles.valuePulse} font-heading text-3xl leading-none text-text-on-section`}
         >
           {formatDollars(priceCents)}
         </span>
@@ -653,7 +653,7 @@ function PackageCard({
         </span>
       </div>
 
-      <p className="font-body text-[11px] text-text-secondary-on-section">
+      <p className="font-body text-xs text-text-secondary-on-section">
         Payments and refunds are covered by our{" "}
         <a href="/refund-policy" className="text-accent-on-section underline">
           Payments &amp; Refund Policy
@@ -696,7 +696,7 @@ function HistorySection({ initial }: { initial: BalanceHistoryResponse | null })
     <section aria-labelledby="history-heading">
       <h2
         id="history-heading"
-        className="font-heading text-[1.5rem] tablet:text-[1.75rem] leading-tight mb-3 text-heading"
+        className="font-heading text-2xl tablet:text-2xl leading-tight mb-3 text-heading"
       >
         Recent activity
       </h2>

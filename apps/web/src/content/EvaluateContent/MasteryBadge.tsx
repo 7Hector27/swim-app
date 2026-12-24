@@ -15,7 +15,7 @@ export default function MasteryBadge() {
       role="status"
       aria-live="polite"
       data-testid="mastery-badge"
-      className={`${styles.masteryBadge} inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-bold uppercase tracking-wide`}
+      className={`${styles.masteryBadge} inline-flex items-center gap-1 h-6 px-2 rounded-full text-xs font-bold uppercase tracking-wide`}
       style={{
         color: "var(--color-on-accent)",
         backgroundColor: "var(--color-accent)",

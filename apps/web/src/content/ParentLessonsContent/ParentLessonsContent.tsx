@@ -430,18 +430,18 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
 
       <div className="relative p-5 pt-5 pb-[18px]">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-[12px] font-bold tracking-[.08em]">
+          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-[.08em]">
             NEXT LESSON
           </span>
-          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-[#DCE3FF] text-[#121735] text-[12px] font-bold">
+          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-[#DCE3FF] text-[#121735] text-xs font-bold">
             {dayTag}
           </span>
         </div>
 
-        <div className="mt-3.5 text-[32px] font-bold leading-[1.05] font-heading">
+        <div className="mt-3.5 text-3xl font-bold leading-[1.05] font-heading">
           {formatDateHeading(startsAt)}
         </div>
-        <div className="mt-1.5 text-[19px] font-bold">{timeRange}</div>
+        <div className="mt-1.5 text-xl font-bold">{timeRange}</div>
         <div className="mt-1 flex items-center gap-1.5 text-sm text-[#DDE8FF]">
           <svg
             aria-hidden="true"
@@ -540,7 +540,7 @@ function ActionTile({ href, label, icon, external }: ActionTileProps) {
   // Desktop (>=1024px): 48px tall, icon beside label (matches the
   // desktop mock's "Add to calendar" / "Reschedule" row).
   const commonClass =
-    "flex h-[60px] flex-col items-center justify-center gap-1 rounded-[14px] bg-white/10 text-white text-[13px] font-semibold transition-colors duration-150 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 min-[1024px]:h-[48px] min-[1024px]:flex-row min-[1024px]:gap-2 min-[1024px]:text-sm";
+    "flex h-[60px] flex-col items-center justify-center gap-1 rounded-[14px] bg-white/10 text-white text-sm font-semibold transition-colors duration-150 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 min-[1024px]:h-[48px] min-[1024px]:flex-row min-[1024px]:gap-2 min-[1024px]:text-sm";
   if (external) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer" className={commonClass}>
@@ -582,10 +582,10 @@ function GroupSection({
       className={firstInBody ? "mt-0" : "mt-6 min-[1024px]:mt-8"}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="whitespace-nowrap text-[21px] text-heading font-heading font-bold min-[1024px]:text-[24px]">
+        <h2 className="whitespace-nowrap text-xl text-heading font-heading font-bold min-[1024px]:text-2xl">
           {group.label}
         </h2>
-        <span className="whitespace-nowrap text-[13px] text-text-secondary min-[1024px]:text-sm">
+        <span className="whitespace-nowrap text-sm text-text-secondary min-[1024px]:text-sm">
           {count} {noun}
         </span>
       </div>
@@ -664,7 +664,7 @@ function MonthCalendarCard({
       className="rounded-[20px] border border-border p-5"
     >
       <div className="flex items-center justify-between">
-        <h2 className="text-[20px] font-heading font-bold text-heading">{monthLabel}</h2>
+        <h2 className="text-xl font-heading font-bold text-heading">{monthLabel}</h2>
         <div className="flex gap-1.5">
           <button
             type="button"
@@ -689,7 +689,7 @@ function MonthCalendarCard({
         {["S", "M", "T", "W", "T", "F", "S"].map((letter, index) => (
           <span
             key={index}
-            className="text-center text-[11.5px] font-bold tracking-[.06em] text-text-secondary"
+            className="text-center text-xs font-bold tracking-[.06em] text-text-secondary"
           >
             {letter}
           </span>
@@ -714,7 +714,7 @@ function MonthCalendarCard({
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-[18px] gap-y-2 border-t border-border pt-3.5 text-[13px] text-text-secondary">
+      <div className="mt-4 flex flex-wrap items-center gap-x-[18px] gap-y-2 border-t border-border pt-3.5 text-sm text-text-secondary">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-heading" />
           Next lesson
@@ -927,8 +927,8 @@ function LessonCard({
         aria-label={tileLabel}
         className="flex-none self-start flex h-[60px] w-14 flex-col items-center justify-center rounded-[14px] bg-surface-soft min-[1024px]:self-center"
       >
-        <span className="text-[11px] font-bold tracking-[.1em] text-accent">{weekdayShort}</span>
-        <span className="text-[24px] font-heading font-bold leading-[1.05] text-heading">
+        <span className="text-xs font-bold tracking-[.1em] text-accent">{weekdayShort}</span>
+        <span className="text-2xl font-heading font-bold leading-[1.05] text-heading">
           {dayNumber}
         </span>
       </div>
@@ -940,7 +940,7 @@ function LessonCard({
            card is narrower than the combined time + duration, the two
            halves wrap at the single intermediate space between them —
            never inside either half. */}
-        <div className="text-[17px] font-bold text-heading">
+        <div className="text-base font-bold text-heading">
           <span className="whitespace-nowrap">{timeRange}</span>{" "}
           <span className="whitespace-nowrap font-medium text-text-secondary">
             · {lesson.durationMinutes} min
@@ -960,7 +960,7 @@ function LessonCard({
               {swimmerNames}
             </span>
           )}
-          <span className="inline-flex min-w-0 items-start gap-1.5 text-[13.5px] text-text-secondary min-[1024px]:items-center min-[1024px]:text-sm">
+          <span className="inline-flex min-w-0 items-start gap-1.5 text-sm text-text-secondary min-[1024px]:items-center min-[1024px]:text-sm">
             <PinIcon small className="min-[1024px]:mt-px" />
             {/* Inner wrapper is a block container. On mobile the two
                children have `max-[1023px]:block` so pool and address
@@ -978,7 +978,7 @@ function LessonCard({
                   <span aria-hidden="true" className="hidden min-[1024px]:inline">
                     {" · "}
                   </span>
-                  <span className="text-text-secondary max-[1023px]:block max-[1023px]:text-[12.5px]">
+                  <span className="text-text-secondary max-[1023px]:block max-[1023px]:text-xs">
                     {streetLine}
                   </span>
                 </>
@@ -990,13 +990,13 @@ function LessonCard({
         {(isPending || recurring) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {isPending && (
-              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-text-secondary border border-border text-[12px] font-bold">
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-text-secondary border border-border text-xs font-bold">
                 <span className="h-[7px] w-[7px] rounded-full bg-accent" />
                 Waiting for Jason
               </span>
             )}
             {recurring && (
-              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-accent text-[12px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-accent text-xs font-semibold">
                 <RepeatIcon />
                 {recurring}
               </span>

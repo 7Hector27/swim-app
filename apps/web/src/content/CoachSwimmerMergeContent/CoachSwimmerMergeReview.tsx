@@ -56,7 +56,7 @@ function ConflictsSection({ conflicts }: { conflicts: MergePreviewResponse["conf
   if (rows.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
         Skipped as duplicate (the family&apos;s row wins)
       </p>
       <ul className="flex flex-col gap-1 text-sm text-text">
@@ -96,7 +96,7 @@ function SummaryPanel({
       aria-label={title}
       className="flex-1 min-w-0 rounded-lg border border-border bg-background p-4 flex flex-col gap-3"
     >
-      <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
         {title}
       </p>
       <div>
@@ -213,7 +213,7 @@ export default function CoachSwimmerMergeReview({ sourceId, preview }: Props) {
         className="rounded-lg border border-border bg-background p-4 flex flex-col gap-4"
       >
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary mb-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary mb-2">
             What will move
           </p>
           <MovesSection counts={preview.counts} />

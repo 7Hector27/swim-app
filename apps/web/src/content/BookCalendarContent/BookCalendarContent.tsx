@@ -2455,7 +2455,7 @@ function MultipleBottomBar({
                 // tap so screen readers announce the reason again — the sheet
                 // doesn't open, so without this the tap would feel silent.
                 key={!hasPicks ? `empty-${emptyPicksNonce}` : "static"}
-                className="text-[11px] text-background/70 text-right max-w-[12rem]"
+                className="text-xs text-background/70 text-right max-w-[12rem]"
                 data-testid="multiple-disabled-reason"
                 role={flaggedCount > 0 || overCap || !hasPicks ? "status" : undefined}
                 aria-live={!hasPicks ? "polite" : undefined}
@@ -2717,7 +2717,7 @@ function RecurringBottomBar({
                 // Review tap so screen readers re-announce the reason — the
                 // sheet doesn't open, so the tap would feel silent otherwise.
                 key={!hasPattern ? `empty-${emptyPicksNonce}` : "static"}
-                className="text-[11px] text-background/70 text-right max-w-[12rem]"
+                className="text-xs text-background/70 text-right max-w-[12rem]"
                 data-testid="recurring-disabled-reason"
                 role={flaggedCount > 0 || overCap || !hasPattern ? "status" : undefined}
                 aria-live={!hasPattern ? "polite" : undefined}

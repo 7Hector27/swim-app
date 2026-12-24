@@ -14,7 +14,7 @@ export default function PrevBadge({ value }: PrevBadgeProps) {
   if (value === undefined) {
     return (
       <span
-        className="inline-flex items-center h-6 px-2 rounded-full text-[10px] font-bold uppercase tracking-wider border border-border text-text-secondary bg-background"
+        className="inline-flex items-center h-6 px-2 rounded-full text-xs font-bold uppercase tracking-wider border border-border text-text-secondary bg-background"
         aria-label="No previous rating"
       >
         New
@@ -28,7 +28,7 @@ export default function PrevBadge({ value }: PrevBadgeProps) {
       className="inline-flex items-center h-6 px-2 gap-1 rounded-full text-xs font-semibold border border-border bg-background text-text-secondary tabular-nums"
       aria-label={`Previous rating: ${display}`}
     >
-      <span className="text-[10px] uppercase tracking-wider opacity-70">Last</span>
+      <span className="text-xs uppercase tracking-wider opacity-70">Last</span>
       <span>{display}</span>
     </span>
   );

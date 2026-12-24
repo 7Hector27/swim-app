@@ -30,7 +30,7 @@ export default function SessionCadence({ weeks }: SessionCadenceProps) {
           );
         })}
       </div>
-      <div className="flex justify-between text-[10px] text-text-secondary tabular-nums">
+      <div className="flex justify-between text-xs text-text-secondary tabular-nums">
         <span>{weeks[0] ? formatMonthDay(weeks[0].weekStart) : ""}</span>
         <span>{weeks[weeks.length - 1] ? formatMonthDay(weeks[weeks.length - 1]!.weekStart) : ""}</span>
       </div>

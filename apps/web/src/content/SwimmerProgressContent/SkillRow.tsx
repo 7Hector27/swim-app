@@ -288,7 +288,7 @@ function AsymmetryDot({ asymmetry }: { asymmetry: number | null }) {
   const tone = asymmetry >= 2 ? "var(--color-danger)" : "var(--color-text-secondary)";
   return (
     <span
-      className="text-[10px] font-semibold px-1 rounded-md tabular-nums shrink-0"
+      className="text-xs font-semibold px-1 rounded-md tabular-nums shrink-0"
       style={{ color: tone, backgroundColor: "var(--color-surface-soft)" }}
       aria-label={`Side gap of ${asymmetry}`}
     >

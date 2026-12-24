@@ -86,7 +86,7 @@ export default function MonthGrid({ monthStr, days, todayStr, onDayClick }: Prop
         {DOW_HEADERS.map((dow) => (
           <div
             key={dow}
-            className="py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-text-secondary"
+            className="py-2 text-center text-xs font-semibold uppercase tracking-wider text-text-secondary"
           >
             {dow}
           </div>

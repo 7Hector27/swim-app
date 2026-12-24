@@ -229,7 +229,7 @@ export default function CoachNotificationBell({ variant = "header" }: Props) {
           {badgeLabel !== null && (
             <span
               aria-hidden="true"
-              className={`absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-[10px] font-bold text-on-accent ${animateBadge ? styles.badgePulse : ""}`}
+              className={`absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-xs font-bold text-on-accent ${animateBadge ? styles.badgePulse : ""}`}
             >
               {badgeLabel}
             </span>
@@ -451,7 +451,7 @@ function NotificationList({
               <span className="text-xs text-text-secondary-on-section line-clamp-2">
                 {item.body}
               </span>
-              <span className="text-[11px] text-text-secondary-on-section uppercase tracking-wider mt-1">
+              <span className="text-xs text-text-secondary-on-section uppercase tracking-wider mt-1">
                 {formatTimeAgo(item.createdAt)}
               </span>
             </span>

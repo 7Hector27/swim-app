@@ -788,11 +788,11 @@ export default function CoachPoolsContent({
                       >
                         {pool.name}
                       </h2>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary bg-surface-soft rounded-full px-2 py-0.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-text-secondary bg-surface-soft rounded-full px-2 py-0.5">
                         {priorityLabel(pool.priority)}
                       </span>
                       {isDefaultToday && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                        <span className="text-xs font-bold uppercase tracking-wider text-accent">
                           Default for today
                         </span>
                       )}

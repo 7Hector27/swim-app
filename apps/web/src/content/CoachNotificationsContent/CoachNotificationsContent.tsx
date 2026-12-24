@@ -205,7 +205,7 @@ export default function CoachNotificationsContent() {
                             {item.title}
                           </span>
                           <span className="text-xs text-text-secondary">{item.body}</span>
-                          <span className="text-[11px] uppercase tracking-wider text-text-secondary mt-1">
+                          <span className="text-xs uppercase tracking-wider text-text-secondary mt-1">
                             {formatTimeAgo(item.createdAt)}
                           </span>
                         </span>

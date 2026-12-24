@@ -302,7 +302,7 @@ export default function BottomBar({
           </button>
           {reason !== null && (
             <p
-              className="text-[11px] text-background/70 text-center tablet:text-right tablet:max-w-[12rem]"
+              className="text-xs text-background/70 text-center tablet:text-right tablet:max-w-[12rem]"
               data-testid="single-disabled-reason"
             >
               {reason}

@@ -142,7 +142,7 @@ export default function ParentSwimmerProgressContent({
             <a href="/dashboard" className="text-sm underline text-link">
               ← Dashboard
             </a>
-            <h1 className="text-text font-heading text-[clamp(1.75rem,1.2rem+2.5vw,2.5rem)]">
+            <h1 className="text-text font-heading text-4xl">
               {swimmer.firstName}&apos;s Progress
             </h1>
           </div>

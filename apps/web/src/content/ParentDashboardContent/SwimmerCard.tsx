@@ -6,16 +6,29 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import type { RemoveSwimmerState } from "./actions";
 import styles from "./SwimmerCard.module.css";
 
+// Six palette positions to visually distinguish swimmer avatars.
+// Each entry has a light and a dark background + foreground pair.
+const AVATAR_PALETTE = [
+  { light: "bg-[#FFE3D8] text-[#C2410C]", dark: "dark:bg-[#4A2A20] dark:text-[#FFB59A]" },
+  { light: "bg-[#DDF3E7] text-[#1C7A4A]", dark: "dark:bg-[#17382A] dark:text-[#7EE2B0]" },
+  { light: "bg-[#DCE7FF] text-[#2E3A8C]", dark: "dark:bg-[#1F2A5E] dark:text-[#AFC0FF]" },
+  { light: "bg-[#FBE2F4] text-[#9B1D74]", dark: "dark:bg-[#3F1E35] dark:text-[#F0A7D8]" },
+  { light: "bg-[#FFF3C2] text-[#8A5300]", dark: "dark:bg-[#3A2D0B] dark:text-[#F6CB5C]" },
+  { light: "bg-[#E1F2F8] text-[#0C627A]", dark: "dark:bg-[#15303A] dark:text-[#8DD3E2]" },
+];
+
 interface SwimmerCardProps {
   id: string;
   firstName: string;
   lastName: string;
   age: number;
   clubName: string | null;
-  nextLessonLine: string | null;
+  isNewSwimmer: boolean;
+  hasUpcomingLesson: boolean;
   lastEvaluatedLabel: string | null;
   bestEvent: { label: string; timeString: string } | null;
   onLeaderboards: boolean;
+  colorIndex: number;
   removeAction: (_prevState: RemoveSwimmerState, _formData: FormData) => Promise<RemoveSwimmerState>;
 }
 
@@ -25,10 +38,12 @@ export default function SwimmerCard({
   lastName,
   age,
   clubName,
-  nextLessonLine,
+  isNewSwimmer,
+  hasUpcomingLesson,
   lastEvaluatedLabel,
   bestEvent,
   onLeaderboards,
+  colorIndex,
   removeAction,
 }: SwimmerCardProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
@@ -43,7 +58,12 @@ export default function SwimmerCard({
 
   const formId = `remove-swimmer-${id}`;
   const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
-  const subheader = clubName ? `Age ${age} \u00B7 ${clubName}` : `Age ${age}`;
+  const subheader = isNewSwimmer
+    ? "New swimmer"
+    : clubName
+      ? `Age ${age} \u00B7 ${clubName}`
+      : `Age ${age}`;
+  const palette = AVATAR_PALETTE[colorIndex % AVATAR_PALETTE.length] ?? AVATAR_PALETTE[0]!;
 
   useEffect(() => {
     if (!overflowOpen) return;
@@ -87,31 +107,28 @@ export default function SwimmerCard({
     dialogRef.current?.close();
   }
 
+  const showBookFirstLesson = isNewSwimmer && !hasUpcomingLesson;
+
   return (
-    <div className="rounded-card border border-border p-5 flex flex-col gap-4">
-      {/* Persistent remove form so the submit button inside the dialog stays
-          wired to a form that is always in the DOM, even when the dialog is
-          closed. */}
+    <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3">
       <form id={formId} action={removeFormAction} className="hidden" />
 
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div
-          className="flex-shrink-0 w-10 h-10 rounded-full bg-surface-soft flex items-center justify-center"
+          className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center font-heading font-bold text-base ${palette.light} ${palette.dark}`}
           aria-hidden="true"
         >
-          <span className="text-sm font-semibold text-text-secondary select-none">
-            {initials}
-          </span>
+          <span className="select-none">{initials}</span>
         </div>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-sm font-semibold text-text">
+            <p className="font-heading font-bold text-xl text-text">
               {firstName} {lastName}
             </p>
             {onLeaderboards && (
               <span
-                className="inline-flex items-center gap-1 rounded-full border border-accent text-accent text-[10px] font-semibold px-2 h-5 leading-none"
+                className="inline-flex items-center gap-1 rounded-full border border-accent text-accent text-xs font-semibold px-2 h-5 leading-none"
                 aria-label={`${firstName} appears on public leaderboards`}
               >
                 <TrophyIcon />
@@ -119,7 +136,7 @@ export default function SwimmerCard({
               </span>
             )}
           </div>
-          <p className="text-xs text-text-secondary mt-0.5 truncate">{subheader}</p>
+          <p className="text-sm text-text-secondary mt-0.5 truncate">{subheader}</p>
         </div>
 
         <div className="relative flex-shrink-0">
@@ -130,12 +147,12 @@ export default function SwimmerCard({
             aria-haspopup="menu"
             aria-expanded={overflowOpen}
             onClick={() => setOverflowOpen((open) => !open)}
-            className="flex items-center justify-center w-10 h-10 rounded-button text-text-secondary hover:bg-surface-soft transition-colors duration-150 -mt-1 -mr-1"
+            className="flex items-center justify-center w-11 h-11 -mr-2 rounded-full text-text-secondary hover:bg-surface-soft transition-colors duration-150"
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="8" cy="3" r="1.4" />
-              <circle cx="8" cy="8" r="1.4" />
-              <circle cx="8" cy="13" r="1.4" />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="12" cy="19" r="1.8" />
             </svg>
           </button>
 
@@ -160,50 +177,34 @@ export default function SwimmerCard({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5 text-xs text-text-secondary">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-text-secondary flex-shrink-0" aria-hidden="true">
-            <CalendarIcon />
-          </span>
-          {nextLessonLine ? (
-            <span className="truncate">
-              <span className="text-text font-semibold">Next lesson</span> {nextLessonLine}
-            </span>
-          ) : (
-            <span>No upcoming lessons</span>
-          )}
-        </div>
-        {lastEvaluatedLabel && (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-text-secondary flex-shrink-0" aria-hidden="true">
-              <ClipboardIcon />
-            </span>
-            <span className="truncate">Last evaluated {lastEvaluatedLabel}</span>
-          </div>
-        )}
-        {bestEvent && (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-text-secondary flex-shrink-0" aria-hidden="true">
-              <TrophyIcon />
-            </span>
-            <span className="truncate">
-              <span className="text-text font-semibold">Best {bestEvent.label}</span>{" "}
-              <span className="tabular-nums">{bestEvent.timeString}</span>
-            </span>
-          </div>
-        )}
-      </div>
+      {isNewSwimmer ? (
+        <NewSwimmerBody firstName={firstName} />
+      ) : (
+        <EvaluatedSwimmerBody
+          lastEvaluatedLabel={lastEvaluatedLabel}
+          bestEvent={bestEvent}
+        />
+      )}
 
-      <div className="mt-auto flex flex-col gap-2">
-        <a
-          href={`/dashboard/swimmers/${id}/progress`}
-          className="w-full rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm h-11 flex items-center justify-center transition-opacity hover:opacity-90 motion-safe:transition-transform motion-safe:duration-100 active:scale-[0.98]"
-        >
-          View progress
-        </a>
+      <div className="mt-auto grid grid-cols-2 gap-2.5">
+        {showBookFirstLesson ? (
+          <a
+            href="/dashboard/book"
+            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
+          >
+            Book first lesson
+          </a>
+        ) : (
+          <a
+            href={`/dashboard/swimmers/${id}/progress`}
+            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
+          >
+            View progress
+          </a>
+        )}
         <a
           href={`/dashboard/swimmers/${id}`}
-          className="w-full rounded-button border-2 border-button-outline text-button-outline font-bold text-sm h-11 flex items-center justify-center transition-opacity hover:opacity-90 motion-safe:transition-transform motion-safe:duration-100 active:scale-[0.98]"
+          className="flex items-center justify-center h-11 rounded-full border-2 border-button-outline text-button-outline font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
         >
           View profile
         </a>
@@ -224,24 +225,57 @@ export default function SwimmerCard({
   );
 }
 
-function CalendarIcon() {
+function NewSwimmerBody({ firstName }: { firstName: string }) {
   return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
-      <path d="M2.5 6.5h11" />
-      <path d="M5.5 2v3" />
-      <path d="M10.5 2v3" />
-    </svg>
+    <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-surface-soft">
+      <div
+        aria-hidden="true"
+        className="flex-shrink-0 w-14 h-14 rounded-full border-[3px] border-dashed border-placeholder-border flex items-center justify-center text-xs font-bold tracking-wider text-text-secondary"
+      >
+        NEW
+      </div>
+      <div className="min-w-0">
+        <p className="text-base font-bold text-text">No skills rated yet</p>
+        <p className="mt-0.5 text-sm leading-snug text-text-secondary">
+          Jason rates {firstName}&rsquo;s skills after their first lesson.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function EvaluatedSwimmerBody({
+  lastEvaluatedLabel,
+  bestEvent,
+}: {
+  lastEvaluatedLabel: string | null;
+  bestEvent: { label: string; timeString: string } | null;
+}) {
+  if (lastEvaluatedLabel === null && bestEvent === null) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1.5 text-sm text-text-secondary">
+      {lastEvaluatedLabel && (
+        <div className="flex items-center gap-2 min-w-0">
+          <span aria-hidden="true">
+            <ClipboardIcon />
+          </span>
+          <span className="truncate">Last evaluated {lastEvaluatedLabel}</span>
+        </div>
+      )}
+      {bestEvent && (
+        <div className="flex items-center gap-2 min-w-0">
+          <span aria-hidden="true">
+            <TrophyIcon />
+          </span>
+          <span className="truncate">
+            <span className="text-text font-semibold">Best {bestEvent.label}</span>{" "}
+            <span className="tabular-nums">{bestEvent.timeString}</span>
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
 

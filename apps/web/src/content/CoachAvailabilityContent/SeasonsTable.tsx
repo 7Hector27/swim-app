@@ -47,7 +47,7 @@ export default function SeasonsTable({ seasons, onEdit, onDelete }: SeasonsTable
     <div className="rounded-card border border-border overflow-hidden bg-background">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-text-secondary text-[11px] uppercase tracking-widest">
+          <tr className="text-left text-text-secondary text-xs uppercase tracking-widest">
             <th className="px-5 py-3 font-semibold">Season</th>
             <th className="px-5 py-3 font-semibold">Teaches</th>
             <th className="px-5 py-3 font-semibold">Weekday hours</th>

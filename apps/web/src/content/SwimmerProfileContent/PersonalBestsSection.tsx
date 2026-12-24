@@ -50,13 +50,13 @@ export default function PersonalBestsSection({ result }: PersonalBestsSectionPro
               key={`${pb.eventDistance}-${pb.eventStroke}-${pb.course}`}
               className="flex-shrink-0 rounded-card border border-border px-4 py-3 min-w-[120px] tablet:min-w-0"
             >
-              <p className="text-[11px] text-text-secondary">
+              <p className="text-xs text-text-secondary">
                 {formatEventName(pb.eventDistance, pb.eventStroke)}
               </p>
               <p className="font-heading text-base text-text tabular-nums mt-0.5">
                 {pb.timeString}
               </p>
-              <p className="text-[10px] text-text-secondary mt-0.5 uppercase tracking-wide">
+              <p className="text-xs text-text-secondary mt-0.5 uppercase tracking-wide">
                 {formatCourseLabel(pb.course)}
               </p>
             </li>

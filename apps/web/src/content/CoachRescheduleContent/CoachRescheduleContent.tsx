@@ -491,7 +491,7 @@ export default function CoachRescheduleContent({
       <div className="rounded-card border border-border p-4 tablet:p-5 flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
         <div className="flex items-start gap-3">
           <div className="flex-shrink-0 w-11 h-11 rounded-[10px] border-2 border-dashed border-accent flex flex-col items-center justify-center">
-            <span className="text-[9px] font-bold uppercase text-accent tracking-wide">
+            <span className="text-xs font-bold uppercase text-accent tracking-wide">
               {getDowAbbr(lessonDateLA)}
             </span>
             <span className="text-base font-bold text-accent leading-none">

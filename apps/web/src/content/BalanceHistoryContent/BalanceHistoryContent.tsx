@@ -78,7 +78,7 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
           Back to balance
         </Link>
 
-        <h1 className="text-text font-heading text-[2.125rem] tablet:text-[2.5rem] leading-tight mt-4 mb-6">
+        <h1 className="text-text font-heading text-4xl tablet:text-4xl leading-tight mt-4 mb-6">
           Transaction history
         </h1>
 

@@ -154,7 +154,7 @@ function StatCard({
 }) {
   const content = (
     <>
-      <p className="text-[10px] font-semibold text-text-secondary uppercase tracking-widest mb-2">
+      <p className="text-xs font-semibold text-text-secondary uppercase tracking-widest mb-2">
         {label}
       </p>
       <p className={`text-4xl font-heading ${accent ? "text-accent" : "text-heading"}`}>

@@ -94,8 +94,8 @@ export default function LadderDetails({
             )}
             {next && (
               <p
-                className="text-text"
-                style={{ fontSize: "13px", lineHeight: "1.4" }}
+                className="text-text text-sm"
+                style={{ lineHeight: "1.4" }}
                 data-testid={`ladder-details-next-${group.key}`}
               >
                 <span className="font-semibold">Next, {next.levelName}:</span> {next.text}

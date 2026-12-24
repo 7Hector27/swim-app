@@ -457,7 +457,7 @@ function Grid({
                             type="button"
                             onClick={() => onShowHistory(cell)}
                             aria-label={`Edit history for ${row.eventLabel} ${level.name}`}
-                            className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-button-primary-background text-on-accent text-[10px] font-bold hover:opacity-90"
+                            className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-button-primary-background text-on-accent text-xs font-bold hover:opacity-90"
                             title="View edit history"
                           >
                             &bull;

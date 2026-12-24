@@ -162,7 +162,7 @@ export default function LessonDetailContent({
                   <StatusChip status={lesson.status} />
                   {lesson.batchMode !== null && <BatchModeBadge mode={lesson.batchMode} />}
                 </div>
-                <h1 className="font-heading font-semibold text-[clamp(2rem,2vw+1.5rem,3.25rem)] leading-[1.05] text-text-on-section whitespace-nowrap">
+                <h1 className="font-heading font-semibold text-4xl leading-[1.05] text-text-on-section whitespace-nowrap">
                   <span className="tablet:hidden">{formatShortDate(lesson.startsAt)}</span>
                   <span className="hidden tablet:inline">{formatHeroDate(lesson.startsAt)}</span>
                 </h1>
@@ -442,7 +442,7 @@ function Field({ label, value, wide }: { label: string; value: string; wide?: bo
 
 function StatusChip({ status }: { status: UpcomingLesson["status"] }) {
   const base =
-    "inline-flex items-center h-[22px] px-2.5 rounded-full text-[11px] font-semibold uppercase tracking-wide";
+    "inline-flex items-center h-[22px] px-2.5 rounded-full text-xs font-semibold uppercase tracking-wide";
   if (status === "approved") {
     return <span className={`${base} bg-success/20 text-success`}>Confirmed</span>;
   }

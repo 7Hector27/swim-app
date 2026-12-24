@@ -102,31 +102,53 @@ async function renderDashboard() {
   return render(element);
 }
 
-// ADR 036 Phase 8 Part B Stop 3 piece 9: the balance tile renders
-// twice in the DOM — once in a `tablet:hidden` block above the
-// two-column layout for mobile, and once inside the `hidden
-// tablet:block` sidebar wrapper for tablet+. Both carry the same
-// testid, so the tests assert visibility via `queryAllByTestId`
-// instead of matching a single element.
-
 describe("Parent dashboard balance tile", () => {
-  it("renders dollars + approximate hours + link to /account/balance for an owner", async () => {
+  it("renders dollars + coverage line + Add funds link for an owner", async () => {
     mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    // 2 lessons' worth at $120/hr → "running low" fallback trips when
+    // lessonsCoveredBy <= 1. Use a balance that covers > 1 lesson so the
+    // "About X hours" line renders.
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 24_000,
+      approximatePrivateHours: 2,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
     const { queryAllByTestId, getAllByText } = await renderDashboard();
     const tiles = queryAllByTestId("dashboard-balance-tile");
     expect(tiles.length).toBeGreaterThan(0);
     const dollars = queryAllByTestId("dashboard-balance-dollars");
-    expect(dollars[0]?.textContent).toBe("$120.00");
-    // ADR 043: the dashboard tile now embeds the shared BalanceCoverage
-    // component (same hours line + "See what this covers" expandable as
-    // /account/balance), so the hours line is tagged `balance-hours-line`
-    // from the shared component. Group label defaults to "private" for
-    // effectiveUsualGroupSize=1.
-    const hours = queryAllByTestId("balance-hours-line");
-    expect(hours[0]?.textContent).toBe("≈ 1 hour of private lessons");
-    // Link to /account/balance for history + top-ups.
-    const link = getAllByText("Add funds and see history")[0]!;
-    expect(link.getAttribute("href")).toBe("/account/balance");
+    expect(dollars[0]?.textContent).toBe("$240.00");
+    expect(getAllByText(/About 2 hours of private lessons/i).length).toBeGreaterThan(0);
+    const addFunds = getAllByText("Add funds")[0]!;
+    expect(addFunds.getAttribute("href")).toBe("/account/balance");
+  });
+
+  it("renders a 'running low' coverage line when balance covers only one 30-min lesson", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 6_000,
+      approximatePrivateHours: 0.5,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { getAllByText } = await renderDashboard();
+    expect(getAllByText(/Enough for 1 more 30-minute lesson/i).length).toBeGreaterThan(0);
+  });
+
+  it("renders an empty-state coverage line when balance is zero or below", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 0,
+      approximatePrivateHours: 0,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { getAllByText } = await renderDashboard();
+    expect(getAllByText(/Add funds before booking your next lesson/i).length).toBeGreaterThan(0);
   });
 
   it("renders the tile for a manager", async () => {

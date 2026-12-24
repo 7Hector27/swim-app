@@ -609,7 +609,7 @@ export default function CoachFamilyDetailContent(props: Props) {
         className="rounded-card border border-border bg-background p-5 flex items-start justify-between gap-4 flex-wrap"
       >
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Current balance
           </p>
           <p
@@ -697,7 +697,7 @@ export default function CoachFamilyDetailContent(props: Props) {
         className="rounded-card border border-border bg-background overflow-hidden"
       >
         <header className="px-4 py-3 border-b border-border">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Swimmers
           </p>
         </header>
@@ -739,7 +739,7 @@ export default function CoachFamilyDetailContent(props: Props) {
                       )}
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+                      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                         Last lesson
                       </p>
                       <p className="text-sm text-text tabular-nums">
@@ -762,7 +762,7 @@ export default function CoachFamilyDetailContent(props: Props) {
         className="rounded-card border border-border bg-background overflow-hidden"
       >
         <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Home pools
           </p>
           <button
@@ -801,20 +801,20 @@ export default function CoachFamilyDetailContent(props: Props) {
                     <p className="text-sm font-semibold text-text truncate flex items-center gap-2 flex-wrap">
                       {pool.name}
                       {pool.isDefaultHomePool && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
+                        <span className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
                           Default
                         </span>
                       )}
                       {pool.approvalStatus === "pending" && (
                         <span
-                          className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
+                          className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
                           data-testid="family-home-pool-pending-chip"
                         >
                           Pending your approval
                         </span>
                       )}
                       {pool.approvalStatus === "rejected" && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger">
+                        <span className="text-xs font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger">
                           Rejected
                         </span>
                       )}
@@ -909,7 +909,7 @@ export default function CoachFamilyDetailContent(props: Props) {
         className="rounded-card border border-border bg-background overflow-hidden"
       >
         <header className="px-4 py-3 border-b border-border">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             History
           </p>
         </header>
