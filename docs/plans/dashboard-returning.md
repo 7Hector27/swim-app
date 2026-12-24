@@ -22,7 +22,7 @@ The hero celebrates the most recent completed lesson's swimmer, names what they 
 A household is in the "returning" state when, at request time:
 
 - `upcomingLessons.length === 0` (`fetchUpcomingLessons` already loaded), **and**
-- At least one lesson exists for the household with `status === "completed"`.
+- At least one swimmer in the household has a `lastPastLesson` (see below).
 
 If either condition fails → render the existing dashboard with no changes.
 
@@ -31,29 +31,32 @@ The selector is a pure function (`selectReturningState`) that takes the summarie
 - `{ kind: "normal" }`
 - `{ kind: "returning", featured: FeaturedSwimmer }`
 
-`featured` is the swimmer from the most recent completed lesson. Ties (unlikely in practice) are broken by swimmer id to keep rendering stable.
+`featured` is the swimmer with the most recent `lastPastLesson`. Ties (unlikely in practice) are broken by swimmer id to keep rendering stable.
 
 ---
 
 ## Data layer (one endpoint, no new routes)
 
-Extend `GET /swimmers/me/summary` (and `ParentSwimmerSummary` in `packages/shared/src/schemas/meets.ts`) with three new nullable per-swimmer fields:
+Extend `GET /swimmers/me/summary` (and `ParentSwimmerSummary` in `packages/shared/src/schemas/meets.ts`) with four new nullable per-swimmer fields:
 
 ```ts
-lastCompletedLesson: { startsAt: string } | null  // ISO
+lastPastLesson: { startsAt: string } | null                           // ISO
 recentlyMasteredSkill: { skillName: string; masteredOn: string } | null  // YYYY-MM-DD, within last 30 days
 nextSkill: { skillName: string } | null
+skillsRated: { rated: number; total: number } | null
 ```
 
 ### How each field is computed
 
-**`lastCompletedLesson`** — one query joining `lesson_swimmers → lessons` with `lessons.household_id = :householdId AND lessons.status = 'completed'`, grouped by swimmer id (`DISTINCT ON (lesson_swimmers.swimmer_id) ... ORDER BY swimmer_id, lessons.starts_at DESC`). Returns the most recent completed lesson per swimmer.
+**`lastPastLesson`** — one query joining `lesson_swimmers → lessons` with `household_id = :householdId AND status IN ('approved', 'completed') AND end_time <= now`, grouped by swimmer id (`DISTINCT ON (lesson_swimmers.swimmer_id) ... ORDER BY swimmer_id, lessons.starts_at DESC`). The rule mirrors `/dashboard/lessons?filter=past` (status-agnostic on `end_time <= now`) narrowed to statuses where the lesson actually happened: `approved` (the `/internal/cron-tick` auto-complete pass may not have run yet) and `completed`. Excludes `canceled`, `declined`, `expired` (never happened) and `no_show` (didn't attend — "Keep it going" would be wrong). Returns the most recent such lesson per swimmer.
 
-**`recentlyMasteredSkill`** — reuses `computeScoreHistory(..., { audience: "parent" })` logic and filters its `milestones` to `type === "skill_mastered"` with `sessionDate` within the last 30 days (LA calendar), taking the newest. To avoid running the full score-history compute per swimmer on the dashboard, we add a focused query against `skill_ratings` + `evaluation_sessions` + `catalog_skills` instead: for each swimmer, find the most recent non-voided, non-superseded rating at `grade = MASTERY_LEVEL` whose session_date is within 30 days, joined to the catalog name. Stays in the same aggregator — four queries become five.
+**`recentlyMasteredSkill`** — focused query against `skill_ratings` + `evaluation_sessions` + `catalog_skills`: for each swimmer, find the earliest session_date per skill where `grade = MASTERY_LEVEL` (first-mastery semantic, matching the ScoreHistory `skill_mastered` milestone), then pick the most recent such event within the last 30 LA days. Only non-voided, non-superseded ratings participate. Null when no mastery in the window.
 
-**`nextSkill`** — see the **open question** below. For the first pass, define it as: the first skill the coach has flagged as the swimmer's active coaching priority (there is one `evaluationSessions.coachingPriority` per session). If that is text ("work on your flip turn") rather than a catalog skill name, we can't use it directly. Alternative candidate: the next catalog skill in `displayedSkillIds` order that has no current grade (unrated), or whose current grade is below `MASTERY_LEVEL`, after the most-recently-mastered skill. **Needs product input before I implement.** Until that's resolved, the fallback copy covers this case (see below).
+**`nextSkill`** — first catalog skill in display order (`skill_categories.sort_order`, then `skills.sort_order`) that the swimmer has **no current rating for at all**. Rated-but-below-mastery skills are excluded because the user is already working on them — "Next up" is specifically the first untried skill. Falls back to `null` only when every active catalog skill has been rated.
 
-Selecting the **featured swimmer** on the client: iterate `summaries`, pick the one with the newest `lastCompletedLesson.startsAt`. If none, fall back to `kind: "normal"`.
+**`skillsRated`** — `{ rated, total }` where `rated` = `COUNT(DISTINCT skill_id)` of non-voided, non-superseded ratings for the swimmer and `total` = count of active catalog skills. Null when the swimmer has never been evaluated (so the hero hides the chip).
+
+Selecting the **featured swimmer** on the client: iterate `summaries`, pick the one with the newest `lastPastLesson.startsAt`. If none, fall back to `kind: "normal"`.
 
 ### Why not a separate `GET /household/recent` endpoint
 
@@ -210,5 +213,6 @@ No push until the UI commit lands and you've signed off. `pnpm test:integration`
 ## Resolved decisions
 
 1. Swimmer-card redesign: **out of scope** on this branch; separate branch later.
-2. `nextSkill`: first catalog skill in display order with `current.grade === null` or `< MASTERY_LEVEL`, regardless of position relative to the most-recently-mastered skill. If every skill is mastered → `null` → fallback copy.
+2. `nextSkill`: first catalog skill in display order that the swimmer has **no current rating for**. Rated-but-below-mastery skills are excluded. If every skill is rated → `null` → fallback copy. (Revised from the original definition after dev data showed the looser rule always returned the first catalog skill for everyone — see comment in `parentProgress.ts` query 7.)
 3. Hero entrance: shared shell shortened to **240ms** with `--ease-out`.
+4. `lastPastLesson` (renamed from `lastCompletedLesson`): the `completed` status alone was too narrow — the `/internal/cron-tick` auto-complete pass hadn't flipped past-approved lessons yet on dev data. Rule now matches what the rest of the app uses for "past lesson": `status IN ('approved', 'completed') AND end_time <= now`.

@@ -38,7 +38,7 @@ function makeSummary(
     lastEvaluatedOn: null,
     bestEvent: null,
     onLeaderboards: false,
-    lastCompletedLesson: null,
+    lastPastLesson: null,
     recentlyMasteredSkill: null,
     nextSkill: null,
     skillsRated: null,
@@ -54,7 +54,7 @@ function makeFeatured(
     firstName: "Aldito",
     pronoun: "he",
     pronounPossessive: "his",
-    lastCompletedAtIso: "2026-12-17T20:00:00Z",
+    lastPastAtIso: "2026-12-17T20:00:00Z",
     recentlyMasteredSkillName: "back float",
     nextSkillName: "flutter kick",
     skillsRated: { rated: 7, total: 12 },
@@ -74,7 +74,7 @@ describe("selectReturningState", () => {
     const summaries = new Map([
       [
         swimmer.id,
-        makeSummary({ lastCompletedLesson: { startsAt: "2026-12-17T20:00:00Z" } }),
+        makeSummary({ lastPastLesson: { startsAt: "2026-12-17T20:00:00Z" } }),
       ],
     ]);
     expect(selectReturningState([swimmer], summaries, upcoming(1))).toEqual({
@@ -98,14 +98,14 @@ describe("selectReturningState", () => {
         alice.id,
         makeSummary({
           swimmerId: alice.id,
-          lastCompletedLesson: { startsAt: "2026-12-10T20:00:00Z" },
+          lastPastLesson: { startsAt: "2026-12-10T20:00:00Z" },
         }),
       ],
       [
         bob.id,
         makeSummary({
           swimmerId: bob.id,
-          lastCompletedLesson: { startsAt: "2026-12-17T20:00:00Z" },
+          lastPastLesson: { startsAt: "2026-12-17T20:00:00Z" },
           recentlyMasteredSkill: { skillName: "back float", masteredOn: "2026-12-17" },
           nextSkill: { skillName: "flutter kick" },
           skillsRated: { rated: 7, total: 12 },
@@ -134,14 +134,14 @@ describe("selectReturningState", () => {
         alice.id,
         makeSummary({
           swimmerId: alice.id,
-          lastCompletedLesson: { startsAt: tiedIso },
+          lastPastLesson: { startsAt: tiedIso },
         }),
       ],
       [
         bob.id,
         makeSummary({
           swimmerId: bob.id,
-          lastCompletedLesson: { startsAt: tiedIso },
+          lastPastLesson: { startsAt: tiedIso },
         }),
       ],
     ]);
@@ -160,7 +160,7 @@ describe("selectReturningState", () => {
       [
         swimmer.id,
         makeSummary({
-          lastCompletedLesson: { startsAt: "2026-12-17T20:00:00Z" },
+          lastPastLesson: { startsAt: "2026-12-17T20:00:00Z" },
           recentlyMasteredSkill: null,
           nextSkill: null,
           skillsRated: null,

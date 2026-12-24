@@ -14,14 +14,14 @@ export type ReturningDashboardState =
 
 // Shape consumed by ReturningFamilyHero. Pronouns and copy inputs are
 // resolved up front so the hero component stays a thin presentation layer.
-// lastCompletedAtIso is ISO-8601 — the hero formats it into a short LA date
+// lastPastAtIso is ISO-8601 — the hero formats it into a short LA date
 // at render time so the result responds to the swimmer's timezone.
 export interface FeaturedReturningSwimmer {
   swimmerId: string;
   firstName: string;
   pronoun: Pronoun;
   pronounPossessive: PronounPossessive;
-  lastCompletedAtIso: string;
+  lastPastAtIso: string;
   recentlyMasteredSkillName: string | null;
   nextSkillName: string | null;
   skillsRated: { rated: number; total: number } | null;
@@ -56,14 +56,14 @@ export function selectReturningState(
   let featuredSummary: ParentSwimmerSummary | null = null;
   for (const swimmer of swimmers) {
     const summary = summariesBySwimmer.get(swimmer.id);
-    if (!summary?.lastCompletedLesson) continue;
+    if (!summary?.lastPastLesson) continue;
     if (
       featuredSummary === null ||
       featuredSwimmer === null ||
-      summary.lastCompletedLesson.startsAt >
-        featuredSummary.lastCompletedLesson!.startsAt ||
-      (summary.lastCompletedLesson.startsAt ===
-        featuredSummary.lastCompletedLesson!.startsAt &&
+      summary.lastPastLesson.startsAt >
+        featuredSummary.lastPastLesson!.startsAt ||
+      (summary.lastPastLesson.startsAt ===
+        featuredSummary.lastPastLesson!.startsAt &&
         swimmer.id < featuredSwimmer.id)
     ) {
       featuredSwimmer = swimmer;
@@ -74,7 +74,7 @@ export function selectReturningState(
   if (featuredSwimmer === null || featuredSummary === null) {
     return { kind: "normal" };
   }
-  if (featuredSummary.lastCompletedLesson === null) {
+  if (featuredSummary.lastPastLesson === null) {
     return { kind: "normal" };
   }
 
@@ -87,7 +87,7 @@ export function selectReturningState(
       firstName: featuredSwimmer.firstName,
       pronoun,
       pronounPossessive,
-      lastCompletedAtIso: featuredSummary.lastCompletedLesson.startsAt,
+      lastPastAtIso: featuredSummary.lastPastLesson.startsAt,
       recentlyMasteredSkillName: featuredSummary.recentlyMasteredSkill?.skillName ?? null,
       nextSkillName: featuredSummary.nextSkill?.skillName ?? null,
       skillsRated: featuredSummary.skillsRated,

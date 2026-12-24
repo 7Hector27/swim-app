@@ -285,16 +285,22 @@ export type ParentSwimmerSummaryBestEvent = z.infer<
   typeof ParentSwimmerSummaryBestEventSchema
 >;
 
-// Most recent completed lesson for this swimmer in the household. Drives the
-// returning-family hero on /dashboard (see docs/plans/dashboard-returning.md).
-// Null when the swimmer has never had a lesson with status = 'completed'.
-export const ParentSwimmerSummaryLastCompletedLessonSchema = z
+// Most recent past lesson the household actually had for this swimmer,
+// matching the broader "past lesson" semantic the rest of the app uses
+// (see /dashboard/lessons?filter=past): status IN ('approved', 'completed')
+// AND end_time <= now. Excludes canceled / declined / expired (never
+// happened) and no_show (didn't attend — "Keep it going" would be wrong).
+// 'approved' is included because the /internal/cron-tick auto-complete pass
+// may not have caught up yet — field would otherwise lag real lesson state.
+// Null when the swimmer has no such lesson. Drives the returning-family
+// hero on /dashboard (see docs/plans/dashboard-returning.md).
+export const ParentSwimmerSummaryLastPastLessonSchema = z
   .object({
     startsAt: z.string().datetime({ offset: true }),
   })
   .strict();
-export type ParentSwimmerSummaryLastCompletedLesson = z.infer<
-  typeof ParentSwimmerSummaryLastCompletedLessonSchema
+export type ParentSwimmerSummaryLastPastLesson = z.infer<
+  typeof ParentSwimmerSummaryLastPastLessonSchema
 >;
 
 // First time a skill reached MASTERY_LEVEL, scoped to the last 30 days. The
@@ -345,7 +351,7 @@ export const ParentSwimmerSummarySchema = z
     lastEvaluatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     bestEvent: ParentSwimmerSummaryBestEventSchema.nullable(),
     onLeaderboards: z.boolean(),
-    lastCompletedLesson: ParentSwimmerSummaryLastCompletedLessonSchema.nullable(),
+    lastPastLesson: ParentSwimmerSummaryLastPastLessonSchema.nullable(),
     recentlyMasteredSkill: ParentSwimmerSummaryRecentMasterySchema.nullable(),
     nextSkill: ParentSwimmerSummaryNextSkillSchema.nullable(),
     skillsRated: ParentSwimmerSummarySkillsRatedSchema.nullable(),
