@@ -68,6 +68,7 @@ import {
 import { formatDollars } from "@/lib/formatDollars";
 import BookHero from "./BookHero";
 import WaveDivider from "@/components/WaveDivider";
+import BookSetupCard from "./BookSetupCard";
 import CalendarConfigRow from "./CalendarConfigRow";
 import WeekNav from "./WeekNav";
 import { useWeekPrefetch } from "./useWeekPrefetch";
@@ -1781,31 +1782,46 @@ export default function BookCalendarContent({
           </p>
         )}
 
-      <CalendarConfigRow
-        locations={locations}
-        swimmers={swimmers}
-        locationId={locationId}
-        defaultLocationId={defaultForDate}
-        closedLocationIds={closedLocationIds}
-        durationMinutes={durationMinutes}
-        swimmerIds={swimmerIds}
-        {...(allowedLengthsForSelection !== undefined && {
-          allowedLengths: allowedLengthsForSelection,
-        })}
-        allowFourKidLessons={allowFourKidLessons}
-        hasHomePool={hasHomePool}
-        isLoading={isFetching}
-        swimmerErrorNonce={swimmerErrorNonce}
-        swimmerLabel={
-          bookingMode === "single"
-            ? "Who\u2019s swimming"
-            : "Who\u2019s swimming in new picks"
-        }
-        durationLabel={bookingMode === "single" ? "Length" : "Length for new picks"}
-        onLocationChange={handleLocationChange}
-        onDurationChange={handleDurationChange}
-        onSwimmersChange={handleSwimmersChange}
-      />
+      {bookingMode === "single" ? (
+        <BookSetupCard
+          locations={locations}
+          swimmers={swimmers}
+          locationId={locationId}
+          defaultLocationId={defaultForDate}
+          closedLocationIds={closedLocationIds}
+          durationMinutes={durationMinutes}
+          swimmerIds={swimmerIds}
+          allowFourKidLessons={allowFourKidLessons}
+          hasHomePool={hasHomePool}
+          isLoading={isFetching}
+          swimmerErrorNonce={swimmerErrorNonce}
+          onLocationChange={handleLocationChange}
+          onDurationChange={handleDurationChange}
+          onSwimmersChange={handleSwimmersChange}
+        />
+      ) : (
+        <CalendarConfigRow
+          locations={locations}
+          swimmers={swimmers}
+          locationId={locationId}
+          defaultLocationId={defaultForDate}
+          closedLocationIds={closedLocationIds}
+          durationMinutes={durationMinutes}
+          swimmerIds={swimmerIds}
+          {...(allowedLengthsForSelection !== undefined && {
+            allowedLengths: allowedLengthsForSelection,
+          })}
+          allowFourKidLessons={allowFourKidLessons}
+          hasHomePool={hasHomePool}
+          isLoading={isFetching}
+          swimmerErrorNonce={swimmerErrorNonce}
+          swimmerLabel={"Who\u2019s swimming in new picks"}
+          durationLabel="Length for new picks"
+          onLocationChange={handleLocationChange}
+          onDurationChange={handleDurationChange}
+          onSwimmersChange={handleSwimmersChange}
+        />
+      )}
 
       {/* Calendar card. Top-row header (toggle + Today), second nav
           row (WeekNav for week view; a compact prev/label/next row for
