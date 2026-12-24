@@ -3,19 +3,9 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { paletteFor } from "@/lib/avatarPalette";
 import type { RemoveSwimmerState } from "./actions";
 import styles from "./SwimmerCard.module.css";
-
-// Six palette positions to visually distinguish swimmer avatars.
-// Each entry has a light and a dark background + foreground pair.
-const AVATAR_PALETTE = [
-  { light: "bg-[#FFE3D8] text-[#C2410C]", dark: "dark:bg-[#4A2A20] dark:text-[#FFB59A]" },
-  { light: "bg-[#DDF3E7] text-[#1C7A4A]", dark: "dark:bg-[#17382A] dark:text-[#7EE2B0]" },
-  { light: "bg-[#DCE7FF] text-[#2E3A8C]", dark: "dark:bg-[#1F2A5E] dark:text-[#AFC0FF]" },
-  { light: "bg-[#FBE2F4] text-[#9B1D74]", dark: "dark:bg-[#3F1E35] dark:text-[#F0A7D8]" },
-  { light: "bg-[#FFF3C2] text-[#8A5300]", dark: "dark:bg-[#3A2D0B] dark:text-[#F6CB5C]" },
-  { light: "bg-[#E1F2F8] text-[#0C627A]", dark: "dark:bg-[#15303A] dark:text-[#8DD3E2]" },
-];
 
 interface SwimmerCardProps {
   id: string;
@@ -63,7 +53,7 @@ export default function SwimmerCard({
     : clubName
       ? `Age ${age} \u00B7 ${clubName}`
       : `Age ${age}`;
-  const palette = AVATAR_PALETTE[colorIndex % AVATAR_PALETTE.length] ?? AVATAR_PALETTE[0]!;
+  const palette = paletteFor(colorIndex);
 
   useEffect(() => {
     if (!overflowOpen) return;
