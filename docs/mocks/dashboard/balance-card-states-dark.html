@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent dashboard redesign, balance card states, dark mode (column labels are notes, not UI), reference mock</title>
+<!-- Reference mock for the parent dashboard redesign. Layout, hierarchy and the six text sizes (12, 14, 16, 20, 28, 40 px) are the spec; map colors to the app's existing tokens. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1022}
+.card:hover{border-color:#3E4A7A}
+.act:hover{background:rgba(255,255,255,.26)}
+.row:hover{background:#222B4E}
+.lnk:hover{background:#222B4E}
+.btn-blue:hover{background:#3555F0}
+.btn-out:hover{background:#263266}
+.tonal:hover{background:#36459C}
+body{max-width:1260px;margin:0 auto}
+</style>
+</head>
+<body>
+<div style="min-height: 100%; background: #0B1022; font-family: 'Figtree', system-ui, sans-serif; color: #EEF1FA">
+<main style="padding: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px">
+<div>
+<div style="font-size: 16px; font-weight: 700">Healthy</div>
+<div style="margin-top: 2px; font-size: 14px; color: #A7B0CC">More than one lesson left</div>
+<div style="margin-top: 12px"><section style="border-radius: 18px; background: #1A2242; border: 1px solid #2C3660; padding: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #A7B0CC">BALANCE</div>
+
+</div>
+<div style="margin-top: 6px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 40px; line-height: 1">$660.00</div>
+<div style="margin-top: 6px; font-size: 14px; color: #A7B0CC">About 5.5 hours of private lessons</div>
+<a class="btn-blue" href="#add-funds" style="margin-top: 16px; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; background: #4566FF; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 700">Add funds</a>
+<div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 14px; font-weight: 600">
+<a href="#history" style="color: #8FA6FF; text-decoration: none">See history</a>
+<a href="#covers" style="display: inline-flex; align-items: center; gap: 4px; color: #C9D0E8; text-decoration: none">What this covers<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg></a>
+</div>
+</section></div>
+</div>
+<div>
+<div style="font-size: 16px; font-weight: 700">Running low</div>
+<div style="margin-top: 2px; font-size: 14px; color: #A7B0CC">One lesson or less left</div>
+<div style="margin-top: 12px"><section style="border-radius: 18px; background: #1A2242; border: 1px solid #2C3660; padding: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #A7B0CC">BALANCE</div>
+
+</div>
+<div style="margin-top: 6px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 40px; line-height: 1">$60.00</div>
+<div style="margin-top: 6px; font-size: 14px; color: #A7B0CC">Enough for 1 more 30-minute lesson</div>
+<a class="btn-blue" href="#add-funds" style="margin-top: 16px; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; background: #4566FF; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 700">Add funds</a>
+<div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 14px; font-weight: 600">
+<a href="#history" style="color: #8FA6FF; text-decoration: none">See history</a>
+<a href="#covers" style="display: inline-flex; align-items: center; gap: 4px; color: #C9D0E8; text-decoration: none">What this covers<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg></a>
+</div>
+</section></div>
+</div>
+<div>
+<div style="font-size: 16px; font-weight: 700">Empty</div>
+<div style="margin-top: 2px; font-size: 14px; color: #A7B0CC">Nothing left to book with</div>
+<div style="margin-top: 12px"><section style="border-radius: 18px; background: #1A2242; border: 1px solid #2C3660; padding: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px">
+<div style="font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #A7B0CC">BALANCE</div>
+
+</div>
+<div style="margin-top: 6px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 40px; line-height: 1">$0.00</div>
+<div style="margin-top: 6px; font-size: 14px; color: #A7B0CC">Add funds before booking your next lesson.</div>
+<a class="btn-blue" href="#add-funds" style="margin-top: 16px; display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; background: #4566FF; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 700">Add funds</a>
+<div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 14px; font-weight: 600">
+<a href="#history" style="color: #8FA6FF; text-decoration: none">See history</a>
+<a href="#covers" style="display: inline-flex; align-items: center; gap: 4px; color: #C9D0E8; text-decoration: none">What this covers<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg></a>
+</div>
+</section></div>
+</div>
+</main>
+</div>
+</body>
+</html>
