@@ -66,6 +66,8 @@ import {
   type PickWithDuration,
 } from "./batchHelpers";
 import { formatDollars } from "@/lib/formatDollars";
+import BookHero from "./BookHero";
+import WaveDivider from "@/components/WaveDivider";
 import CalendarConfigRow from "./CalendarConfigRow";
 import WeekNav from "./WeekNav";
 import { useWeekPrefetch } from "./useWeekPrefetch";
@@ -1730,80 +1732,54 @@ export default function BookCalendarContent({
 
   if (householdFailed) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">Unable to load your account data.</p>
-          <p className="text-text-secondary text-sm mt-1">Please refresh the page.</p>
-        </div>
-      </div>
+      <ErrorShell
+        title="Unable to load your account data."
+        detail="Please refresh the page."
+      />
     );
   }
 
   if (isViewer) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">
-            Booking is for household owners and managers.
-          </p>
-          <p className="text-text-secondary text-sm mt-1">
-            Ask the household owner for booking access.
-          </p>
-        </div>
-      </div>
+      <ErrorShell
+        title="Booking is for household owners and managers."
+        detail="Ask the household owner for booking access."
+      />
     );
   }
 
   if (locations.length === 0) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">No pools configured.</p>
-          <p className="text-text-secondary text-sm mt-1">
-            Add a home pool in household settings.
-          </p>
-        </div>
-      </div>
+      <ErrorShell
+        title="No pools configured."
+        detail="Add a home pool in household settings."
+      />
     );
   }
 
   return (
-    <div className="flex flex-col gap-5 pb-32">
-      {/* Resume banner for the parent returning from a Stripe top-up
-          that was started mid-booking (ADR 036 Phase 5). Reads its
-          state from sessionStorage + the URL; renders nothing when
-          not resuming. */}
-      <BookResumeBanner
-        onBooked={(state) => {
-          router.push(`/dashboard?booked=${state.lessonId}`);
-        }}
-        onInsufficient={(state) => {
-          setShortfall(state);
-        }}
-      />
-      {/* Title now takes the whole row so it stays on one line on a
-          narrow phone. The Week/Month toggle has moved into the
-          calendar's navigation row below (next to the Prev/Next arrows). */}
-      <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
-        Book a lesson
-      </h1>
+    <>
+      <BookHero mode={bookingMode} onChange={requestModeChange} />
+      <WaveDivider from="section" to="background" />
+      <div className="mx-auto max-w-content px-page pt-5 pb-tab-safe tablet:pt-6 desktop:pt-8 desktop:pb-32 flex flex-col gap-5">
+        {/* Resume banner for the parent returning from a Stripe top-up
+            that was started mid-booking (ADR 036 Phase 5). Reads its
+            state from sessionStorage + the URL; renders nothing when
+            not resuming. */}
+        <BookResumeBanner
+          onBooked={(state) => {
+            router.push(`/dashboard?booked=${state.lessonId}`);
+          }}
+          onInsufficient={(state) => {
+            setShortfall(state);
+          }}
+        />
 
-      {swimmers.length === 0 && (
-        <p className="text-sm text-text-secondary">
-          Add swimmers to your household to book.
-        </p>
-      )}
-
-      <ModeSwitch mode={bookingMode} onChange={requestModeChange} />
+        {swimmers.length === 0 && (
+          <p className="text-sm text-text-secondary">
+            Add swimmers to your household to book.
+          </p>
+        )}
 
       <CalendarConfigRow
         locations={locations}
@@ -2136,7 +2112,30 @@ export default function BookCalendarContent({
           onClose={() => setShortfall(null)}
         />
       ) : null}
-    </div>
+      </div>
+    </>
+  );
+}
+
+// ── Error-state shell ────────────────────────────────────────────────────────
+
+interface ErrorShellProps {
+  title: string;
+  detail: string;
+}
+
+function ErrorShell({ title, detail }: ErrorShellProps) {
+  return (
+    <>
+      <BookHero showTabs={false} />
+      <WaveDivider from="section" to="background" />
+      <div className="mx-auto max-w-content px-page pt-6 pb-tab-safe tablet:pt-8 desktop:pb-32">
+        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
+          <p className="font-semibold text-text">{title}</p>
+          <p className="text-text-secondary text-sm mt-1">{detail}</p>
+        </div>
+      </div>
+    </>
   );
 }
 

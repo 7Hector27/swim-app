@@ -132,23 +132,21 @@ export default async function BookPage(props: {
           links trigger so the dead-end state can't be reached. */}
       <BookPageAutoGate />
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-32">
-          <BookCalendarContent
-            householdId={householdId}
-            locations={locations}
-            swimmers={swimmersResult.data}
-            isViewer={isViewer}
-            householdFailed={householdFailed}
-            initialView={initialView}
-            balanceCents={balanceResult !== null ? balanceResult.balanceCents : null}
-            preselectedLocationId={preselectedLocationId}
-            oneOffClosures={oneOffClosures}
-            yearlyClosures={yearlyClosures}
-            allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
-            hasHomePool={hasHomePool}
-            {...(initialDate !== undefined && { initialDate })}
-          />
-        </div>
+        <BookCalendarContent
+          householdId={householdId}
+          locations={locations}
+          swimmers={swimmersResult.data}
+          isViewer={isViewer}
+          householdFailed={householdFailed}
+          initialView={initialView}
+          balanceCents={balanceResult !== null ? balanceResult.balanceCents : null}
+          preselectedLocationId={preselectedLocationId}
+          oneOffClosures={oneOffClosures}
+          yearlyClosures={yearlyClosures}
+          allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
+          hasHomePool={hasHomePool}
+          {...(initialDate !== undefined && { initialDate })}
+        />
       </main>
     </div>
   );
