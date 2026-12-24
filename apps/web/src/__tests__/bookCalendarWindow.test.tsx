@@ -304,11 +304,13 @@ describe("Previous-week arrow", () => {
     );
     await screen.findByLabelText(/Previous week/i);
 
-    // Even though initialDate pointed at a past week, the week nav shows
-    // the current (today's) week range. Match the desktop span's
-    // year-bearing variant so the assertion still pins both the week and
-    // the year on the rendered label.
-    expect(screen.getByText(/Nov 2 to 8, 2026/)).toBeInTheDocument();
+    // Even though initialDate pointed at a past week, the book-v2 nav
+    // shows the current month label and leaves the previous-week chevron
+    // disabled. Today falls in November 2026 so that's what the label
+    // reads.
+    expect(screen.getByTestId("calendar-month-label")).toHaveTextContent(
+      "November 2026",
+    );
     const prevBtn = screen.getByLabelText(/Previous week/i) as HTMLButtonElement;
     expect(prevBtn.disabled).toBe(true);
   });

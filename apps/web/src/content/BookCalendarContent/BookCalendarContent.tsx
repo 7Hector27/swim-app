@@ -28,6 +28,7 @@ import {
   type PoolClosureYearly,
   type SwimmerCount,
   type WeekAvailabilityResponse,
+  type WeekDayAvailability,
 } from "@swim-app/shared";
 
 import {
@@ -69,6 +70,8 @@ import { formatDollars } from "@/lib/formatDollars";
 import BookHero from "./BookHero";
 import WaveDivider from "@/components/WaveDivider";
 import BookSetupCard from "./BookSetupCard";
+import BookDayPicker from "./BookDayPicker";
+import BookTimeGrid from "./BookTimeGrid";
 import CalendarConfigRow from "./CalendarConfigRow";
 import WeekNav from "./WeekNav";
 import { useWeekPrefetch } from "./useWeekPrefetch";
@@ -146,6 +149,48 @@ const DEFAULT_RECURRING_WEEKS = 4;
 function formatMonthLabel(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
+}
+
+interface NavChevronProps {
+  direction: "prev" | "next";
+  disabled: boolean;
+  onClick: () => void;
+  label: string;
+}
+
+function NavChevron({ direction, disabled, onClick, label }: NavChevronProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={
+        "w-9 h-9 rounded-full border border-border inline-flex items-center justify-center" +
+        " text-heading transition-colors duration-[160ms] [transition-timing-function:var(--ease-out)]" +
+        " motion-reduce:transition-none hover:bg-surface-soft" +
+        " disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+      }
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {direction === "prev" ? (
+          <path d="M15 6l-6 6 6 6" />
+        ) : (
+          <path d="M9 6l6 6-6 6" />
+        )}
+      </svg>
+    </button>
+  );
 }
 
 function getMonthStr(dateStr: string): string {
@@ -1677,6 +1722,21 @@ export default function BookCalendarContent({
   const selectedPhoneDayData =
     weekData?.days.find((day) => day.date === selectedPhoneDay) ?? null;
 
+  // Single-mode v2: desktop + phone both pick a day first, then show the
+  // times for that day. Falls back to the first open day in the loaded
+  // week (or the first day at all) so the picker always starts selected.
+  const singleSelectedDay: WeekDayAvailability | null = (() => {
+    if (bookingMode !== "single" || weekData === null) return null;
+    if (selectedPhoneDay !== null) {
+      const match = weekData.days.find((day) => day.date === selectedPhoneDay);
+      if (match !== undefined) return match;
+    }
+    const firstOpen = weekData.days.find(
+      (day) => day.dayState === "open" && day.openCount > 0,
+    );
+    return firstOpen ?? weekData.days[0] ?? null;
+  })();
+
   // Compact Week/Month toggle. Lives inside the calendar's navigation
   // row (right next to the Prev/Next arrows) so the page title has its
   // own full-width line and never wraps on narrow phones. Smaller padding
@@ -1832,6 +1892,34 @@ export default function BookCalendarContent({
         data-testid="calendar-card"
         className="rounded-card border border-border bg-background p-4 tablet:p-5 flex flex-col gap-4"
       >
+        {bookingMode === "single" ? (
+          <div className="flex items-center justify-between gap-3">
+            {viewToggle}
+            <div className="flex items-center gap-3">
+              <span
+                className="font-heading text-[20px] text-heading"
+                data-testid="calendar-month-label"
+              >
+                {formatMonthLabel(currentDate)}
+              </span>
+              <div className="hidden tablet:flex gap-2">
+                <NavChevron
+                  direction="prev"
+                  disabled={calendarView === "week" ? disablePrevWeek : disablePrevMonth}
+                  onClick={calendarView === "week" ? prevWeek : prevMonth}
+                  label={calendarView === "week" ? "Previous week" : "Previous month"}
+                />
+                <NavChevron
+                  direction="next"
+                  disabled={calendarView === "week" ? disableNextWeek : disableNextMonth}
+                  onClick={calendarView === "week" ? nextWeek : nextMonth}
+                  label={calendarView === "week" ? "Next week" : "Next month"}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
         <div className="flex items-center justify-between gap-3">
           {viewToggle}
           <button
@@ -1877,6 +1965,8 @@ export default function BookCalendarContent({
               &rsaquo;
             </button>
           </div>
+        )}
+          </>
         )}
 
         {isFetching && (
@@ -1940,45 +2030,65 @@ export default function BookCalendarContent({
         )}
 
         {calendarView === "week" && !isFetching && fetchError === null && weekData !== null && !noAvailability && (
-          <>
-            <div className="hidden tablet:block">
-              <WeekGrid
+          bookingMode === "single" ? (
+            <>
+              <BookDayPicker
                 days={weekData.days}
-                durationMinutes={durationMinutes}
-                selectedStartsAt={bookingMode === "single" ? selectedStartsAt : null}
-                pickStartsSet={pickStartsSet}
-                pickSpanSet={pickSpanSet}
-                plannedStartsAtSet={plannedSet}
-                flagReasonByStart={flagReasonByStart}
-                takenByPicksSet={takenByPicksSet}
-                todayStr={today}
-                onSlotClick={handleSlotClick}
-              />
-            </div>
-
-            <div className="tablet:hidden flex flex-col gap-4">
-              <PhoneDayStrip
-                days={weekData.days}
-                selectedDayDate={selectedPhoneDay}
+                selectedDate={singleSelectedDay?.date ?? null}
                 todayStr={today}
                 onDaySelect={setSelectedPhoneDay}
               />
-              <PhoneTimeList
-                day={selectedPhoneDayData}
-                durationMinutes={durationMinutes}
-                selectedStartsAt={bookingMode === "single" ? selectedStartsAt : null}
-                pickStartsSet={pickStartsSet}
-                pickSpanSet={pickSpanSet}
-                plannedStartsAtSet={plannedSet}
-                flagReasonByStart={flagReasonByStart}
-                takenByPicksSet={takenByPicksSet}
-                onSlotClick={handleSlotClick}
-              />
-            </div>
-          </>
+              {singleSelectedDay !== null && (
+                <BookTimeGrid
+                  day={singleSelectedDay}
+                  durationMinutes={durationMinutes}
+                  selectedStartsAt={selectedStartsAt}
+                  bookingMinAdvanceHours={bookingMinAdvanceHours}
+                  onSlotClick={handleSlotClick}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <div className="hidden tablet:block">
+                <WeekGrid
+                  days={weekData.days}
+                  durationMinutes={durationMinutes}
+                  selectedStartsAt={null}
+                  pickStartsSet={pickStartsSet}
+                  pickSpanSet={pickSpanSet}
+                  plannedStartsAtSet={plannedSet}
+                  flagReasonByStart={flagReasonByStart}
+                  takenByPicksSet={takenByPicksSet}
+                  todayStr={today}
+                  onSlotClick={handleSlotClick}
+                />
+              </div>
+
+              <div className="tablet:hidden flex flex-col gap-4">
+                <PhoneDayStrip
+                  days={weekData.days}
+                  selectedDayDate={selectedPhoneDay}
+                  todayStr={today}
+                  onDaySelect={setSelectedPhoneDay}
+                />
+                <PhoneTimeList
+                  day={selectedPhoneDayData}
+                  durationMinutes={durationMinutes}
+                  selectedStartsAt={null}
+                  pickStartsSet={pickStartsSet}
+                  pickSpanSet={pickSpanSet}
+                  plannedStartsAtSet={plannedSet}
+                  flagReasonByStart={flagReasonByStart}
+                  takenByPicksSet={takenByPicksSet}
+                  onSlotClick={handleSlotClick}
+                />
+              </div>
+            </>
+          )
         )}
 
-        {calendarView === "week" && !isFetching && fetchError === null && (
+        {calendarView === "week" && !isFetching && fetchError === null && bookingMode !== "single" && (
           <Legend />
         )}
       </section>

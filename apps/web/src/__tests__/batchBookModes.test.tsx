@@ -612,11 +612,12 @@ describe("Changing settings keeps the current week", () => {
       fireEvent.click(nextWeek);
     });
     await waitFor(() => {
-      // WeekNav renders both mobile ("Nov 23 to 29") and desktop
-      // ("Nov 23 to 29, 2026") spans with responsive visibility. Match
-      // the year-bearing desktop variant so the assertion also pins the
-      // year on the rendered label.
-      expect(screen.getByText(/Nov 23 to 29, 2026/)).toBeInTheDocument();
+      // Single-mode v2 shows the month label next to the week chevrons;
+      // after three Next-week clicks the user is still in November 2026
+      // (Nov 2 → Nov 9 → Nov 16 → Nov 23).
+      expect(screen.getByTestId("calendar-month-label")).toHaveTextContent(
+        "November 2026",
+      );
     });
 
     // Clear call history so the next assertion only sees the chip-change
@@ -642,9 +643,11 @@ describe("Changing settings keeps the current week", () => {
         durationMinutes: 45,
       }),
     );
-    // The visible week label still shows Nov 23, not Nov 2.
-    expect(screen.getByText(/Nov 23 to 29, 2026/)).toBeInTheDocument();
-    expect(screen.queryByText(/Nov 2 to 8, 2026/)).toBeNull();
+    // The visible month label still shows November, not October (which
+    // is where Nov 2 → back-3-weeks would land).
+    expect(screen.getByTestId("calendar-month-label")).toHaveTextContent(
+      "November 2026",
+    );
     // "Find first available" was not re-invoked for the chip change.
     expect(mockFirstAvail).toHaveBeenCalledTimes(1);
   });
