@@ -72,6 +72,7 @@ import WaveDivider from "@/components/WaveDivider";
 import BookSetupCard from "./BookSetupCard";
 import BookDayPicker from "./BookDayPicker";
 import BookTimeGrid from "./BookTimeGrid";
+import BookEmptyDay from "./BookEmptyDay";
 import BookConfirmBar from "./BookConfirmBar";
 import BookSummaryCard from "./BookSummaryCard";
 import CalendarConfigRow from "./CalendarConfigRow";
@@ -1736,6 +1737,59 @@ export default function BookCalendarContent({
     );
     return firstOpen ?? weekData.days[0] ?? null;
   })();
+  const singleDayIsFull =
+    singleSelectedDay !== null &&
+    singleSelectedDay.dayState === "open" &&
+    singleSelectedDay.openCount === 0;
+
+  const [nextOpenDate, setNextOpenDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Only resolve the next open date when the currently viewed day is
+    // fully booked in single mode. For every other state the empty
+    // block isn't shown, so we skip the fetch.
+    if (
+      bookingMode !== "single" ||
+      !singleDayIsFull ||
+      singleSelectedDay === null ||
+      locationId === null
+    ) {
+      setNextOpenDate(null);
+      return;
+    }
+    const fromDate = addDaysToDateStr(singleSelectedDay.date, 1);
+    let cancelled = false;
+    void findFirstAvailableDayAction({
+      fromDate,
+      durationMinutes,
+      locationId,
+    }).then((result) => {
+      if (cancelled) return;
+      if (result !== null) setNextOpenDate(result.firstAvailableDate);
+      else setNextOpenDate(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally depend on the resolved date string rather than the
+    // whole day object so a re-render that produces an equivalent value
+    // doesn't retrigger the fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingMode,
+    singleDayIsFull,
+    singleSelectedDay?.date,
+    durationMinutes,
+    locationId,
+  ]);
+
+  function jumpToNextOpen() {
+    if (nextOpenDate === null) return;
+    const monday = getMondayOfWeek(nextOpenDate);
+    setCurrentDate(nextOpenDate);
+    setSelectedPhoneDay(nextOpenDate);
+    setFetchSpec((prev) => ({ mode: "week", monday, key: prev.key + 1 }));
+  }
 
   // Compact Week/Month toggle. Lives inside the calendar's navigation
   // row (right next to the Prev/Next arrows) so the page title has its
@@ -2047,13 +2101,21 @@ export default function BookCalendarContent({
                 onDaySelect={setSelectedPhoneDay}
               />
               {singleSelectedDay !== null && (
-                <BookTimeGrid
-                  day={singleSelectedDay}
-                  durationMinutes={durationMinutes}
-                  selectedStartsAt={selectedStartsAt}
-                  bookingMinAdvanceHours={bookingMinAdvanceHours}
-                  onSlotClick={handleSlotClick}
-                />
+                singleDayIsFull ? (
+                  <BookEmptyDay
+                    isToday={singleSelectedDay.date === today}
+                    nextOpenDate={nextOpenDate}
+                    onJumpToNextOpen={jumpToNextOpen}
+                  />
+                ) : (
+                  <BookTimeGrid
+                    day={singleSelectedDay}
+                    durationMinutes={durationMinutes}
+                    selectedStartsAt={selectedStartsAt}
+                    bookingMinAdvanceHours={bookingMinAdvanceHours}
+                    onSlotClick={handleSlotClick}
+                  />
+                )
               )}
             </>
           ) : (

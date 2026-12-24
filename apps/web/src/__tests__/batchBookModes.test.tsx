@@ -781,12 +781,12 @@ describe("Batch success refreshes the calendar", () => {
     mockFetchRange.mockResolvedValueOnce(WEEK_DATA_B);
 
     fireEvent.click(screen.getByLabelText(/Next week/i));
+    // Nov 9 has one slot (the batch-booked one) and it comes back
+    // unavailable. With no open slots left, the v2 single-mode view
+    // shows the empty-day block — proof that the component refetched
+    // week B on navigation.
     await waitFor(() => {
-      const unavailable = Array.from(
-        document.querySelectorAll("div.line-through"),
-      ) as HTMLElement[];
-      const booked = unavailable.find((el) => el.textContent?.trim() === "3:00 PM");
-      expect(booked).toBeDefined();
+      expect(screen.getByTestId("book-empty-day")).toBeInTheDocument();
     });
     const stillAButtonB = screen
       .queryAllByRole("button", { name: /^Monday, November 9, 3:00 PM/ })
