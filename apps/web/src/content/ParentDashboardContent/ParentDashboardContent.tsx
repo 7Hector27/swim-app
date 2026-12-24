@@ -28,6 +28,8 @@ import {
   swimmerClubName,
 } from "./helpers";
 import NextLessonCard from "./NextLessonCard";
+import ReturningFamilyHero from "./ReturningFamilyHero";
+import { selectReturningState } from "./returningState";
 import SwimmerCard from "./SwimmerCard";
 import UpcomingLessonsCard from "./UpcomingLessonsCard";
 
@@ -96,6 +98,16 @@ export default async function ParentDashboardContent({
     }
   }
 
+  // Returning-family state: at least one completed lesson AND nothing
+  // upcoming. When it fires, the hero + Coming Up section swap to the
+  // "Keep it going" variant; everything else on /dashboard is unchanged.
+  // See docs/plans/dashboard-returning.md.
+  const returningState = selectReturningState(
+    swimmers,
+    summariesBySwimmer,
+    upcomingLessons,
+  );
+
   return (
     <div className="flex flex-col flex-1 bg-background">
       {bookedDialogState.kind !== "none" && (
@@ -151,8 +163,12 @@ export default async function ParentDashboardContent({
           <div className="mt-5 min-[1024px]:mt-7 grid grid-cols-1 min-[1024px]:grid-cols-[minmax(0,1fr)_372px] gap-6 min-[1024px]:gap-7 items-start tablet:max-w-[600px] tablet:mx-auto min-[1024px]:max-w-none min-[1024px]:mx-0">
             {/* Main column */}
             <div className="min-w-0 flex flex-col gap-6">
-              {headerNextLesson && (
-                <NextLessonCard lesson={headerNextLesson} nowIso={now.toISOString()} />
+              {returningState.kind === "returning" ? (
+                <ReturningFamilyHero featured={returningState.featured} />
+              ) : (
+                headerNextLesson && (
+                  <NextLessonCard lesson={headerNextLesson} nowIso={now.toISOString()} />
+                )
               )}
 
               {swimmersFailed ? (
@@ -174,6 +190,8 @@ export default async function ParentDashboardContent({
 
               {upcomingFailed ? (
                 <InlineError message="Couldn't load upcoming lessons." reloadOnRetry />
+              ) : returningState.kind === "returning" ? (
+                <ReturningComingUpCard />
               ) : (
                 <UpcomingLessonsCard
                   lessons={upcomingLessons}
@@ -244,6 +262,60 @@ function SwimmersSection({
           );
         })}
         <AddSwimmerButton />
+      </div>
+    </section>
+  );
+}
+
+// Coming Up section for the returning-family state: "Past lessons" header
+// link in place of "See all" + an empty card with "Nothing booked right
+// now" copy and a single Book the next lesson button. See
+// docs/mocks/dashboard/dashboard-returning{,-phone}.html.
+function ReturningComingUpCard() {
+  return (
+    <section>
+      <div className="flex items-baseline justify-between mb-2.5">
+        <h2 className="font-heading font-bold text-xl text-heading">Coming up</h2>
+        <Link
+          href="/dashboard/lessons?filter=past"
+          className="text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
+        >
+          Past lessons
+        </Link>
+      </div>
+      <div className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
+        <div className="flex flex-col items-center gap-3 text-center min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:text-left min-[1024px]:gap-4">
+          <span
+            aria-hidden="true"
+            className="flex-shrink-0 w-12 h-[60px] rounded-2xl border-2 border-dashed border-placeholder-border flex items-center justify-center text-accent"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" />
+            </svg>
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-bold text-text">Nothing booked right now</p>
+            <p className="mt-1 text-sm text-text-secondary leading-snug">
+              Regular lessons keep the progress steady. Pick a time or set up a weekly spot.
+            </p>
+          </div>
+          <BookLink
+            href="/dashboard/book"
+            className="w-full min-[1024px]:w-auto inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90 whitespace-nowrap"
+          >
+            Book the next lesson
+          </BookLink>
+        </div>
       </div>
     </section>
   );

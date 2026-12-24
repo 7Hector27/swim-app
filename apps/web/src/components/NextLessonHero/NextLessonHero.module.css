@@ -63,7 +63,7 @@
   background:
     radial-gradient(circle at 100% 0%, rgba(26, 68, 232, 0.16), rgba(26, 68, 232, 0) 55%),
     linear-gradient(160deg, #1A2150 0%, #151B45 50%, #121735 100%);
-  animation: nlIn 0.5s ease-out both;
+  animation: nlIn 240ms var(--ease-out) both;
 }
 
 :global(:root[data-theme="dark"]) .card {
