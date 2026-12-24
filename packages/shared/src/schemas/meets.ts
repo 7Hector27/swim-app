@@ -285,6 +285,45 @@ export type ParentSwimmerSummaryBestEvent = z.infer<
   typeof ParentSwimmerSummaryBestEventSchema
 >;
 
+// Most recent completed lesson for this swimmer in the household. Drives the
+// returning-family hero on /dashboard (see docs/plans/dashboard-returning.md).
+// Null when the swimmer has never had a lesson with status = 'completed'.
+export const ParentSwimmerSummaryLastCompletedLessonSchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type ParentSwimmerSummaryLastCompletedLesson = z.infer<
+  typeof ParentSwimmerSummaryLastCompletedLessonSchema
+>;
+
+// First time a skill reached MASTERY_LEVEL, scoped to the last 30 days. The
+// 30-day cutoff lives server-side (LA calendar) so the returning-family hero
+// can treat `null` as "no recent mastery" without recomputing a window on the
+// client. masteredOn is kept so the client can fall back to the mastery date
+// if product copy ever needs it; current UI uses only skillName.
+export const ParentSwimmerSummaryRecentMasterySchema = z
+  .object({
+    skillName: z.string().min(1),
+    masteredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type ParentSwimmerSummaryRecentMastery = z.infer<
+  typeof ParentSwimmerSummaryRecentMasterySchema
+>;
+
+// First skill in catalog display order (skill_categories.sort_order then
+// skills.sort_order) whose current non-voided, non-superseded grade is below
+// MASTERY_LEVEL or absent. Null when every active catalog skill is mastered.
+export const ParentSwimmerSummaryNextSkillSchema = z
+  .object({
+    skillName: z.string().min(1),
+  })
+  .strict();
+export type ParentSwimmerSummaryNextSkill = z.infer<
+  typeof ParentSwimmerSummaryNextSkillSchema
+>;
+
 export const ParentSwimmerSummarySchema = z
   .object({
     swimmerId: z.string().uuid(),
@@ -292,6 +331,9 @@ export const ParentSwimmerSummarySchema = z
     lastEvaluatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     bestEvent: ParentSwimmerSummaryBestEventSchema.nullable(),
     onLeaderboards: z.boolean(),
+    lastCompletedLesson: ParentSwimmerSummaryLastCompletedLessonSchema.nullable(),
+    recentlyMasteredSkill: ParentSwimmerSummaryRecentMasterySchema.nullable(),
+    nextSkill: ParentSwimmerSummaryNextSkillSchema.nullable(),
   })
   .strict();
 export type ParentSwimmerSummary = z.infer<typeof ParentSwimmerSummarySchema>;

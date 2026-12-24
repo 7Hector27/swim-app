@@ -9,8 +9,10 @@ import {
   meetSwims,
   meets,
   profiles,
+  skillCategories,
   skillLevelDescriptors,
   skillRatings,
+  skills,
   swimmers,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
@@ -26,6 +28,7 @@ import { computeTimesView } from "../lib/timesView";
 import {
   formatSwimTime,
   IdParamsSchema,
+  MASTERY_LEVEL,
   ParentGolfScoreTrendsResponseSchema,
   ParentPersonalBestsResponseSchema,
   ParentScoreHistoryResponseSchema,
@@ -41,7 +44,10 @@ import {
   type ParentSwimmerSummariesResponse,
   type ParentSwimmerSummary,
   type ParentSwimmerSummaryBestEvent,
+  type ParentSwimmerSummaryLastCompletedLesson,
   type ParentSwimmerSummaryNextLesson,
+  type ParentSwimmerSummaryNextSkill,
+  type ParentSwimmerSummaryRecentMastery,
   type ParentSwimmerProgressResponse,
   type SwimStroke,
 } from "@swim-app/shared";
@@ -424,8 +430,30 @@ parentProgressRouter.get(
 
     const swimmerIds = activeSwimmers.map((row) => row.id);
     const now = new Date();
+    // 30-day cutoff for the returning-family hero's "recently mastered"
+    // field, keyed to the LA calendar so a late-night request on the East
+    // Coast doesn't shift the window forward a day. Format is
+    // YYYY-MM-DD, matching evaluation_sessions.session_date.
+    const laTodayParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const laYear = Number(laTodayParts.find((part) => part.type === "year")?.value);
+    const laMonth = Number(laTodayParts.find((part) => part.type === "month")?.value);
+    const laDay = Number(laTodayParts.find((part) => part.type === "day")?.value);
+    const masteryCutoffDate = new Date(Date.UTC(laYear, laMonth - 1, laDay - 30));
+    const masteryCutoff = `${masteryCutoffDate.getUTCFullYear()}-${String(masteryCutoffDate.getUTCMonth() + 1).padStart(2, "0")}-${String(masteryCutoffDate.getUTCDate()).padStart(2, "0")}`;
 
-    const [nextLessonRows, lastEvalRows, pbRows] = await Promise.all([
+    const [
+      nextLessonRows,
+      lastEvalRows,
+      pbRows,
+      lastCompletedRows,
+      recentMasteryRows,
+      nextSkillRows,
+    ] = await Promise.all([
       // (2) DISTINCT ON (ls.swimmer_id): one row per swimmer, the earliest
       // upcoming lesson they're on. Upcoming = status in (pending, approved)
       // AND end time > now, matching the /lessons?filter=upcoming definition.
@@ -503,6 +531,105 @@ parentProgressRouter.get(
           meetSwims.eventStroke,
           meetSwims.course,
         ),
+      // (5) Most recent completed lesson per swimmer in the household. Drives
+      // the returning-family hero ("Last lesson <date>") and the state
+      // selection that swaps the dashboard into that hero when there's no
+      // upcoming lesson.
+      db.execute<{
+        swimmer_id: string;
+        starts_at: Date | string;
+      }>(sql`
+        SELECT DISTINCT ON (${lessonSwimmers.swimmerId})
+          ${lessonSwimmers.swimmerId} AS swimmer_id,
+          ${lessons.startsAt} AS starts_at
+        FROM ${lessonSwimmers}
+        INNER JOIN ${lessons} ON ${lessons.id} = ${lessonSwimmers.lessonId}
+        WHERE ${lessons.householdId} = ${householdId}
+          AND ${lessons.status} = 'completed'
+          AND ${lessonSwimmers.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+        ORDER BY ${lessonSwimmers.swimmerId}, ${lessons.startsAt} DESC
+      `),
+      // (6) First-mastery-per-skill within the last 30 LA days, then the most
+      // recent such event per swimmer. Semantic match for the ScoreHistory
+      // `skill_mastered` milestone (the first time a skill's grade reaches
+      // MASTERY_LEVEL) so the returning-family hero's "He/she just mastered
+      // X" copy can't surface a re-rating of an already-mastered skill. Only
+      // non-voided, non-superseded ratings participate.
+      db.execute<{
+        swimmer_id: string;
+        skill_name: string;
+        mastered_on: string;
+      }>(sql`
+        WITH first_mastery AS (
+          SELECT
+            ${skillRatings.swimmerId} AS swimmer_id,
+            ${skillRatings.skillId} AS skill_id,
+            MIN(${evaluationSessions.sessionDate}) AS mastered_on
+          FROM ${skillRatings}
+          INNER JOIN ${evaluationSessions}
+            ON ${evaluationSessions.id} = ${skillRatings.sessionId}
+          WHERE ${skillRatings.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+            AND ${skillRatings.voidedAt} IS NULL
+            AND ${skillRatings.supersededAt} IS NULL
+            AND ${skillRatings.grade} = ${MASTERY_LEVEL}
+          GROUP BY ${skillRatings.swimmerId}, ${skillRatings.skillId}
+        )
+        SELECT DISTINCT ON (fm.swimmer_id)
+          fm.swimmer_id,
+          ${skills.name} AS skill_name,
+          fm.mastered_on::text AS mastered_on
+        FROM first_mastery fm
+        INNER JOIN ${skills} ON ${skills.id} = fm.skill_id
+        WHERE fm.mastered_on >= ${masteryCutoff}::date
+        ORDER BY fm.swimmer_id, fm.mastered_on DESC
+      `),
+      // (7) Next skill per swimmer: the first catalog skill in display order
+      // (skill_categories.sort_order, then skills.sort_order) whose current
+      // non-voided, non-superseded grade is null or below MASTERY_LEVEL. If
+      // every catalog skill is mastered, the swimmer's row is absent and the
+      // client falls back to the no-next-skill hero copy.
+      db.execute<{
+        swimmer_id: string;
+        skill_name: string;
+      }>(sql`
+        WITH current_grades AS (
+          SELECT DISTINCT ON (${skillRatings.swimmerId}, ${skillRatings.skillId})
+            ${skillRatings.swimmerId} AS swimmer_id,
+            ${skillRatings.skillId} AS skill_id,
+            ${skillRatings.grade} AS grade
+          FROM ${skillRatings}
+          WHERE ${skillRatings.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+            AND ${skillRatings.voidedAt} IS NULL
+            AND ${skillRatings.supersededAt} IS NULL
+          ORDER BY ${skillRatings.swimmerId}, ${skillRatings.skillId}, ${skillRatings.ratedAt} DESC
+        ),
+        swimmer_ids AS (
+          SELECT UNNEST(ARRAY[${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}]::uuid[]) AS swimmer_id
+        )
+        SELECT DISTINCT ON (sw.swimmer_id)
+          sw.swimmer_id,
+          ${skills.name} AS skill_name
+        FROM swimmer_ids sw
+        CROSS JOIN ${skills}
+        INNER JOIN ${skillCategories} ON ${skillCategories.id} = ${skills.categoryId}
+        LEFT JOIN current_grades cg
+          ON cg.swimmer_id = sw.swimmer_id AND cg.skill_id = ${skills.id}
+        WHERE ${skills.archivedAt} IS NULL
+          AND (cg.grade IS NULL OR cg.grade < ${MASTERY_LEVEL})
+        ORDER BY sw.swimmer_id, ${skillCategories.sortOrder} ASC, ${skills.sortOrder} ASC
+      `),
     ]);
 
     // db.execute returns a RowList that still exposes array semantics; iterate
@@ -543,6 +670,37 @@ parentProgressRouter.get(
       pbsBySwimmer.set(row.swimmerId, existing);
     }
 
+    const lastCompletedBySwimmer = new Map<string, ParentSwimmerSummaryLastCompletedLesson>();
+    for (const row of lastCompletedRows as unknown as Array<{
+      swimmer_id: string;
+      starts_at: Date | string;
+    }>) {
+      const startsAt = row.starts_at instanceof Date
+        ? row.starts_at.toISOString()
+        : new Date(row.starts_at).toISOString();
+      lastCompletedBySwimmer.set(row.swimmer_id, { startsAt });
+    }
+
+    const recentMasteryBySwimmer = new Map<string, ParentSwimmerSummaryRecentMastery>();
+    for (const row of recentMasteryRows as unknown as Array<{
+      swimmer_id: string;
+      skill_name: string;
+      mastered_on: string;
+    }>) {
+      recentMasteryBySwimmer.set(row.swimmer_id, {
+        skillName: row.skill_name,
+        masteredOn: row.mastered_on,
+      });
+    }
+
+    const nextSkillBySwimmer = new Map<string, ParentSwimmerSummaryNextSkill>();
+    for (const row of nextSkillRows as unknown as Array<{
+      swimmer_id: string;
+      skill_name: string;
+    }>) {
+      nextSkillBySwimmer.set(row.swimmer_id, { skillName: row.skill_name });
+    }
+
     const summaries: ParentSwimmerSummary[] = activeSwimmers.map((swimmer) => {
       const pbs = pbsBySwimmer.get(swimmer.id) ?? [];
       const bestEvent = pickBestEvent(pbs);
@@ -552,6 +710,9 @@ parentProgressRouter.get(
         lastEvaluatedOn: lastEvalBySwimmer.get(swimmer.id) ?? null,
         bestEvent,
         onLeaderboards: swimmer.isPublic && pbs.length > 0,
+        lastCompletedLesson: lastCompletedBySwimmer.get(swimmer.id) ?? null,
+        recentlyMasteredSkill: recentMasteryBySwimmer.get(swimmer.id) ?? null,
+        nextSkill: nextSkillBySwimmer.get(swimmer.id) ?? null,
       };
     });
 
