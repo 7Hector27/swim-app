@@ -72,6 +72,22 @@
      cool gray on page background; dark reuses the soft-blue outline tone. */
   --color-chart-grid: #C7D1E8;
 
+  /* Skill grade cells (swimmer page Starts grid, Skills ladder). Numbered
+     by the five rubric levels. Each pairs with a `-fg` text token picked
+     for AA contrast against its own background (see the contrast table in
+     docs/mocks/swimmer/v4/README.md). Dark variants live under
+     [data-theme="dark"] below. */
+  --color-grade-1: #C9D3F5;
+  --color-grade-1-fg: #0B1022;
+  --color-grade-2: #9DB0F7;
+  --color-grade-2-fg: #0B1022;
+  --color-grade-3: #6F8BFA;
+  --color-grade-3-fg: #0B1022;
+  --color-grade-4: #3D63F5;
+  --color-grade-4-fg: #FFFFFF;
+  --color-grade-5: #1440F0;
+  --color-grade-5-fg: #FFFFFF;
+
   /* Type */
   --font-heading: 'Fraunces', Georgia, serif;
   --font-body: 'Figtree', system-ui, sans-serif;
@@ -135,6 +151,20 @@
 
   /* Chart dashed grid line — reuses the new soft-blue outline tone. */
   --color-chart-grid: #4C67B8;
+
+  /* Grade cells, dark values. Contrast matched to the darker surfaces
+     the cells sit on (navy section + dark card). See the README table
+     for the per-pair computed ratios. */
+  --color-grade-1: #2F4478;
+  --color-grade-1-fg: #E8EBF1;
+  --color-grade-2: #3E5AA8;
+  --color-grade-2-fg: #FFFFFF;
+  --color-grade-3: #5B7CFF;
+  --color-grade-3-fg: #0B1022;
+  --color-grade-4: #7390FF;
+  --color-grade-4-fg: #0B1022;
+  --color-grade-5: #A9BBFF;
+  --color-grade-5-fg: #0B1022;
 }
 
 @media (max-width: 768px) {
