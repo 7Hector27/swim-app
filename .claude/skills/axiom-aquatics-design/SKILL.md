@@ -23,31 +23,33 @@ If a component needs a color that has no token, stop and ask before adding one.
 
 ## Color roles
 
+Dark values follow the "bluer navy" palette (ADR 046, supersedes the dark values in ADR 012). Light values are unchanged.
+
 | Token                               | Light     | Dark      | Use for                                                       |
 | ----------------------------------- | --------- | --------- | ------------------------------------------------------------- |
-| `--color-background`                | `#F5F7FA` | `#10131C` | Page background                                               |
-| `--color-section`                   | `#141A2E` | `#171C2A` | Feature sections (leaderboards, CTA band, nav, footer)        |
-| `--color-surface-soft`              | `#EBEFF5` | `#1A2030` | Photo placeholders, secondary surface backgrounds             |
-| `--color-card`                      | `#1D2440` | `#212839` | Cards on a section background                                 |
-| `--color-border`                    | `#DDE3EC` | `#2C3448` | Borders and dividers on the page                              |
-| `--color-divider-section`           | `#2C3553` | `#333C52` | Card borders, table rows, dividers inside sections            |
-| `--color-placeholder-border`        | `#B4BFD0` | `#424C66` | Dashed border on image placeholders                           |
-| `--color-heading`                   | `#141A2E` | `#FFFFFF` | Headings on the page                                          |
-| `--color-text`                      | `#1E2433` | `#E8EBF1` | Body text on the page                                         |
-| `--color-text-secondary`            | `#4A5468` | `#A0A7B5` | Supporting text on the page                                   |
-| `--color-text-on-section`           | `#FFFFFF` | `#E8EBF1` | Text inside sections and cards                                |
-| `--color-text-secondary-on-section` | `#A9B3C7` | `#A0A7B5` | Supporting text inside sections and cards                     |
-| `--color-accent`                    | `#1440F0` | `#5B7CFF` | Electric blue: buttons, links, small highlights on the page   |
-| `--color-accent-on-section`         | `#7C96FF` | `#7C96FF` | Blue on dark sections and cards (step numerals, ranks, links) |
-| `--color-ink`                       | `#141A2E` | `#E8EBF1` | Reserved for ink-colored decorative elements                  |
-| `--color-link`                      | `#1440F0` | `#7C96FF` | Links                                                         |
+| `--color-background`                | `#F5F7FA` | `#13203D` | Page background                                               |
+| `--color-section`                   | `#141A2E` | `#182A52` | Feature sections (leaderboards, CTA band, nav, footer)        |
+| `--color-surface-soft`              | `#EBEFF5` | `#243868` | Chips, unselected controls, icon tiles, photo placeholders    |
+| `--color-card`                      | `#1D2440` | `#1B2C50` | Cards on a section background                                 |
+| `--color-border`                    | `#DDE3EC` | `#2F4478` | Borders and dividers on the page                              |
+| `--color-divider-section`           | `#2C3553` | `#2F4478` | Card borders, table rows, dividers inside sections            |
+| `--color-placeholder-border`        | `#B4BFD0` | `#4C67B8` | Dashed border on image placeholders, soft blue open-day outline |
+| `--color-heading`                   | `#141A2E` | `#EEF1FA` | Headings on the page                                          |
+| `--color-text`                      | `#1E2433` | `#EEF1FA` | Body text on the page                                         |
+| `--color-text-secondary`            | `#4A5468` | `#B2BEDC` | Supporting text on the page                                   |
+| `--color-text-on-section`           | `#FFFFFF` | `#EEF1FA` | Text inside sections and cards                                |
+| `--color-text-secondary-on-section` | `#A9B3C7` | `#B2BEDC` | Supporting text inside sections and cards                     |
+| `--color-accent`                    | `#1440F0` | `#7390FF` | Electric blue: buttons, links, small highlights on the page   |
+| `--color-accent-on-section`         | `#7C96FF` | `#7390FF` | Blue on dark sections and cards (step numerals, ranks, links) |
+| `--color-ink`                       | `#141A2E` | `#EEF1FA` | Reserved for ink-colored decorative elements                  |
+| `--color-link`                      | `#1440F0` | `#7390FF` | Links                                                         |
 | `--color-link-hover`                | `#141A2E` | `#FFFFFF` | Link hover                                                    |
-| `--color-button-primary-background` | `#1440F0` | `#5B7CFF` | Primary button fill                                           |
-| `--color-button-primary-text`       | `#FFFFFF` | `#10131C` | Primary button text                                           |
-| `--color-button-outline`            | `#141A2E` | `#E8EBF1` | Outline button border and text                                |
-| `--color-icon-button-background`    | `#EBEFF5` | `#212839` | Theme toggle and menu buttons                                 |
-| `--color-focus-ring`                | `#1440F0` | `#5B7CFF` | Focus outline on every focusable element                      |
-| `--color-on-accent`                 | `#FFFFFF` | `#07080B` | Text or icons placed directly on a primary blue button        |
+| `--color-button-primary-background` | `#1440F0` | `#7390FF` | Primary button fill                                           |
+| `--color-button-primary-text`       | `#FFFFFF` | `#13203D` | Primary button text                                           |
+| `--color-button-outline`            | `#141A2E` | `#EEF1FA` | Outline button border and text                                |
+| `--color-icon-button-background`    | `#EBEFF5` | `#24396E` | Theme toggle and menu buttons                                 |
+| `--color-focus-ring`                | `#1440F0` | `#7390FF` | Focus outline on every focusable element                      |
+| `--color-on-accent`                 | `#FFFFFF` | `#13203D` | Text or icons placed directly on a primary blue button        |
 | `--color-success`                   | `#0E7A3E` | `#4ADE80` | Improvement indicators (leaderboard trend up)                 |
 | `--color-danger`                    | `#C8102E` | `#FF6B6B` | Regression indicators (leaderboard trend down, error states)  |
 
@@ -142,7 +144,7 @@ Tap targets are at least 44px. Nothing scrolls sideways at any width except an i
 ## Avoid
 
 - Hardcoded colors or new colors outside the tokens.
-- Gradient backgrounds, glows, and drop shadows on UI. The logo has a glow, the interface doesn't.
+- Gradient backgrounds, glows, and drop shadows on UI. The logo has a glow, the interface doesn't. One documented exception: the `NextLessonHero` component uses a soft navy gradient as an intentional hero treatment (ADR 046). Build the stops from token values via `color-mix`, not hardcoded hex. Any new gradient needs its own ADR.
 - Fonts other than Fraunces and Figtree.
 - Pure black `#000` or plain gray backgrounds.
 - Emoji as icons. Use simple line SVG icons in the current text color.

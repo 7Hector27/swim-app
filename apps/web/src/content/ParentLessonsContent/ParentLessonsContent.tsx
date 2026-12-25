@@ -411,7 +411,7 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
           <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-[.08em]">
             NEXT LESSON
           </span>
-          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-[#DCE3FF] text-[#121735] text-xs font-bold">
+          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-hero-chip-background text-hero-chip-text text-xs font-bold">
             {dayTag}
           </span>
         </div>
@@ -420,14 +420,14 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
           {formatDateHeading(startsAt)}
         </div>
         <div className="mt-1.5 text-xl font-bold">{timeRange}</div>
-        <div className="mt-1 flex items-center gap-1.5 text-sm text-[#DDE8FF]">
+        <div className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
           <svg
             aria-hidden="true"
             width="16"
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            stroke={isPending ? "currentColor" : "#9BF0C4"}
+            stroke={isPending ? "currentColor" : "var(--color-hero-check)"}
             strokeWidth="2.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -445,19 +445,19 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
         </div>
 
         {swimmerNames && (
-          <div className="mt-3.5 flex items-center gap-2 text-sm font-semibold text-[#EAF1FF]">
+          <div className="mt-3.5 flex items-center gap-2 text-sm font-semibold text-hero-text-body">
             <PersonIcon />
             {swimmerNames}
           </div>
         )}
 
         {streetLine && (
-          <div className="mt-2 flex items-start gap-2 text-sm leading-snug text-[#EAF1FF]">
+          <div className="mt-2 flex items-start gap-2 text-sm leading-snug text-hero-text-body">
             <PinIcon className="mt-0.5" />
             <span>
               {anchor.locationName}
               <br />
-              <span className="text-[#B9C6EE]">{streetLine}</span>
+              <span className="text-hero-text-muted">{streetLine}</span>
             </span>
           </div>
         )}

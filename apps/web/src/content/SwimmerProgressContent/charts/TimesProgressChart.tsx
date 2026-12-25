@@ -337,7 +337,7 @@ function EventChart({ event, sets }: EventChartProps) {
                   y1={y}
                   x2={padLeft + plotWidth}
                   y2={y}
-                  stroke="var(--color-chart-grid, #7E99F0)"
+                  stroke="var(--color-chart-grid)"
                   strokeWidth={1.5}
                   strokeDasharray="5 4"
                   opacity={0.9}
@@ -360,7 +360,7 @@ function EventChart({ event, sets }: EventChartProps) {
           <path
             d={linePath}
             fill="none"
-            stroke="var(--color-accent, #1F45F0)"
+            stroke="var(--color-accent)"
             strokeWidth={3}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -380,8 +380,8 @@ function EventChart({ event, sets }: EventChartProps) {
                 cx={x}
                 cy={y}
                 r={isPb ? 7 : 5}
-                fill={isPb ? "var(--color-accent, #1F45F0)" : "var(--color-background, #FFF)"}
-                stroke="var(--color-accent, #1F45F0)"
+                fill={isPb ? "var(--color-accent)" : "var(--color-background)"}
+                stroke="var(--color-accent)"
                 strokeWidth={isPb ? 2 : 2.5}
               />
               {/* Transparent hit target so taps land even if the dot is

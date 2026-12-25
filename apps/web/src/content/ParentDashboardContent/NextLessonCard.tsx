@@ -37,7 +37,7 @@ export default function NextLessonCard({ lesson, nowIso }: Props) {
               NEXT LESSON
             </span>
             {relativeChip && (
-              <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-[#DCE3FF] text-[#121735] text-xs font-bold">
+              <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-hero-chip-background text-hero-chip-text text-xs font-bold">
                 {relativeChip}
               </span>
             )}
@@ -47,12 +47,12 @@ export default function NextLessonCard({ lesson, nowIso }: Props) {
             {dateLine}
           </p>
           <p className="mt-1.5 text-xl font-bold">{timeRange}</p>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-[#DDE8FF]">
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
             <CheckIcon />
             {statusLine}
           </p>
 
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#EAF1FF]">
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-hero-text-body">
             {swimmerNames && (
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <PersonIcon />
@@ -68,7 +68,7 @@ export default function NextLessonCard({ lesson, nowIso }: Props) {
                 {address && (
                   <>
                     <br className="min-[1024px]:hidden" />
-                    <span className="text-[#B9C6EE] min-[1024px]:ml-1">
+                    <span className="text-hero-text-muted min-[1024px]:ml-1">
                       <span className="hidden min-[1024px]:inline">· </span>
                       {address}
                     </span>
@@ -274,7 +274,7 @@ function CheckIcon() {
       height="16"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="#9BF0C4"
+      stroke="var(--color-hero-check)"
       strokeWidth="2.6"
       strokeLinecap="round"
       strokeLinejoin="round"

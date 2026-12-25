@@ -65,7 +65,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .actionButton:hover {
-    background-color: #F4F6FA;
+    background-color: var(--color-hero-chip-hover);
   }
 }
 

@@ -29,7 +29,9 @@ export const AVATAR_PALETTE: AvatarPaletteEntry[] = [
   },
   {
     light: "bg-[#DCE7FF] text-[#2E3A8C]",
-    dark: "dark:bg-[#1F2A5E] dark:text-[#AFC0FF]",
+    // Dark bg lifted from #1F2A5E so the tile reads against the new
+    // #1B2C50 card (ADR 046) — the old value merged into the card.
+    dark: "dark:bg-[#2A3E8A] dark:text-[#AFC0FF]",
     fill: "bg-[#2E3A8C] dark:bg-[#AFC0FF]",
   },
   {
@@ -44,7 +46,8 @@ export const AVATAR_PALETTE: AvatarPaletteEntry[] = [
   },
   {
     light: "bg-[#E1F2F8] text-[#0C627A]",
-    dark: "dark:bg-[#15303A] dark:text-[#8DD3E2]",
+    // Dark bg nudged from #15303A so the tile clears the new #1B2C50 card.
+    dark: "dark:bg-[#1F4454] dark:text-[#8DD3E2]",
     fill: "bg-[#0C627A] dark:bg-[#8DD3E2]",
   },
 ];

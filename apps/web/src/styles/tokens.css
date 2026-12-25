@@ -56,6 +56,22 @@
   --color-lane-lilac: #B794F4;
   --color-lane-amber: #F6AD55;
 
+  /* NextLessonHero is always dark regardless of theme (intentional gradient
+     exception, ADR 046); these tokens sit outside the theme swap so chips,
+     labels, book-button text, and the check icon read the same in both
+     modes. */
+  --color-hero-chip-background: #DCE3FF;
+  --color-hero-chip-text: #141A2E;
+  --color-hero-chip-hover: #F4F6FA;
+  --color-hero-text-secondary: #DDE8FF;
+  --color-hero-text-body: #EAF1FF;
+  --color-hero-text-muted: #B9C6EE;
+  --color-hero-check: #9BF0C4;
+
+  /* Chart dashed grid line (TimesProgressChart). Light reads as a subtle
+     cool gray on page background; dark reuses the soft-blue outline tone. */
+  --color-chart-grid: #C7D1E8;
+
   /* Type */
   --font-heading: 'Fraunces', Georgia, serif;
   --font-body: 'Figtree', system-ui, sans-serif;
@@ -76,43 +92,49 @@
 }
 
 :root[data-theme="dark"] {
-  /* Palette matches docs/mocks/dashboard/*-dark.html */
-  --color-background: #0B1022;
-  --color-section: #0E1330;
-  --color-surface-soft: #222B4E;
-  --color-card: #1A2242;
-  --color-surface-raised: #1A2242;
+  /* "Bluer navy" palette — ADR 046, supersedes the dark values from ADR 012.
+     Reference: docs/mocks/book/v2/ Dark theme section + dark-mode-options.png. */
+  --color-background: #13203D;
+  --color-section: #182A52;
+  --color-surface-soft: #243868;
+  --color-card: #1B2C50;
+  --color-surface-raised: #1B2C50;
 
-  --color-border: #2C3660;
-  --color-divider-section: #1F2846;
-  --color-placeholder-border: #3E4A7A;
+  --color-border: #2F4478;
+  --color-divider-section: #2F4478;
+  --color-placeholder-border: #4C67B8;
 
   --color-heading: #EEF1FA;
   --color-text: #EEF1FA;
-  --color-text-secondary: #A7B0CC;
+  --color-text-secondary: #B2BEDC;
   --color-text-on-section: #EEF1FA;
-  --color-text-secondary-on-section: #A7B0CC;
+  --color-text-secondary-on-section: #B2BEDC;
 
-  --color-accent: #4566FF;
-  --color-accent-on-section: #8FA6FF;
+  --color-accent: #7390FF;
+  --color-accent-on-section: #7390FF;
   --color-ink: #EEF1FA;
-  --color-link: #8FA6FF;
+  --color-link: #7390FF;
   --color-link-hover: #FFFFFF;
 
-  --color-button-primary-background: #4566FF;
-  --color-button-primary-text: #FFFFFF;
+  --color-button-primary-background: #7390FF;
+  /* Dark text on the lighter accent: #FFFFFF on #7390FF is only 2.93:1
+     and fails even the 3:1 large-text bar. #13203D gives 5.5:1. */
+  --color-button-primary-text: #13203D;
   --color-button-outline: #EEF1FA;
-  --color-icon-button-background: #222B4E;
+  --color-icon-button-background: #24396E;
 
   /* Semantic */
-  --color-focus-ring: #4566FF;
-  --color-on-accent: #FFFFFF;
+  --color-focus-ring: #7390FF;
+  --color-on-accent: #13203D;
   --color-success: #4ADE80;
   --color-danger: #FF6B6B;
-  --color-on-danger: #0B1022;
-  --color-button-danger-text: #0B1022;
+  --color-on-danger: #13203D;
+  --color-button-danger-text: #13203D;
   --color-section-item-hover: rgba(255, 255, 255, 0.07);
   --color-backdrop: rgba(0, 0, 0, 0.6);
+
+  /* Chart dashed grid line — reuses the new soft-blue outline tone. */
+  --color-chart-grid: #4C67B8;
 }
 
 @media (max-width: 768px) {
