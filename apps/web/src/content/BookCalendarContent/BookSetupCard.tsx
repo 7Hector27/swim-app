@@ -42,54 +42,6 @@ interface Props {
   onSwimmersChange: (ids: string[]) => void;
 }
 
-// Six tints keyed by swimmer position within the household. Hex values
-// line up with the orange/green shown in docs/mocks/book/v2 for the
-// first two swimmers. Kept as Tailwind arbitrary values so the JIT
-// picks them up; will move into shared `apps/web/src/lib/avatarPalette`
-// when a sibling feature lands that same palette.
-const SWIMMER_TINTS: Array<{ bg: string; fg: string; border: string; fill: string }> = [
-  {
-    bg: "bg-[#FFE3D8] dark:bg-[#4A2A20]",
-    fg: "text-[#C2410C] dark:text-[#FFB59A]",
-    border: "border-[#C2410C] dark:border-[#FFB59A]",
-    fill: "bg-[#C2410C] dark:bg-[#FFB59A]",
-  },
-  {
-    bg: "bg-[#DDF3E7] dark:bg-[#17382A]",
-    fg: "text-[#1C7A4A] dark:text-[#7EE2B0]",
-    border: "border-[#1C7A4A] dark:border-[#7EE2B0]",
-    fill: "bg-[#1C7A4A] dark:bg-[#7EE2B0]",
-  },
-  {
-    bg: "bg-[#DCE7FF] dark:bg-[#1F2A5E]",
-    fg: "text-[#2E3A8C] dark:text-[#AFC0FF]",
-    border: "border-[#2E3A8C] dark:border-[#AFC0FF]",
-    fill: "bg-[#2E3A8C] dark:bg-[#AFC0FF]",
-  },
-  {
-    bg: "bg-[#FBE2F4] dark:bg-[#3F1E35]",
-    fg: "text-[#9B1D74] dark:text-[#F0A7D8]",
-    border: "border-[#9B1D74] dark:border-[#F0A7D8]",
-    fill: "bg-[#9B1D74] dark:bg-[#F0A7D8]",
-  },
-  {
-    bg: "bg-[#FFF3C2] dark:bg-[#3A2D0B]",
-    fg: "text-[#8A5300] dark:text-[#F6CB5C]",
-    border: "border-[#8A5300] dark:border-[#F6CB5C]",
-    fill: "bg-[#8A5300] dark:bg-[#F6CB5C]",
-  },
-  {
-    bg: "bg-[#E1F2F8] dark:bg-[#15303A]",
-    fg: "text-[#0C627A] dark:text-[#8DD3E2]",
-    border: "border-[#0C627A] dark:border-[#8DD3E2]",
-    fill: "bg-[#0C627A] dark:bg-[#8DD3E2]",
-  },
-];
-
-function tintFor(index: number) {
-  return SWIMMER_TINTS[index % SWIMMER_TINTS.length] ?? SWIMMER_TINTS[0]!;
-}
-
 const EYEBROW =
   "text-xs font-bold tracking-[0.08em] text-text-secondary uppercase";
 
@@ -192,7 +144,6 @@ export default function BookSetupCard({
           )}
           <div className="mt-2.5 flex flex-wrap gap-2">
             {swimmers.map((swimmer, index) => {
-              const tint = tintFor(index);
               const active = swimmerIds.includes(swimmer.id);
               const initial = swimmer.firstName.slice(0, 1).toUpperCase();
               return (
@@ -205,19 +156,19 @@ export default function BookSetupCard({
                   aria-pressed={active}
                   aria-label={`${swimmer.firstName} ${swimmer.lastName}`}
                   className={
-                    "inline-flex items-center gap-2 h-11 pl-1.5 pr-3.5 rounded-button text-sm font-bold text-heading" +
+                    "inline-flex items-center gap-2 h-11 pl-1.5 pr-3.5 rounded-button text-[15px] font-bold" +
                     " border-[1.5px] transition-[background-color,border-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                     " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
                     " disabled:opacity-40 disabled:cursor-default" +
                     (active
-                      ? ` ${tint.bg} ${tint.border}`
-                      : " bg-transparent border-border text-text-secondary border-dashed")
+                      ? " bg-heading border-heading text-background"
+                      : " bg-transparent border-border text-heading")
                   }
                 >
                   <span
                     className={
-                      "inline-flex items-center justify-center w-8 h-8 rounded-[10px] font-heading text-[15px] bg-surface-raised " +
-                      (active ? tint.fg : "text-text-secondary")
+                      "inline-flex items-center justify-center w-8 h-8 rounded-[10px] font-heading text-[15px] text-heading " +
+                      (active ? "bg-background" : "bg-surface-soft")
                     }
                   >
                     {initial}
@@ -225,7 +176,6 @@ export default function BookSetupCard({
                   <span>{swimmer.firstName}</span>
                   {active && (
                     <svg
-                      className={`${tint.fg}`}
                       width="14"
                       height="14"
                       viewBox="0 0 24 24"

@@ -3,10 +3,18 @@
 import { useEffect, useRef } from "react";
 import type { WeekDayAvailability } from "@swim-app/shared";
 
+type Mode = "single" | "multi";
+
 interface Props {
   days: readonly WeekDayAvailability[];
   selectedDate: string | null;
   todayStr: string;
+  // Multi mode adds a second visual state per card: "picked" (date has a
+  // confirmed pick in multiplePicks). The day card becomes a checkbox
+  // with a check badge; the day whose time grid is currently open uses
+  // the ink fill.
+  mode?: Mode;
+  pickedDates?: ReadonlySet<string>;
   onDaySelect: (date: string) => void;
 }
 
@@ -16,6 +24,8 @@ export default function BookDayPicker({
   days,
   selectedDate,
   todayStr,
+  mode = "single",
+  pickedDates,
   onDaySelect,
 }: Props) {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -55,8 +65,8 @@ export default function BookDayPicker({
   return (
     <div
       ref={stripRef}
-      role="radiogroup"
-      aria-label="Day"
+      role={mode === "multi" ? "group" : "radiogroup"}
+      aria-label={mode === "multi" ? "Days to book" : "Day"}
       onKeyDown={handleKeyDown}
       className={
         // Phone: horizontal swipe. Tablet/desktop: 7-col grid, equal width.
@@ -69,7 +79,9 @@ export default function BookDayPicker({
         <DayCard
           key={day.date}
           day={day}
+          mode={mode}
           selected={day.date === selectedDate}
+          picked={pickedDates?.has(day.date) ?? false}
           isToday={day.date === todayStr}
           onClick={() => {
             if (isUnavailable(day)) return;
@@ -83,29 +95,36 @@ export default function BookDayPicker({
 
 interface DayCardProps {
   day: WeekDayAvailability;
+  mode: Mode;
   selected: boolean;
+  picked: boolean;
   isToday: boolean;
   onClick: () => void;
 }
 
-function DayCard({ day, selected, isToday, onClick }: DayCardProps) {
+function DayCard({ day, mode, selected, picked, isToday, onClick }: DayCardProps) {
   const unavailable = isUnavailable(day);
   const dow = isToday ? "Today" : getDowAbbr(day.date);
   const dayNum = getDayNumber(day.date);
   const status = openLabel(day);
 
   // State vocabulary per v2 mock:
-  //   selected  → ink fill, inverse text, dimmed sub (via opacity)
-  //   open      → raised card + soft-blue outline, blue count
-  //   closed/full/past/not_open_yet → soft surface, dim text, no border
+  //   single  selected  → ink fill, inverse text, dim sub
+  //   multi   current   → ink fill, inverse text (focused for time pick)
+  //   multi   picked    → accent-soft bg + ink border + check badge
+  //   open              → raised card + soft-blue outline, blue count
+  //   closed/full/past  → soft surface, dim text, no border
   let cardClass: string;
   let numberColor = "text-heading";
   let statusColor = "text-text-secondary";
   if (selected) {
-    cardClass =
-      "bg-heading text-background border-[1.5px] border-heading";
+    cardClass = "bg-heading text-background border-[1.5px] border-heading";
     numberColor = "text-background";
     statusColor = "text-background/70";
+  } else if (mode === "multi" && picked) {
+    cardClass =
+      "bg-surface-soft text-heading border-[1.5px] border-heading";
+    statusColor = "text-heading";
   } else if (unavailable) {
     cardClass =
       "bg-surface-soft text-text-secondary border-[1.5px] border-transparent";
@@ -120,10 +139,15 @@ function DayCard({ day, selected, isToday, onClick }: DayCardProps) {
 
   const todayRing = isToday && !selected ? " ring-1 ring-heading/40 ring-offset-0" : "";
 
+  const ariaProps =
+    mode === "multi"
+      ? ({ role: "checkbox", "aria-checked": picked } as const)
+      : ({ "aria-pressed": selected } as const);
+
   return (
     <button
       type="button"
-      aria-pressed={selected}
+      {...ariaProps}
       aria-disabled={unavailable}
       disabled={unavailable}
       data-date={day.date}
@@ -138,6 +162,28 @@ function DayCard({ day, selected, isToday, onClick }: DayCardProps) {
         ` ${cardClass}${todayRing}`
       }
     >
+      {mode === "multi" && picked && (
+        <span
+          aria-hidden="true"
+          className={
+            "absolute top-1.5 right-1.5 w-[18px] h-[18px] rounded-full inline-flex items-center justify-center" +
+            (selected ? " bg-background text-heading" : " bg-heading text-background")
+          }
+        >
+          <svg
+            width="11"
+            height="11"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </span>
+      )}
       <span className="text-xs font-bold">{dow}</span>
       <span
         className={`font-heading text-[24px] leading-[1.15] ${numberColor}`}

@@ -166,7 +166,7 @@ function SlotChip({
   onSlotClick,
 }: SlotChipProps) {
   const fullTime = formatSlotTime(slot.startsAt);
-  const shortTime = fullTime.replace(/\s(AM|PM)$/, "");
+  const [timePart = fullTime, meridiem] = fullTime.split(" ");
   const selected =
     selectedStartsAt !== null &&
     isSlotInSelection(slot.startsAt, selectedStartsAt, durationMinutes);
@@ -176,7 +176,7 @@ function SlotChip({
     return (
       <div
         className={
-          "h-11 flex items-center justify-center rounded-button text-[15px] font-bold " +
+          "h-11 px-1.5 flex items-center justify-center rounded-button text-[15px] font-bold " +
           lineThrough +
           "bg-surface-soft text-text-secondary border border-border opacity-60"
         }
@@ -189,7 +189,7 @@ function SlotChip({
           title: "Not open yet",
         })}
       >
-        {fullTime}
+        <SlotTimeLabel timePart={timePart} meridiem={meridiem} meridiemClassName="text-text-secondary/70" />
       </div>
     );
   }
@@ -208,7 +208,7 @@ function SlotChip({
       onClick={() => onSlotClick(slot)}
       data-slot-state={slot.state}
       className={
-        "h-11 flex items-center justify-center rounded-button text-[15px] font-bold border" +
+        "h-11 px-1.5 flex items-center justify-center rounded-button text-[15px] font-bold border" +
         " transition-[background-color,color,border-color,transform] duration-[160ms]" +
         " [transition-timing-function:var(--ease-out)]" +
         " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
@@ -221,8 +221,34 @@ function SlotChip({
       }
       style={{ fontVariantNumeric: "tabular-nums" }}
     >
-      {shortTime}
+      <SlotTimeLabel
+        timePart={timePart}
+        meridiem={meridiem}
+        meridiemClassName={isSelectedChip ? "text-background/70" : "text-text-secondary"}
+      />
     </button>
+  );
+}
+
+function SlotTimeLabel({
+  timePart,
+  meridiem,
+  meridiemClassName,
+}: {
+  timePart: string;
+  meridiem: string | undefined;
+  meridiemClassName: string;
+}) {
+  return (
+    <span className="whitespace-nowrap">
+      {timePart}
+      {meridiem !== undefined && (
+        <>
+          {" "}
+          <span className={`text-[12px] font-semibold ${meridiemClassName}`}>{meridiem}</span>
+        </>
+      )}
+    </span>
   );
 }
 
