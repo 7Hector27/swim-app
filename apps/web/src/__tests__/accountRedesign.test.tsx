@@ -30,7 +30,7 @@ describe("EditProfileForm — Save changes dirty state", () => {
     expect(save).not.toBeDisabled();
   });
 
-  it("renders the email as a read-only field with the sign-in copy", () => {
+  it("renders the email as a read-only field", () => {
     render(
       <EditProfileForm
         initialFullName="Aldo Quintero"
@@ -41,7 +41,7 @@ describe("EditProfileForm — Save changes dirty state", () => {
     const email = screen.getByLabelText(/^email$/i) as HTMLInputElement;
     expect(email).toHaveAttribute("readonly");
     expect(email.value).toBe("aldo@mail.com");
-    expect(screen.getByText(/this is your sign-in email/i)).toBeInTheDocument();
+    expect(screen.queryByText(/this is your sign-in email/i)).toBeNull();
   });
 
   it("does not render a Role field (dropped in the redesign)", () => {

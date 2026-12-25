@@ -142,6 +142,80 @@ describe("AccountBalanceContent — hours line threshold", () => {
   });
 });
 
+// The "See what this covers" expandable uses a pill radiogroup for
+// group size and filters the length list by LENGTHS_ALLOWED_BY_GROUP.
+// Picking a group of 2+ hides 30 min and shows a footnote explaining
+// why; 3+ falls back to the "Groups of 3 book 60-minute lessons." copy.
+describe("AccountBalanceContent — coverage expandable", () => {
+  it("opens with the pill group, and selecting 2 kids filters out 30 min with a footnote", () => {
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    const toggle = screen.getByTestId("coverage-grid-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    // Default group 1 shows all three lengths and no footnote.
+    expect(screen.getByTestId("coverage-grid-cell-1-30")).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-grid-cell-1-45")).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-grid-cell-1-60")).toBeInTheDocument();
+    expect(screen.queryByTestId("coverage-grid-footnote")).toBeNull();
+
+    // Switch to 2 kids via the pill radiogroup.
+    fireEvent.click(screen.getByTestId("coverage-grid-group-pill-2"));
+    expect(screen.queryByTestId("coverage-grid-cell-2-30")).toBeNull();
+    expect(screen.getByTestId("coverage-grid-cell-2-45")).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-grid-cell-2-60")).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-grid-footnote").textContent).toBe(
+      "30-minute lessons are for 1 swimmer.",
+    );
+
+    // Switch to 3 kids: only 60 min remains; footnote changes copy.
+    fireEvent.click(screen.getByTestId("coverage-grid-group-pill-3"));
+    expect(screen.queryByTestId("coverage-grid-cell-3-30")).toBeNull();
+    expect(screen.queryByTestId("coverage-grid-cell-3-45")).toBeNull();
+    expect(screen.getByTestId("coverage-grid-cell-3-60")).toBeInTheDocument();
+    expect(screen.getByTestId("coverage-grid-footnote").textContent).toBe(
+      "Groups of 3 book 60-minute lessons.",
+    );
+  });
+
+  it("gates the 4-kid pill on allowFourKidLessons", () => {
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("coverage-grid-toggle"));
+    expect(screen.queryByTestId("coverage-grid-group-pill-4")).toBeNull();
+  });
+
+  it("shows the 4-kid pill when allowFourKidLessons is on", () => {
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: true }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("coverage-grid-toggle"));
+    expect(screen.getByTestId("coverage-grid-group-pill-4")).toBeInTheDocument();
+  });
+});
+
 describe("AccountBalanceContent — history signs", () => {
   it("renders a package_purchase row with a + prefix (money arriving)", () => {
     render(

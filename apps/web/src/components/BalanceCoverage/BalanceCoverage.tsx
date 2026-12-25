@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import type { BalanceResponse, SwimmerCount } from "@swim-app/shared";
 import {
-  LESSON_DURATION_MINUTES_ORDERED,
+  LENGTHS_ALLOWED_BY_GROUP,
   clampSwimmerCount,
   lessonTypeLabel,
   lessonsCoveredBy,
@@ -12,12 +13,11 @@ import {
 
 // Shared hours line + "See what this covers" expandable used by both
 // /account/balance's big card and the parent dashboard's compact tile.
-// Matches the approved mock at docs/mocks/pricing/
-// balance-card-see-what-this-covers.png: thin divider above the toggle,
-// sentence case + chevron on the toggle, a label + native select when
-// open, and a plain list of (duration / N lessons) rows separated by
-// thin dividers. No pill radiogroup, no tiles, no footnote, no "Coach-
-// booked only" note.
+// Matches docs/mocks/dashboard/balance-what-this-covers.html: ink-style
+// pill radiogroup for group size (same look as /book's mode switch) and
+// a list limited to the lengths that are bookable for the selected
+// group (LENGTHS_ALLOWED_BY_GROUP). On the dashboard the trigger lives
+// to the right of the "See history" row via the inlineTrigger prop.
 
 // Price of the cheapest private lesson (30 min × 1 swimmer). Balances
 // below this threshold can't book anything, so we drop the hours line
@@ -27,10 +27,9 @@ const MIN_LESSON_PRICE_CENTS = 6_000;
 const PRESS_BUTTON_CLASS =
   "transition-[transform,opacity] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transform-none";
 
-// Plural wording for the select options and the "N lesson(s)" cells.
-// Separate from lessonTypeLabel (which produces "private" / "2-kid" /
-// etc. for the hours line) because the select reads as "1 kid", "2 kids".
-const GROUP_SELECT_LABEL: Record<SwimmerCount, string> = {
+// Pill labels read as "1 kid", "2 kids" — distinct from lessonTypeLabel
+// ("private" / "2-kid") which is tuned for the hours line.
+const GROUP_PILL_LABEL: Record<SwimmerCount, string> = {
   1: "1 kid",
   2: "2 kids",
   3: "3 kids",
@@ -94,16 +93,21 @@ export default function BalanceCoverage({
   );
 }
 
-// Thin divider above a toggle row; on open, a label + native select
-// and a simple list of 60 / 45 / 30 min rows.
-function CoverageToggle({
+// Stacked trigger (divider above + full-width "See what this covers")
+// by default; inline trigger ("What this covers" on the right of a
+// caller-provided leftSlot row, panel below with a divider) when
+// inlineTrigger is set. Opens to a pill radiogroup for group size and
+// a list of (length / lessons) rows filtered by LENGTHS_ALLOWED_BY_GROUP.
+export function CoverageToggle({
   balanceCents,
   effectiveGroup,
   allowFourKidLessons,
+  inlineTrigger,
 }: {
   balanceCents: number;
   effectiveGroup: SwimmerCount;
   allowFourKidLessons: boolean;
+  inlineTrigger?: { leftSlot: ReactNode };
 }) {
   // Default to the family's effective group, clamped to what the UI
   // offers (4 only when the flag is on).
@@ -116,6 +120,101 @@ function CoverageToggle({
   const availableGroups: SwimmerCount[] = allowFourKidLessons
     ? [1, 2, 3, 4]
     : [1, 2, 3];
+  const allowedLengths = LENGTHS_ALLOWED_BY_GROUP[selected];
+  // 30 min is only parent-bookable at group 1. "Groups of 3 book
+  // 60-minute lessons." covers groups of 3 and 4 (both lists are [60]).
+  const footnote =
+    selected === 1
+      ? null
+      : selected === 2
+        ? "30-minute lessons are for 1 swimmer."
+        : "Groups of 3 book 60-minute lessons.";
+
+  const panel = (
+    <div className="mt-2 flex flex-col gap-3" data-testid="coverage-grid-body">
+      <div className="flex flex-col gap-2">
+        <span className="font-body text-sm text-text-secondary">
+          About this many lessons for
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="Group size"
+          className="flex gap-1 p-1 rounded-full bg-surface-soft"
+        >
+          {availableGroups.map((count) => {
+            const active = count === selected;
+            return (
+              <button
+                key={count}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setSelected(count)}
+                data-testid={`coverage-grid-group-pill-${count}`}
+                className={
+                  active
+                    ? `flex-1 h-9 rounded-full text-sm font-bold bg-heading text-background ${PRESS_BUTTON_CLASS}`
+                    : `flex-1 h-9 rounded-full text-sm font-bold text-text-secondary ${PRESS_BUTTON_CLASS}`
+                }
+              >
+                {GROUP_PILL_LABEL[count]}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <ul className="divide-y divide-border border-t border-border">
+        {allowedLengths.map((minutes) => {
+          const covered = lessonsCoveredBy(balanceCents, minutes, selected);
+          return (
+            <li
+              key={minutes}
+              className="flex items-center justify-between py-3 font-body"
+              data-testid={`coverage-grid-cell-${selected}-${minutes}`}
+            >
+              <span className="text-sm text-text">{minutes} min</span>
+              <span className="text-sm font-bold text-heading">
+                {covered} {covered === 1 ? "lesson" : "lessons"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {footnote ? (
+        <p
+          className="pt-2 border-t border-border font-body text-xs text-text-secondary"
+          data-testid="coverage-grid-footnote"
+        >
+          {footnote}
+        </p>
+      ) : null}
+    </div>
+  );
+
+  if (inlineTrigger) {
+    return (
+      <>
+        <div className="mt-3.5 flex items-center justify-between text-sm font-semibold">
+          {inlineTrigger.leftSlot}
+          <button
+            type="button"
+            onClick={() => setOpen((prev) => !prev)}
+            aria-expanded={open}
+            data-testid="coverage-grid-toggle"
+            className={`inline-flex items-center gap-1.5 text-text-secondary hover:text-text transition-colors ${PRESS_BUTTON_CLASS}`}
+          >
+            <span>What this covers</span>
+            <Chevron open={open} />
+          </button>
+        </div>
+        {open ? (
+          <div className="mt-3 border-t border-border pt-3">{panel}</div>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <div className="mt-4 border-t border-border pt-3">
@@ -129,52 +228,7 @@ function CoverageToggle({
         <span>See what this covers</span>
         <Chevron open={open} />
       </button>
-
-      {open ? (
-        <div className="mt-2 flex flex-col gap-3" data-testid="coverage-grid-body">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-body text-sm text-text-secondary">
-              About this many lessons for
-            </span>
-            <label className="sr-only" htmlFor="coverage-group-select">
-              Group size
-            </label>
-            <select
-              id="coverage-group-select"
-              value={String(selected)}
-              onChange={(event) =>
-                setSelected(Number(event.target.value) as SwimmerCount)
-              }
-              data-testid="coverage-grid-group-select"
-              className="min-h-[36px] rounded-md border border-border bg-background text-text font-body text-sm font-semibold px-3 pr-8 cursor-pointer"
-            >
-              {availableGroups.map((count) => (
-                <option key={count} value={String(count)}>
-                  {GROUP_SELECT_LABEL[count]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <ul className="divide-y divide-border">
-            {LESSON_DURATION_MINUTES_ORDERED.map((minutes) => {
-              const covered = lessonsCoveredBy(balanceCents, minutes, selected);
-              return (
-                <li
-                  key={minutes}
-                  className="flex items-center justify-between py-3 font-body"
-                  data-testid={`coverage-grid-cell-${selected}-${minutes}`}
-                >
-                  <span className="text-sm text-text">{minutes} min</span>
-                  <span className="text-sm font-semibold text-text">
-                    {covered} {covered === 1 ? "lesson" : "lessons"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
+      {open ? panel : null}
     </div>
   );
 }

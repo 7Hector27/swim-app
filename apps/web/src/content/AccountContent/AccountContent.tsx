@@ -95,7 +95,6 @@ export default function AccountContent({
                 headingId="account-profile-heading"
                 icon="user"
                 title="Profile"
-                description="How Coach Jason reaches you about lessons."
               >
                 <EditProfileForm
                   initialFullName={profile.fullName}
@@ -201,7 +200,7 @@ function SectionCard({
   headingId: string;
   icon: "user" | "wallet" | "home" | "lock";
   title: string;
-  description: string;
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -225,7 +224,9 @@ function SectionCard({
           >
             {title}
           </h2>
-          <p className="text-text-secondary leading-relaxed mt-1">{description}</p>
+          {description ? (
+            <p className="text-text-secondary leading-relaxed mt-1">{description}</p>
+          ) : null}
         </div>
       </div>
       {children}

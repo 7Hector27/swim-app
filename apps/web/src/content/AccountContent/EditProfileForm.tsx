@@ -144,7 +144,6 @@ export default function EditProfileForm({
             aria-readonly="true"
             className="h-12 px-4 rounded-[12px] border border-border bg-surface-soft text-text-secondary"
           />
-          <p className="text-xs text-text-secondary">This is your sign-in email.</p>
         </div>
       </div>
 
