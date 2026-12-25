@@ -439,7 +439,7 @@ function disabledReason(input: {
 }): string {
   if (input.fourKidBlocked) return "Contact Coach Jason";
   if (input.swimmerCount >= 3 && input.minutes !== 60) {
-    return input.minutes === 30 ? "1 or 2 swimmers only" : "1 or 2 swimmers only";
+    return "1 or 2 swimmers only";
   }
   if (input.swimmerCount === 2 && input.minutes === 30) {
     return "1 swimmer only";
