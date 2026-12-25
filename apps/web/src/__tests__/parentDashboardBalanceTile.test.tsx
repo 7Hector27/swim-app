@@ -5,7 +5,7 @@
 // anyway, so showing the balance would just be noise).
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 
 const {
   mockRedirect,
@@ -174,5 +174,88 @@ describe("Parent dashboard balance tile", () => {
     mockFetchHousehold.mockResolvedValue({ ok: false, status: 500 });
     const { queryAllByTestId } = await renderDashboard();
     expect(queryAllByTestId("dashboard-balance-tile")).toHaveLength(0);
+  });
+
+  it("toggles the coverage panel open when the user clicks 'What this covers'", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 24_000,
+      approximatePrivateHours: 2,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { queryByTestId, getByTestId } = await renderDashboard();
+    expect(queryByTestId("coverage-grid-body")).toBeNull();
+    const toggle = getByTestId("coverage-grid-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(queryByTestId("coverage-grid-body")).not.toBeNull();
+  });
+
+  it("hides the coverage toggle when the balance is below one 30-minute lesson", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 3_000,
+      approximatePrivateHours: 0.25,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { queryByTestId, getAllByText } = await renderDashboard();
+    expect(queryByTestId("coverage-grid-toggle")).toBeNull();
+    // See history link stays visible on its own.
+    expect(getAllByText("See history").length).toBeGreaterThan(0);
+  });
+
+  it("switches the length list when a group pill is selected", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 66_000,
+      approximatePrivateHours: 5.5,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { getByTestId, queryByTestId } = await renderDashboard();
+    fireEvent.click(getByTestId("coverage-grid-toggle"));
+    // Default group is 1: lengths are 30 / 45 / 60.
+    expect(queryByTestId("coverage-grid-cell-1-30")).not.toBeNull();
+    expect(queryByTestId("coverage-grid-cell-1-45")).not.toBeNull();
+    expect(queryByTestId("coverage-grid-cell-1-60")).not.toBeNull();
+    expect(queryByTestId("coverage-grid-footnote")).toBeNull();
+
+    // 2 kids: 30 is hidden; footnote explains why.
+    fireEvent.click(getByTestId("coverage-grid-group-pill-2"));
+    expect(queryByTestId("coverage-grid-cell-2-30")).toBeNull();
+    expect(queryByTestId("coverage-grid-cell-2-45")).not.toBeNull();
+    expect(queryByTestId("coverage-grid-cell-2-60")).not.toBeNull();
+    expect(getByTestId("coverage-grid-footnote").textContent).toBe(
+      "30-minute lessons are for 1 swimmer.",
+    );
+
+    // 3 kids: only 60 min; footnote switches to the groups-of-3 copy.
+    fireEvent.click(getByTestId("coverage-grid-group-pill-3"));
+    expect(queryByTestId("coverage-grid-cell-3-30")).toBeNull();
+    expect(queryByTestId("coverage-grid-cell-3-45")).toBeNull();
+    expect(queryByTestId("coverage-grid-cell-3-60")).not.toBeNull();
+    expect(getByTestId("coverage-grid-footnote").textContent).toBe(
+      "Groups of 3 book 60-minute lessons.",
+    );
+  });
+
+  it("shows the 4-kid pill only when the household flag is on", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 66_000,
+      approximatePrivateHours: 5.5,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: true,
+    });
+    const { getByTestId, queryByTestId } = await renderDashboard();
+    fireEvent.click(getByTestId("coverage-grid-toggle"));
+    expect(queryByTestId("coverage-grid-group-pill-4")).not.toBeNull();
   });
 });

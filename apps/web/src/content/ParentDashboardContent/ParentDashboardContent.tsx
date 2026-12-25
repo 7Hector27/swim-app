@@ -18,6 +18,7 @@ import { fetchLesson, fetchUpcomingLessons } from "@/lib/api/lessons";
 import { fetchParentSwimmerSummaries } from "@/lib/api/parentProgress";
 import { fetchSwimmers } from "@/lib/api/swimmers";
 import InlineError from "@/components/InlineError";
+import { CoverageToggle } from "@/components/BalanceCoverage";
 import { BookLink } from "@/components/BookGate";
 import { formatDollars } from "@/lib/formatDollars";
 import { removeSwimmer } from "./actions";
@@ -418,17 +419,29 @@ function BalanceCard({ balance }: BalanceCardProps) {
       >
         Add funds
       </Link>
-      <div className="mt-3.5 flex items-center justify-between text-sm font-semibold">
-        <Link href="/account/balance/history" className="text-link hover:text-link-hover">
-          See history
-        </Link>
-        <Link
-          href="/account/balance"
-          className="text-text-secondary hover:text-text transition-colors"
-        >
-          What this covers
-        </Link>
-      </div>
+      {balance.balanceCents >= 6_000 ? (
+        <CoverageToggle
+          balanceCents={balance.balanceCents}
+          effectiveGroup={balance.effectiveUsualGroupSize}
+          allowFourKidLessons={balance.allowFourKidLessons}
+          inlineTrigger={{
+            leftSlot: (
+              <Link
+                href="/account/balance/history"
+                className="text-link hover:text-link-hover"
+              >
+                See history
+              </Link>
+            ),
+          }}
+        />
+      ) : (
+        <div className="mt-3.5 flex items-center text-sm font-semibold">
+          <Link href="/account/balance/history" className="text-link hover:text-link-hover">
+            See history
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
