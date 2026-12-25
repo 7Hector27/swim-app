@@ -32,10 +32,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-const { mockFetchRange, mockFetchMonthRange, mockFirstAvail, mockPreview } = vi.hoisted(() => ({
+const { mockFetchRange, mockFetchMonthRange, mockFirstAvail, mockFirstWeekday, mockPreview } = vi.hoisted(() => ({
   mockFetchRange: vi.fn(),
   mockFetchMonthRange: vi.fn(),
   mockFirstAvail: vi.fn(),
+  mockFirstWeekday: vi.fn(),
   mockPreview: vi.fn().mockResolvedValue({
     kind: "ok",
     data: { needsApproval: false, picks: [] },
@@ -46,6 +47,7 @@ vi.mock("../content/BookCalendarContent/actions", () => ({
   fetchRangeAction: mockFetchRange,
   fetchMonthRangeAction: mockFetchMonthRange,
   findFirstAvailableDayAction: mockFirstAvail,
+  findFirstOpenWeekdayAction: mockFirstWeekday,
   createBookingAction: vi.fn(),
   previewBatchAction: mockPreview,
   submitBatchAction: vi.fn(),
@@ -195,6 +197,20 @@ async function renderCalendar(firstWeek: WeekAvailabilityResponse) {
     weekData: firstWeek,
   });
   mockFetchRange.mockResolvedValue(firstWeek);
+  mockFirstWeekday.mockImplementation(
+    async ({ weekday }: { weekday: number }) => {
+      const dayNames = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const day = firstWeek.days.find(
+        (candidate) =>
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: "America/Los_Angeles",
+            weekday: "short",
+          }).format(new Date(`${candidate.date}T12:00:00Z`)) === dayNames[weekday],
+      );
+      if (day === undefined) return null;
+      return { date: day.date, weekData: firstWeek };
+    },
+  );
   const utils = render(
     <BookCalendarContent
       householdId={HOUSEHOLD_ID}
@@ -338,28 +354,36 @@ describe("Booking window — slot past window", () => {
   });
 });
 
-describe("Booking window — recurring stepper", () => {
-  it("caps the stepper max at the number of in-window weeks from the picked week's start", async () => {
+describe("Booking window — recurring length pills", () => {
+  it("disables 4 / 8 / 12-week pills that exceed the in-window cap from the picked week's start", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-26T17:00:00Z"));
 
     await renderCalendar(WEEK_NOV_02);
 
     fireEvent.click(screen.getByTestId("mode-recurring"));
-    // Tap Mon 3:00 PM on Nov 2 — the only Mon slot the fixture exposes.
-    const slots = screen.getAllByRole("button", { name: /3:00 PM/i });
+    // Tap the Monday pill, then the only Mon 3:00 PM slot the fixture
+    // exposes on Nov 2.
+    const mondayPill = document.querySelector<HTMLElement>('[data-weekday="1"]');
+    if (mondayPill !== null) fireEvent.click(mondayPill);
+    const slots = await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(slots[0]!);
 
     // bookingMaxAdvanceWeeks=3 and today 2026-10-26 (Mon) → window ends
-    // Sun 2026-11-15. The series anchors to the picked slot (Mon Nov 2),
-    // never earlier, so Mondays Nov 2 and Nov 9 fit; Nov 16 is past the
-    // window. Default stepper is 4; the clamp caps it at 2.
+    // Sun 2026-11-15. Series anchors to the picked slot (Mon Nov 2), so
+    // Mondays Nov 2 and Nov 9 fit; Nov 16 is past the window. maxWeeks
+    // clamps to 2, so every v2 pill (4 / 8 / 12) renders disabled.
     await waitFor(() => {
-      expect(screen.getByTestId("recurring-weeks-value").textContent).toContain("2 wks");
+      const fourPill = document.querySelector<HTMLButtonElement>('[data-weeks="4"]');
+      expect(fourPill).not.toBeNull();
+      expect(fourPill?.disabled).toBe(true);
     });
-
-    const plusBtn = screen.getByTestId("recurring-weeks-plus") as HTMLButtonElement;
-    expect(plusBtn.disabled).toBe(true);
+    expect(
+      (document.querySelector('[data-weeks="8"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (document.querySelector('[data-weeks="12"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 });
 

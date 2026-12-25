@@ -90,6 +90,9 @@ const swimmers: ParentSwimmer[] = [
 
 const locations = [{ id: LOCATION_ID, name: "Egret Park", isHomePool: true }];
 
+// Two open days so the Multi tests can pick slots on different dates —
+// the v2 Multi UI replaces (not adds) when a second time is tapped on
+// the same day.
 const WEEK_DATA = {
   needsApproval: false,
   maxDailyLessonMinutes: 240,
@@ -98,12 +101,22 @@ const WEEK_DATA = {
     {
       date: "2026-11-02",
       dayState: "open" as const,
-      openCount: 5,
-      totalCount: 5,
+      openCount: 2,
+      totalCount: 2,
       teachingWindows: [{ start: "15:00", end: "17:00" }],
       slots: [
         { startsAt: "2026-11-02T23:00:00.000Z", state: "available" as const },
         { startsAt: "2026-11-02T23:30:00.000Z", state: "available" as const },
+      ],
+    },
+    {
+      date: "2026-11-04",
+      dayState: "open" as const,
+      openCount: 1,
+      totalCount: 1,
+      teachingWindows: [{ start: "15:00", end: "17:00" }],
+      slots: [
+        { startsAt: "2026-11-04T23:00:00.000Z", state: "available" as const },
       ],
     },
   ],
@@ -157,16 +170,24 @@ describe("Book bottom bar — Add funds link (ADR 036 Phase 8 Part B Stop 3 piec
   });
 
   it("Multiple mode: stashes the picks array and navigates", async () => {
-    await renderCalendar(500_000);
+    // Two 30-min picks × $60 = $120. Balance $100 → short by $20 so
+    // the Add funds link surfaces in the shared confirm bar.
+    await renderCalendar(10_000);
     fireEvent.click(screen.getByTestId("mode-multiple"));
+    // v2 Multi: the day-picker auto-selects the first open day, so the
+    // first slot tap lands on 2026-11-02. Then switch to 2026-11-04
+    // (second day card in the strip) and tap its slot to add a second
+    // pick on a different day.
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    const secondDay = document.querySelector<HTMLElement>('[data-date="2026-11-04"]');
+    if (secondDay !== null) fireEvent.click(secondDay);
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("multiple-add-funds")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-add-funds")).toBeInTheDocument();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId("multiple-add-funds"));
+      fireEvent.click(screen.getByTestId("confirm-bar-add-funds"));
     });
 
     const stash = JSON.parse(window.sessionStorage.getItem("axiom:pending-booking")!);
@@ -174,7 +195,7 @@ describe("Book bottom bar — Add funds link (ADR 036 Phase 8 Part B Stop 3 piec
     expect(stash.locationId).toBe(LOCATION_ID);
     expect(stash.picks).toHaveLength(2);
     expect(stash.picks[0].startsAt).toBe("2026-11-02T23:00:00.000Z");
-    expect(stash.picks[1].startsAt).toBe("2026-11-02T23:30:00.000Z");
+    expect(stash.picks[1].startsAt).toBe("2026-11-04T23:00:00.000Z");
     expect(window.location.href).toBe("/account/balance?resume=book");
   });
 

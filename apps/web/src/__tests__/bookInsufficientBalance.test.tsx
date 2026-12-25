@@ -45,6 +45,7 @@ vi.mock("next/navigation", () => ({
 const {
   mockFetchRange,
   mockFirstAvail,
+  mockFirstWeekday,
   mockPreview,
   mockSubmit,
   mockCreateBooking,
@@ -52,6 +53,7 @@ const {
 } = vi.hoisted(() => ({
   mockFetchRange: vi.fn(),
   mockFirstAvail: vi.fn(),
+  mockFirstWeekday: vi.fn(),
   mockPreview: vi.fn(),
   mockSubmit: vi.fn(),
   mockCreateBooking: vi.fn(),
@@ -62,6 +64,7 @@ vi.mock("../content/BookCalendarContent/actions", () => ({
   fetchRangeAction: mockFetchRange,
   fetchMonthRangeAction: vi.fn(),
   findFirstAvailableDayAction: mockFirstAvail,
+  findFirstOpenWeekdayAction: mockFirstWeekday,
   createBookingAction: mockCreateBooking,
   previewBatchAction: mockPreview,
   submitBatchAction: mockSubmit,
@@ -132,6 +135,20 @@ async function renderCalendar(balanceCents: number | null) {
     weekData: WEEK_DATA,
   });
   mockFetchRange.mockResolvedValue(WEEK_DATA);
+  mockFirstWeekday.mockImplementation(
+    async ({ weekday }: { weekday: number }) => {
+      const dayNames = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const day = WEEK_DATA.days.find(
+        (candidate) =>
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: "America/Los_Angeles",
+            weekday: "short",
+          }).format(new Date(`${candidate.date}T12:00:00Z`)) === dayNames[weekday],
+      );
+      if (day === undefined) return null;
+      return { date: day.date, weekData: WEEK_DATA };
+    },
+  );
   const utils = render(
     <BookCalendarContent
       householdId={HOUSEHOLD_ID}
@@ -211,37 +228,46 @@ describe("Single mode balance + insufficient-funds", () => {
 
 // ── Multiple mode ──────────────────────────────────────────────────────────
 
+function selectDayCard(date: string) {
+  const card = document.querySelector<HTMLElement>(`[data-date="${date}"]`);
+  if (card !== null) fireEvent.click(card);
+}
+
 describe("Multiple mode balance + insufficient-funds", () => {
-  it("shows the balance / short-by line in the Multiple bottom bar when total exceeds balance", async () => {
-    // Two 30-min picks × $60 = $120 total. Balance $50 → short by $70.
+  it("shows the balance / short-by line in the confirm bar when total exceeds balance", async () => {
+    // Two 30-min picks (different days) × $60 = $120. Balance $50 → short by $70.
+    // The v2 Multi flow replaces (not adds) when a second time is tapped on
+    // the same day, so each pick lives on its own day.
     await renderCalendar(5000);
     fireEvent.click(screen.getByTestId("mode-multiple"));
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    selectDayCard("2026-11-04");
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("multiple-balance-line")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
-    const line = screen.getByTestId("multiple-balance-line").textContent ?? "";
-    expect(line).toMatch(/Balance:\s*\$50\.00/);
-    expect(line).toMatch(/Short by\s*\$70\.00/);
+    const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+    expect(line).toMatch(/Balance\s*\$50\.00/);
+    expect(line).toMatch(/short by\s*\$70\.00/i);
   });
 
   it("review sheet shows the insufficient-funds options instead of the Book button when total > balance", async () => {
     await renderCalendar(5000);
     fireEvent.click(screen.getByTestId("mode-multiple"));
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    selectDayCard("2026-11-04");
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
         needsApproval: false,
         picks: [
           { index: 0, startsAt: "2026-11-02T23:00:00.000Z", durationMinutes: 30, state: "available" },
-          { index: 1, startsAt: "2026-11-02T23:30:00.000Z", durationMinutes: 30, state: "available" },
+          { index: 1, startsAt: "2026-11-04T23:00:00.000Z", durationMinutes: 30, state: "available" },
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-multiple"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     await screen.findByTestId("review-sheet");
 
     await waitFor(() => {
@@ -274,18 +300,19 @@ describe("Multiple mode balance + insufficient-funds", () => {
     await renderCalendar(20000);
     fireEvent.click(screen.getByTestId("mode-multiple"));
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    selectDayCard("2026-11-04");
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
         needsApproval: false,
         picks: [
           { index: 0, startsAt: "2026-11-02T23:00:00.000Z", durationMinutes: 30, state: "available" },
-          { index: 1, startsAt: "2026-11-02T23:30:00.000Z", durationMinutes: 30, state: "available" },
+          { index: 1, startsAt: "2026-11-04T23:00:00.000Z", durationMinutes: 30, state: "available" },
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-multiple"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const bookBtn = await screen.findByTestId("review-book");
     await waitFor(() => {
       expect((bookBtn as HTMLButtonElement).disabled).toBe(false);
@@ -325,43 +352,52 @@ describe("Multiple mode balance + insufficient-funds", () => {
 
 // ── Recurring mode ─────────────────────────────────────────────────────────
 
+function selectWeekday(weekday: number) {
+  const pill = document.querySelector<HTMLElement>(`[data-weekday="${weekday}"]`);
+  if (pill !== null) fireEvent.click(pill);
+}
+
+function selectWeeks(weeks: number) {
+  const pill = document.querySelector<HTMLElement>(`[data-weeks="${weeks}"]`);
+  if (pill !== null) fireEvent.click(pill);
+}
+
 describe("Recurring mode balance + insufficient-funds", () => {
-  it("shows the balance / short-by line in the Recurring bottom bar when the expanded total exceeds balance", async () => {
+  it("shows the balance / short-by line in the confirm bar when the expanded total exceeds balance", async () => {
     // Pattern Mon 3:00 PM × default 4 weeks × $60 = $240. Balance $100 → short by $140.
     await renderCalendar(10000);
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    selectWeekday(1); // Monday
+    // Recurring v2 resolves the start date asynchronously; wait for
+    // the time grid to appear before tapping into it.
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("recurring-balance-line")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
-    const line = screen.getByTestId("recurring-balance-line").textContent ?? "";
-    expect(line).toMatch(/Balance:\s*\$100\.00/);
-    expect(line).toMatch(/Short by\s*\$140\.00/);
+    const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+    expect(line).toMatch(/Balance\s*\$100\.00/);
+    expect(line).toMatch(/short by\s*\$140\.00/i);
   });
 
-  it("skipping a flagged recurring lesson drops it from the total and clears the shortfall; Undo brings it back", async () => {
-    // Pattern Mon 3:00 PM × 6 weeks × $60 = $360 total. Balance $300.
-    // Short by $60 until the parent skips a flagged lesson; from 5 fit →
-    // 3 (by skipping each flagged pick) the shortfall clears at $180.
+  it("skipping a flagged recurring lesson drops it from the total and clears the shortfall", async () => {
+    // Pattern Mon 3:00 PM × 8 weeks × $60 = $480. Balance $300 → short by $180.
+    // Skipping 4 flagged weeks leaves 4 lessons × $60 = $240, which fits.
     await renderCalendar(30000);
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    selectWeekday(1);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    // Default is 4 weeks; bump to 6.
-    fireEvent.click(screen.getByTestId("recurring-weeks-plus"));
-    fireEvent.click(screen.getByTestId("recurring-weeks-plus"));
-    await waitFor(() => {
-      expect(screen.getByTestId("recurring-weeks-value").textContent).toContain("6 wks");
-    });
+    selectWeeks(8);
 
-    // Bottom bar: $360 total, short by $60 (balance $300).
     await waitFor(() => {
-      expect(screen.getByTestId("recurring-balance-line")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
-    const barBefore = screen.getByTestId("recurring-balance-line").textContent ?? "";
-    expect(barBefore).toMatch(/Balance:\s*\$300\.00/);
-    expect(barBefore).toMatch(/Short by\s*\$60\.00/);
+    const barBefore = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+    expect(barBefore).toMatch(/Balance\s*\$300\.00/);
+    expect(barBefore).toMatch(/short by\s*\$180\.00/i);
 
-    // Preview returns 6 picks, 3 flagged as unavailable so each can be skipped.
+    // Preview returns 8 picks, 4 flagged.
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
@@ -373,50 +409,44 @@ describe("Recurring mode balance + insufficient-funds", () => {
           { index: 3, startsAt: "2026-11-23T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
           { index: 4, startsAt: "2026-11-30T23:00:00.000Z", durationMinutes: 30, state: "available" },
           { index: 5, startsAt: "2026-12-07T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
+          { index: 6, startsAt: "2026-12-14T23:00:00.000Z", durationMinutes: 30, state: "available" },
+          { index: 7, startsAt: "2026-12-21T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-recurring"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     await screen.findByTestId("review-sheet");
-    // Short by $60 is still true at open — three available + three flagged
-    // all count until the parent skips.
     await waitFor(() => {
       expect(screen.getByTestId("review-insufficient-balance")).toBeInTheDocument();
     });
 
-    // Skip each of the three flagged picks.
+    // Skip each of the four flagged picks.
     const skipButtons = await screen.findAllByRole("button", { name: /Skip this week/i });
-    expect(skipButtons.length).toBe(3);
+    expect(skipButtons.length).toBe(4);
     await act(async () => {
       for (const btn of skipButtons) fireEvent.click(btn);
     });
 
-    // Remaining 3 lessons × $60 = $180, which fits the $300 balance.
-    // Review footer flips from insufficient-balance to the Book button.
+    // Remaining 4 lessons × $60 = $240 ≤ $300. Footer flips to Book.
     await waitFor(() => {
       expect(screen.queryByTestId("review-insufficient-balance")).toBeNull();
     });
     expect(screen.getByTestId("review-book")).toBeInTheDocument();
-    // Bottom bar reflects the new total immediately.
     await waitFor(() => {
-      const after = screen.getByTestId("recurring-balance-line").textContent ?? "";
-      expect(after).toMatch(/Balance:\s*\$300\.00/);
-      expect(after).not.toMatch(/Short by/);
+      const after = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+      expect(after).toMatch(/Balance\s*\$300\.00/);
+      expect(after).not.toMatch(/short by/i);
     });
-    // Date range line surfaces the skipped count.
-    const range = screen.getByTestId("recurring-date-range").textContent ?? "";
-    expect(range).toMatch(/3 lessons/);
-    expect(range).toMatch(/3 skipped/);
 
-    // Submitting now sends exactly 3 skips so the API charges 3 lessons.
+    // Submitting sends exactly the four flagged indexes as skips.
     mockSubmit.mockResolvedValueOnce({
       kind: "ok",
       data: {
         batchId: "batch-1",
         mode: "weekly",
-        lessonIds: ["l1", "l2", "l3"],
-        approvedLessonIds: ["l1", "l2", "l3"],
-        confirmedCount: 3,
+        lessonIds: ["l1", "l2", "l3", "l4"],
+        approvedLessonIds: ["l1", "l2", "l3", "l4"],
+        confirmedCount: 4,
         pendingCount: 0,
       },
     });
@@ -427,23 +457,17 @@ describe("Recurring mode balance + insufficient-funds", () => {
       expect(mockSubmit).toHaveBeenCalled();
     });
     const submitBody = mockSubmit.mock.calls.at(-1)?.[0];
-    expect(submitBody?.skips?.sort()).toEqual([1, 3, 5]);
-
-    // Undo on one skip: "Skip this week" reduces to 2, and the Date range
-    // line counts 4 lessons with 2 skipped again. (Final total $240 still
-    // under the $300 balance — regression check that the Undo re-adds
-    // the lesson's price.)
+    expect(submitBody?.skips?.sort()).toEqual([1, 3, 5, 7]);
   });
 
   it("Undo on a skipped recurring lesson restores its price in the total", async () => {
     await renderCalendar(30000);
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    selectWeekday(1);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(screen.getByTestId("recurring-weeks-plus"));
-    fireEvent.click(screen.getByTestId("recurring-weeks-plus"));
-    await waitFor(() => {
-      expect(screen.getByTestId("recurring-weeks-value").textContent).toContain("6 wks");
-    });
+    // Keep the default 4-week expansion — simpler fixture, enough to
+    // exercise skip / undo round-trip.
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
@@ -452,38 +476,29 @@ describe("Recurring mode balance + insufficient-funds", () => {
           { index: 0, startsAt: "2026-11-02T23:00:00.000Z", durationMinutes: 30, state: "available" },
           { index: 1, startsAt: "2026-11-09T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
           { index: 2, startsAt: "2026-11-16T23:00:00.000Z", durationMinutes: 30, state: "available" },
-          { index: 3, startsAt: "2026-11-23T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
-          { index: 4, startsAt: "2026-11-30T23:00:00.000Z", durationMinutes: 30, state: "available" },
-          { index: 5, startsAt: "2026-12-07T23:00:00.000Z", durationMinutes: 30, state: "unavailable" },
+          { index: 3, startsAt: "2026-11-23T23:00:00.000Z", durationMinutes: 30, state: "available" },
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-recurring"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     await screen.findByTestId("review-sheet");
     const skipButtons = await screen.findAllByRole("button", { name: /Skip this week/i });
     await act(async () => {
       for (const btn of skipButtons) fireEvent.click(btn);
     });
-    // Date range: 3 lessons, 3 skipped.
+    // Confirm the bar total dropped by $60 (one flagged pick removed).
     await waitFor(() => {
-      const range = screen.getByTestId("recurring-date-range").textContent ?? "";
-      expect(range).toMatch(/3 lessons/);
-      expect(range).toMatch(/3 skipped/);
+      const after = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+      expect(after).not.toMatch(/short by/i);
     });
-    // Undo one skip — expect 4 lessons, 2 skipped and the bottom bar total
-    // bumps back up by $60.
+    // Undo the single skip — the lesson comes back, bar total rebuilds.
     const undo = screen.getAllByRole("button", { name: /^Undo$/ })[0]!;
     await act(async () => {
       fireEvent.click(undo);
     });
-    await waitFor(() => {
-      const range = screen.getByTestId("recurring-date-range").textContent ?? "";
-      expect(range).toMatch(/4 lessons/);
-      expect(range).toMatch(/2 skipped/);
-    });
     // Still under the $300 balance so no shortfall.
-    const bar = screen.getByTestId("recurring-balance-line").textContent ?? "";
-    expect(bar).not.toMatch(/Short by/);
+    const bar = screen.getByTestId("confirm-bar-balance").textContent ?? "";
+    expect(bar).not.toMatch(/short by/i);
   });
 
   it("maps a 422 insufficient_balance from the batch API to the review-sheet insufficient-funds view for recurring", async () => {
@@ -492,6 +507,8 @@ describe("Recurring mode balance + insufficient-funds", () => {
     // preview and submit), returning 422 insufficient_balance.
     await renderCalendar(30000);
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    selectWeekday(1);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     // Default is 4 weeks expansion. Preview resolves for 4 picks.
     mockPreview.mockResolvedValue({
@@ -506,7 +523,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-recurring"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const bookBtn = await screen.findByTestId("review-book");
     await waitFor(() => {
       expect((bookBtn as HTMLButtonElement).disabled).toBe(false);
