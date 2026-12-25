@@ -3,62 +3,45 @@
 import PendingLabel from "@/components/PendingLabel";
 import { formatDollars } from "@/lib/formatDollars";
 
-import {
-  formatSwimmerListShort,
-} from "./helpers";
-
-interface Swimmer {
-  id: string;
-  firstName: string;
-}
-
 interface Props {
-  selectedStartsAt: string | null;
-  tooSoon: boolean;
-  durationMinutes: 30 | 45 | 60;
-  swimmerIds: string[];
-  swimmers: readonly Swimmer[];
-  poolName: string;
+  // Line 1 under the eyebrow — "Timmy and Lily · 45 min".
+  heading: string;
+  // Line 2 under the heading — "Carbajal Home Pool" (single) or an
+  // additional qualifier for multi / recurring. Empty string hides it.
+  subheading: string;
+  // Grey box content: Fraunces date on top, muted time range below.
+  // When blockLabel is empty, the block collapses to the pre-pick
+  // placeholder ("Pick a time", disabled Confirm).
+  blockLabel: string;
+  blockDetail: string;
+  buttonLabel: string;
   needsApproval: boolean;
-  bookingMinAdvanceHours: number | null;
+  hasAnyPick: boolean;
   balanceCents: number | null;
   totalPriceCents: number;
-  onConfirm: () => void;
+  canConfirm: boolean;
   isConfirming: boolean;
+  onConfirm: () => void;
   onAddFunds?: () => void;
 }
 
-const LA_TZ = "America/Los_Angeles";
-
 export default function BookSummaryCard({
-  selectedStartsAt,
-  tooSoon,
-  durationMinutes,
-  swimmerIds,
-  swimmers,
-  poolName,
+  heading,
+  subheading,
+  blockLabel,
+  blockDetail,
+  buttonLabel,
   needsApproval,
-  bookingMinAdvanceHours,
+  hasAnyPick,
   balanceCents,
   totalPriceCents,
-  onConfirm,
+  canConfirm,
   isConfirming,
+  onConfirm,
   onAddFunds,
 }: Props) {
-  const hasSelection = selectedStartsAt !== null && !tooSoon;
-  const hasSwimmers = swimmerIds.length > 0;
-  const confirmEnabled = hasSelection && hasSwimmers && !isConfirming;
-
-  const names = resolveFirstNames(swimmerIds, swimmers);
-  const namesText = formatSwimmerListShort(names);
-  const swimmerLabel =
-    namesText.length > 0
-      ? namesText
-      : hasSwimmers
-        ? `${swimmerIds.length} swimmer${swimmerIds.length === 1 ? "" : "s"}`
-        : "Pick who's swimming";
-
-  const showBalanceLine = balanceCents !== null && hasSelection && hasSwimmers;
+  const confirmEnabled = canConfirm && !isConfirming;
+  const showBalanceLine = balanceCents !== null && hasAnyPick;
   const balanceAfter = showBalanceLine ? (balanceCents ?? 0) - totalPriceCents : null;
   const isShort = showBalanceLine && totalPriceCents > (balanceCents ?? 0);
 
@@ -71,32 +54,33 @@ export default function BookSummaryCard({
       <p className="text-xs font-bold tracking-[0.08em] uppercase text-text-secondary">
         Your lesson
       </p>
-      <p className="mt-3 text-base font-bold text-heading">
-        {swimmerLabel} &middot; {durationMinutes} min
-      </p>
-      <p className="text-sm text-text-secondary">{poolName}</p>
+      <p className="mt-3 text-base font-bold text-heading">{heading}</p>
+      {subheading.length > 0 && (
+        <p className="text-sm text-text-secondary">{subheading}</p>
+      )}
 
       <div className="mt-3.5 p-3.5 rounded-[14px] bg-surface-soft">
-        {hasSelection ? (
+        {blockLabel.length > 0 ? (
           <>
             <p
               className="font-heading text-[20px] text-heading"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
-              {formatDateOnly(selectedStartsAt)}
+              {blockLabel}
             </p>
-            <p
-              className="mt-0.5 text-[15px] text-text"
-              style={{ fontVariantNumeric: "tabular-nums" }}
-            >
-              {formatTimeRange(selectedStartsAt, durationMinutes)}
-            </p>
+            {blockDetail.length > 0 && (
+              <p
+                className="mt-0.5 text-[15px] text-text"
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {blockDetail}
+              </p>
+            )}
           </>
         ) : (
           <>
-            <p className="font-heading text-[20px] text-text-secondary">Pick a time</p>
-            <p className="mt-0.5 text-sm text-text-secondary">
-              {tooSoon ? buildTooSoonLabel(bookingMinAdvanceHours) : "No time picked yet"}
+            <p className="font-heading text-[20px] text-text-secondary">
+              {blockDetail.length > 0 ? blockDetail : "Pick a time"}
             </p>
           </>
         )}
@@ -105,10 +89,7 @@ export default function BookSummaryCard({
       <div className="my-4 flex flex-col gap-2">
         <div className="flex items-baseline justify-between text-[15px]">
           <span className="text-text-secondary">Price</span>
-          <b
-            className="text-heading"
-            style={{ fontVariantNumeric: "tabular-nums" }}
-          >
+          <b className="text-heading" style={{ fontVariantNumeric: "tabular-nums" }}>
             {formatDollars(totalPriceCents)}
           </b>
         </div>
@@ -133,7 +114,7 @@ export default function BookSummaryCard({
             Add funds
           </button>
         )}
-        {needsApproval && hasSelection && (
+        {needsApproval && hasAnyPick && (
           <p className="text-xs text-text-secondary">Jason will confirm this one.</p>
         )}
       </div>
@@ -155,56 +136,10 @@ export default function BookSummaryCard({
       >
         <PendingLabel
           isPending={isConfirming}
-          label="Confirm booking"
+          label={buttonLabel}
           pendingLabel={"Booking\u2026"}
         />
       </button>
     </aside>
   );
-}
-
-function resolveFirstNames(
-  swimmerIds: string[],
-  swimmers: readonly Swimmer[] | undefined,
-): string[] {
-  if (swimmers === undefined || swimmerIds.length === 0) return [];
-  const byId = new Map(swimmers.map((swimmer) => [swimmer.id, swimmer.firstName]));
-  return swimmerIds
-    .map((id) => byId.get(id))
-    .filter((name): name is string => typeof name === "string" && name.length > 0);
-}
-
-function formatDateOnly(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: LA_TZ,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(iso));
-}
-
-function formatTimeRange(iso: string, durationMinutes: number): string {
-  const start = new Date(iso);
-  const end = new Date(start.getTime() + durationMinutes * 60_000);
-  const fmt = (date: Date) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: LA_TZ,
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }).format(date);
-  const startStr = fmt(start);
-  const endStr = fmt(end);
-  const startMeridiem = startStr.slice(-2);
-  const endMeridiem = endStr.slice(-2);
-  if (startMeridiem === endMeridiem) {
-    return `${startStr.slice(0, -3)} to ${endStr}`;
-  }
-  return `${startStr} to ${endStr}`;
-}
-
-function buildTooSoonLabel(bookingMinAdvanceHours: number | null): string {
-  if (bookingMinAdvanceHours === null) return "Too close to the lesson";
-  const unit = bookingMinAdvanceHours === 1 ? "hour" : "hours";
-  return `Less than ${bookingMinAdvanceHours} ${unit} away`;
 }

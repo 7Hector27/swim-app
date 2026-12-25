@@ -5,87 +5,46 @@ import { useEffect, useRef, useState } from "react";
 import PendingLabel from "@/components/PendingLabel";
 import { formatDollars } from "@/lib/formatDollars";
 
-import {
-  formatSlotRangeWithDate,
-  formatSwimmerListShort,
-} from "./helpers";
-
-interface Swimmer {
-  id: string;
-  firstName: string;
-}
-
 interface Props {
-  selectedStartsAt: string | null;
-  tooSoon: boolean;
-  durationMinutes: 30 | 45 | 60;
-  swimmerIds: string[];
-  swimmers?: readonly Swimmer[];
+  // Display strings assembled by the caller — the bar only lays them out.
+  // Single: "Fri, Dec 25 · 4:30 to 5:15 PM" / "Pick a time"
+  // Multi:  "3 lessons · Dec 25, 29, 30" / "Pick dates"
+  // Recurring: "Tuesdays · 4:30 PM · 3 lessons"
+  title: string;
+  subtitle: string;
+  buttonLabel: string;
   needsApproval: boolean;
-  bookingMinAdvanceHours: number | null;
+  // True once the parent has made at least one pick — drives the slide-up
+  // on first pick and the balance line visibility.
+  hasAnyPick: boolean;
   balanceCents: number | null;
   totalPriceCents: number;
-  onConfirm: () => void;
+  canConfirm: boolean;
   isConfirming: boolean;
+  onConfirm: () => void;
   onAddFunds?: () => void;
 }
 
-const TITLE_BASE = "text-[15px] font-bold text-heading";
-
 export default function BookConfirmBar({
-  selectedStartsAt,
-  tooSoon,
-  durationMinutes,
-  swimmerIds,
-  swimmers,
+  title,
+  subtitle,
+  buttonLabel,
   needsApproval,
-  bookingMinAdvanceHours,
+  hasAnyPick,
   balanceCents,
   totalPriceCents,
-  onConfirm,
+  canConfirm,
   isConfirming,
+  onConfirm,
   onAddFunds,
 }: Props) {
-  const hasSelection = selectedStartsAt !== null && !tooSoon;
-  const hasSwimmers = swimmerIds.length > 0;
-  const confirmEnabled = hasSelection && hasSwimmers && !isConfirming;
-
-  const slideIn = useFirstPickSlide(hasSelection);
-
-  const names = resolveFirstNames(swimmerIds, swimmers);
-  const namesText = formatSwimmerListShort(names);
-  const swimmerLabel =
-    namesText.length > 0
-      ? namesText
-      : hasSwimmers
-        ? `${swimmerIds.length} swimmer${swimmerIds.length === 1 ? "" : "s"}`
-        : "";
-
-  const title = hasSelection
-    ? formatSlotRangeWithDate(selectedStartsAt, durationMinutes).split(" \u00b7 ")
-        .slice(0, 2)
-        .join(" \u00b7 ")
-    : tooSoon
-      ? buildTooSoonLabel(bookingMinAdvanceHours)
-      : "Pick a time";
-
-  const subtitle = (() => {
-    const parts: string[] = [];
-    if (swimmerLabel.length > 0) parts.push(swimmerLabel);
-    parts.push(`${durationMinutes} min`);
-    if (hasSelection && hasSwimmers) {
-      parts.push(formatDollars(totalPriceCents));
-    } else if (!hasSelection && hasSwimmers) {
-      parts.push(formatDollars(totalPriceCents));
-    }
-    return parts.join(" \u00b7 ");
-  })();
-
-  const showBalanceLine = balanceCents !== null && hasSelection && hasSwimmers;
+  const slideIn = useFirstPickSlide(hasAnyPick);
+  const showBalanceLine = balanceCents !== null && hasAnyPick;
   const isShort = showBalanceLine && totalPriceCents > (balanceCents ?? 0);
   const balanceAfter = showBalanceLine
     ? (balanceCents ?? 0) - totalPriceCents
     : null;
+  const confirmEnabled = canConfirm && !isConfirming;
 
   return (
     <div
@@ -102,7 +61,7 @@ export default function BookConfirmBar({
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p
-              className={TITLE_BASE}
+              className="text-[15px] font-bold text-heading"
               data-testid="confirm-bar-title"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
@@ -114,10 +73,7 @@ export default function BookConfirmBar({
                 data-testid="confirm-bar-subtitle"
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
-                <span className="text-heading font-semibold">
-                  {splitSubtitle(subtitle).lead}
-                </span>
-                {splitSubtitle(subtitle).tail}
+                {subtitle}
               </p>
             )}
             {showBalanceLine && (
@@ -149,7 +105,7 @@ export default function BookConfirmBar({
                 )}
               </p>
             )}
-            {needsApproval && hasSelection && (
+            {needsApproval && hasAnyPick && (
               <p className="text-xs text-text-secondary mt-0.5">
                 Jason will confirm this one.
               </p>
@@ -173,7 +129,7 @@ export default function BookConfirmBar({
           >
             <PendingLabel
               isPending={isConfirming}
-              label="Confirm"
+              label={buttonLabel}
               pendingLabel={"Booking\u2026"}
             />
           </button>
@@ -183,56 +139,26 @@ export default function BookConfirmBar({
   );
 }
 
-// Slide the bar up from offscreen the first time a slot gets picked.
-// A session-scoped ref holds the one-shot state. After the first pick,
-// subsequent re-renders keep the bar in place.
-function useFirstPickSlide(hasSelection: boolean): boolean {
+// Slide the bar up from offscreen the first time a pick lands. A session-
+// scoped ref holds the one-shot state; subsequent re-renders keep the bar
+// in place. When there's no pick yet (fresh page load), the bar sits in
+// place too so the "Pick a time" guidance isn't offscreen.
+function useFirstPickSlide(hasAnyPick: boolean): boolean {
   const triggeredRef = useRef(false);
   const [slideIn, setSlideIn] = useState(false);
 
   useEffect(() => {
-    if (!hasSelection) return;
+    if (!hasAnyPick) return;
     if (triggeredRef.current) {
       setSlideIn(true);
       return;
     }
     triggeredRef.current = true;
-    // Start off-screen, then animate in on the next frame.
     setSlideIn(false);
     const raf = requestAnimationFrame(() => setSlideIn(true));
     return () => cancelAnimationFrame(raf);
-  }, [hasSelection]);
+  }, [hasAnyPick]);
 
-  // When there's no selection yet (fresh page load), keep the bar visible
-  // in place so the "Pick a time" guidance line is never offscreen; the
-  // slide-up only fires once a real pick happens.
-  if (!hasSelection && !triggeredRef.current) return true;
+  if (!hasAnyPick && !triggeredRef.current) return true;
   return slideIn;
-}
-
-function resolveFirstNames(
-  swimmerIds: string[],
-  swimmers: readonly Swimmer[] | undefined,
-): string[] {
-  if (swimmers === undefined || swimmerIds.length === 0) return [];
-  const byId = new Map(swimmers.map((swimmer) => [swimmer.id, swimmer.firstName]));
-  return swimmerIds
-    .map((id) => byId.get(id))
-    .filter((name): name is string => typeof name === "string" && name.length > 0);
-}
-
-function buildTooSoonLabel(bookingMinAdvanceHours: number | null): string {
-  if (bookingMinAdvanceHours === null) return "Too close to the lesson";
-  const unit = bookingMinAdvanceHours === 1 ? "hour" : "hours";
-  return `Less than ${bookingMinAdvanceHours} ${unit} away`;
-}
-
-// Styling split: the swimmer-name cluster reads prominent (text-heading),
-// the duration and price read muted. Builds the subtitle as a two-part
-// string so the layout doesn't need separate props.
-function splitSubtitle(subtitle: string): { lead: string; tail: string } {
-  const separator = " \u00b7 ";
-  const idx = subtitle.indexOf(separator);
-  if (idx === -1) return { lead: subtitle, tail: "" };
-  return { lead: subtitle.slice(0, idx), tail: subtitle.slice(idx) };
 }
