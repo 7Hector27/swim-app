@@ -368,7 +368,69 @@ describe("GET /swimmers/:id/score-history (parent)", () => {
       recentChanges: [],
       milestones: [],
       measurements: [],
+      // Overview headline hides itself when seasonSummary is null — this is
+      // the signal "no evaluations ever, don't render the lead block."
+      seasonSummary: null,
     });
+  });
+
+  it("seasonSummary reports a current-season count when a swimmer has a recent evaluation", async () => {
+    await clearSwimmerSessions();
+    // Use a date one week in the past (in UTC terms) so the rating
+    // definitely falls inside the current school year regardless of when
+    // the test runs. seedRating accepts any `.date()` string.
+    const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const sessionDate = oneWeekAgo.toISOString().slice(0, 10);
+    await seedRating({
+      grade: 3,
+      sessionDate,
+      ratedAt: oneWeekAgo.toISOString(),
+    });
+
+    const res = await request(app)
+      .get(`/swimmers/${swimmerId}/score-history`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.seasonSummary).not.toBeNull();
+    const summary = res.body.seasonSummary as {
+      startDate: string;
+      startDateLabel: string;
+      skillsMovedUpCount: number;
+    };
+    // One skill rated this season from an empty baseline = one "moved up."
+    expect(summary.skillsMovedUpCount).toBe(1);
+    expect(summary.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(summary.startDateLabel).toMatch(
+      /^(January|February|March|April|May|June|July|August|September|October|November|December)$/,
+    );
+  });
+
+  it("seasonSummary reports zero skills moved up when every session predates this school year", async () => {
+    await clearSwimmerSessions();
+    // Two sessions well in the past. 2022-01-15 is comfortably before any
+    // plausible current-school-year Sept 1 no matter when this test runs.
+    // Same grade on both so there's no delta within the baseline either —
+    // baseline (last date before school-year start) and current (latest)
+    // both land on `2022-01-15`'s state.
+    await seedRating({
+      grade: 3,
+      sessionDate: "2022-01-15",
+      ratedAt: "2022-01-15T10:00:00.000Z",
+    });
+
+    const res = await request(app)
+      .get(`/swimmers/${swimmerId}/score-history`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.seasonSummary).not.toBeNull();
+    const summary = res.body.seasonSummary as {
+      startDate: string;
+      skillsMovedUpCount: number;
+    };
+    expect(summary.skillsMovedUpCount).toBe(0);
+    // The start date must be the school-year boundary, not the stale
+    // session date, so the Overview headline says "since September."
+    expect(summary.startDate.endsWith("-09-01")).toBe(true);
   });
 
   it("owner gets 200 and viewer (household member) gets 200; other household gets 404", async () => {
