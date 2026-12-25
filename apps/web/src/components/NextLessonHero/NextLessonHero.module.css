@@ -67,10 +67,24 @@
 }
 
 :global(:root[data-theme="dark"]) .card {
+  /* Dark gradient stops derived from tokens (ADR 046). Top-left mixes the
+     section color with 28% accent for a bluer-navy highlight; middle is
+     pure --color-section; bottom-right deepens the navy by mixing in
+     22% black. The radial-gradient highlight uses the accent color at
+     30% alpha so it stays in sync with any future accent tweak. */
   background:
-    radial-gradient(circle at 100% 0%, rgba(80, 110, 255, 0.3), rgba(26, 68, 232, 0) 55%),
-    linear-gradient(160deg, #2E3C94 0%, #1F2864 50%, #171E48 100%);
-  box-shadow: 0 0 0 1px rgba(140, 160, 255, 0.22);
+    radial-gradient(
+      circle at 100% 0%,
+      color-mix(in oklab, var(--color-accent) 30%, transparent),
+      transparent 55%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in oklab, var(--color-section) 72%, var(--color-accent)) 0%,
+      var(--color-section) 50%,
+      color-mix(in oklab, var(--color-section) 78%, black) 100%
+    );
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent);
 }
 
 .glow {
@@ -85,8 +99,8 @@
 :global(:root[data-theme="dark"]) .glow {
   background: radial-gradient(
     circle at 72% 28%,
-    rgba(80, 110, 255, 0.24),
-    rgba(80, 110, 255, 0) 36%
+    color-mix(in oklab, var(--color-accent) 24%, transparent),
+    transparent 36%
   );
 }
 

@@ -33,7 +33,7 @@ export default function ReturningFamilyHero({ featured }: Props) {
             <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-wider">
               KEEP IT GOING
             </span>
-            <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-[#DCE3FF] text-[#121735] text-xs font-bold">
+            <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-hero-chip-background text-hero-chip-text text-xs font-bold">
               Last lesson {shortDate}
             </span>
           </div>
@@ -44,14 +44,14 @@ export default function ReturningFamilyHero({ featured }: Props) {
             {headline}
           </p>
           <p
-            className={`mt-2 text-base text-[#DDE8FF] leading-relaxed max-w-[440px] ${styles.item}`}
+            className={`mt-2 text-base text-hero-text-secondary leading-relaxed max-w-[440px] ${styles.item}`}
           >
             {renderBody(body, featured.nextSkillName)}
           </p>
 
           {featured.skillsRated && (
             <div
-              className={`mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#EAF1FF] ${styles.item}`}
+              className={`mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-hero-text-body ${styles.item}`}
             >
               <span className="inline-flex items-center gap-2 font-semibold">
                 <CheckIcon />
@@ -66,7 +66,7 @@ export default function ReturningFamilyHero({ featured }: Props) {
         >
           <BookLink
             href={featured.bookHref}
-            className={`flex items-center justify-center h-[46px] px-4.5 rounded-full bg-white text-[#121735] font-bold text-base ${styles.actionButton}`}
+            className={`flex items-center justify-center h-[46px] px-4.5 rounded-full bg-white text-hero-chip-text font-bold text-base ${styles.actionButton}`}
           >
             Book next lesson
           </BookLink>
@@ -116,7 +116,7 @@ function CheckIcon() {
       height="16"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="#9BF0C4"
+      stroke="var(--color-hero-check)"
       strokeWidth="2.6"
       strokeLinecap="round"
       strokeLinejoin="round"
