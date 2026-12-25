@@ -21,6 +21,18 @@ Reference for the `/dashboard/book` redesign. Layout, hierarchy, copy and behavi
 | 09 | Recurring: schedule, summary, bar | `09-recurring-schedule-*` | Preview of each date. Full weeks show "Full, skipped" in the danger color and are not charged. |
 | 10 | Full day picked | `10-full-day-*`, `book-v2-single-full-phone-light` | "Today is fully booked" + "Jump to <next open day>". Bottom bar disabled with "Pick a time". |
 
+## Dark theme (locked in)
+
+Dark mode uses the "bluer navy" palette site-wide: page `#13203D`, section/header `#182A52`, card `#1B2C50`, border `#2F4478`, surface-soft `#243868`, open-day outline `#4C67B8`, icon buttons `#24396E`, muted text `#B2BEDC`, dim text `#7E8EB8`, accent `#7390FF`. Light mode is unchanged. `dark-mode-options.png` shows how it compares to the old near-black theme.
+
+## Swimmer chips
+
+Selected chips use the same ink style as every other selection, for every swimmer (no per-swimmer tints). See `swimmer-chips.html`.
+
+## Times
+
+Every slot shows AM/PM ("4:30 PM"), with the AM/PM at 12px and slightly muted.
+
 ## States shown
 
 - Selected: ink fill (`--color-heading` in light, light fill with dark text in dark). Blue is only for the main button and links.
