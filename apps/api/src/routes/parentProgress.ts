@@ -233,6 +233,10 @@ parentProgressRouter.get(
         ...series,
         points: series.points.map(({ sessionId: _sessionId, ...rest }) => rest),
       })),
+      // Season rollup carries no session ids and no coach-only data, so it
+      // passes through unchanged. The strict parent schema parse below is
+      // still the enforcement boundary.
+      seasonSummary: raw.seasonSummary,
     };
     const body = ParentScoreHistoryResponseSchema.parse(parentFacing);
     req.log.info({ swimmerId, pointCount: body.points.length }, "parent score history fetched");

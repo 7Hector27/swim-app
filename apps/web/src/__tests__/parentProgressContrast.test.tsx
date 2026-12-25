@@ -167,6 +167,7 @@ describe("ParentSwimmerProgressContent — token pair contrast", () => {
       recentChanges: [],
       milestones: [],
       measurements: [],
+      seasonSummary: null,
     };
     render(
       <ParentSwimmerProgressContent

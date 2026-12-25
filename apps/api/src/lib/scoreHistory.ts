@@ -10,6 +10,7 @@ import {
   skillRatings,
   skills,
 } from "../db/schema";
+import { computeSeasonSummary } from "./seasonSummary";
 import {
   calculateStartGrade,
   headPositionOverall,
@@ -766,7 +767,22 @@ export async function computeScoreHistory(
     return seriesA.unit.localeCompare(seriesB.unit);
   });
 
-  return { points, recentChanges, milestones, faultTrends, measurements };
+  // Season rollup for the Overview headline. `options.now` is the same test
+  // anchor the fault-trend window uses; converting here to the LA date
+  // string that currentSeasonStartYear expects keeps the "which season are
+  // we in" boundary in lockstep with the rest of the app. When unset,
+  // computeSeasonSummary falls back to todayLA().
+  const todayLAIso = options.now
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(options.now)
+    : undefined;
+  const seasonSummary = computeSeasonSummary({
+    sortedDates,
+    collapsedByDate,
+    countingSlugs,
+    ...(todayLAIso !== undefined && { todayLAIso }),
+  });
+
+  return { points, recentChanges, milestones, faultTrends, measurements, seasonSummary };
 }
 
 function rowToSkillGrade(row: FullRow): SkillGrade {

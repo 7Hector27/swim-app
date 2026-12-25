@@ -51,6 +51,7 @@ const EMPTY_SCORE_HISTORY: ParentScoreHistoryResponse = {
   recentChanges: [],
   milestones: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 const EMPTY_GOLF: ParentGolfScoreTrendsResponse = { trends: [] };

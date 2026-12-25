@@ -155,6 +155,7 @@ function coachScoreHistory(): ScoreHistoryResponse {
     milestones: [],
     faultTrends: [],
     measurements: [],
+    seasonSummary: null,
   };
 }
 
@@ -274,6 +275,7 @@ function parentScoreHistory(): ParentScoreHistoryResponse {
     recentChanges: [],
     milestones: [],
     measurements: [],
+    seasonSummary: null,
   };
 }
 

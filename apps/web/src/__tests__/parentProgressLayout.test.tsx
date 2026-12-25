@@ -144,6 +144,7 @@ const baseScoreHistory = {
   recentChanges: [],
   milestones: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 // ── Single-tree structure ────────────────────────────────────────────────

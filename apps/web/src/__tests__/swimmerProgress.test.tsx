@@ -54,6 +54,7 @@ const emptyScoreHistory: ScoreHistoryResponse = {
   milestones: [],
   faultTrends: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 // Backfill the progression fields that every ScoreHistoryPoint now carries.
@@ -232,6 +233,7 @@ describe("SwimmerProgressContent — one-evaluation state", () => {
       milestones: [],
       faultTrends: [],
       measurements: [],
+      seasonSummary: null,
     };
     renderPage({ progress, scoreHistory });
     // The hero head-position chart was removed; the page now opens on the
@@ -335,6 +337,7 @@ describe("SwimmerProgressContent — sections", () => {
     milestones: [],
     faultTrends: [],
     measurements: [],
+    seasonSummary: null,
   };
   const golfScore: GolfScoreTrendsResponse = {
     trends: [
@@ -575,6 +578,7 @@ describe("SwimmerProgressContent — Edit affordances (ADR 032)", () => {
     milestones: [],
     faultTrends: [],
     measurements: [],
+    seasonSummary: null,
   };
 
   it("edit list marks edited points with 'Edited (was N)'", () => {
@@ -649,6 +653,7 @@ describe("SwimmerProgressContent — GroupStandings row", () => {
     milestones: [],
     faultTrends: [],
     measurements: [],
+    seasonSummary: null,
   };
 
   it("renders a 'Where <First name> stands' section next to Snapshot, with a lane per screen group", () => {
@@ -727,6 +732,7 @@ describe("SwimmerProgressContent — Golf empty state", () => {
     milestones: [],
     faultTrends: [],
     measurements: [],
+    seasonSummary: null,
   };
 
   it("shows 'No golf scores yet.' under the heading/caption when trends[] is empty", () => {

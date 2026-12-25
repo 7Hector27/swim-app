@@ -47,6 +47,7 @@ const emptyScoreHistory: ParentScoreHistoryResponse = {
   recentChanges: [],
   milestones: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 describe("ParentSwimmerProgressContent", () => {
@@ -348,6 +349,7 @@ describe("ParentSwimmerProgressContent — charts", () => {
       recentChanges: [],
       milestones: [],
       measurements: [],
+      seasonSummary: null,
     };
   }
 

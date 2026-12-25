@@ -941,6 +941,7 @@ export type {
   ScoreHistoryFaultTrend,
   ScoreHistoryMeasurementPoint,
   ScoreHistoryMeasurementSeries,
+  SeasonSummary,
   ScoreHistoryResponse,
   ParentScoreHistoryResponse,
   GetSessionRating,

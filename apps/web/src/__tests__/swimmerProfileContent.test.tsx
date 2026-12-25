@@ -79,6 +79,7 @@ const emptyScoreHistory: ParentScoreHistoryResponse = {
   recentChanges: [],
   milestones: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 function render_(
@@ -271,6 +272,7 @@ describe("SwimmerProfileContent — Progress card", () => {
     recentChanges: [],
     milestones: [],
     measurements: [],
+    seasonSummary: null,
   };
 
   it("renders the title, radar, and View progress button when evaluations exist", () => {

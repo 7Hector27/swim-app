@@ -113,6 +113,7 @@ const scoreHistory: ParentScoreHistoryResponse = {
   recentChanges: [],
   milestones: [],
   measurements: [],
+  seasonSummary: null,
 };
 
 const progress: ParentSwimmerProgressResponse = {
