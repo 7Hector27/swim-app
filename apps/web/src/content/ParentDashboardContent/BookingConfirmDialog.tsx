@@ -175,7 +175,7 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
           </div>
         )}
 
-        {hasDetails && (
+        {hasDetails && isConfirmed && (
           <a
             href={`/api/lessons/${lesson.id}/calendar.ics`}
             className="inline-flex items-center justify-center gap-2 rounded-button border border-divider-section text-text-on-section font-semibold text-sm px-5 h-11 transition-colors duration-150 hover:border-text-secondary-on-section"
@@ -183,6 +183,14 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
             <CalendarIcon />
             Add to calendar
           </a>
+        )}
+        {hasDetails && !isConfirmed && !isRescheduled && (
+          <p
+            data-testid="booking-confirm-pending-calendar-note"
+            className="text-xs text-text-secondary-on-section"
+          >
+            You will get a calendar invite by email once Jason confirms.
+          </p>
         )}
 
         <div className="flex gap-3 justify-end">

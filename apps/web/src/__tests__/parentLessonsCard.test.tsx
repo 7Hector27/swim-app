@@ -1,0 +1,367 @@
+// Render-level coverage for the redesigned parent Lessons page: the
+// pending "Waiting for Jason" tag, hidden Calendar button on pending
+// next-lesson, recurring "Every <weekday>" tag, and the removal of the
+// old MULTI-BOOKING / WEEKLY / HOME POOL badges.
+
+import { vi, describe, it, expect, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+import type { UpcomingLesson } from "@swim-app/shared";
+
+process.env["NEXT_PUBLIC_API_URL"] = "http://localhost:3001";
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+const { mockSearchParams, mockRouterReplace } = vi.hoisted(() => ({
+  mockSearchParams: new URLSearchParams(),
+  mockRouterReplace: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockRouterReplace, push: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => mockSearchParams,
+}));
+
+import ParentLessonsContent from "../content/ParentLessonsContent/ParentLessonsContent";
+
+const NOW_ISO = "2026-10-26T17:00:00.000Z"; // Mon Oct 26 10:00 AM PDT
+
+function makeLesson(overrides: Partial<UpcomingLesson> & Pick<UpcomingLesson, "id" | "startsAt">): UpcomingLesson {
+  return {
+    locationId: "loc-A",
+    locationName: "Aldo House Pool",
+    durationMinutes: 30,
+    type: "private",
+    status: "approved",
+    swimmers: [{ swimmerId: "sw-1", firstName: "Aldito", lastName: "R" }],
+    expiresAt: null,
+    approvedAt: null,
+    declinedAt: null,
+    declineReason: null,
+    movedAt: null,
+    previousStartsAt: null,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    batchId: null,
+    batchMode: null,
+    locationAddress: "13490 Jamboree Rd",
+    locationCity: "Irvine",
+    locationState: "CA",
+    locationZip: "92602",
+    isHomePool: false,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("Next-lesson card", () => {
+  it("renders 'Waiting for Jason' when the next lesson is pending AND hides the Calendar action", () => {
+    const pending = makeLesson({
+      id: "p-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      status: "pending",
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[pending]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByLabelText("Next lesson")).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for Jason/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Calendar/ })).toBeNull();
+    // Directions and Reschedule remain available on a pending next-lesson.
+    expect(screen.getByRole("link", { name: /Directions/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
+  });
+
+  it("renders 'Confirmed' and the Calendar action when the next lesson is approved", () => {
+    const approved = makeLesson({
+      id: "a-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      status: "approved",
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+    const calendarLink = screen.getByRole("link", { name: /Calendar/ });
+    expect(calendarLink).toHaveAttribute("href", "/api/lessons/a-1/calendar.ics");
+  });
+
+  it("renders a back-to-back time range and 'N lessons back to back' when chained", () => {
+    const swimmer = { swimmerId: "sw-1", firstName: "Aldito", lastName: "R" };
+    const chain = [
+      makeLesson({ id: "l1", startsAt: "2026-10-26T16:00:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "l2", startsAt: "2026-10-26T16:30:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "l3", startsAt: "2026-10-26T17:00:00-07:00", swimmers: [swimmer] }),
+    ];
+    render(
+      <ParentLessonsContent
+        initialLessons={chain}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByText(/3 lessons back to back/)).toBeInTheDocument();
+    // The anchor starts at 4 PM PDT; the chain ends at 5:30 PM PDT.
+    expect(screen.getByText(/4:00 PM to 5:30 PM/)).toBeInTheDocument();
+  });
+
+  it("builds a Google Maps Directions link from the next lesson's address", () => {
+    const approved = makeLesson({
+      id: "a-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const directions = screen.getByRole("link", { name: /Directions/ });
+    expect(directions).toHaveAttribute(
+      "href",
+      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+        "13490 Jamboree Rd, Irvine, CA 92602",
+      )}`,
+    );
+    expect(directions).toHaveAttribute("target", "_blank");
+    expect(directions).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("hides the Directions action when the next lesson is at the household's home pool", () => {
+    const homeApproved = makeLesson({
+      id: "h-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      isHomePool: true,
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[homeApproved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /Directions/ })).toBeNull();
+  });
+});
+
+describe("Lesson row — tags and removed badges", () => {
+  it("shows 'Waiting for Jason' only on the pending lesson row in the group list", () => {
+    // Two lessons: next-lesson card consumes the earlier one, the row
+    // renders the later pending one.
+    const next = makeLesson({ id: "next", startsAt: "2026-10-27T17:00:00-07:00", status: "approved" });
+    const row = makeLesson({ id: "row", startsAt: "2026-10-30T17:00:00-07:00", status: "pending" });
+    render(
+      <ParentLessonsContent
+        initialLessons={[next, row]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    // The pending row should carry the Waiting tag; the confirmed next-lesson
+    // card renders the "Confirmed" status line instead.
+    const tags = screen.getAllByText(/Waiting for Jason/);
+    expect(tags.length).toBe(1);
+  });
+
+  it("renders the 'Every <weekday>' recurring label for weekly-batch siblings", () => {
+    const first = makeLesson({
+      id: "r1",
+      startsAt: "2026-10-27T17:00:00-07:00", // Tuesday
+      status: "approved",
+      batchId: "b1",
+      batchMode: "weekly",
+    });
+    const sibling = makeLesson({
+      id: "r2",
+      startsAt: "2026-11-03T17:00:00-07:00", // next Tuesday
+      status: "approved",
+      batchId: "b1",
+      batchMode: "weekly",
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[first, sibling]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    // The first lesson is picked as the next-lesson card (no tag there).
+    // The sibling renders in the list and should show "Every Tuesday".
+    expect(screen.getByText(/Every Tuesday/)).toBeInTheDocument();
+  });
+
+  it("does not render any of the retired MULTI-BOOKING / WEEKLY / HOME POOL badges", () => {
+    const next = makeLesson({ id: "n1", startsAt: "2026-10-27T17:00:00-07:00", status: "approved" });
+    const batchMulti = makeLesson({
+      id: "m1",
+      startsAt: "2026-10-30T17:00:00-07:00",
+      status: "approved",
+      batchId: "b-multi",
+      batchMode: "manual",
+    });
+    const homePool = makeLesson({
+      id: "h1",
+      startsAt: "2026-11-06T17:00:00-07:00",
+      status: "approved",
+      isHomePool: true,
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[next, batchMulti, homePool]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.queryByText(/MULTI[\s-]?BOOKING/i)).toBeNull();
+    expect(screen.queryByText(/^WEEKLY$/i)).toBeNull();
+    expect(screen.queryByText(/^HOME POOL$/i)).toBeNull();
+    expect(screen.queryByText(/^Home pool$/i)).toBeNull();
+  });
+});
+
+describe("Groups and page chrome", () => {
+  it("renders the H1 and the '<n> upcoming' subtitle counting all lessons", () => {
+    const lessons = [
+      makeLesson({ id: "l1", startsAt: "2026-10-27T17:00:00-07:00" }),
+      makeLesson({ id: "l2", startsAt: "2026-11-03T17:00:00-07:00" }),
+      makeLesson({ id: "l3", startsAt: "2026-11-10T17:00:00-07:00" }),
+    ];
+    render(
+      <ParentLessonsContent
+        initialLessons={lessons}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: /^Lessons$/ })).toBeInTheDocument();
+    expect(screen.getByText(/3 upcoming/)).toBeInTheDocument();
+  });
+
+  it("subtracts the next-lesson chain from group counts in the headings", () => {
+    const swimmer = { swimmerId: "sw-1", firstName: "Aldito", lastName: "R" };
+    // Three back-to-back lessons form the next-lesson card. Two more on
+    // Friday land in "This week" — the heading should read "2 more lessons",
+    // not 5.
+    const lessons = [
+      makeLesson({ id: "c1", startsAt: "2026-10-26T16:00:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "c2", startsAt: "2026-10-26T16:30:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "c3", startsAt: "2026-10-26T17:00:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "x1", startsAt: "2026-10-30T16:00:00-07:00", swimmers: [swimmer] }),
+      makeLesson({ id: "x2", startsAt: "2026-10-30T17:00:00-07:00", swimmers: [swimmer] }),
+    ];
+    render(
+      <ParentLessonsContent
+        initialLessons={lessons}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: /^This week$/ })).toBeInTheDocument();
+    expect(screen.getByText(/2 more lessons/)).toBeInTheDocument();
+  });
+
+  it("gives the first visible group heading no top margin, even when a next-lesson card exists and 'This week' is empty", () => {
+    // Anchor on today (consumes nothing else), then two lessons that both
+    // land in next-week in LA — no 'This week' group should be produced.
+    const anchor = makeLesson({ id: "anchor", startsAt: "2026-10-27T17:00:00-07:00" });
+    const nextWeekA = makeLesson({ id: "nw-a", startsAt: "2026-11-03T17:00:00-07:00" });
+    const nextWeekB = makeLesson({ id: "nw-b", startsAt: "2026-11-05T17:00:00-07:00" });
+    const { container } = render(
+      <ParentLessonsContent
+        initialLessons={[anchor, nextWeekA, nextWeekB]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const nextWeekSection = container.querySelector('[data-group-key="next-week"]');
+    expect(nextWeekSection).not.toBeNull();
+    // First visible group should be flush — no "mt-6" / "mt-8" top margin,
+    // so on desktop its heading lines up with the next-lesson card to its
+    // left in the grid.
+    const className = nextWeekSection?.className ?? "";
+    expect(className).toContain("mt-0");
+    expect(className).not.toMatch(/\bmt-6\b/);
+    expect(className).not.toMatch(/\bmt-8\b/);
+  });
+
+  it("still separates subsequent groups with a top margin", () => {
+    // Three lessons: the first is picked as the next-lesson, the second
+    // stays in "This week" (first visible group, expected mt-0), the
+    // third lands in November (second visible group, expected mt-6).
+    const anchor = makeLesson({ id: "a", startsAt: "2026-10-27T17:00:00-07:00" }); // this week
+    const extraThisWeek = makeLesson({ id: "x", startsAt: "2026-10-30T17:00:00-07:00" }); // this week
+    const monthLesson = makeLesson({ id: "m", startsAt: "2026-11-10T17:00:00-07:00" }); // November
+    const { container } = render(
+      <ParentLessonsContent
+        initialLessons={[anchor, extraThisWeek, monthLesson]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const thisWeekSection = container.querySelector('[data-group-key="this-week"]');
+    const novSection = container.querySelector('[data-group-key="2026-11"]');
+    expect(thisWeekSection?.className).toContain("mt-0");
+    expect(novSection?.className).toMatch(/\bmt-6\b/);
+  });
+
+  it("renders 'Tap any lesson to reschedule or cancel.' below the upcoming list", () => {
+    const next = makeLesson({ id: "l1", startsAt: "2026-10-27T17:00:00-07:00" });
+    render(
+      <ParentLessonsContent
+        initialLessons={[next]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(screen.getByText(/Tap any lesson to reschedule or cancel\./)).toBeInTheDocument();
+  });
+});

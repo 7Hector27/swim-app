@@ -1,0 +1,147 @@
+/* Parent progress picker: hero stagger + card entrance + rope fill.
+   Reused shape mirrors the NextLessonHero recipe (fade + 8px rise,
+   240ms, --ease-out, once on mount). Keyframes are duplicated locally
+   because PostCSS modules hashes keyframe names inside each module —
+   same curve + duration keeps the two heroes feeling identical.
+
+   Only transform / opacity animate. Reduced motion drops every stagger,
+   every rope fill and the press transition. */
+
+@keyframes pgRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pgBubbleRise {
+  0% {
+    transform: translateY(12px) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-28px) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes pgRopeFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Hero band text: tag, title, subtitle stagger 40ms apart starting at
+   0ms. Cards begin after the hero text has settled so they don't
+   compete for attention. */
+.heroItem {
+  opacity: 0;
+  animation: pgRise 240ms var(--ease-out) both;
+}
+.heroItem:nth-child(1) {
+  animation-delay: 0ms;
+}
+.heroItem:nth-child(2) {
+  animation-delay: 40ms;
+}
+.heroItem:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.bubble {
+  animation: pgBubbleRise 7s ease-in-out infinite;
+}
+
+/* Swimmer-card entrance. 160ms base delay puts the first card just
+   after the subtitle's 80ms + 240ms duration finishes building. 40ms
+   stagger between cards per animate skill's 30–80ms band. */
+.card {
+  opacity: 0;
+  animation: pgRise 240ms var(--ease-out) both;
+  transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.card:nth-child(1) {
+  animation-delay: 160ms;
+}
+.card:nth-child(2) {
+  animation-delay: 200ms;
+}
+.card:nth-child(3) {
+  animation-delay: 240ms;
+}
+.card:nth-child(4) {
+  animation-delay: 280ms;
+}
+.card:nth-child(5) {
+  animation-delay: 320ms;
+}
+.card:nth-child(6) {
+  animation-delay: 360ms;
+}
+
+.card:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    border-color: var(--color-accent);
+  }
+  .card:hover .chevron {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+}
+
+.chevron {
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+/* Rope segments fill in left-to-right after the card entrance has
+   finished. Total draw is ~300ms, split across whichever filled
+   segments the card has, so the last segment lands around 300ms. The
+   base card delay is 160–360ms; adding another 260ms (240ms card + 20ms
+   breathing room) keeps the rope from starting while the card is still
+   fading in. */
+.ropeSegment {
+  transform-origin: left center;
+  animation: pgRopeFill 300ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroItem,
+  .card,
+  .bubble,
+  .ropeSegment {
+    animation: none;
+  }
+  .heroItem,
+  .card {
+    opacity: 1;
+  }
+  .ropeSegment {
+    transform: scaleX(1);
+  }
+  .card {
+    transition: none;
+  }
+  .card:active {
+    transform: none;
+  }
+  .chevron {
+    transition: none;
+  }
+}

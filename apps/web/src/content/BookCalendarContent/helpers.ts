@@ -1,5 +1,5 @@
 import { bookingWindowEnd, clampSwimmerCount } from "@swim-app/shared";
-import type { WeekDayAvailability } from "@swim-app/shared";
+import type { AvailableSlot, WeekDayAvailability } from "@swim-app/shared";
 import { isApiBody } from "@/lib/mapZodErrors";
 
 // Re-exported from shared so existing callers (BookCalendarContent,
@@ -279,6 +279,45 @@ export function formatHHMM(hhmm: string): string {
 
 export function isHourMark(hhmm: string): boolean {
   return hhmm.endsWith(":00");
+}
+
+// Split an ordered list of slots into the two buckets the v2 mock shows
+// above the time grid: AFTERNOON (before 5 PM LA) and EVENING (5 PM LA
+// and later). The input is already sorted by startsAt from the server,
+// so each bucket stays in start-time order without resorting.
+//
+// Any morning slots (before noon LA) fall in `afternoon` because the
+// mock only renders two groups. The parent flow doesn't book pre-noon
+// today; if that ever changes the grid grows a MORNING group above
+// afternoon.
+export function groupSlotsForDisplay(slots: readonly AvailableSlot[]): {
+  afternoon: AvailableSlot[];
+  evening: AvailableSlot[];
+} {
+  const afternoon: AvailableSlot[] = [];
+  const evening: AvailableSlot[] = [];
+  for (const slot of slots) {
+    const hour = Number(getSlotHHMM(slot.startsAt).slice(0, 2));
+    if (hour >= 17) evening.push(slot);
+    else afternoon.push(slot);
+  }
+  return { afternoon, evening };
+}
+
+// Natural-language join of swimmer first names for the bar + summary
+// card ("Timmy", "Timmy and Lily", "Timmy, Lily, and Ava"). Empty list
+// collapses to "" so callers decide the fallback copy (the setup card
+// shows a helper when no swimmers are picked, not this string).
+//
+// Shares intent with apps/api/src/services/emails/templates/shared
+// /copyHelpers.ts#formatSwimmerList, but the email helper returns
+// "your swimmer" on an empty list — intentionally different, since the
+// book UI doesn't want a forced placeholder.
+export function formatSwimmerListShort(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {

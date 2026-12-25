@@ -285,7 +285,7 @@ export default function InsufficientBalanceModal({
       <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6">
         <h2
           id="insufficient-balance-title"
-          className="font-heading text-[1.5rem] leading-tight text-text"
+          className="font-heading text-2xl leading-tight text-text"
         >
           Not enough balance
         </h2>

@@ -79,7 +79,7 @@ export default function ClaimLinkCard({ swimmerId, initialLink }: Props) {
       className="rounded-lg border border-border bg-background p-4 flex flex-col gap-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
           Claim link
         </h3>
         {link && (

@@ -301,7 +301,7 @@ export default function AccountPoolsContent({ initialPools }: Props) {
                       <p className="text-base font-semibold text-text flex items-center gap-2 flex-wrap">
                         {pool.name}
                         {pool.isDefaultHomePool && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
+                          <span className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
                             Default
                           </span>
                         )}
@@ -426,7 +426,7 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
   if (status === "approved") {
     return (
       <span
-        className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-border px-2 py-0.5 text-text-secondary"
+        className="text-xs font-bold uppercase tracking-wider rounded-full border border-border px-2 py-0.5 text-text-secondary"
         data-testid="account-pools-approved-chip"
       >
         Approved
@@ -436,7 +436,7 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
   if (status === "pending") {
     return (
       <span
-        className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
+        className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
         data-testid="account-pools-pending-chip"
       >
         Pending Jason&apos;s approval
@@ -445,7 +445,7 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
   }
   return (
     <span
-      className="text-[10px] font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger"
+      className="text-xs font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger"
       data-testid="account-pools-rejected-chip"
     >
       Rejected

@@ -22,6 +22,7 @@ import {
 import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { getEnv } from "../../lib/env";
 import { logger as rootLogger } from "../../logger";
+import { createCalendarToken } from "../../lib/calendarToken";
 import { buildDeepLink, formatLessonTimeDisplay } from "./format";
 
 const log = rootLogger.child({ component: "lesson-email-outbox" });
@@ -245,6 +246,17 @@ export async function enqueueLessonEmail(
     refundAmountCents: input.refundAmountCents ?? null,
     newBalanceCents: input.newBalanceCents ?? null,
     movedForClosure: input.movedForClosure ? true : null,
+    // Signed-token link for the "Add to calendar" button in the
+    // confirmation email. Scoped to just this lesson, valid until 24 h
+    // after it ends. Only lesson_confirmed renders the button, so other
+    // events leave this null to keep the stored payload tight.
+    calendarToken:
+      input.event === "lesson_confirmed"
+        ? createCalendarToken({
+            lessonIds: [input.lessonId],
+            expiresAtMs: endsAt.getTime() + 24 * 60 * 60 * 1000,
+          })
+        : null,
   };
 
   const insertedRows = await tx

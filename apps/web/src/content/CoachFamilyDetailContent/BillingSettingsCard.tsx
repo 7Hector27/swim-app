@@ -88,7 +88,7 @@ export default function BillingSettingsCard({ householdId, initial }: Props) {
     >
       <header className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Billing settings
           </p>
           <p className="text-xs text-text-secondary mt-1">

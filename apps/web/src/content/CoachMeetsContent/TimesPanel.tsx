@@ -348,11 +348,11 @@ function AgingUpRow({ row, first }: { row: TimesBoardAgingUpRow; first: boolean 
   return (
     <div className={`flex items-center gap-3 py-3 ${borderClass}`}>
       <div
-        className="w-11 h-11 rounded-xl bg-background text-heading flex-none flex flex-col items-center justify-center text-[11px] font-semibold leading-tight"
+        className="w-11 h-11 rounded-xl bg-background text-heading flex-none flex flex-col items-center justify-center text-xs font-semibold leading-tight"
         aria-hidden="true"
       >
         <span>{month}</span>
-        <span className="text-[15px]">{day}</span>
+        <span className="text-base">{day}</span>
       </div>
       <div className="flex flex-col gap-0.5 flex-1 min-w-0">
         <span className="text-sm font-semibold text-text">

@@ -78,7 +78,7 @@ export default function ParentSkillProgressRow({ skill, nowIso }: ParentSkillPro
               </span>
               {sideBreakdown !== null && (
                 <span
-                  className="text-[0.6875rem] text-text-secondary opacity-80"
+                  className="text-xs text-text-secondary opacity-80"
                   data-testid={`parent-skill-sides-${skill.slug}`}
                 >
                   {sideBreakdown}

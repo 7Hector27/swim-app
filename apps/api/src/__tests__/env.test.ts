@@ -52,6 +52,7 @@ const prodDeployBase = {
   SITE_URL: "https://app.axiomaquatics.io",
   CORS_ORIGINS: "https://app.axiomaquatics.io",
   CRON_SECRET: "a".repeat(32),
+  CALENDAR_TOKEN_SECRET: "b".repeat(32),
   SUPABASE_SERVICE_ROLE_KEY: validServiceRoleJwt,
   GOOGLE_OAUTH_CLIENT_ID: "client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "client-secret",
@@ -171,6 +172,19 @@ describe("parseEnv — APP_ENV=prod", () => {
     expectIssue(
       { ...prodDeployBase, CRON_SECRET: "a".repeat(31) },
       /CRON_SECRET.*at least 32 characters/,
+    );
+  });
+
+  it("rejects a missing CALENDAR_TOKEN_SECRET on a deployed env", () => {
+    const raw = { ...prodDeployBase } as Record<string, string | undefined>;
+    delete raw.CALENDAR_TOKEN_SECRET;
+    expectIssue(raw, /CALENDAR_TOKEN_SECRET/);
+  });
+
+  it("rejects a CALENDAR_TOKEN_SECRET shorter than 32 characters", () => {
+    expectIssue(
+      { ...prodDeployBase, CALENDAR_TOKEN_SECRET: "b".repeat(31) },
+      /CALENDAR_TOKEN_SECRET.*at least 32 characters/,
     );
   });
 

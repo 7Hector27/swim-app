@@ -177,7 +177,7 @@ function LessonRow({ lesson, dim }: LessonRowProps) {
         className="flex items-center gap-3 flex-1 min-w-0"
       >
         <div className="text-center w-10 flex-shrink-0">
-          <p className="text-[10px] font-bold text-text-secondary tracking-wide">
+          <p className="text-xs font-bold text-text-secondary tracking-wide">
             {monthLabel}
           </p>
           <p className="font-heading text-xl text-heading leading-none mt-0.5">

@@ -97,10 +97,10 @@ export default function TimeInput({
 }: TimeInputProps) {
   const isLg = size === "lg";
   const boxClass = isLg
-    ? "h-[52px] w-[60px] min-w-[44px] px-1 rounded-lg border border-border bg-background text-text text-[22px] font-semibold tabular-nums text-center focus:outline focus:outline-2 focus:outline-focus-ring disabled:opacity-60 aria-[invalid=true]:border-danger"
+    ? "h-[52px] w-[60px] min-w-[44px] px-1 rounded-lg border border-border bg-background text-text text-xl font-semibold tabular-nums text-center focus:outline focus:outline-2 focus:outline-focus-ring disabled:opacity-60 aria-[invalid=true]:border-danger"
     : "h-11 w-12 min-w-[44px] px-1 rounded-lg border border-border bg-background text-text text-base tabular-nums text-center focus:outline focus:outline-2 focus:outline-focus-ring disabled:opacity-60 aria-[invalid=true]:border-danger";
   const separatorClass = isLg
-    ? "pb-[2.25rem] text-text-secondary text-[22px] font-semibold"
+    ? "pb-[2.25rem] text-text-secondary text-xl font-semibold"
     : "pb-[1.75rem] text-text-secondary font-semibold";
   const groupId = useId();
   const minId = id ?? `${groupId}-min`;
@@ -373,7 +373,7 @@ export default function TimeInput({
             label="minutes"
             size={size}
           />
-          {isLg && <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">min</span>}
+          {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">min</span>}
         </div>
         <span aria-hidden="true" className={separatorClass}>:</span>
         <div className="flex flex-col items-center gap-1">
@@ -407,7 +407,7 @@ export default function TimeInput({
             label="seconds"
             size={size}
           />
-          {isLg && <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">sec</span>}
+          {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">sec</span>}
         </div>
         <span aria-hidden="true" className={separatorClass}>.</span>
         <div className="flex flex-col items-center gap-1">
@@ -441,7 +441,7 @@ export default function TimeInput({
             label="hundredths"
             size={size}
           />
-          {isLg && <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">1/100</span>}
+          {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">1/100</span>}
         </div>
       </div>
     </fieldset>

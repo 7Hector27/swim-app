@@ -507,7 +507,7 @@ function StatusChip({ status }: { status: "approved" | "pending" }) {
   const label = status === "approved" ? "Approved" : "Pending";
   return (
     <span
-      className={`inline-flex items-center h-5 px-2 rounded-full text-[11px] font-semibold uppercase tracking-wide ${
+      className={`inline-flex items-center h-5 px-2 rounded-full text-xs font-semibold uppercase tracking-wide ${
         status === "approved"
           ? "bg-accent text-on-accent"
           : "bg-surface-soft text-text-secondary"

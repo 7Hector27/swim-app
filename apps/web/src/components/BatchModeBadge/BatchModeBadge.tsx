@@ -13,7 +13,7 @@ export default function BatchModeBadge({ mode }: Props) {
   const label = mode === "weekly" ? "Weekly" : "Multi-booking";
   return (
     <span
-      className="inline-flex items-center h-[22px] px-2 rounded-full border border-accent/50 bg-accent/10 text-[11px] font-semibold text-accent uppercase tracking-wide"
+      className="inline-flex items-center h-[22px] px-2 rounded-full border border-accent/50 bg-accent/10 text-xs font-semibold text-accent uppercase tracking-wide"
       aria-label={`Part of a ${label} batch`}
     >
       {label}

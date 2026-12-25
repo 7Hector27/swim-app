@@ -62,7 +62,7 @@ export default function MonthDayCell({ cell, todayStr, onDayClick }: Props) {
       <span className="text-xl font-bold text-heading leading-none">
         {getDayNumber(cell.date)}
       </span>
-      <span className="text-[10px] text-text-secondary mt-1 leading-tight">
+      <span className="text-xs text-text-secondary mt-1 leading-tight">
         {stateLabel(cell, isToday)}
       </span>
       <div className="mt-auto pt-2 flex w-full">

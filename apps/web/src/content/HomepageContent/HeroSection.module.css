@@ -11,6 +11,11 @@
     transform 400ms var(--ease-out-strong);
 }
 
+/* Marketing hero: exempt from the site-wide 40px cap. */
+.heading {
+  font-size: clamp(2.125rem, 1.6rem + 2.25vw, 3.75rem);
+}
+
 @starting-style {
   .eyebrow,
   .heading,

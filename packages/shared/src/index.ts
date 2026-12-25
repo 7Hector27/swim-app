@@ -783,7 +783,11 @@ export type {
   ParentSwimmerSummary,
   ParentSwimmerSummariesResponse,
   ParentSwimmerSummaryBestEvent,
+  ParentSwimmerSummaryLastPastLesson,
   ParentSwimmerSummaryNextLesson,
+  ParentSwimmerSummaryNextSkill,
+  ParentSwimmerSummaryRecentMastery,
+  ParentSwimmerSummarySkillsRated,
   SwimmerBestsRow,
   SwimmerBestsResponse,
 } from "./schemas/meets";
@@ -810,7 +814,11 @@ export {
   ParentSwimmerSummarySchema,
   ParentSwimmerSummariesResponseSchema,
   ParentSwimmerSummaryBestEventSchema,
+  ParentSwimmerSummaryLastPastLessonSchema,
   ParentSwimmerSummaryNextLessonSchema,
+  ParentSwimmerSummaryNextSkillSchema,
+  ParentSwimmerSummaryRecentMasterySchema,
+  ParentSwimmerSummarySkillsRatedSchema,
   SwimmerBestsRowSchema,
   SwimmerBestsResponseSchema,
 } from "./schemas/meets";

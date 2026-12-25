@@ -43,7 +43,7 @@ export default function EvaluationsList({
               {item.edited && (
                 <span
                   data-testid="evaluations-list-edited-pill"
-                  className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
+                  className="text-xs font-semibold px-1.5 py-0.5 rounded"
                   style={{ backgroundColor: "var(--color-border)", color: "var(--color-text)" }}
                 >
                   Edited

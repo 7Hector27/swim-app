@@ -37,6 +37,7 @@ export default async function ParentLessonsPage() {
       initialHasMore={initialHasMore}
       initialPast={pastResult.data.items}
       initialPastCursor={pastResult.data.nextCursor}
+      nowIso={new Date().toISOString()}
     />
   );
 }

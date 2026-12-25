@@ -34,6 +34,7 @@ import { claimRouter } from "./routes/claim";
 import { locationsRouter } from "./routes/locations";
 import { registerParentPoolClosures } from "./routes/parentPoolClosures";
 import { lessonsRouter } from "./routes/lessons";
+import { publicCalendarRouter } from "./routes/publicCalendar";
 import { internalRouter } from "./routes/internal";
 import { parentProgressRouter } from "./routes/parentProgress";
 import { parentCatalogRouter } from "./routes/parentCatalog";
@@ -548,6 +549,9 @@ export function createApp(logger: Logger) {
   // a router mounted at "/") to avoid making every request pass through an
   // extra routing layer.
   registerParentPoolClosures(app);
+  // Signed-token .ics endpoint sits outside /lessons so the parent "Add to
+  // calendar" button in a confirmation email works without a session.
+  app.use("/calendar", publicCalendarRouter);
   app.use("/lessons", lessonsRouter);
   app.use("/internal", internalRouter);
   // /integrations/google/callback must be at exactly that path (registered

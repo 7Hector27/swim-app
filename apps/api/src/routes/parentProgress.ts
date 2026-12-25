@@ -9,8 +9,10 @@ import {
   meetSwims,
   meets,
   profiles,
+  skillCategories,
   skillLevelDescriptors,
   skillRatings,
+  skills,
   swimmers,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
@@ -26,6 +28,7 @@ import { computeTimesView } from "../lib/timesView";
 import {
   formatSwimTime,
   IdParamsSchema,
+  MASTERY_LEVEL,
   ParentGolfScoreTrendsResponseSchema,
   ParentPersonalBestsResponseSchema,
   ParentScoreHistoryResponseSchema,
@@ -41,7 +44,11 @@ import {
   type ParentSwimmerSummariesResponse,
   type ParentSwimmerSummary,
   type ParentSwimmerSummaryBestEvent,
+  type ParentSwimmerSummaryLastPastLesson,
   type ParentSwimmerSummaryNextLesson,
+  type ParentSwimmerSummaryNextSkill,
+  type ParentSwimmerSummaryRecentMastery,
+  type ParentSwimmerSummarySkillsRated,
   type ParentSwimmerProgressResponse,
   type SwimStroke,
 } from "@swim-app/shared";
@@ -424,8 +431,32 @@ parentProgressRouter.get(
 
     const swimmerIds = activeSwimmers.map((row) => row.id);
     const now = new Date();
+    // 30-day cutoff for the returning-family hero's "recently mastered"
+    // field, keyed to the LA calendar so a late-night request on the East
+    // Coast doesn't shift the window forward a day. Format is
+    // YYYY-MM-DD, matching evaluation_sessions.session_date.
+    const laTodayParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const laYear = Number(laTodayParts.find((part) => part.type === "year")?.value);
+    const laMonth = Number(laTodayParts.find((part) => part.type === "month")?.value);
+    const laDay = Number(laTodayParts.find((part) => part.type === "day")?.value);
+    const masteryCutoffDate = new Date(Date.UTC(laYear, laMonth - 1, laDay - 30));
+    const masteryCutoff = `${masteryCutoffDate.getUTCFullYear()}-${String(masteryCutoffDate.getUTCMonth() + 1).padStart(2, "0")}-${String(masteryCutoffDate.getUTCDate()).padStart(2, "0")}`;
 
-    const [nextLessonRows, lastEvalRows, pbRows] = await Promise.all([
+    const [
+      nextLessonRows,
+      lastEvalRows,
+      pbRows,
+      lastCompletedRows,
+      recentMasteryRows,
+      nextSkillRows,
+      ratedCountRows,
+      totalSkillsRows,
+    ] = await Promise.all([
       // (2) DISTINCT ON (ls.swimmer_id): one row per swimmer, the earliest
       // upcoming lesson they're on. Upcoming = status in (pending, approved)
       // AND end time > now, matching the /lessons?filter=upcoming definition.
@@ -503,6 +534,153 @@ parentProgressRouter.get(
           meetSwims.eventStroke,
           meetSwims.course,
         ),
+      // (5) Most recent past lesson per swimmer that actually happened.
+      // Mirrors the status-agnostic "end_time has passed" rule used by
+      // /dashboard/lessons?filter=past, narrowed to statuses where the
+      // lesson was real: 'approved' (end passed but /internal/cron-tick
+      // hasn't auto-completed yet) and 'completed' (cron did run).
+      // Excludes canceled / declined / expired (never happened) and
+      // no_show (didn't attend — "Keep it going" copy would be wrong).
+      // Drives the returning-family hero ("Last lesson <date>") and the
+      // state selection that swaps the dashboard into that hero when
+      // there's no upcoming lesson.
+      db.execute<{
+        swimmer_id: string;
+        starts_at: Date | string;
+      }>(sql`
+        SELECT DISTINCT ON (${lessonSwimmers.swimmerId})
+          ${lessonSwimmers.swimmerId} AS swimmer_id,
+          ${lessons.startsAt} AS starts_at
+        FROM ${lessonSwimmers}
+        INNER JOIN ${lessons} ON ${lessons.id} = ${lessonSwimmers.lessonId}
+        WHERE ${lessons.householdId} = ${householdId}
+          AND ${lessons.status} IN ('approved', 'completed')
+          AND ${lessons.startsAt} + ${lessons.durationMinutes} * interval '1 minute' <= ${now.toISOString()}::timestamptz
+          AND ${lessonSwimmers.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+        ORDER BY ${lessonSwimmers.swimmerId}, ${lessons.startsAt} DESC
+      `),
+      // (6) First-mastery-per-skill within the last 30 LA days, then the most
+      // recent such event per swimmer. Semantic match for the ScoreHistory
+      // `skill_mastered` milestone (the first time a skill's grade reaches
+      // MASTERY_LEVEL) so the returning-family hero's "He/she just mastered
+      // X" copy can't surface a re-rating of an already-mastered skill. Only
+      // non-voided, non-superseded ratings participate.
+      db.execute<{
+        swimmer_id: string;
+        skill_name: string;
+        mastered_on: string;
+      }>(sql`
+        WITH first_mastery AS (
+          SELECT
+            ${skillRatings.swimmerId} AS swimmer_id,
+            ${skillRatings.skillId} AS skill_id,
+            MIN(${evaluationSessions.sessionDate}) AS mastered_on
+          FROM ${skillRatings}
+          INNER JOIN ${evaluationSessions}
+            ON ${evaluationSessions.id} = ${skillRatings.sessionId}
+          WHERE ${skillRatings.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+            AND ${skillRatings.voidedAt} IS NULL
+            AND ${skillRatings.supersededAt} IS NULL
+            AND ${skillRatings.grade} = ${MASTERY_LEVEL}
+          GROUP BY ${skillRatings.swimmerId}, ${skillRatings.skillId}
+        )
+        SELECT DISTINCT ON (fm.swimmer_id)
+          fm.swimmer_id,
+          ${skills.name} AS skill_name,
+          fm.mastered_on::text AS mastered_on
+        FROM first_mastery fm
+        INNER JOIN ${skills} ON ${skills.id} = fm.skill_id
+        WHERE fm.mastered_on >= ${masteryCutoff}::date
+        ORDER BY fm.swimmer_id, fm.mastered_on DESC
+      `),
+      // (7) Next skill per swimmer: the first catalog skill in display
+      // order (skill_categories.sort_order, then skills.sort_order) that
+      // the swimmer has NO current rating for. Mastered skills, in-
+      // progress skills, no_concept, and not_legal are all excluded —
+      // "Next up" is specifically about the first untried skill.
+      //
+      // Only ratable skill types count: rubric, measured, score. Rollup
+      // and composite skills are derived from other ratings (never rated
+      // directly), so they'd otherwise show up as "unrated" for every
+      // swimmer forever and dominate the ORDER BY.
+      //
+      // If the swimmer has at least one non-voided, non-superseded
+      // rating for every active ratable skill, the row is absent and
+      // the client falls back to the no-next-skill hero copy.
+      db.execute<{
+        swimmer_id: string;
+        skill_name: string;
+      }>(sql`
+        WITH rated_skills AS (
+          SELECT DISTINCT
+            ${skillRatings.swimmerId} AS swimmer_id,
+            ${skillRatings.skillId} AS skill_id
+          FROM ${skillRatings}
+          WHERE ${skillRatings.swimmerId} IN (${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+            AND ${skillRatings.voidedAt} IS NULL
+            AND ${skillRatings.supersededAt} IS NULL
+        ),
+        swimmer_ids AS (
+          SELECT UNNEST(ARRAY[${sql.join(
+            swimmerIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}]::uuid[]) AS swimmer_id
+        )
+        SELECT DISTINCT ON (sw.swimmer_id)
+          sw.swimmer_id,
+          ${skills.name} AS skill_name
+        FROM swimmer_ids sw
+        CROSS JOIN ${skills}
+        INNER JOIN ${skillCategories} ON ${skillCategories.id} = ${skills.categoryId}
+        LEFT JOIN rated_skills rs
+          ON rs.swimmer_id = sw.swimmer_id AND rs.skill_id = ${skills.id}
+        WHERE ${skills.archivedAt} IS NULL
+          AND ${skills.type} IN ('rubric', 'measured', 'score')
+          AND rs.skill_id IS NULL
+        ORDER BY sw.swimmer_id, ${skillCategories.sortOrder} ASC, ${skills.sortOrder} ASC
+      `),
+      // (8) Per-swimmer count of distinct catalog skills with any non-voided,
+      // non-superseded rating. Powers the returning-family hero's
+      // "<rated> of <total> skills rated" line.
+      db
+        .select({
+          swimmerId: skillRatings.swimmerId,
+          rated: sql<number>`COUNT(DISTINCT ${skillRatings.skillId})`.as("rated"),
+        })
+        .from(skillRatings)
+        .where(
+          and(
+            inArray(skillRatings.swimmerId, swimmerIds),
+            isNull(skillRatings.voidedAt),
+            isNull(skillRatings.supersededAt),
+          ),
+        )
+        .groupBy(skillRatings.swimmerId),
+      // (9) Total count of active, ratable catalog skills —
+      // household-independent, but bundled into the same Promise.all so
+      // the summary endpoint stays a single-round-trip aggregator. Same
+      // skill-type filter as the nextSkill query so "<rated> of <total>"
+      // divides over the same denominator a parent sees in progress.
+      db
+        .select({
+          total: sql<number>`COUNT(*)`.as("total"),
+        })
+        .from(skills)
+        .where(
+          and(
+            isNull(skills.archivedAt),
+            inArray(skills.type, ["rubric", "measured", "score"]),
+          ),
+        ),
     ]);
 
     // db.execute returns a RowList that still exposes array semantics; iterate
@@ -543,15 +721,61 @@ parentProgressRouter.get(
       pbsBySwimmer.set(row.swimmerId, existing);
     }
 
+    const lastPastBySwimmer = new Map<string, ParentSwimmerSummaryLastPastLesson>();
+    for (const row of lastCompletedRows as unknown as Array<{
+      swimmer_id: string;
+      starts_at: Date | string;
+    }>) {
+      const startsAt = row.starts_at instanceof Date
+        ? row.starts_at.toISOString()
+        : new Date(row.starts_at).toISOString();
+      lastPastBySwimmer.set(row.swimmer_id, { startsAt });
+    }
+
+    const recentMasteryBySwimmer = new Map<string, ParentSwimmerSummaryRecentMastery>();
+    for (const row of recentMasteryRows as unknown as Array<{
+      swimmer_id: string;
+      skill_name: string;
+      mastered_on: string;
+    }>) {
+      recentMasteryBySwimmer.set(row.swimmer_id, {
+        skillName: row.skill_name,
+        masteredOn: row.mastered_on,
+      });
+    }
+
+    const nextSkillBySwimmer = new Map<string, ParentSwimmerSummaryNextSkill>();
+    for (const row of nextSkillRows as unknown as Array<{
+      swimmer_id: string;
+      skill_name: string;
+    }>) {
+      nextSkillBySwimmer.set(row.swimmer_id, { skillName: row.skill_name });
+    }
+
+    const ratedBySwimmer = new Map<string, number>();
+    for (const row of ratedCountRows) {
+      ratedBySwimmer.set(row.swimmerId, Number(row.rated));
+    }
+    const totalSkills = Number(totalSkillsRows[0]?.total ?? 0);
+
     const summaries: ParentSwimmerSummary[] = activeSwimmers.map((swimmer) => {
       const pbs = pbsBySwimmer.get(swimmer.id) ?? [];
       const bestEvent = pickBestEvent(pbs);
+      const rated = ratedBySwimmer.get(swimmer.id) ?? 0;
+      // Hide the "X of Y skills rated" chip for swimmers who've never been
+      // evaluated. The hero's fallback copy already covers this branch.
+      const skillsRated: ParentSwimmerSummarySkillsRated | null =
+        rated > 0 ? { rated, total: totalSkills } : null;
       return {
         swimmerId: swimmer.id,
         nextLesson: nextLessonBySwimmer.get(swimmer.id) ?? null,
         lastEvaluatedOn: lastEvalBySwimmer.get(swimmer.id) ?? null,
         bestEvent,
         onLeaderboards: swimmer.isPublic && pbs.length > 0,
+        lastPastLesson: lastPastBySwimmer.get(swimmer.id) ?? null,
+        recentlyMasteredSkill: recentMasteryBySwimmer.get(swimmer.id) ?? null,
+        nextSkill: nextSkillBySwimmer.get(swimmer.id) ?? null,
+        skillsRated,
       };
     });
 

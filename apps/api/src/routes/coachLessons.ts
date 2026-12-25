@@ -67,6 +67,7 @@ import { asyncHandler } from "../middleware/asyncHandler";
 import { mapConfigRow, mapSeasonRow, mapOverrideRow } from "../lib/availabilityMappers";
 import { computeCoachBookingWarnings } from "../lib/coachBookingWarnings";
 import { nowUtc as getNowUtc } from "../lib/clock";
+import { buildCalendarTokenForLessons } from "../lib/calendarToken";
 import {
   notifyBookingCreated,
   notifyLessonApproved,
@@ -1045,6 +1046,10 @@ coachLessonsRouter.patch(
         calendarSequence: sequenceByLesson.get(lesson.id)!,
       }));
 
+      const calendarToken = buildCalendarTokenForLessons(
+        approvedLessons.map((lesson) => ({ id: lesson.id, startsAt: lesson.startsAt })),
+      );
+
       const payload: BatchEmailPayload = {
         batchId,
         mode: batch.mode as "manual" | "weekly",
@@ -1068,6 +1073,7 @@ coachLessonsRouter.patch(
         },
         swimmerFirstNames,
         lessons: payloadLessons,
+        calendarToken,
       };
 
       // Next (batch_id, event='batch_approved') sequence. Starts at 0.

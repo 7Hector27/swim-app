@@ -527,7 +527,7 @@ function SourceBadge({ source }: { source: "google" | "manual" | "default" }) {
         : "border-border text-text-secondary opacity-80";
   return (
     <span
-      className={`inline-flex items-center justify-center text-[10px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5 border ${classes}`}
+      className={`inline-flex items-center justify-center text-xs font-bold uppercase tracking-wider rounded-full px-2 py-0.5 border ${classes}`}
     >
       {label}
     </span>
@@ -592,7 +592,7 @@ function OverrideDialog({
             disabled={state.submitting}
             className="h-11 w-28 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
           />
-          <span className="text-[11px] text-text-secondary">
+          <span className="text-xs text-text-secondary">
             Whole minutes from 0 to 60. Overrides win over Google.
           </span>
         </label>

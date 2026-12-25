@@ -55,8 +55,8 @@ export default function CollapsibleSection({
           <span
             className={
               done
-                ? "tabular-nums text-[10px] font-bold px-1.5 h-5 rounded-full inline-flex items-center bg-accent text-on-accent"
-                : "tabular-nums text-[10px] font-bold px-1.5 h-5 rounded-full inline-flex items-center border border-border text-text-secondary"
+                ? "tabular-nums text-xs font-bold px-1.5 h-5 rounded-full inline-flex items-center bg-accent text-on-accent"
+                : "tabular-nums text-xs font-bold px-1.5 h-5 rounded-full inline-flex items-center border border-border text-text-secondary"
             }
           >
             {completed}/{count}

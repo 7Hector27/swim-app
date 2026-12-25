@@ -493,17 +493,17 @@ export default function Step2TimePicker({
               >
                 {option.name}
                 {option.isHomePool && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                  <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                     Home pool
                   </span>
                 )}
                 {isDefault && !isClosed && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                  <span className="text-xs font-bold uppercase tracking-wider text-accent">
                     Default
                   </span>
                 )}
                 {isClosed && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                  <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                     Closed
                   </span>
                 )}

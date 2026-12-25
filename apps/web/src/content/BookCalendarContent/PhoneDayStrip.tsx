@@ -106,7 +106,7 @@ export default function PhoneDayStrip({
             >
               {getDayNumber(day.date)}
             </span>
-            <span className="text-[10px]">{openLabel(day)}</span>
+            <span className="text-xs">{openLabel(day)}</span>
             {isToday && !isSelected && (
               <span
                 aria-hidden="true"

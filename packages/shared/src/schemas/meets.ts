@@ -285,6 +285,65 @@ export type ParentSwimmerSummaryBestEvent = z.infer<
   typeof ParentSwimmerSummaryBestEventSchema
 >;
 
+// Most recent past lesson the household actually had for this swimmer,
+// matching the broader "past lesson" semantic the rest of the app uses
+// (see /dashboard/lessons?filter=past): status IN ('approved', 'completed')
+// AND end_time <= now. Excludes canceled / declined / expired (never
+// happened) and no_show (didn't attend — "Keep it going" would be wrong).
+// 'approved' is included because the /internal/cron-tick auto-complete pass
+// may not have caught up yet — field would otherwise lag real lesson state.
+// Null when the swimmer has no such lesson. Drives the returning-family
+// hero on /dashboard (see docs/plans/dashboard-returning.md).
+export const ParentSwimmerSummaryLastPastLessonSchema = z
+  .object({
+    startsAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type ParentSwimmerSummaryLastPastLesson = z.infer<
+  typeof ParentSwimmerSummaryLastPastLessonSchema
+>;
+
+// First time a skill reached MASTERY_LEVEL, scoped to the last 30 days. The
+// 30-day cutoff lives server-side (LA calendar) so the returning-family hero
+// can treat `null` as "no recent mastery" without recomputing a window on the
+// client. masteredOn is kept so the client can fall back to the mastery date
+// if product copy ever needs it; current UI uses only skillName.
+export const ParentSwimmerSummaryRecentMasterySchema = z
+  .object({
+    skillName: z.string().min(1),
+    masteredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type ParentSwimmerSummaryRecentMastery = z.infer<
+  typeof ParentSwimmerSummaryRecentMasterySchema
+>;
+
+// First skill in catalog display order (skill_categories.sort_order then
+// skills.sort_order) whose current non-voided, non-superseded grade is below
+// MASTERY_LEVEL or absent. Null when every active catalog skill is mastered.
+export const ParentSwimmerSummaryNextSkillSchema = z
+  .object({
+    skillName: z.string().min(1),
+  })
+  .strict();
+export type ParentSwimmerSummaryNextSkill = z.infer<
+  typeof ParentSwimmerSummaryNextSkillSchema
+>;
+
+// Count of distinct skills with any non-voided, non-superseded rating for the
+// swimmer, over the total count of active catalog skills. Drives the
+// "<rated> of <total> skills rated" chip on the returning-family hero. Null
+// when the swimmer has never been evaluated so the hero can hide the line.
+export const ParentSwimmerSummarySkillsRatedSchema = z
+  .object({
+    rated: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ParentSwimmerSummarySkillsRated = z.infer<
+  typeof ParentSwimmerSummarySkillsRatedSchema
+>;
+
 export const ParentSwimmerSummarySchema = z
   .object({
     swimmerId: z.string().uuid(),
@@ -292,6 +351,10 @@ export const ParentSwimmerSummarySchema = z
     lastEvaluatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     bestEvent: ParentSwimmerSummaryBestEventSchema.nullable(),
     onLeaderboards: z.boolean(),
+    lastPastLesson: ParentSwimmerSummaryLastPastLessonSchema.nullable(),
+    recentlyMasteredSkill: ParentSwimmerSummaryRecentMasterySchema.nullable(),
+    nextSkill: ParentSwimmerSummaryNextSkillSchema.nullable(),
+    skillsRated: ParentSwimmerSummarySkillsRatedSchema.nullable(),
   })
   .strict();
 export type ParentSwimmerSummary = z.infer<typeof ParentSwimmerSummarySchema>;

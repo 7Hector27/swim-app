@@ -119,7 +119,7 @@ export default function CoachLessonRow({ item }: Props) {
                 {isHomePool && (
                   <>
                     {" "}
-                    <span className="inline-flex items-center h-[18px] px-1.5 ml-1 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border align-middle">
+                    <span className="inline-flex items-center h-[18px] px-1.5 ml-1 rounded-full text-xs font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border align-middle">
                       Home pool
                     </span>
                   </>
@@ -142,7 +142,7 @@ export default function CoachLessonRow({ item }: Props) {
             </div>
             <div className="flex items-center gap-2 flex-wrap justify-end">
               {item.poolClosed && !isCanceled && (
-                <span className="inline-flex items-center h-[22px] px-2 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
+                <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
                   Pool closed
                 </span>
               )}

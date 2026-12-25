@@ -178,7 +178,7 @@ export default function CoachFamiliesContent({
                       Stripe payment:{" "}
                       <code
                         data-testid="families-needs-attention-pi"
-                        className="font-mono text-[11px] rounded bg-background px-1 py-0.5 border border-border"
+                        className="font-mono text-xs rounded bg-background px-1 py-0.5 border border-border"
                       >
                         {entry.stripePaymentIntentId}
                       </code>
@@ -307,7 +307,7 @@ export default function CoachFamiliesContent({
                     </p>
                     <p className="text-xs text-text-secondary">
                       {isLow ? (
-                        <span className="inline-flex items-center rounded-full border border-danger/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
+                        <span className="inline-flex items-center rounded-full border border-danger/50 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-danger">
                           Low
                         </span>
                       ) : (

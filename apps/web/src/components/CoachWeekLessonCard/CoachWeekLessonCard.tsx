@@ -47,21 +47,21 @@ export default function CoachWeekLessonCard({ item }: Props) {
         <p className={`text-xs font-semibold tabular-nums leading-snug break-words ${isMuted ? "text-text-secondary line-through" : "text-text"}`}>
           {timeSpan}
         </p>
-        <p className="text-[11px] text-text-secondary tabular-nums leading-snug">
+        <p className="text-xs text-text-secondary tabular-nums leading-snug">
           {durationLabel}
         </p>
         {isPending && (
-          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-accent/10 text-accent border border-accent/25">
+          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-xs font-semibold uppercase tracking-wide bg-accent/10 text-accent border border-accent/25">
             Needs approval
           </span>
         )}
         {isCanceled && (
-          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border">
+          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-xs font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border">
             Canceled
           </span>
         )}
         {item.poolClosed && !isCanceled && (
-          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
+          <span className="inline-flex self-start items-center h-[18px] px-1.5 rounded-full text-xs font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
             Pool closed
           </span>
         )}

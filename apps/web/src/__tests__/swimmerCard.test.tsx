@@ -27,10 +27,12 @@ const baseProps = {
   lastName: "Lee",
   age: 10,
   clubName: null,
-  nextLessonLine: null,
+  isNewSwimmer: false,
+  hasUpcomingLesson: false,
   lastEvaluatedLabel: null,
   bestEvent: null,
   onLeaderboards: false,
+  colorIndex: 0,
   removeAction: mockRemoveAction,
 };
 
@@ -46,15 +48,25 @@ describe("SwimmerCard", () => {
     expect(screen.getByText("Age 10 \u00B7 Dragon Swim Club")).toBeInTheDocument();
   });
 
-  it("renders the next lesson line when provided", () => {
-    render(<SwimmerCard {...baseProps} nextLessonLine="Thu at 4:30 PM" />);
-    expect(screen.getByText(/Next lesson/i)).toBeInTheDocument();
-    expect(screen.getByText(/Thu at 4:30 PM/i)).toBeInTheDocument();
+  it("renders the New swimmer body when isNewSwimmer is true", () => {
+    render(<SwimmerCard {...baseProps} isNewSwimmer={true} />);
+    expect(screen.getByText(/No skills rated yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/New swimmer/i)).toBeInTheDocument();
   });
 
-  it("shows 'No upcoming lessons' when there is no next lesson", () => {
-    render(<SwimmerCard {...baseProps} />);
-    expect(screen.getByText(/No upcoming lessons/i)).toBeInTheDocument();
+  it("shows Book first lesson button for a new swimmer with no upcoming lesson", () => {
+    render(
+      <SwimmerCard {...baseProps} isNewSwimmer={true} hasUpcomingLesson={false} />,
+    );
+    expect(screen.getByRole("link", { name: /book first lesson/i })).toBeInTheDocument();
+  });
+
+  it("hides Book first lesson button when the new swimmer already has a lesson booked", () => {
+    render(
+      <SwimmerCard {...baseProps} isNewSwimmer={true} hasUpcomingLesson={true} />,
+    );
+    expect(screen.queryByRole("link", { name: /book first lesson/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view progress/i })).toBeInTheDocument();
   });
 
   it("renders the last-evaluated line when provided", () => {

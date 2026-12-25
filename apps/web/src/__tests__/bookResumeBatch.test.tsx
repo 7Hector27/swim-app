@@ -39,10 +39,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-const { mockFetchRange, mockFirstAvail, mockPreview, mockSubmit, mockTopup } =
+const { mockFetchRange, mockFirstAvail, mockFirstWeekday, mockPreview, mockSubmit, mockTopup } =
   vi.hoisted(() => ({
     mockFetchRange: vi.fn(),
     mockFirstAvail: vi.fn(),
+    mockFirstWeekday: vi.fn(),
     mockPreview: vi.fn(),
     mockSubmit: vi.fn(),
     mockTopup: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("../content/BookCalendarContent/actions", () => ({
   fetchRangeAction: mockFetchRange,
   fetchMonthRangeAction: vi.fn(),
   findFirstAvailableDayAction: mockFirstAvail,
+  findFirstOpenWeekdayAction: mockFirstWeekday,
   createBookingAction: vi.fn(),
   previewBatchAction: mockPreview,
   submitBatchAction: mockSubmit,
@@ -134,6 +136,20 @@ async function renderCalendar(opts: {
     weekData: WEEK_DATA,
   });
   mockFetchRange.mockResolvedValue(WEEK_DATA);
+  mockFirstWeekday.mockImplementation(
+    async ({ weekday }: { weekday: number }) => {
+      const dayNames = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      const day = WEEK_DATA.days.find(
+        (candidate) =>
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: "America/Los_Angeles",
+            weekday: "short",
+          }).format(new Date(`${candidate.date}T12:00:00Z`)) === dayNames[weekday],
+      );
+      if (day === undefined) return null;
+      return { date: day.date, weekData: WEEK_DATA };
+    },
+  );
   if (opts.resume === true) {
     // The resume useEffect reads window.location.search on mount.
     Object.defineProperty(window, "location", {
@@ -167,7 +183,11 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
     await renderCalendar({ balanceCents: 5000 });
     fireEvent.click(screen.getByTestId("mode-multiple"));
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    // v2 Multi replaces same-day picks; tap the Wed day card to add a
+    // second pick on a different date.
+    const wedCard = document.querySelector<HTMLElement>('[data-date="2026-11-04"]');
+    if (wedCard !== null) fireEvent.click(wedCard);
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
@@ -178,7 +198,7 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-multiple"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const buyPackage = await screen.findByTestId("review-buy-package");
     fireEvent.click(buyPackage);
 
@@ -193,7 +213,7 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
           swimmerIds: [SWIMMER_ID],
         },
         {
-          startsAt: "2026-11-02T23:30:00.000Z",
+          startsAt: "2026-11-04T23:00:00.000Z",
           durationMinutes: 30,
           swimmerIds: [SWIMMER_ID],
         },
@@ -213,7 +233,11 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
     await renderCalendar({ balanceCents: 5000 });
     fireEvent.click(screen.getByTestId("mode-multiple"));
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
-    fireEvent.click(firstSlotButton(/^3:30 PM$/i));
+    // v2 Multi replaces same-day picks; tap the Wed day card to add a
+    // second pick on a different date.
+    const wedCard = document.querySelector<HTMLElement>('[data-date="2026-11-04"]');
+    if (wedCard !== null) fireEvent.click(wedCard);
+    fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
@@ -224,7 +248,7 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-multiple"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const addCredit = await screen.findByTestId("review-add-credit");
     await act(async () => {
       fireEvent.click(addCredit);
@@ -238,6 +262,11 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
       picks: expect.arrayContaining([
         expect.objectContaining({
           startsAt: "2026-11-02T23:00:00.000Z",
+          durationMinutes: 30,
+          swimmerIds: [SWIMMER_ID],
+        }),
+        expect.objectContaining({
+          startsAt: "2026-11-04T23:00:00.000Z",
           durationMinutes: 30,
           swimmerIds: [SWIMMER_ID],
         }),
@@ -352,6 +381,11 @@ describe("Recurring mode — stash on 'Buy a package' and 'Add credit'", () => {
   it("'Buy a package' stashes the full recurring state (pattern, weeks, startDate, pool)", async () => {
     await renderCalendar({ balanceCents: 5000 });
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    // v2 Recurring requires tapping the weekday pill before the time
+    // grid appears; the start-date lookup is async so wait for it.
+    const monPill = document.querySelector<HTMLElement>('[data-weekday="1"]');
+    if (monPill !== null) fireEvent.click(monPill);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     // Default 4 weeks of Mon 3:00 PM × $60 = $240. Balance $50 ⇒ short.
     mockPreview.mockResolvedValue({
@@ -366,7 +400,7 @@ describe("Recurring mode — stash on 'Buy a package' and 'Add credit'", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-recurring"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const buyPackage = await screen.findByTestId("review-buy-package");
     fireEvent.click(buyPackage);
 
@@ -395,6 +429,11 @@ describe("Recurring mode — stash on 'Buy a package' and 'Add credit'", () => {
     });
     await renderCalendar({ balanceCents: 5000 });
     fireEvent.click(screen.getByTestId("mode-recurring"));
+    // v2 Recurring requires tapping the weekday pill before the time
+    // grid appears; the start-date lookup is async so wait for it.
+    const monPill = document.querySelector<HTMLElement>('[data-weekday="1"]');
+    if (monPill !== null) fireEvent.click(monPill);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     mockPreview.mockResolvedValue({
       kind: "ok",
@@ -408,7 +447,7 @@ describe("Recurring mode — stash on 'Buy a package' and 'Add credit'", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByTestId("review-recurring"));
+    fireEvent.click(screen.getByTestId("confirm-single"));
     const addCredit = await screen.findByTestId("review-add-credit");
     await act(async () => {
       fireEvent.click(addCredit);
@@ -442,7 +481,7 @@ describe("Recurring mode — resume restores the full state and opens the review
         },
       ],
       startDate: "2026-11-02",
-      weeks: 3,
+      weeks: 4,
     });
     mockPreview.mockResolvedValue({
       kind: "ok",
@@ -452,6 +491,7 @@ describe("Recurring mode — resume restores the full state and opens the review
           { index: 0, startsAt: "2026-11-02T23:00:00.000Z", durationMinutes: 30, state: "available" },
           { index: 1, startsAt: "2026-11-09T23:00:00.000Z", durationMinutes: 30, state: "available" },
           { index: 2, startsAt: "2026-11-16T23:00:00.000Z", durationMinutes: 30, state: "available" },
+          { index: 3, startsAt: "2026-11-23T23:00:00.000Z", durationMinutes: 30, state: "available" },
         ],
       },
     });
@@ -464,10 +504,10 @@ describe("Recurring mode — resume restores the full state and opens the review
     });
     const sheet = await screen.findByTestId("review-sheet");
     expect(sheet).toHaveAttribute("open");
-    // Weeks stepper reflects the stash.
-    expect(screen.getByTestId("recurring-weeks-value").textContent).toContain(
-      "3 wks",
-    );
+    // v2 renders 4 / 8 / 12-week pills; the 4-week pill is pressed when the
+    // stash restores weeks=4.
+    const fourPill = document.querySelector<HTMLButtonElement>('[data-weeks="4"]');
+    expect(fourPill?.getAttribute("aria-pressed")).toBe("true");
     // Not auto-booked.
     expect(mockSubmit).not.toHaveBeenCalled();
   });

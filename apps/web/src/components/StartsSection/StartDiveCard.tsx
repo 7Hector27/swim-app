@@ -337,7 +337,7 @@ function ArcDotMark({ dot, dotIndex: _dotIndex }: { dot: ArcDot; dotIndex: numbe
         // SVG scales down at 375px. textAnchor="middle" keeps the label
         // centred on the dot; alternation (labelAbove/below set in the
         // plot helper) prevents vertical overlap between neighbours.
-        style={{ fontSize: "11px", fill: "var(--color-text-secondary)" }}
+        style={{ fontSize: "12px", fill: "var(--color-text-secondary)" }}
         textAnchor="middle"
         data-testid="dive-arc-label"
         data-component={dot.slug}
@@ -473,7 +473,7 @@ function ComponentSessionGrid({ components, sessionDates, lookup }: ComponentSes
           {sessionDates.map((date) => (
             <span
               key={date}
-              className="text-[10px] text-text-secondary text-center leading-tight"
+              className="text-xs text-text-secondary text-center leading-tight"
             >
               {formatShortSessionDate(date)}
             </span>
@@ -517,7 +517,7 @@ function SessionGridRow({
           return (
             <GridCell key={`${component.slug}-${date}`} slug={component.slug} date={date}>
               <span
-                className="w-full h-6 rounded flex items-center justify-center text-[10px] font-semibold"
+                className="w-full h-6 rounded flex items-center justify-center text-xs font-semibold"
                 style={{ backgroundColor: "var(--color-danger)", color: "var(--color-on-danger)" }}
               >
                 NL
@@ -529,7 +529,7 @@ function SessionGridRow({
           return (
             <GridCell key={`${component.slug}-${date}`} slug={component.slug} date={date}>
               <span
-                className="w-full h-6 rounded flex items-center justify-center text-[10px] font-semibold"
+                className="w-full h-6 rounded flex items-center justify-center text-xs font-semibold"
                 style={{ backgroundColor: "var(--color-surface-soft)", color: "var(--color-text-secondary)" }}
               >
                 NC

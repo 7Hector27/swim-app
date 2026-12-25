@@ -2,12 +2,6 @@ import type { UpcomingLesson } from "@swim-app/shared";
 
 import { addDays, mondayOf } from "@/lib/calendarDate";
 
-export interface WeekGroup {
-  monday: string;
-  label: string;
-  lessons: UpcomingLesson[];
-}
-
 export function lessonDateLA(startsAt: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
@@ -25,26 +19,75 @@ export function todayMondayLA(): string {
   return mondayOf(lessonDateLA(new Date().toISOString()));
 }
 
-export function weekGroupLabel(monday: string, todayMonday: string): string {
-  if (monday === todayMonday) return "This week";
-  if (monday === addDays(todayMonday, 7)) return "Next week";
-  const [year, month, day] = monday.split("-").map(Number) as [number, number, number];
-  const dateLabel = new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
-  return `Week of ${dateLabel}`;
+export interface UpcomingGroup {
+  key: string;
+  label: string;
+  lessons: UpcomingLesson[];
 }
 
-export function groupLessonsByWeek(lessons: UpcomingLesson[], todayMonday: string): WeekGroup[] {
-  const groupMap = new Map<string, WeekGroup>();
+export interface UpcomingGroups {
+  thisWeek: UpcomingGroup | null;
+  nextWeek: UpcomingGroup | null;
+  months: UpcomingGroup[];
+}
+
+// Group the parent upcoming list into the segments the redesigned page
+// renders in order: This week, Next week, then one bucket per calendar
+// month beyond that (labelled "January", "February 2027", etc.). Order
+// within each bucket is preserved from the input (the API returns
+// upcoming lessons sorted by starts_at ascending).
+export function groupUpcoming(
+  lessons: readonly UpcomingLesson[],
+  todayMonday: string,
+): UpcomingGroups {
+  const nextMonday = addDays(todayMonday, 7);
+  const weekAfter = addDays(todayMonday, 14);
+  const thisWeek: UpcomingLesson[] = [];
+  const nextWeek: UpcomingLesson[] = [];
+  const monthBuckets = new Map<string, UpcomingLesson[]>();
+
   for (const lesson of lessons) {
-    const monday = mondayOf(lessonDateLA(lesson.startsAt));
-    if (!groupMap.has(monday)) {
-      groupMap.set(monday, { monday, label: weekGroupLabel(monday, todayMonday), lessons: [] });
+    const date = lessonDateLA(lesson.startsAt);
+    if (date >= todayMonday && date < nextMonday) {
+      thisWeek.push(lesson);
+    } else if (date >= nextMonday && date < weekAfter) {
+      nextWeek.push(lesson);
+    } else if (date >= weekAfter) {
+      const monthKey = date.slice(0, 7); // YYYY-MM
+      const bucket = monthBuckets.get(monthKey) ?? [];
+      bucket.push(lesson);
+      monthBuckets.set(monthKey, bucket);
     }
-    groupMap.get(monday)!.lessons.push(lesson);
+    // Lessons strictly before todayMonday are ignored here — the Past
+    // tab is a separate list on its own API call.
   }
-  return Array.from(groupMap.values());
+
+  const todayYear = Number(todayMonday.slice(0, 4));
+  const months: UpcomingGroup[] = Array.from(monthBuckets.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([monthKey, bucketLessons]) => ({
+      key: monthKey,
+      label: monthLabel(monthKey, todayYear),
+      lessons: bucketLessons,
+    }));
+
+  return {
+    thisWeek: thisWeek.length > 0 ? { key: "this-week", label: "This week", lessons: thisWeek } : null,
+    nextWeek: nextWeek.length > 0 ? { key: "next-week", label: "Next week", lessons: nextWeek } : null,
+    months,
+  };
+}
+
+// "January" when the month is in the same year as today; "January 2027"
+// otherwise. Keeps near-term headings tight while disambiguating when
+// the list runs past the year boundary.
+function monthLabel(monthKey: string, todayYear: number): string {
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const name = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "long",
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+  return year === todayYear ? name : `${name} ${year}`;
 }

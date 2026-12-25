@@ -100,7 +100,7 @@ export default function ParentTimesSection({ view }: ParentTimesSectionProps) {
 
           {activeBlock.focusEvents.length > 0 && (
             <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+              <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                 Focus events
               </p>
               <ul className="flex flex-col gap-1">
@@ -214,7 +214,7 @@ function ParentEventCard({ card, setNamesById, ageGroupLabelsById }: ParentEvent
 
       {card.history.length > 0 && (
         <div className="flex flex-col gap-2 pt-3 border-t border-border">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Meet history
           </p>
           <ul className="flex flex-col">

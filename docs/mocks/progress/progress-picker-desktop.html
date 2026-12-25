@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent progress picker, desktop, reference mock. Parent dashboard redesign, desktop, reference mock</title>
+<!-- Reference mock for the parent dashboard redesign. Layout, hierarchy and the six text sizes (12, 14, 16, 20, 28, 40 px) are the spec; map colors to the app's existing tokens. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+.card{transition:transform 160ms cubic-bezier(0.23,1,0.32,1),border-color 160ms}
+.card:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.card:hover{border-color:#C9D3F5}.card:hover .chev{background:#1A44E8;color:#fff}}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.in{animation:in 240ms cubic-bezier(0.23,1,0.32,1) both}
+@media (prefers-reduced-motion: reduce){.in{animation:none}.card{transition:none}}
+
+body{margin:0;background:#F4F6FA}
+.navlink{color:#C4CAE6;text-decoration:none}
+.navlink:hover{color:#ffffff}
+.act:hover{background:rgba(255,255,255,.16)}
+.row:hover{background:#F7F9FE}
+.lnk:hover{background:#F7F9FE}
+.btn-blue:hover{background:#1538C4}
+.btn-out:hover{background:#EEF2FF}
+.tonal:hover{background:#D6DFFF}
+@keyframes nl-rise{0%{transform:translateY(12px) scale(.8);opacity:0}25%{opacity:1}75%{opacity:1}100%{transform:translateY(-28px) scale(1);opacity:0}}
+@keyframes nl-drift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes nl-glow{from{transform:translate(-6%,4%)}to{transform:translate(6%,-4%)}}
+@keyframes nl-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.nl-bub{animation:nl-rise 7s ease-in-out infinite}
+.nl-wave{animation:nl-drift 18s linear infinite}
+.nl-wave2{animation:nl-drift 30s linear infinite reverse}
+.nl-glow{animation:nl-glow 12s ease-in-out infinite alternate}
+.nl-in{animation:nl-in .5s ease-out both}
+@media (prefers-reduced-motion: reduce){.nl-bub,.nl-wave,.nl-wave2,.nl-glow,.nl-in{animation:none}}
+.row:hover{background:#F7F9FE}
+</style>
+</head>
+<body style="margin:0;background:#F4F6FA">
+<div style="min-height:100vh;font-family:'Figtree',system-ui,sans-serif;color:#121735">
+<header style="background: #121735">
+<div style="max-width: 1152px; margin: 0 auto; height: 66px; padding: 0 24px; box-sizing: content-box; display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 10px; color: #ffffff"><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 28px; line-height: 1">A</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 14px; letter-spacing: .06em; font-variant: small-caps">Axiom Aquatics</span></div>
+<nav style="display: flex; gap: 34px; font-size: 16px; font-weight: 600">
+<a class="navlink" href="#home" style="padding: 6px 0">Home</a>
+<a class="navlink" href="#book" style="padding: 6px 0">Book</a>
+<a class="navlink" href="#lessons" style="padding: 6px 0">Lessons</a>
+<a class="navlink" href="#progress" style="color: #ffffff; box-shadow: inset 0 -2px 0 #7C95FF; padding: 6px 0">Progress</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 50%; background: #222A55; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg></div>
+<div style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: #222A55; color: #ffffff; font-size: 14px; font-weight: 600">My account</div>
+</div>
+</div>
+</header>
+<section style="position:relative;background:#121735;color:#fff;padding:36px 24px 64px;overflow:hidden">
+<span aria-hidden="true" style="position:absolute;right:22%;top:30px;width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.35)"></span>
+<span aria-hidden="true" style="position:absolute;right:25%;top:64px;width:10px;height:10px;border-radius:50%;border:2px solid rgba(255,255,255,.25)"></span>
+<span aria-hidden="true" style="position:absolute;right:21%;top:84px;width:7px;height:7px;border-radius:50%;border:2px solid rgba(255,255,255,.2)"></span>
+<div style="max-width:1152px;margin:0 auto"><div style="display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;background:rgba(255,255,255,.14);font-size:12px;font-weight:700;letter-spacing:.08em">PROGRESS</div>
+<h1 style="margin:10px 0 0;font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:40px;line-height:1.1">Let’s see the progress.</h1>
+<p style="margin:8px 0 0;font-size:15px;color:#C9D3F0">Tap a swimmer to see their skills and times.</p></div>
+<svg aria-hidden="true" viewBox="0 0 1440 40" preserveAspectRatio="none" style="position:absolute;left:0;bottom:-1px;width:100%;height:40px"><path d="M0 20 C 180 0, 360 0, 540 20 S 900 40, 1080 20 S 1320 6, 1440 16 L1440 40 L0 40 Z" fill="#F4F6FA"></path></svg>
+</section>
+<main style="max-width:1152px;margin:0 auto;padding:24px 24px 80px;box-sizing:content-box">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<a class="card in" href="#" style="animation-delay:0ms;display:block;text-decoration:none;color:inherit;background:#fff;border:1px solid #E3E8F2;border-radius:18px;padding:22px;">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:none;width:52px;height:52px;border-radius:16px;background:#DCE3FF;color:#1A44E8;display:flex;align-items:center;justify-content:center;font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:22px">T</div>
+<div style="flex:1;min-width:0">
+<div style="font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:20px;line-height:1.15">Timmy Carbajal</div>
+<div style="margin-top:2px;font-size:14px;color:#5B6478">Last rated Dec 16</div>
+</div>
+<div class="chev" style="flex:none;width:36px;height:36px;border-radius:50%;background:#EEF2FF;color:#1A44E8;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></div>
+</div>
+<div style="margin-top:14px;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;background:#DCE3FF;color:#1A44E8;font-size:13px;font-weight:700">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"></path><circle cx="15" cy="7" r="2"></circle></svg>Working on Buoyancy &amp; balance</div>
+<div style="margin-top:14px"><div style="display:flex;gap:3px;align-items:center"><span style="flex:1;height:8px;border-radius:999px;background:#1A44E8"></span><span style="flex:1;height:8px;border-radius:999px;background:#1A44E8"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span></div></div>
+<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:13px;color:#5B6478"><span><b style="color:#121735">12</b> of 126 skills rated</span><span>10%</span></div>
+</a>
+<a class="card in" href="#" style="animation-delay:40ms;display:block;text-decoration:none;color:inherit;background:#fff;border:1px solid #E3E8F2;border-radius:18px;padding:22px;">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:none;width:52px;height:52px;border-radius:16px;background:#FFE3D8;color:#C2410C;display:flex;align-items:center;justify-content:center;font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:22px">L</div>
+<div style="flex:1;min-width:0">
+<div style="font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:20px;line-height:1.15">Lily Carbajal</div>
+<div style="margin-top:2px;font-size:14px;color:#5B6478">Last rated Dec 17</div>
+</div>
+<div class="chev" style="flex:none;width:36px;height:36px;border-radius:50%;background:#EEF2FF;color:#1A44E8;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></div>
+</div>
+<div style="margin-top:14px;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;background:#FFE3D8;color:#C2410C;font-size:13px;font-weight:700">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2 2-2 4-2"></path><circle cx="15" cy="7" r="2"></circle></svg>Working on Freestyle breathing</div>
+<div style="margin-top:14px"><div style="display:flex;gap:3px;align-items:center"><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#F06A3C"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span><span style="flex:1;height:8px;border-radius:999px;background:#E3E8F2"></span></div></div>
+<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:13px;color:#5B6478"><span><b style="color:#121735">107</b> of 126 skills rated</span><span>85%</span></div>
+</a>
+</div>
+</main></div></body></html>

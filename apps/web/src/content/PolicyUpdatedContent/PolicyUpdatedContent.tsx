@@ -51,7 +51,7 @@ export default function PolicyUpdatedContent({ missing, next, siteUrl }: Props) 
   return (
     <main className="min-h-screen bg-background">
       <div className="mx-auto w-full max-w-[640px] px-4 py-10 tablet:py-16">
-        <h1 className="font-heading text-[2rem] tablet:text-[2.5rem] leading-tight text-text mb-4">
+        <h1 className="font-heading text-3xl tablet:text-4xl leading-tight text-text mb-4">
           We&apos;ve updated our policies
         </h1>
         <p className="font-body text-base text-text-secondary mb-8">

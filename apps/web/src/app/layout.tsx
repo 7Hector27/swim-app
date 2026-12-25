@@ -53,7 +53,7 @@ export const viewport: Viewport = {
   // These match --color-background in tokens.css. Update both if those token values change.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F5F7FA" },
-    { media: "(prefers-color-scheme: dark)", color: "#10131C" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1022" },
   ],
 };
 

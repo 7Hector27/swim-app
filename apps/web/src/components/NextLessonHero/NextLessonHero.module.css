@@ -1,0 +1,113 @@
+/* Shared next-lesson hero shell: dark gradient card with ambient motion.
+   Used by the parent dashboard and the parent lessons page so the two
+   can't drift apart. Content is a child; this module owns the
+   background and animation layers.
+
+   Backgrounds are set here (not via Tailwind arbitrary values) so the
+   `[data-theme="dark"]` toggle swaps them directly without depending on
+   Tailwind v4's `dark:` variant, which binds to `prefers-color-scheme`
+   by default and misses the app's class-based theme switch.
+
+   Only transform and opacity animate. prefers-reduced-motion disables
+   every layer. The one-shot `card` fade runs on first mount of the
+   section element; it does not re-run on parent re-renders because CSS
+   animations only fire when an element enters the DOM. */
+
+@keyframes nlRise {
+  0% {
+    transform: translateY(12px) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-28px) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes nlDrift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes nlGlow {
+  from {
+    transform: translate(-6%, 4%);
+  }
+  to {
+    transform: translate(6%, -4%);
+  }
+}
+
+@keyframes nlIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(26, 68, 232, 0.16), rgba(26, 68, 232, 0) 55%),
+    linear-gradient(160deg, #1A2150 0%, #151B45 50%, #121735 100%);
+  animation: nlIn 240ms var(--ease-out) both;
+}
+
+:global(:root[data-theme="dark"]) .card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(80, 110, 255, 0.3), rgba(26, 68, 232, 0) 55%),
+    linear-gradient(160deg, #2E3C94 0%, #1F2864 50%, #171E48 100%);
+  box-shadow: 0 0 0 1px rgba(140, 160, 255, 0.22);
+}
+
+.glow {
+  background: radial-gradient(
+    circle at 72% 28%,
+    rgba(80, 110, 255, 0.13),
+    rgba(80, 110, 255, 0) 32%
+  );
+  animation: nlGlow 12s ease-in-out infinite alternate;
+}
+
+:global(:root[data-theme="dark"]) .glow {
+  background: radial-gradient(
+    circle at 72% 28%,
+    rgba(80, 110, 255, 0.24),
+    rgba(80, 110, 255, 0) 36%
+  );
+}
+
+.bubble {
+  animation: nlRise 7s ease-in-out infinite;
+}
+
+.waveFront {
+  animation: nlDrift 18s linear infinite;
+}
+
+.waveBack {
+  animation: nlDrift 30s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .glow,
+  .bubble,
+  .waveFront,
+  .waveBack {
+    animation: none;
+  }
+}

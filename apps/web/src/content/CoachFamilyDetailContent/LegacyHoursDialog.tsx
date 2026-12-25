@@ -144,7 +144,7 @@ export default function LegacyHoursDialog({
             placeholder="2024 cannonball, paid Venmo"
             className="rounded-input border border-border bg-background px-3 py-2 text-sm resize-none"
           />
-          <span className="text-[11px] text-text-secondary">
+          <span className="text-xs text-text-secondary">
             Shows up on the family&apos;s balance history.
           </span>
         </label>

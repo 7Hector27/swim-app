@@ -5,6 +5,8 @@ import { BookLink } from "@/components/BookGate";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import BatchModeBadge from "@/components/BatchModeBadge";
 
+const LA = "America/Los_Angeles";
+
 interface Props {
   lessons: UpcomingLesson[];
   total: number;
@@ -13,58 +15,59 @@ interface Props {
 export default function UpcomingLessonsCard({ lessons, total }: Props) {
   if (lessons.length === 0) {
     return (
-      <div className="rounded-card border border-border p-5 tablet:p-6">
-        <h2 className="text-xl text-heading mb-4">Upcoming lessons</h2>
-        <div className="flex flex-col items-center gap-4 py-8 text-center">
-          <p className="text-sm text-text-secondary">No upcoming lessons booked yet.</p>
-          <BookLink
-            href="/dashboard/book"
-            className="inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90"
-          >
-            Book a lesson
-          </BookLink>
+      <section>
+        <h2 className="font-heading font-bold text-xl text-heading mb-2.5">Coming up</h2>
+        <div className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
+          <div className="flex flex-col items-center gap-4 py-8 text-center">
+            <p className="text-sm text-text-secondary">No upcoming lessons booked yet.</p>
+            <BookLink
+              href="/dashboard/book"
+              className="inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90"
+            >
+              Book a lesson
+            </BookLink>
+          </div>
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="rounded-card border border-border p-5 tablet:p-6">
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-xl text-heading">Upcoming lessons ({total})</h2>
+    <section>
+      <div className="flex items-baseline justify-between mb-2.5">
+        <h2 className="font-heading font-bold text-xl text-heading">Coming up</h2>
         {total > lessons.length && (
           <Link
             href="/dashboard/lessons"
-            className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
+            className="text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
           >
-            See all
+            See all {total}
           </Link>
         )}
       </div>
-      <div className="divide-y divide-border">
-        {lessons.map((lesson) => (
-          <LessonRow key={lesson.id} lesson={lesson} />
+      <div className="rounded-card border border-border bg-surface-raised overflow-hidden">
+        {lessons.map((lesson, index) => (
+          <LessonRow
+            key={lesson.id}
+            lesson={lesson}
+            isLast={index === lessons.length - 1}
+          />
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
-function LessonRow({ lesson }: { lesson: UpcomingLesson }) {
+function LessonRow({ lesson, isLast }: { lesson: UpcomingLesson; isLast: boolean }) {
   const startsAt = new Date(lesson.startsAt);
   const endsAt = new Date(startsAt.getTime() + lesson.durationMinutes * 60 * 1000);
 
-  const dayLabel = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    weekday: "short",
-  })
+  const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short" })
     .format(startsAt)
     .toUpperCase();
-
-  const dateLabel = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    day: "numeric",
-  }).format(startsAt);
+  const dateLabel = new Intl.DateTimeFormat("en-US", { timeZone: LA, day: "numeric" }).format(
+    startsAt,
+  );
 
   const timeRange = formatTimeRange(startsAt, endsAt);
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
@@ -72,31 +75,59 @@ function LessonRow({ lesson }: { lesson: UpcomingLesson }) {
   return (
     <Link
       href={`/dashboard/lessons/${lesson.id}`}
-      className="flex items-start gap-4 py-4 -mx-5 px-5 tablet:-mx-6 tablet:px-6 hover:bg-surface-soft transition-colors duration-150"
+      className={`flex items-center gap-3.5 px-4 py-4 min-[1024px]:px-5 hover:bg-surface-soft transition-colors duration-150 ${
+        isLast ? "" : "border-b border-border/60"
+      }`}
     >
-      <div className="text-center w-10 flex-shrink-0 pt-0.5">
-        <p className="text-[10px] font-bold text-text-secondary uppercase tracking-wide">
-          {dayLabel}
-        </p>
-        <p className="text-2xl font-heading text-heading leading-none mt-0.5">{dateLabel}</p>
+      <div
+        className="flex-none w-[50px] h-[54px] rounded-[13px] bg-surface-soft flex flex-col items-center justify-center self-start"
+        aria-hidden="true"
+      >
+        <span className="text-xs font-bold tracking-widest text-accent">{dayLabel}</span>
+        <span className="font-heading font-bold text-xl leading-none text-text">{dateLabel}</span>
       </div>
 
       <div className="flex-1 min-w-0">
-        <p className="font-semibold text-text text-base leading-snug">{timeRange}</p>
-        <p className="text-sm text-text-secondary mt-0.5">{lesson.locationName}</p>
-        <p className="text-sm text-text-secondary">{swimmerNames}</p>
-        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+        <p className="text-base font-bold text-text">
+          {timeRange}{" "}
+          <span className="font-medium text-text-secondary">
+            &middot; {lesson.durationMinutes} min
+          </span>
+        </p>
+        <p className="mt-1 text-sm text-text-secondary">
+          {swimmerNames && (
+            <span className="font-semibold text-text">{swimmerNames}</span>
+          )}
+          {swimmerNames && " · "}
+          {lesson.locationName}
+        </p>
+        <div className="mt-2 flex items-center gap-1.5 flex-wrap">
           <LessonStatusBadge status={lesson.status} viewer="parent" />
           <BatchModeBadge mode={lesson.batchMode} />
         </div>
       </div>
+
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="flex-none text-text-secondary"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
     </Link>
   );
 }
 
 function formatTimeRange(start: Date, end: Date): string {
   const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
+    timeZone: LA,
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
@@ -112,7 +143,7 @@ function formatTimeRange(start: Date, end: Date): string {
       .map((p) => p.value)
       .join("")
       .trimEnd();
-    return `${startShort} \u2013 ${endStr}`;
+    return `${startShort} to ${endStr}`;
   }
-  return `${fmt.format(start)} \u2013 ${endStr}`;
+  return `${fmt.format(start)} to ${endStr}`;
 }

@@ -457,17 +457,17 @@ export default function CalendarConfigRow({
                         {location.name}
                       </span>
                       {isDefault && !isClosed && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
+                        <span className="text-xs font-bold uppercase tracking-wider text-accent shrink-0">
                           Default
                         </span>
                       )}
                       {isClosed && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
+                        <span className="text-xs font-bold uppercase tracking-wider text-text-secondary shrink-0">
                           Closed
                         </span>
                       )}
                       {location.isHomePool && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary shrink-0">
+                        <span className="text-xs font-bold uppercase tracking-wider text-text-secondary shrink-0">
                           Home
                         </span>
                       )}

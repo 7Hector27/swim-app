@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import {
   calculateAge,
+  lessonsCoveredBy,
   todayLA,
   type BalanceResponse,
   type Club,
@@ -16,7 +17,6 @@ import { fetchHousehold } from "@/lib/api/households";
 import { fetchLesson, fetchUpcomingLessons } from "@/lib/api/lessons";
 import { fetchParentSwimmerSummaries } from "@/lib/api/parentProgress";
 import { fetchSwimmers } from "@/lib/api/swimmers";
-import BalanceCoverage from "@/components/BalanceCoverage";
 import InlineError from "@/components/InlineError";
 import { BookLink } from "@/components/BookGate";
 import { formatDollars } from "@/lib/formatDollars";
@@ -24,10 +24,12 @@ import { removeSwimmer } from "./actions";
 import BookingConfirmDialog from "./BookingConfirmDialog";
 import {
   bookingDialogStateFor,
-  formatLessonDayTime,
   formatRelativeDay,
   swimmerClubName,
 } from "./helpers";
+import NextLessonCard from "./NextLessonCard";
+import ReturningFamilyHero from "./ReturningFamilyHero";
+import { selectReturningState } from "./returningState";
 import SwimmerCard from "./SwimmerCard";
 import UpcomingLessonsCard from "./UpcomingLessonsCard";
 
@@ -39,39 +41,40 @@ interface Props {
   rescheduledFrom?: string;
 }
 
-export default async function ParentDashboardContent({ profile, accessToken, bookedLessonId, rescheduledLessonId, rescheduledFrom }: Props) {
+export default async function ParentDashboardContent({
+  profile,
+  accessToken,
+  bookedLessonId,
+  rescheduledLessonId,
+  rescheduledFrom,
+}: Props) {
   const firstName = profile.fullName?.trim().split(/\s+/)[0] ?? "there";
   const hasPhone = !!(profile.phone && profile.phone.length > 0);
-  const [swimmersResult, upcomingLessonsResult, householdResult, bookedLessonResult, rescheduledLessonResult, clubsResult, summariesResult, balanceResult] =
-    await Promise.all([
-      fetchSwimmers(accessToken),
-      fetchUpcomingLessons(accessToken, { limit: 3 }),
-      fetchHousehold(accessToken),
-      bookedLessonId ? fetchLesson(accessToken, bookedLessonId) : Promise.resolve(null),
-      rescheduledLessonId ? fetchLesson(accessToken, rescheduledLessonId) : Promise.resolve(null),
-      fetchClubs(accessToken),
-      fetchParentSwimmerSummaries(accessToken),
-      // ADR 036 Phase 8 Part B Stop 3 piece 4: balance tile for owners
-      // and managers (hidden below for viewers). Fetched in parallel
-      // with the other dashboard reads so the tile doesn't cost a
-      // round trip.
-      fetchBalance(accessToken),
-    ]);
-  // Dashboard is a hub — every card is secondary. If one fetch fails, the
-  // page keeps rendering and the broken card shows an InlineError so a
-  // roster outage doesn't wipe out the upcoming-lessons card too.
+  const [
+    swimmersResult,
+    upcomingLessonsResult,
+    householdResult,
+    bookedLessonResult,
+    rescheduledLessonResult,
+    clubsResult,
+    summariesResult,
+    balanceResult,
+  ] = await Promise.all([
+    fetchSwimmers(accessToken),
+    fetchUpcomingLessons(accessToken, { limit: 3 }),
+    fetchHousehold(accessToken),
+    bookedLessonId ? fetchLesson(accessToken, bookedLessonId) : Promise.resolve(null),
+    rescheduledLessonId ? fetchLesson(accessToken, rescheduledLessonId) : Promise.resolve(null),
+    fetchClubs(accessToken),
+    fetchParentSwimmerSummaries(accessToken),
+    fetchBalance(accessToken),
+  ]);
   const swimmers = swimmersResult.ok ? swimmersResult.data : [];
   const swimmersFailed = !swimmersResult.ok;
   const upcomingLessons = upcomingLessonsResult.ok ? upcomingLessonsResult.data.items : [];
   const upcomingCount = upcomingLessonsResult.ok ? upcomingLessonsResult.data.total : null;
   const upcomingFailed = !upcomingLessonsResult.ok;
-  // Clubs power the club-name display on swimmer cards. Fall back to empty
-  // on error; the swimmer card falls back to "Couldn't load club" through
-  // the SwimmerProfileContent helper chain.
   const clubs = clubsResult.ok ? clubsResult.data : [];
-  // 5xx / network → generic dialog (confirm the booking without details so
-  // the parent doesn't re-submit); 4xx (stale link, not theirs) → no dialog
-  // at all; ok → full detail dialog.
   const bookedDialogState = bookingDialogStateFor(bookedLessonId !== undefined, bookedLessonResult);
   const rescheduledDialogState = bookingDialogStateFor(
     rescheduledLessonId !== undefined,
@@ -81,13 +84,6 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
   const now = new Date();
   const showFinishSetup = !hasPhone;
   const headerNextLesson = upcomingLessons[0];
-  // Household drives the viewer flag that gates the Book button. We can't
-  // claim the parent is an owner/manager unless we actually read that back
-  // from the server — on load failure (and on the no-household branch)
-  // default to viewer mode so we hide actions we can't verify permission
-  // for. The API enforces the same rule server-side via
-  // requireHouseholdRole("manager"), so this is defense in depth: fail-safe
-  // in the client, hard-reject on the server.
   const isViewer = !(
     householdResult.ok &&
     householdResult.household !== null &&
@@ -102,9 +98,18 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
     }
   }
 
+  // Returning-family state: at least one completed lesson AND nothing
+  // upcoming. When it fires, the hero + Coming Up section swap to the
+  // "Keep it going" variant; everything else on /dashboard is unchanged.
+  // See docs/plans/dashboard-returning.md.
+  const returningState = selectReturningState(
+    swimmers,
+    summariesBySwimmer,
+    upcomingLessons,
+  );
+
   return (
     <div className="flex flex-col flex-1 bg-background">
-
       {bookedDialogState.kind !== "none" && (
         <BookingConfirmDialog
           {...(bookedDialogState.kind === "detail" && { lesson: bookedDialogState.lesson })}
@@ -120,22 +125,19 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
       )}
 
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-32">
-          {/* Page header */}
-          <div className="flex flex-col gap-4 mb-8 tablet:flex-row tablet:items-start tablet:justify-between">
-            <div>
-              <h1 className="text-3xl tablet:text-4xl text-heading">Hi, {firstName}.</h1>
-              <p className="mt-2 text-sm text-text-secondary">
-                {headerNextLesson
-                  ? `Your next lesson is ${formatLessonDayTime(headerNextLesson.startsAt, { weekday: "long" })}.`
-                  : "No lessons booked yet."}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 flex-wrap flex-shrink-0">
+        <div className="mx-auto w-full max-w-content px-page pt-6 pb-tab-safe min-[1024px]:pt-11 min-[1024px]:pb-20">
+          {/* Greeting row — on desktop also carries Add a swimmer + Book a
+              lesson action buttons; on phone/tablet those collapse out
+              (Add a swimmer lives inline below the swimmer cards, Book
+              is reachable via the bottom tab bar). */}
+          <div className="flex flex-col gap-4 min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:justify-between">
+            <h1 className="font-heading font-bold text-4xl leading-tight text-heading">
+              Hi, {firstName}.
+            </h1>
+            <div className="hidden min-[1024px]:flex items-center gap-3 flex-shrink-0">
               <Link
                 href="/dashboard/swimmers/new"
-                className="inline-flex items-center justify-center rounded-button border-2 border-button-outline text-button-outline font-bold text-sm px-5 h-11 transition-colors duration-150 hover:opacity-80"
+                className="inline-flex items-center justify-center rounded-full border-2 border-button-outline text-button-outline font-bold text-base px-6 h-11 transition-opacity duration-150 hover:opacity-80"
               >
                 Add a swimmer
               </Link>
@@ -143,14 +145,14 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
                 <span
                   aria-disabled="true"
                   title="Ask the household owner to book."
-                  className="inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 opacity-50 cursor-not-allowed select-none"
+                  className="inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-base px-6 h-11 opacity-50 cursor-not-allowed select-none"
                 >
                   Book a lesson
                 </span>
               ) : (
                 <BookLink
                   href="/dashboard/book"
-                  className="inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90"
+                  className="inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-base px-6 h-11 transition-opacity hover:opacity-90"
                 >
                   Book a lesson
                 </BookLink>
@@ -158,32 +160,22 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
             </div>
           </div>
 
-          {/* ADR 036 Phase 8 Part B Stop 3 piece 9: on mobile the
-              balance tile floats above the two-column layout so the
-              parent sees the dollar balance without scrolling past
-              swimmers and upcoming lessons first. On tablet+ the
-              tile lives in the sidebar at its original position, so
-              the main column (Upcoming + Swimmers) keeps the hero
-              slot the desktop layout was designed around. */}
-          {!isViewer && balanceResult !== null && (
-            <div className="tablet:hidden mb-6">
-              <BalanceCard balance={balanceResult} />
-            </div>
-          )}
-
-          {/* Two-column layout */}
-          <div className="flex flex-col tablet:flex-row tablet:items-start gap-6 desktop:gap-8">
-            {/* Main column: full width on phone, flex-1 on tablet+ */}
-            <div className="w-full min-w-0 flex flex-col gap-6 tablet:flex-1">
-              {upcomingFailed ? (
-                <InlineError message="Couldn't load upcoming lessons." reloadOnRetry />
+          <div className="mt-5 min-[1024px]:mt-7 grid grid-cols-1 min-[1024px]:grid-cols-[minmax(0,1fr)_372px] gap-6 min-[1024px]:gap-7 items-start tablet:max-w-[600px] tablet:mx-auto min-[1024px]:max-w-none min-[1024px]:mx-0">
+            {/* Main column */}
+            <div className="min-w-0 flex flex-col gap-6">
+              {returningState.kind === "returning" ? (
+                <ReturningFamilyHero featured={returningState.featured} />
               ) : (
-                <UpcomingLessonsCard lessons={upcomingLessons} total={upcomingCount ?? upcomingLessons.length} />
+                headerNextLesson && (
+                  <NextLessonCard lesson={headerNextLesson} nowIso={now.toISOString()} />
+                )
               )}
 
               {swimmersFailed ? (
                 <section>
-                  <h2 className="text-xl text-heading mb-4">Your swimmers</h2>
+                  <h2 className="font-heading font-bold text-xl text-heading mb-2.5">
+                    Your swimmers
+                  </h2>
                   <InlineError message="Couldn't load your swimmers." reloadOnRetry />
                 </section>
               ) : (
@@ -195,32 +187,34 @@ export default async function ParentDashboardContent({ profile, accessToken, boo
                   summariesBySwimmer={summariesBySwimmer}
                 />
               )}
-            </div>
 
-            {/* Sidebar */}
-            <div className="w-full tablet:w-[272px] desktop:w-[300px] flex-shrink-0 flex flex-col gap-4">
-              {showFinishSetup && <FinishSetupCard hasPhone={hasPhone} />}
-
-              {/* Tablet+ placement: the balance tile sits in the sidebar
-                  next to the rest of the account controls. Hidden below
-                  the tablet breakpoint — the mobile render above owns
-                  the tile there. */}
-              {!isViewer && balanceResult !== null && (
-                <div className="hidden tablet:block">
-                  <BalanceCard balance={balanceResult} />
-                </div>
+              {upcomingFailed ? (
+                <InlineError message="Couldn't load upcoming lessons." reloadOnRetry />
+              ) : returningState.kind === "returning" ? (
+                <ReturningComingUpCard />
+              ) : (
+                <UpcomingLessonsCard
+                  lessons={upcomingLessons}
+                  total={upcomingCount ?? upcomingLessons.length}
+                />
               )}
-
-              <AccountCard />
             </div>
+
+            {/* Sidebar — on phone/tablet renders after the main column; on
+                desktop pins to the right at 372px. */}
+            <aside className="min-w-0 flex flex-col gap-4">
+              {!isViewer && balanceResult !== null && (
+                <BalanceCard balance={balanceResult} />
+              )}
+              {showFinishSetup && <FinishSetupCard />}
+              <AccountCard />
+            </aside>
           </div>
         </div>
       </main>
     </div>
   );
 }
-
-// ── Sub-components ────────────────────────────────────────────────────────────
 
 interface SwimmersSectionProps {
   swimmers: ParentSwimmer[];
@@ -238,14 +232,15 @@ function SwimmersSection({
   summariesBySwimmer,
 }: SwimmersSectionProps) {
   return (
-    <div>
-      <h2 className="text-xl text-heading mb-4">Your swimmers</h2>
-      <div className="grid grid-cols-1 tablet:grid-cols-2 gap-4">
-        {swimmers.map((swimmer) => {
+    <section>
+      <h2 className="font-heading font-bold text-xl text-heading mb-2.5">Your swimmers</h2>
+      <div className="flex flex-col gap-3">
+        {swimmers.map((swimmer, index) => {
           const age = calculateAge(swimmer.birthDate, today);
           const boundRemove = removeSwimmer.bind(null, swimmer.id);
           const summary = summariesBySwimmer.get(swimmer.id);
-
+          const isNewSwimmer = !summary || summary.lastEvaluatedOn === null;
+          const hasUpcomingLesson = !!summary?.nextLesson;
           return (
             <SwimmerCard
               key={swimmer.id}
@@ -254,63 +249,135 @@ function SwimmersSection({
               lastName={swimmer.lastName}
               age={age}
               clubName={swimmerClubName(swimmer, clubs)}
-              nextLessonLine={
-                summary?.nextLesson
-                  ? formatLessonDayTime(summary.nextLesson.startsAt, { weekday: "short" })
-                  : null
-              }
+              isNewSwimmer={isNewSwimmer}
+              hasUpcomingLesson={hasUpcomingLesson}
               lastEvaluatedLabel={
                 summary?.lastEvaluatedOn ? formatRelativeDay(summary.lastEvaluatedOn, now) : null
               }
               bestEvent={summary?.bestEvent ?? null}
               onLeaderboards={summary?.onLeaderboards ?? false}
+              colorIndex={index}
               removeAction={boundRemove}
             />
           );
         })}
-        <AddSwimmerCard />
+        <AddSwimmerButton />
       </div>
-    </div>
+    </section>
   );
 }
 
-function AddSwimmerCard() {
+// Coming Up section for the returning-family state: "Past lessons" header
+// link in place of "See all" + an empty card with "Nothing booked right
+// now" copy and a single Book the next lesson button. See
+// docs/mocks/dashboard/dashboard-returning{,-phone}.html.
+function ReturningComingUpCard() {
+  return (
+    <section>
+      <div className="flex items-baseline justify-between mb-2.5">
+        <h2 className="font-heading font-bold text-xl text-heading">Coming up</h2>
+        <Link
+          href="/dashboard/lessons?filter=past"
+          className="text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
+        >
+          Past lessons
+        </Link>
+      </div>
+      <div className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
+        <div className="flex flex-col items-center gap-3 text-center min-[1024px]:flex-row min-[1024px]:items-center min-[1024px]:text-left min-[1024px]:gap-4">
+          <span
+            aria-hidden="true"
+            className="flex-shrink-0 w-12 h-[60px] rounded-2xl border-2 border-dashed border-placeholder-border flex items-center justify-center text-accent"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5" />
+            </svg>
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-bold text-text">Nothing booked right now</p>
+            <p className="mt-1 text-sm text-text-secondary leading-snug">
+              Regular lessons keep the progress steady. Pick a time or set up a weekly spot.
+            </p>
+          </div>
+          <BookLink
+            href="/dashboard/book"
+            className="w-full min-[1024px]:w-auto inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90 whitespace-nowrap"
+          >
+            Book the next lesson
+          </BookLink>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AddSwimmerButton() {
   return (
     <Link
       href="/dashboard/swimmers/new"
-      className="flex flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-border text-text-secondary min-h-[220px] transition-colors duration-200 hover:border-accent hover:text-accent"
+      className="flex items-center justify-center gap-2.5 h-[58px] rounded-2xl border-2 border-dashed border-placeholder-border text-text-secondary text-base font-semibold transition-colors duration-200 hover:border-accent hover:text-accent"
     >
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <path
-          d="M10 3v14M3 10h14"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-        />
-      </svg>
-      <span className="text-sm font-semibold">Add a swimmer</span>
+      <span className="w-7 h-7 rounded-full bg-surface-soft text-accent flex items-center justify-center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 5v14M5 12h14"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+      Add a swimmer
     </Link>
   );
 }
 
-function FinishSetupCard({ hasPhone }: { hasPhone: boolean }) {
+function FinishSetupCard() {
   return (
-    <div className="rounded-card border border-border p-5">
-      <h3 className="text-base text-heading mb-3">Finish setup</h3>
-      {!hasPhone && (
-        <div className="flex flex-col gap-1">
-          <Link
-            href="/account"
-            className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
+    <section className="rounded-card border border-border bg-surface-soft p-4">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex-shrink-0 w-10 h-10 rounded-full bg-surface-raised text-accent flex items-center justify-center"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            Add a phone number
-          </Link>
-          <p className="text-xs text-text-secondary">
+            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
+          </svg>
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-bold tracking-wider text-accent uppercase">Finish setup</p>
+          <p className="mt-0.5 text-base font-bold text-text">Add a phone number</p>
+          <p className="mt-0.5 text-sm leading-snug text-text-secondary">
             So Jason can reach you on lesson day.
           </p>
+          <Link
+            href="/account"
+            className="mt-3 inline-flex items-center justify-center h-10 px-4 rounded-full border-2 border-button-outline bg-surface-raised text-button-outline font-bold text-sm transition-opacity hover:opacity-90"
+          >
+            Add phone
+          </Link>
         </div>
-      )}
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -319,59 +386,170 @@ interface BalanceCardProps {
 }
 
 function BalanceCard({ balance }: BalanceCardProps) {
+  const lessons30 = lessonsCoveredBy(balance.balanceCents, 30, balance.effectiveUsualGroupSize);
+  let coverageLine: string;
+  if (balance.balanceCents <= 0) {
+    coverageLine = "Add funds before booking your next lesson.";
+  } else if (lessons30 <= 1) {
+    coverageLine = "Enough for 1 more 30-minute lesson";
+  } else {
+    const hours = balance.approximatePrivateHours;
+    const hoursStr = hours % 1 === 0 ? hours.toString() : hours.toFixed(1);
+    const hoursNoun = hours === 1 ? "hour" : "hours";
+    coverageLine = `About ${hoursStr} ${hoursNoun} of private lessons`;
+  }
+
   return (
-    <div
+    <section
       data-testid="dashboard-balance-tile"
-      className="rounded-card border border-border p-5"
+      className="rounded-card border border-border bg-surface-raised p-5"
     >
-      <h3 className="text-base text-heading mb-3">Balance</h3>
+      <p className="text-xs font-bold tracking-wider text-text-secondary uppercase">Balance</p>
       <p
         data-testid="dashboard-balance-dollars"
-        className="text-2xl font-bold text-heading"
+        className="mt-1.5 font-heading font-bold text-4xl leading-none text-heading"
       >
         {formatDollars(balance.balanceCents)}
       </p>
-      <BalanceCoverage balance={balance} />
+      <p className="mt-1.5 text-sm text-text-secondary">{coverageLine}</p>
       <Link
         href="/account/balance"
-        className="mt-3 inline-block text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
+        className="mt-4 flex items-center justify-center h-11 rounded-full bg-button-primary-background text-button-primary-text font-bold text-base transition-opacity hover:opacity-90"
       >
-        Add funds and see history
+        Add funds
       </Link>
-    </div>
+      <div className="mt-3.5 flex items-center justify-between text-sm font-semibold">
+        <Link href="/account/balance/history" className="text-link hover:text-link-hover">
+          See history
+        </Link>
+        <Link
+          href="/account/balance"
+          className="text-text-secondary hover:text-text transition-colors"
+        >
+          What this covers
+        </Link>
+      </div>
+    </section>
   );
 }
 
 function AccountCard() {
   return (
-    <div className="rounded-card border border-border p-5">
-      <h3 className="text-base text-heading mb-3">Account</h3>
-      <div className="flex flex-col gap-2.5">
-        <Link
-          href="/account"
-          className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-        >
-          Profile and contact info
-        </Link>
-        <Link
-          href="/household"
-          className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-        >
-          Household settings
-        </Link>
-        <Link
-          href="/account/pools"
-          className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-        >
-          Home pools
-        </Link>
-        <Link
-          href="/privacy"
-          className="text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-        >
-          Privacy and data requests
-        </Link>
-      </div>
-    </div>
+    <section className="rounded-card border border-border bg-surface-raised overflow-hidden">
+      <p className="px-4 pt-4 pb-1.5 text-xs font-bold tracking-wider text-text-secondary uppercase">
+        Account
+      </p>
+      <AccountLink href="/account" label="Profile and contact info" icon={<ProfileIcon />} />
+      <AccountLink href="/household" label="Household settings" icon={<HomeIcon />} />
+      <AccountLink href="/account/pools" label="Home pools" icon={<PinIcon />} />
+      <AccountLink href="/privacy" label="Privacy and data requests" icon={<ShieldIcon />} />
+    </section>
   );
 }
+
+function AccountLink({
+  href,
+  label,
+  icon,
+}: {
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-3 min-h-[50px] px-4 border-t border-border/60 first:border-t-0 text-base font-semibold text-text hover:bg-surface-soft transition-colors"
+    >
+      <span className="flex-shrink-0 text-text-secondary" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="flex-1">{label}</span>
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="flex-shrink-0 text-text-secondary"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </Link>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+    </svg>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+    </svg>
+  );
+}
+

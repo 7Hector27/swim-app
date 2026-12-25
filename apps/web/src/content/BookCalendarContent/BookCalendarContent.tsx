@@ -7,8 +7,6 @@ import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 import {
   BATCH_LESSON_MAX,
   BATCH_LESSON_MIN,
-  LENGTHS_ALLOWED_BY_GROUP,
-  LESSON_DURATION_MINUTES,
   closureCoversDate,
   isParentBookableLength,
   priceForLesson,
@@ -28,6 +26,7 @@ import {
   type PoolClosureYearly,
   type SwimmerCount,
   type WeekAvailabilityResponse,
+  type WeekDayAvailability,
 } from "@swim-app/shared";
 
 import {
@@ -36,6 +35,7 @@ import {
   fetchMonthRangeAction,
   fetchRangeAction,
   findFirstAvailableDayAction,
+  findFirstOpenWeekdayAction,
   previewBatchAction,
   submitBatchAction,
 } from "./actions";
@@ -43,9 +43,8 @@ import {
   addDaysToDateStr,
   clampSwimmerCount,
   formatDayLabel,
-  formatPatternRangeAndLength,
-  formatRecurringDateRange,
   formatSlotRangeWithDate,
+  formatSwimmerListShort,
   getMondayOfWeek,
   maxBookableDateLA,
   type BookingState,
@@ -59,22 +58,26 @@ import {
   laIsoWeekday,
   laTimeOfDay,
   maxRecurringWeeksInWindow,
-  pickReasonCopy,
+  patternTimeAvailableOnDay,
   wouldExceedDailyCap,
   type BookingMode,
   type MultiplePick,
   type PickWithDuration,
 } from "./batchHelpers";
-import { formatDollars } from "@/lib/formatDollars";
-import CalendarConfigRow from "./CalendarConfigRow";
+import BookHero from "./BookHero";
+import WaveDivider from "@/components/WaveDivider";
+import BookSetupCard from "./BookSetupCard";
+import BookDayPicker from "./BookDayPicker";
+import BookTimeGrid from "./BookTimeGrid";
+import BookEmptyDay from "./BookEmptyDay";
+import BookConfirmBar from "./BookConfirmBar";
+import BookSummaryCard from "./BookSummaryCard";
+import BookDatesList from "./BookDatesList";
+import BookRecurringControls from "./BookRecurringControls";
+import BookRecurringSchedule from "./BookRecurringSchedule";
 import WeekNav from "./WeekNav";
 import { useWeekPrefetch } from "./useWeekPrefetch";
-import Legend from "./Legend";
-import WeekGrid from "./WeekGrid";
 import MonthGrid from "./MonthGrid";
-import PhoneDayStrip from "./PhoneDayStrip";
-import PhoneTimeList from "./PhoneTimeList";
-import BottomBar from "./BottomBar";
 import ReviewSheet from "./ReviewSheet";
 import ConfirmDiscardDialog from "./ConfirmDiscardDialog";
 import InsufficientBalanceModal, {
@@ -84,7 +87,6 @@ import InsufficientBalanceModal, {
 } from "./InsufficientBalanceModal";
 import BookResumeBanner from "./BookResumeBanner";
 import { startBookingShortfallTopupAction } from "@/content/AccountBalanceContent/actions";
-import modeStyles from "./BookCalendarContent.module.css";
 
 interface Location {
   id: string;
@@ -143,6 +145,119 @@ const DEFAULT_RECURRING_WEEKS = 4;
 function formatMonthLabel(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
+}
+
+const LA_TZ = "America/Los_Angeles";
+
+function formatDateOnly(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA_TZ,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+}
+
+function formatTimeRangeOnly(iso: string, durationMinutes: number): string {
+  const start = new Date(iso);
+  const end = new Date(start.getTime() + durationMinutes * 60_000);
+  const fmt = (date: Date) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: LA_TZ,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(date);
+  const startStr = fmt(start);
+  const endStr = fmt(end);
+  const startMeridiem = startStr.slice(-2);
+  const endMeridiem = endStr.slice(-2);
+  if (startMeridiem === endMeridiem) {
+    return `${startStr.slice(0, -3)} to ${endStr}`;
+  }
+  return `${startStr} to ${endStr}`;
+}
+
+function buildTooSoonHeadline(bookingMinAdvanceHours: number | null): string {
+  if (bookingMinAdvanceHours === null) return "Too close to the lesson";
+  const unit = bookingMinAdvanceHours === 1 ? "hour" : "hours";
+  return `Less than ${bookingMinAdvanceHours} ${unit} away`;
+}
+
+// Compact "Dec 25" label used in the Multi bar's dates list.
+function shortMonthDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA_TZ,
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+}
+
+// "Tuesdays" / "Mondays" / etc. keyed by ISO weekday (1 = Mon).
+const WEEKDAY_PLURALS: Record<number, string> = {
+  1: "Mondays",
+  2: "Tuesdays",
+  3: "Wednesdays",
+  4: "Thursdays",
+  5: "Fridays",
+  6: "Saturdays",
+  7: "Sundays",
+};
+
+function weekdayPlural(weekday: number): string {
+  return WEEKDAY_PLURALS[weekday] ?? "";
+}
+
+// "16:30" -> "4:30 PM".
+function formatHHMMto12h(hhmm: string): string {
+  const [hStr = "0", mStr = "0"] = hhmm.split(":");
+  const hour = Number(hStr);
+  const min = Number(mStr);
+  const meridiem = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  return `${displayHour}:${String(min).padStart(2, "0")} ${meridiem}`;
+}
+
+interface NavChevronProps {
+  direction: "prev" | "next";
+  disabled: boolean;
+  onClick: () => void;
+  label: string;
+}
+
+function NavChevron({ direction, disabled, onClick, label }: NavChevronProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={
+        "w-9 h-9 rounded-full border border-border inline-flex items-center justify-center" +
+        " text-heading transition-colors duration-[160ms] [transition-timing-function:var(--ease-out)]" +
+        " motion-reduce:transition-none hover:bg-surface-soft" +
+        " disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+      }
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {direction === "prev" ? (
+          <path d="M15 6l-6 6 6 6" />
+        ) : (
+          <path d="M9 6l6 6-6 6" />
+        )}
+      </svg>
+    </button>
+  );
 }
 
 function getMonthStr(dateStr: string): string {
@@ -231,7 +346,7 @@ export default function BookCalendarContent({
   // reason text persistently; keying the aria-live wrapper by this nonce
   // re-announces it to screen readers on every empty-picks Review tap so
   // the tap doesn't feel silent.
-  const [emptyPicksNonce, setEmptyPicksNonce] = useState(0);
+  const [, setEmptyPicksNonce] = useState(0);
   const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null);
   const [tooSoon, setTooSoon] = useState(false);
   const [weekData, setWeekData] = useState<WeekAvailabilityResponse | null>(null);
@@ -252,7 +367,7 @@ export default function BookCalendarContent({
   // one week before the viewed week whenever the parent was browsing a
   // future week — see the "start from the picked week" fix.
   const [recurringStartDate, setRecurringStartDate] = useState<string>("");
-  const [showPickList, setShowPickList] = useState(false);
+  const [, setShowPickList] = useState(false);
 
   // ── Review-sheet state ─────────────────────────────────────────────────────
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -266,6 +381,7 @@ export default function BookCalendarContent({
   const [success, setSuccess] = useState<{
     confirmedCount: number;
     pendingCount: number;
+    calendarToken: string | null;
     lessons: {
       startsAt: string;
       durationMinutes: LessonDurationMinutes;
@@ -531,26 +647,6 @@ export default function BookCalendarContent({
     () => plannedStartsAt.filter((_pick, index) => !skippedIndexes.has(index)),
     [plannedStartsAt, skippedIndexes],
   );
-  const recurringSkippedCount = plannedStartsAt.length - effectiveRecurringPicks.length;
-
-  const totalLessons =
-    bookingMode === "multiple"
-      ? multiplePicks.length
-      : bookingMode === "recurring"
-        ? effectiveRecurringPicks.length
-        : 0;
-
-  const overCap = totalLessons > BATCH_LESSON_MAX;
-
-  // Per-pick totals (minutes) summed across every submitted pick. Each pick
-  // carries its own length so a batch can mix 30, 45, and 60-minute lessons.
-  const totalPickMinutes =
-    bookingMode === "multiple"
-      ? multiplePicks.reduce((sum, pick) => sum + pick.durationMinutes, 0)
-      : bookingMode === "recurring"
-        ? effectiveRecurringPicks.reduce((sum, pick) => sum + pick.durationMinutes, 0)
-        : 0;
-
   // Total price in cents across every pick that would actually submit.
   // Server-side pricing is authoritative (packages/shared/lib/pricing); the
   // browser never overrides it — this value is display-only and must match
@@ -612,30 +708,7 @@ export default function BookCalendarContent({
     [pickList],
   );
 
-  const plannedSet = useMemo<Set<string>>(() => {
-    if (bookingMode === "recurring") return new Set(plannedStartsAt.map((p) => p.startsAt));
-    return new Set();
-  }, [bookingMode, plannedStartsAt]);
-
   const maxDailyLessonMinutes = weekData?.maxDailyLessonMinutes ?? 240;
-
-  // Pre-compute the within-span and taken-by-picks sets for every slot in
-  // the currently-visible week. Running once per week-fetch avoids repeating
-  // the span check inside every cell render. The current duration chip is
-  // the length a NEW pick would use if tapped, so overlap and daily-cap use
-  // it as the new slot's own length while each existing pick keeps its own.
-  const pickSpanSet = useMemo<Set<string>>(() => {
-    const result = new Set<string>();
-    if (weekData === null || pickList.length === 0) return result;
-    for (const day of weekData.days) {
-      for (const slot of day.slots) {
-        if (isWithinAnyPickSpan(slot.startsAt, pickList)) {
-          result.add(slot.startsAt);
-        }
-      }
-    }
-    return result;
-  }, [weekData, pickList]);
 
   const takenByPicksSet = useMemo<Set<string>>(() => {
     const result = new Set<string>();
@@ -656,25 +729,6 @@ export default function BookCalendarContent({
     }
     return result;
   }, [weekData, pickList, pickStartsSet, durationMinutes, maxDailyLessonMinutes]);
-
-  // Map a pick's startsAt to the human-readable reason the server flagged
-  // it. Only the pick's HEAD cell renders in red; within-span cells stay
-  // highlighted as part of the pick. Skipped/removed picks drop out.
-  const flagReasonByStart = useMemo<Map<string, string>>(() => {
-    const result = new Map<string, string>();
-    if (bookingMode === "single") return result;
-    for (const pick of previewPicks) {
-      if (pick.state === "available") continue;
-      if (skippedIndexes.has(pick.index)) continue;
-      if (removedIndexes.has(pick.index)) continue;
-      const copy = pickReasonCopy(pick.state, bookingMinAdvanceHours);
-      if (copy !== "") result.set(pick.startsAt, copy);
-    }
-    return result;
-  }, [bookingMode, previewPicks, skippedIndexes, removedIndexes, bookingMinAdvanceHours]);
-
-  // Count flagged picks for the bottom bar.
-  const flaggedPickCount = flagReasonByStart.size;
 
   // Build body for preview/submit from current state. Each pick / pattern
   // pair carries its own durationMinutes so the server validates lengths
@@ -852,34 +906,55 @@ export default function BookCalendarContent({
       return;
     }
     if (bookingMode === "multiple") {
-      // A click anywhere inside a pick's duration span removes that pick,
-      // matching Single mode's "tap anywhere in the span" affordance.
-      const containing = findPickContainingSlot(slot.startsAt, multiplePicks);
-      if (containing !== null) {
-        setMultiplePicks((current) =>
-          current.filter((pick) => pick.startsAt !== containing.startsAt),
-        );
-        return;
-      }
       if (slot.state !== "available") return;
       // Block clicks on slots already blocked by our own picks (overlap or
       // daily-cap). The visual is already non-interactive but keep the guard.
       if (takenByPicksSet.has(slot.startsAt)) return;
-      // The current chips (length AND swimmers) only apply to NEW picks.
-      // Existing picks keep their own lengths and swimmer sets, so one batch
-      // can mix 30/45/60-min lessons AND different kids across picks.
+      // The current chips (length AND swimmers) only apply to new / replaced
+      // picks. Existing picks for other days keep their own lengths and
+      // swimmer sets, so one batch can mix 30 / 45 / 60-min lessons and
+      // different kids across picks. Removing a day's pick happens via the
+      // X in "Your dates", not by re-clicking a slot here.
       if (swimmerIds.length === 0) {
         flagMissingSwimmer();
         return;
       }
       const pickSwimmerIds = [...swimmerIds];
+      const dateKey = laDateFromIso(slot.startsAt);
+      const existingForDay = multiplePicks.findIndex(
+        (pick) => laDateFromIso(pick.startsAt) === dateKey,
+      );
+      if (
+        existingForDay >= 0 &&
+        multiplePicks[existingForDay]?.startsAt === slot.startsAt
+      ) {
+        // The exact pick is already stored; tapping it is a no-op (the
+        // parent sees it as the day's selected time).
+        return;
+      }
       setMultiplePicks((current) => {
+        const sameDayIndex = current.findIndex(
+          (pick) => laDateFromIso(pick.startsAt) === dateKey,
+        );
+        if (sameDayIndex >= 0) {
+          // Replace the day's existing pick with the newly-tapped time.
+          const next = [...current];
+          next[sameDayIndex] = {
+            startsAt: slot.startsAt,
+            durationMinutes,
+            swimmerIds: pickSwimmerIds,
+          };
+          return next.sort((a, b) =>
+            a.startsAt < b.startsAt ? -1 : a.startsAt > b.startsAt ? 1 : 0,
+          );
+        }
         if (current.length >= BATCH_LESSON_MAX) return current;
-        const next: MultiplePick[] = [
+        return [
           ...current,
           { startsAt: slot.startsAt, durationMinutes, swimmerIds: pickSwimmerIds },
-        ];
-        return next.sort((a, b) => (a.startsAt < b.startsAt ? -1 : a.startsAt > b.startsAt ? 1 : 0));
+        ].sort((a, b) =>
+          a.startsAt < b.startsAt ? -1 : a.startsAt > b.startsAt ? 1 : 0,
+        );
       });
       return;
     }
@@ -1050,96 +1125,6 @@ export default function BookCalendarContent({
 
   function removeMultiplePick(startsAt: string) {
     setMultiplePicks((current) => current.filter((pick) => pick.startsAt !== startsAt));
-  }
-
-  function changeMultiplePickDuration(startsAt: string, nextDuration: LessonDurationMinutes) {
-    setMultiplePicks((current) =>
-      current.map((pick) =>
-        pick.startsAt === startsAt ? { ...pick, durationMinutes: nextDuration } : pick,
-      ),
-    );
-  }
-
-  function toggleMultiplePickSwimmer(startsAt: string, swimmerId: string) {
-    setMultiplePicks((current) =>
-      current.map((pick) => {
-        if (pick.startsAt !== startsAt) return pick;
-        const has = pick.swimmerIds.includes(swimmerId);
-        if (has && pick.swimmerIds.length === 1) {
-          // Guardrail: every pick must keep at least one swimmer. The chip
-          // acts as a toggle but refuses to clear the final swimmer; the
-          // Remove button is the escape hatch to drop the pick entirely.
-          return pick;
-        }
-        const nextSwimmerIds = has
-          ? pick.swimmerIds.filter((id) => id !== swimmerId)
-          : [...pick.swimmerIds, swimmerId];
-        // ADR 043 auto-switch: if the new count doesn't allow the
-        // pick's current length, snap to the shortest valid length
-        // for that group.
-        const count = nextSwimmerIds.length;
-        const typed = count as 1 | 2 | 3 | 4;
-        const nextDuration =
-          count >= 1 && count <= 4 && !isParentBookableLength(pick.durationMinutes, typed)
-            ? shortestAllowedLength(typed)
-            : pick.durationMinutes;
-        return {
-          ...pick,
-          swimmerIds: nextSwimmerIds,
-          durationMinutes: nextDuration,
-        };
-      }),
-    );
-  }
-
-  function changePatternPairDuration(pair: BatchPatternPair, nextDuration: LessonDurationMinutes) {
-    setPattern((current) =>
-      current.map((existing) =>
-        existing.weekday === pair.weekday && existing.timeOfDay === pair.timeOfDay
-          ? { ...existing, durationMinutes: nextDuration }
-          : existing,
-      ),
-    );
-  }
-
-  function togglePatternPairSwimmer(pair: BatchPatternPair, swimmerId: string) {
-    setPattern((current) =>
-      current.map((existing) => {
-        if (existing.weekday !== pair.weekday || existing.timeOfDay !== pair.timeOfDay) {
-          return existing;
-        }
-        const has = existing.swimmerIds.includes(swimmerId);
-        if (has && existing.swimmerIds.length === 1) {
-          return existing;
-        }
-        const nextSwimmerIds = has
-          ? existing.swimmerIds.filter((id) => id !== swimmerId)
-          : [...existing.swimmerIds, swimmerId];
-        // ADR 043 auto-switch: Weekly pair's duration follows the new
-        // count's shortest valid length if the current one is no longer
-        // allowed for that group.
-        const count = nextSwimmerIds.length;
-        const typed = count as 1 | 2 | 3 | 4;
-        const nextDuration =
-          count >= 1 && count <= 4 && !isParentBookableLength(existing.durationMinutes, typed)
-            ? shortestAllowedLength(typed)
-            : existing.durationMinutes;
-        return {
-          ...existing,
-          swimmerIds: nextSwimmerIds,
-          durationMinutes: nextDuration,
-        };
-      }),
-    );
-  }
-
-  function removePatternPair(pair: BatchPatternPair) {
-    setPattern((current) =>
-      current.filter(
-        (existing) =>
-          existing.weekday !== pair.weekday || existing.timeOfDay !== pair.timeOfDay,
-      ),
-    );
   }
 
   function changeRecurringWeeks(next: number) {
@@ -1426,6 +1411,7 @@ export default function BookCalendarContent({
     setSuccess({
       confirmedCount: data.confirmedCount,
       pendingCount: data.pendingCount,
+      calendarToken: data.calendarToken,
       lessons,
     });
   }
@@ -1513,12 +1499,6 @@ export default function BookCalendarContent({
   // swimmer count isn't a valid booking shape at that point, so the
   // chip gating would be misleading. The Zod refinement + handler
   // still catch anything invalid at submit.
-  const allowedLengthsForSelection = useMemo<ReadonlySet<30 | 45 | 60> | undefined>(() => {
-    const count = swimmerIds.length;
-    if (count < 1 || count > 4) return undefined;
-    return new Set(LENGTHS_ALLOWED_BY_GROUP[count as 1 | 2 | 3 | 4]);
-  }, [swimmerIds]);
-
   useEffect(() => {
     if (pickedByUser) return;
     if (defaultForDate === null) return;
@@ -1671,8 +1651,390 @@ export default function BookCalendarContent({
   const errorMessage =
     bookingState.status === "error" ? bookingState.message : fetchError;
 
-  const selectedPhoneDayData =
-    weekData?.days.find((day) => day.date === selectedPhoneDay) ?? null;
+  // Single-mode v2: desktop + phone both pick a day first, then show the
+  // times for that day. Falls back to the first open day in the loaded
+  // week (or the first day at all) so the picker always starts selected.
+  const singleSelectedDay: WeekDayAvailability | null = (() => {
+    if (bookingMode !== "single" || weekData === null) return null;
+    if (selectedPhoneDay !== null) {
+      const match = weekData.days.find((day) => day.date === selectedPhoneDay);
+      if (match !== undefined) return match;
+    }
+    const firstOpen = weekData.days.find(
+      (day) => day.dayState === "open" && day.openCount > 0,
+    );
+    return firstOpen ?? weekData.days[0] ?? null;
+  })();
+  const singleDayIsFull =
+    singleSelectedDay !== null &&
+    singleSelectedDay.dayState === "open" &&
+    singleSelectedDay.openCount === 0;
+
+  const [nextOpenDate, setNextOpenDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Only resolve the next open date when the currently viewed day is
+    // fully booked in single mode. For every other state the empty
+    // block isn't shown, so we skip the fetch.
+    if (
+      bookingMode !== "single" ||
+      !singleDayIsFull ||
+      singleSelectedDay === null ||
+      locationId === null
+    ) {
+      setNextOpenDate(null);
+      return;
+    }
+    const fromDate = addDaysToDateStr(singleSelectedDay.date, 1);
+    let cancelled = false;
+    void findFirstAvailableDayAction({
+      fromDate,
+      durationMinutes,
+      locationId,
+    }).then((result) => {
+      if (cancelled) return;
+      if (result !== null) setNextOpenDate(result.firstAvailableDate);
+      else setNextOpenDate(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally depend on the resolved date string rather than the
+    // whole day object so a re-render that produces an equivalent value
+    // doesn't retrigger the fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingMode,
+    singleDayIsFull,
+    singleSelectedDay?.date,
+    durationMinutes,
+    locationId,
+  ]);
+
+  function jumpToNextOpen() {
+    if (nextOpenDate === null) return;
+    const monday = getMondayOfWeek(nextOpenDate);
+    setCurrentDate(nextOpenDate);
+    setSelectedPhoneDay(nextOpenDate);
+    setFetchSpec((prev) => ({ mode: "week", monday, key: prev.key + 1 }));
+  }
+
+  // ── Multi + Recurring v2 state ─────────────────────────────────────────────
+
+  const multiPickedDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const pick of multiplePicks) set.add(laDateFromIso(pick.startsAt));
+    return set;
+  }, [multiplePicks]);
+
+  // Which day's time grid is currently shown in Multi mode. Reuses the
+  // existing selectedPhoneDay state so day picking is unified across
+  // phone + desktop.
+  const multiCurrentDay: WeekDayAvailability | null = (() => {
+    if (bookingMode !== "multiple" || weekData === null) return null;
+    if (selectedPhoneDay !== null) {
+      const match = weekData.days.find((day) => day.date === selectedPhoneDay);
+      if (match !== undefined) return match;
+    }
+    // Default to the first day that already has a pick, else the first
+    // open day in the loaded week.
+    for (const day of weekData.days) {
+      if (multiPickedDates.has(day.date)) return day;
+    }
+    return weekData.days.find((day) => day.dayState === "open" && day.openCount > 0)
+      ?? weekData.days[0]
+      ?? null;
+  })();
+
+  // Multi: time grid highlights the pick for the current day (if any).
+  const multiCurrentDayPickStart = useMemo(() => {
+    if (multiCurrentDay === null) return null;
+    const dateKey = multiCurrentDay.date;
+    const pick = multiplePicks.find((p) => laDateFromIso(p.startsAt) === dateKey);
+    return pick?.startsAt ?? null;
+  }, [multiCurrentDay, multiplePicks]);
+
+  // Recurring v2: the user picks ONE weekday at a time. Derive the
+  // selected weekday from the pattern, defaulting to null when empty.
+  const selectedRecurringWeekday =
+    pattern[0] !== undefined ? pattern[0].weekday : null;
+
+  // The recurring time grid runs off the start date (not the currently-
+  // viewed week). When the user picks a weekday, `findFirstOpenWeekdayAction`
+  // scans forward up to 8 weeks for the next matching date with openings
+  // and caches that week here so the grid can render without re-fetching.
+  // On a parent-initiated Change the week is re-fetched to match the new
+  // date; pattern time is cleared if it isn't open on the new day.
+  const [recurringStartDayWeek, setRecurringStartDayWeek] =
+    useState<WeekAvailabilityResponse | null>(null);
+  const [recurringLookupStatus, setRecurringLookupStatus] =
+    useState<"idle" | "searching" | "empty">("idle");
+
+  const recurringStartDay = useMemo<WeekDayAvailability | null>(() => {
+    if (recurringStartDate === "") return null;
+    // Prefer the hop-forward cache when available (the week that covers
+    // the parent-resolved start date). On resume the cache is empty but
+    // the main weekData may already hold the restored start date, so
+    // fall back to it before giving up.
+    const fromCache = recurringStartDayWeek?.days.find(
+      (day) => day.date === recurringStartDate,
+    );
+    if (fromCache !== undefined) return fromCache;
+    const fromMain = weekData?.days.find((day) => day.date === recurringStartDate);
+    return fromMain ?? null;
+  }, [recurringStartDate, recurringStartDayWeek, weekData]);
+
+  const selectedRecurringStartsAt = useMemo(() => {
+    if (recurringStartDay === null) return null;
+    const timeOfDay = pattern[0]?.timeOfDay;
+    if (timeOfDay === undefined) return null;
+    const slot = recurringStartDay.slots.find(
+      (s) => laTimeOfDay(s.startsAt) === timeOfDay,
+    );
+    return slot?.startsAt ?? null;
+  }, [recurringStartDay, pattern]);
+
+  const recurringScheduleRows = useMemo(() => {
+    if (bookingMode !== "recurring" || pattern.length === 0) return [];
+    // Expanded pattern already accounts for skips (effectiveRecurringPicks
+    // = plannedStartsAt minus skippedIndexes). We want all planned entries
+    // with a skipped flag so the preview shows both kept + skipped rows.
+    return plannedStartsAt.map((pick, index) => ({
+      startsAt: pick.startsAt,
+      skipped: skippedIndexes.has(index),
+    }));
+  }, [bookingMode, pattern.length, plannedStartsAt, skippedIndexes]);
+
+  async function selectRecurringWeekday(weekday: number) {
+    if (weekday === effectiveRecurringWeekday) return;
+    // Switching weekday clears the pattern (one pair per booking in v2).
+    setPattern([]);
+    setRecurringStartDate("");
+    setRecurringStartDayWeek(null);
+    setExplicitRecurringWeekday(weekday);
+    if (locationId === null) return;
+    setRecurringLookupStatus("searching");
+    const result = await findFirstOpenWeekdayAction({
+      weekday,
+      fromDate: today,
+      durationMinutes,
+      locationId,
+    });
+    if (result === null) {
+      setRecurringLookupStatus("empty");
+      return;
+    }
+    setRecurringLookupStatus("idle");
+    setRecurringStartDate(result.date);
+    setRecurringStartDayWeek(result.weekData);
+  }
+
+  const [explicitRecurringWeekday, setExplicitRecurringWeekday] = useState<number | null>(null);
+  const effectiveRecurringWeekday =
+    selectedRecurringWeekday ?? explicitRecurringWeekday;
+
+  // Change link on the Starts row: fetch the week holding the picked date,
+  // update the cache, and clear the pattern's time if the new day no longer
+  // offers it as available.
+  async function handleRecurringStartDateChange(date: string) {
+    if (locationId === null) return;
+    const monday = getMondayOfWeek(date);
+    const weekData = await fetchRangeAction({
+      view: "week",
+      date: monday,
+      durationMinutes,
+      locationId,
+    });
+    if (weekData === null) return;
+    setRecurringStartDate(date);
+    setRecurringStartDayWeek(weekData);
+    const newDay = weekData.days.find((day) => day.date === date) ?? null;
+    const timeOfDay = pattern[0]?.timeOfDay;
+    if (newDay !== null && timeOfDay !== undefined) {
+      if (!patternTimeAvailableOnDay(newDay, timeOfDay)) {
+        setPattern([]);
+      }
+    }
+  }
+
+  function pickRecurringTime(startsAt: string, state: string) {
+    if (state !== "available") return;
+    if (swimmerIds.length === 0) {
+      flagMissingSwimmer();
+      return;
+    }
+    const weekday = laIsoWeekday(startsAt);
+    const timeOfDay = laTimeOfDay(startsAt);
+    const laDate = laDateFromIso(startsAt);
+    // v2 recurring supports a single (weekday, time) pair. If an existing
+    // pair exists for a different weekday, discard it. If one exists for
+    // the same weekday with a different time, replace it.
+    const existing = pattern.find(
+      (pair) => pair.weekday === weekday && pair.timeOfDay === timeOfDay,
+    );
+    if (existing !== undefined) {
+      // Deselect: tap the same time again to clear.
+      setPattern([]);
+      return;
+    }
+    // Only set the start date on the very first pick for this weekday —
+    // subsequent time taps should stay on the resolved start date, not
+    // jump the series forward to whatever week the slot was clicked in.
+    if (recurringStartDate === "") setRecurringStartDate(laDate);
+    setPattern([
+      {
+        weekday,
+        timeOfDay,
+        durationMinutes,
+        swimmerIds: [...swimmerIds],
+      },
+    ]);
+  }
+
+  // ── Display strings for the bar + desktop summary ──────────────────────────
+
+  const poolName =
+    locations.find((location) => location.id === locationId)?.name ?? "";
+  const swimmerNames = useMemo(
+    () =>
+      swimmerIds
+        .map((id) => swimmers.find((s) => s.id === id)?.firstName ?? "")
+        .filter((name) => name.length > 0),
+    [swimmerIds, swimmers],
+  );
+  const swimmerNamesText = formatSwimmerListShort(swimmerNames);
+
+  const bookSummary = useMemo(() => {
+    const hasSwimmers = swimmerIds.length > 0;
+    const pluralSwimmers = `${swimmerIds.length} swimmer${swimmerIds.length === 1 ? "" : "s"}`;
+    const swimmerPrefix = swimmerNamesText.length > 0 ? swimmerNamesText : hasSwimmers ? pluralSwimmers : "";
+    const priceLabel = `$${Math.floor(totalPriceCents / 100)}`;
+
+    if (bookingMode === "single") {
+      const hasSelection = selectedStartsAt !== null && !tooSoon;
+      const title = hasSelection
+        ? formatSlotRangeWithDate(selectedStartsAt, durationMinutes)
+            .split(" \u00b7 ")
+            .slice(0, 2)
+            .join(" \u00b7 ")
+        : tooSoon
+          ? buildTooSoonHeadline(bookingMinAdvanceHours)
+          : "Pick a time";
+      const subtitleParts: string[] = [];
+      if (swimmerPrefix.length > 0) subtitleParts.push(swimmerPrefix);
+      subtitleParts.push(`${durationMinutes} min`);
+      if (hasSwimmers) subtitleParts.push(priceLabel);
+      const subtitle = subtitleParts.join(" \u00b7 ");
+      const blockLabel = hasSelection ? formatDateOnly(selectedStartsAt) : "";
+      const blockDetail = hasSelection
+        ? formatTimeRangeOnly(selectedStartsAt, durationMinutes)
+        : tooSoon
+          ? buildTooSoonHeadline(bookingMinAdvanceHours)
+          : "";
+      return {
+        title,
+        subtitle,
+        buttonLabel: "Confirm",
+        heading: `${swimmerPrefix.length > 0 ? swimmerPrefix : "Pick who's swimming"} \u00b7 ${durationMinutes} min`,
+        subheading: poolName,
+        blockLabel,
+        blockDetail,
+        hasAnyPick: hasSelection,
+        canConfirm: hasSelection && hasSwimmers,
+        isConfirming: isBooking,
+        onConfirm: handleConfirmSingle,
+        needsApproval: weekData?.needsApproval ?? false,
+      };
+    }
+
+    if (bookingMode === "multiple") {
+      const count = multiplePicks.length;
+      const dateList = count > 0 ? multiplePicks.map((pick) => shortMonthDay(pick.startsAt)).join(", ") : "";
+      const title = count > 0 ? `${count} lesson${count === 1 ? "" : "s"} \u00b7 ${dateList}` : "Pick dates";
+      const subtitleParts: string[] = [];
+      if (swimmerPrefix.length > 0) subtitleParts.push(swimmerPrefix);
+      subtitleParts.push(`${durationMinutes} min each`);
+      if (count > 0) subtitleParts.push(priceLabel);
+      const subtitle = subtitleParts.join(" \u00b7 ");
+      return {
+        title,
+        subtitle,
+        buttonLabel: count > 0 ? `Book ${count}` : "Book",
+        heading: count > 0 ? `${count} lesson${count === 1 ? "" : "s"} \u00b7 ${durationMinutes} min` : "No dates yet",
+        subheading: swimmerPrefix.length > 0 ? swimmerPrefix : "",
+        blockLabel: count > 0 ? dateList : "",
+        blockDetail: count > 0 ? `${count} \u00d7 ${priceLabel}` : "",
+        hasAnyPick: count > 0,
+        canConfirm: count >= BATCH_LESSON_MIN && hasSwimmers,
+        isConfirming: isSubmitting,
+        onConfirm: openReview,
+        needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
+      };
+    }
+
+    // Recurring
+    const pair = pattern[0];
+    const total = effectiveRecurringPicks.length;
+    if (pair === undefined || total === 0) {
+      return {
+        title: "Pick a weekday and time",
+        subtitle: swimmerPrefix.length > 0 ? `${swimmerPrefix} \u00b7 ${durationMinutes} min` : `${durationMinutes} min`,
+        buttonLabel: "Book",
+        heading: "No schedule yet",
+        subheading: swimmerPrefix.length > 0 ? swimmerPrefix : "",
+        blockLabel: "",
+        blockDetail: "",
+        hasAnyPick: false,
+        canConfirm: false,
+        isConfirming: isSubmitting,
+        onConfirm: openReview,
+        needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
+      };
+    }
+    const weekdayLabel = weekdayPlural(pair.weekday);
+    const timeLabel = formatHHMMto12h(pair.timeOfDay);
+    const title = `${weekdayLabel} \u00b7 ${timeLabel} \u00b7 ${total} lesson${total === 1 ? "" : "s"}`;
+    const subtitleParts: string[] = [];
+    if (swimmerPrefix.length > 0) subtitleParts.push(swimmerPrefix);
+    subtitleParts.push(`${durationMinutes} min`);
+    subtitleParts.push(priceLabel);
+    return {
+      title,
+      subtitle: subtitleParts.join(" \u00b7 "),
+      buttonLabel: `Book ${total}`,
+      heading: `${weekdayLabel} \u00b7 ${timeLabel}`,
+      subheading: swimmerPrefix.length > 0 ? `${swimmerPrefix} \u00b7 ${durationMinutes} min` : `${durationMinutes} min`,
+      blockLabel: `${total} lesson${total === 1 ? "" : "s"}`,
+      blockDetail: recurringStartDate !== "" ? `Starts ${formatDayLabel(recurringStartDate)}` : "",
+      hasAnyPick: true,
+      canConfirm: total >= BATCH_LESSON_MIN && hasSwimmers,
+      isConfirming: isSubmitting,
+      onConfirm: openReview,
+      needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
+    };
+    // handleConfirmSingle + openReview are stable function refs defined
+    // in the same render; their identity would shift every render and
+    // thrash this memo without changing the output. Omit on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingMode,
+    selectedStartsAt,
+    tooSoon,
+    durationMinutes,
+    swimmerIds.length,
+    swimmerNamesText,
+    multiplePicks,
+    pattern,
+    effectiveRecurringPicks.length,
+    totalPriceCents,
+    isBooking,
+    isSubmitting,
+    weekData?.needsApproval,
+    previewNeedsApproval,
+    bookingMinAdvanceHours,
+    poolName,
+    recurringStartDate,
+  ]);
 
   // Compact Week/Month toggle. Lives inside the calendar's navigation
   // row (right next to the Prev/Next arrows) so the page title has its
@@ -1730,82 +2092,64 @@ export default function BookCalendarContent({
 
   if (householdFailed) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">Unable to load your account data.</p>
-          <p className="text-text-secondary text-sm mt-1">Please refresh the page.</p>
-        </div>
-      </div>
+      <ErrorShell
+        title="Unable to load your account data."
+        detail="Please refresh the page."
+      />
     );
   }
 
   if (isViewer) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">
-            Booking is for household owners and managers.
-          </p>
-          <p className="text-text-secondary text-sm mt-1">
-            Ask the household owner for booking access.
-          </p>
-        </div>
-      </div>
+      <ErrorShell
+        title="Booking is for household owners and managers."
+        detail="Ask the household owner for booking access."
+      />
     );
   }
 
   if (locations.length === 0) {
     return (
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading mb-6">
-          Book a lesson
-        </h1>
-        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
-          <p className="font-semibold text-text">No pools configured.</p>
-          <p className="text-text-secondary text-sm mt-1">
-            Add a home pool in household settings.
-          </p>
-        </div>
-      </div>
+      <ErrorShell
+        title="No pools configured."
+        detail="Add a home pool in household settings."
+      />
     );
   }
 
   return (
-    <div className="flex flex-col gap-5 pb-32">
-      {/* Resume banner for the parent returning from a Stripe top-up
-          that was started mid-booking (ADR 036 Phase 5). Reads its
-          state from sessionStorage + the URL; renders nothing when
-          not resuming. */}
-      <BookResumeBanner
-        onBooked={(state) => {
-          router.push(`/dashboard?booked=${state.lessonId}`);
-        }}
-        onInsufficient={(state) => {
-          setShortfall(state);
-        }}
-      />
-      {/* Title now takes the whole row so it stays on one line on a
-          narrow phone. The Week/Month toggle has moved into the
-          calendar's navigation row below (next to the Prev/Next arrows). */}
-      <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
-        Book a lesson
-      </h1>
+    <>
+      <BookHero mode={bookingMode} onChange={requestModeChange} />
+      <WaveDivider from="section" to="background" />
+      <div className="mx-auto max-w-content px-page pt-5 pb-tab-safe tablet:pt-6 desktop:pt-8 desktop:pb-32 flex flex-col gap-5">
+        {/* Resume banner for the parent returning from a Stripe top-up
+            that was started mid-booking (ADR 036 Phase 5). Reads its
+            state from sessionStorage + the URL; renders nothing when
+            not resuming. */}
+        <BookResumeBanner
+          onBooked={(state) => {
+            router.push(`/dashboard?booked=${state.lessonId}`);
+          }}
+          onInsufficient={(state) => {
+            setShortfall(state);
+          }}
+        />
 
-      {swimmers.length === 0 && (
-        <p className="text-sm text-text-secondary">
-          Add swimmers to your household to book.
-        </p>
-      )}
+        {swimmers.length === 0 && (
+          <p className="text-sm text-text-secondary">
+            Add swimmers to your household to book.
+          </p>
+        )}
 
-      <ModeSwitch mode={bookingMode} onChange={requestModeChange} />
-
-      <CalendarConfigRow
+      <div
+        className={
+          bookingMode === "single"
+            ? "desktop:grid desktop:grid-cols-[1fr_360px] desktop:gap-6 desktop:items-start"
+            : ""
+        }
+      >
+        <div className="flex flex-col gap-4">
+      <BookSetupCard
         locations={locations}
         swimmers={swimmers}
         locationId={locationId}
@@ -1813,19 +2157,10 @@ export default function BookCalendarContent({
         closedLocationIds={closedLocationIds}
         durationMinutes={durationMinutes}
         swimmerIds={swimmerIds}
-        {...(allowedLengthsForSelection !== undefined && {
-          allowedLengths: allowedLengthsForSelection,
-        })}
         allowFourKidLessons={allowFourKidLessons}
         hasHomePool={hasHomePool}
         isLoading={isFetching}
         swimmerErrorNonce={swimmerErrorNonce}
-        swimmerLabel={
-          bookingMode === "single"
-            ? "Who\u2019s swimming"
-            : "Who\u2019s swimming in new picks"
-        }
-        durationLabel={bookingMode === "single" ? "Length" : "Length for new picks"}
         onLocationChange={handleLocationChange}
         onDurationChange={handleDurationChange}
         onSwimmersChange={handleSwimmersChange}
@@ -1840,6 +2175,34 @@ export default function BookCalendarContent({
         data-testid="calendar-card"
         className="rounded-card border border-border bg-background p-4 tablet:p-5 flex flex-col gap-4"
       >
+        {bookingMode === "single" ? (
+          <div className="flex items-center justify-between gap-3">
+            {viewToggle}
+            <div className="flex items-center gap-3">
+              <span
+                className="font-heading text-[20px] text-heading"
+                data-testid="calendar-month-label"
+              >
+                {formatMonthLabel(currentDate)}
+              </span>
+              <div className="hidden tablet:flex gap-2">
+                <NavChevron
+                  direction="prev"
+                  disabled={calendarView === "week" ? disablePrevWeek : disablePrevMonth}
+                  onClick={calendarView === "week" ? prevWeek : prevMonth}
+                  label={calendarView === "week" ? "Previous week" : "Previous month"}
+                />
+                <NavChevron
+                  direction="next"
+                  disabled={calendarView === "week" ? disableNextWeek : disableNextMonth}
+                  onClick={calendarView === "week" ? nextWeek : nextMonth}
+                  label={calendarView === "week" ? "Next week" : "Next month"}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
         <div className="flex items-center justify-between gap-3">
           {viewToggle}
           <button
@@ -1885,6 +2248,8 @@ export default function BookCalendarContent({
               &rsaquo;
             </button>
           </div>
+        )}
+          </>
         )}
 
         {isFetching && (
@@ -1948,122 +2313,125 @@ export default function BookCalendarContent({
         )}
 
         {calendarView === "week" && !isFetching && fetchError === null && weekData !== null && !noAvailability && (
-          <>
-            <div className="hidden tablet:block">
-              <WeekGrid
+          bookingMode === "single" ? (
+            <>
+              <BookDayPicker
                 days={weekData.days}
-                durationMinutes={durationMinutes}
-                selectedStartsAt={bookingMode === "single" ? selectedStartsAt : null}
-                pickStartsSet={pickStartsSet}
-                pickSpanSet={pickSpanSet}
-                plannedStartsAtSet={plannedSet}
-                flagReasonByStart={flagReasonByStart}
-                takenByPicksSet={takenByPicksSet}
-                todayStr={today}
-                onSlotClick={handleSlotClick}
-              />
-            </div>
-
-            <div className="tablet:hidden flex flex-col gap-4">
-              <PhoneDayStrip
-                days={weekData.days}
-                selectedDayDate={selectedPhoneDay}
+                selectedDate={singleSelectedDay?.date ?? null}
                 todayStr={today}
                 onDaySelect={setSelectedPhoneDay}
               />
-              <PhoneTimeList
-                day={selectedPhoneDayData}
-                durationMinutes={durationMinutes}
-                selectedStartsAt={bookingMode === "single" ? selectedStartsAt : null}
-                pickStartsSet={pickStartsSet}
-                pickSpanSet={pickSpanSet}
-                plannedStartsAtSet={plannedSet}
-                flagReasonByStart={flagReasonByStart}
-                takenByPicksSet={takenByPicksSet}
-                onSlotClick={handleSlotClick}
+              {singleSelectedDay !== null && (
+                singleDayIsFull ? (
+                  <BookEmptyDay
+                    isToday={singleSelectedDay.date === today}
+                    nextOpenDate={nextOpenDate}
+                    onJumpToNextOpen={jumpToNextOpen}
+                  />
+                ) : (
+                  <BookTimeGrid
+                    day={singleSelectedDay}
+                    durationMinutes={durationMinutes}
+                    selectedStartsAt={selectedStartsAt}
+                    bookingMinAdvanceHours={bookingMinAdvanceHours}
+                    onSlotClick={handleSlotClick}
+                  />
+                )
+              )}
+            </>
+          ) : bookingMode === "multiple" ? (
+            <>
+              <BookDayPicker
+                days={weekData.days}
+                mode="multi"
+                pickedDates={multiPickedDates}
+                selectedDate={multiCurrentDay?.date ?? null}
+                todayStr={today}
+                onDaySelect={setSelectedPhoneDay}
               />
-            </div>
-          </>
-        )}
-
-        {calendarView === "week" && !isFetching && fetchError === null && (
-          <Legend />
+              <p className="text-xs text-text-secondary">
+                Tap every day you want. Pick a time for each.
+              </p>
+              {multiCurrentDay !== null && (
+                <BookTimeGrid
+                  day={multiCurrentDay}
+                  durationMinutes={durationMinutes}
+                  selectedStartsAt={multiCurrentDayPickStart}
+                  bookingMinAdvanceHours={bookingMinAdvanceHours}
+                  onSlotClick={handleSlotClick}
+                />
+              )}
+            </>
+          ) : (
+            // Recurring: weekday pills + sample time grid + start + weeks live
+            // inside BookRecurringControls below; nothing else inside the
+            // calendar card for this mode.
+            <BookRecurringControls
+              weekData={weekData}
+              startDay={recurringStartDay}
+              lookupStatus={recurringLookupStatus}
+              selectedWeekday={effectiveRecurringWeekday}
+              selectedStartsAt={selectedRecurringStartsAt}
+              durationMinutes={durationMinutes}
+              bookingMinAdvanceHours={bookingMinAdvanceHours}
+              recurringWeeks={recurringWeeks}
+              recurringStartDate={recurringStartDate}
+              maxWeeks={maxRecurringWeeks}
+              onSelectWeekday={selectRecurringWeekday}
+              onSelectTime={pickRecurringTime}
+              onChangeWeeks={changeRecurringWeeks}
+              onChangeStartDate={handleRecurringStartDateChange}
+            />
+          )
         )}
       </section>
 
+      {bookingMode === "multiple" && (
+        <BookDatesList picks={multiplePicks} onRemove={removeMultiplePick} />
+      )}
+
+      {bookingMode === "recurring" && recurringScheduleRows.length > 0 && (
+        <BookRecurringSchedule rows={recurringScheduleRows} />
+      )}
+
+      {calendarView === "week" && errorMessage !== null && (
+        <p role="alert" className="text-sm text-danger text-center">
+          {errorMessage}
+        </p>
+      )}
+        </div>
+
+        <BookSummaryCard
+          heading={bookSummary.heading}
+          subheading={bookSummary.subheading}
+          blockLabel={bookSummary.blockLabel}
+          blockDetail={bookSummary.blockDetail}
+          buttonLabel={bookSummary.buttonLabel}
+          needsApproval={bookSummary.needsApproval}
+          hasAnyPick={bookSummary.hasAnyPick}
+          balanceCents={balanceCents}
+          totalPriceCents={totalPriceCents}
+          canConfirm={bookSummary.canConfirm}
+          isConfirming={bookSummary.isConfirming}
+          onConfirm={bookSummary.onConfirm}
+          onAddFunds={handleAddFundsFromBottomBar}
+        />
+      </div>
+
       {calendarView === "week" && (
-        <>
-          {errorMessage !== null && (
-            <p role="alert" className="text-sm text-danger text-center">
-              {errorMessage}
-            </p>
-          )}
-          {bookingMode === "single" && (
-            <BottomBar
-              selectedStartsAt={selectedStartsAt}
-              tooSoon={tooSoon}
-              durationMinutes={durationMinutes}
-              swimmerIds={swimmerIds}
-              swimmers={swimmers}
-              needsApproval={weekData?.needsApproval ?? false}
-              bookingMinAdvanceHours={bookingMinAdvanceHours}
-              balanceCents={balanceCents}
-              totalPriceCents={totalPriceCents}
-              onConfirm={handleConfirmSingle}
-              isConfirming={isBooking}
-              onAddFunds={handleAddFundsFromBottomBar}
-            />
-          )}
-          {bookingMode === "multiple" && (
-            <MultipleBottomBar
-              picks={multiplePicks}
-              totalMinutes={totalPickMinutes}
-              swimmerCount={swimmerIds.length}
-              swimmers={swimmers}
-              needsApproval={previewNeedsApproval || (weekData?.needsApproval ?? false)}
-              flaggedCount={flaggedPickCount}
-              expanded={showPickList}
-              onToggleExpanded={() => setShowPickList((prev) => !prev)}
-              onRemove={removeMultiplePick}
-              onChangePickDuration={changeMultiplePickDuration}
-              onTogglePickSwimmer={toggleMultiplePickSwimmer}
-              onReview={openReview}
-              overCap={overCap}
-              emptyPicksNonce={emptyPicksNonce}
-              balanceCents={balanceCents}
-              totalPriceCents={totalPriceCents}
-              onAddFunds={handleAddFundsFromBottomBar}
-            />
-          )}
-          {bookingMode === "recurring" && (
-            <RecurringBottomBar
-              pattern={pattern}
-              weeks={recurringWeeks}
-              maxWeeks={maxRecurringWeeks}
-              totalLessons={totalLessons}
-              skippedCount={recurringSkippedCount}
-              totalMinutes={totalPickMinutes}
-              swimmerCount={swimmerIds.length}
-              swimmers={swimmers}
-              needsApproval={previewNeedsApproval || (weekData?.needsApproval ?? false)}
-              flaggedCount={flaggedPickCount}
-              expanded={showPickList}
-              firstPlannedIso={effectiveRecurringPicks[0]?.startsAt}
-              lastPlannedIso={effectiveRecurringPicks[effectiveRecurringPicks.length - 1]?.startsAt}
-              onToggleExpanded={() => setShowPickList((prev) => !prev)}
-              onChangeWeeks={changeRecurringWeeks}
-              onRemovePair={removePatternPair}
-              onChangePairDuration={changePatternPairDuration}
-              onTogglePairSwimmer={togglePatternPairSwimmer}
-              onReview={openReview}
-              overCap={overCap}
-              emptyPicksNonce={emptyPicksNonce}
-              balanceCents={balanceCents}
-              totalPriceCents={totalPriceCents}
-              onAddFunds={handleAddFundsFromBottomBar}
-            />
-          )}
-        </>
+        <BookConfirmBar
+          title={bookSummary.title}
+          subtitle={bookSummary.subtitle}
+          buttonLabel={bookSummary.buttonLabel}
+          needsApproval={bookSummary.needsApproval}
+          hasAnyPick={bookSummary.hasAnyPick}
+          balanceCents={balanceCents}
+          totalPriceCents={totalPriceCents}
+          canConfirm={bookSummary.canConfirm}
+          isConfirming={bookSummary.isConfirming}
+          onConfirm={bookSummary.onConfirm}
+          onAddFunds={handleAddFundsFromBottomBar}
+        />
       )}
 
       <form
@@ -2136,709 +2504,30 @@ export default function BookCalendarContent({
           onClose={() => setShortfall(null)}
         />
       ) : null}
-    </div>
-  );
-}
-
-// ── Mode switch ──────────────────────────────────────────────────────────────
-
-interface ModeSwitchProps {
-  mode: BookingMode;
-  onChange: (mode: BookingMode) => void;
-}
-
-const MODE_BUTTON_BASE =
-  "relative z-[2] flex-1 min-h-[44px] px-3 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none";
-const MODE_ACTIVE_TEXT = "text-background";
-const MODE_INACTIVE_TEXT = "text-text hover:bg-surface-soft";
-
-function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Booking mode"
-      data-testid="mode-switch"
-      className={`${modeStyles.modeTrack} flex rounded-full border border-border overflow-hidden`}
-    >
-      {/* Clipped active layer sits under the real buttons and slides between
-          the three thirds. Buttons stay as the accessible controls. */}
-      <div
-        aria-hidden="true"
-        data-mode={mode}
-        className={modeStyles.modeActiveLayer}
-      >
-        <span className={modeStyles.modeActiveItem}>Single</span>
-        <span className={modeStyles.modeActiveItem}>Multiple dates</span>
-        <span className={modeStyles.modeActiveItem}>Recurring</span>
       </div>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "single"}
-        onClick={() => onChange("single")}
-        data-testid="mode-single"
-        className={`${MODE_BUTTON_BASE} ${mode === "single" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Single
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "multiple"}
-        onClick={() => onChange("multiple")}
-        data-testid="mode-multiple"
-        className={`${MODE_BUTTON_BASE} border-l border-border ${mode === "multiple" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Multiple dates
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === "recurring"}
-        onClick={() => onChange("recurring")}
-        data-testid="mode-recurring"
-        className={`${MODE_BUTTON_BASE} border-l border-border ${mode === "recurring" ? MODE_ACTIVE_TEXT : MODE_INACTIVE_TEXT}`}
-      >
-        Recurring
-      </button>
-    </div>
+    </>
   );
 }
 
-// ── Shared bar primitives ────────────────────────────────────────────────────
+// ── Error-state shell ────────────────────────────────────────────────────────
 
-const BAR_SHELL_CLASS =
-  "sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px)_+_1rem)] tablet:bottom-4 z-10 mx-4 tablet:mx-0";
-const BAR_CARD_CLASS =
-  "bg-heading text-background rounded-[16px] px-5 py-4 flex flex-col gap-3 transition-colors duration-200 motion-reduce:transition-none shadow-lg";
-const BAR_PRIMARY_BUTTON_CLASS =
-  "min-h-[44px] px-5 rounded-button bg-button-primary-background text-button-primary-text text-sm font-semibold transition-opacity hover:opacity-90 active:scale-[0.97] transition-[opacity,transform] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-default flex-shrink-0";
-
-function formatHoursMinutes(totalMinutes: number): string {
-  if (totalMinutes <= 0) return "0 min";
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes} min`;
-  if (minutes === 0) return `${hours} hr`;
-  return `${hours} hr ${minutes} min`;
+interface ErrorShellProps {
+  title: string;
+  detail: string;
 }
 
-
-// Inline length picker that lives inside each pick / pattern row. Each row
-// owns its own length so a batch can mix 30, 45, and 60-min lessons; changing
-// one row's length re-flags only that pick (the server rechecks on preview).
-const PICK_DURATIONS = LESSON_DURATION_MINUTES;
-
-interface PickDurationChipsProps {
-  value: LessonDurationMinutes;
-  ariaLabel: string;
-  onChange: (next: LessonDurationMinutes) => void;
-}
-
-function PickDurationChips({ value, ariaLabel, onChange }: PickDurationChipsProps) {
+function ErrorShell({ title, detail }: ErrorShellProps) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={ariaLabel}
-      className="flex gap-1"
-      data-testid="pick-duration-chips"
-    >
-      {PICK_DURATIONS.map((minutes) => {
-        const isActive = minutes === value;
-        return (
-          <button
-            key={minutes}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            onClick={() => onChange(minutes)}
-            className={[
-              "min-h-[32px] px-2.5 rounded-full text-xs font-semibold border transition-colors duration-150 motion-reduce:transition-none",
-              isActive
-                ? "border-background bg-background text-heading"
-                : "border-background/40 text-background/80 hover:bg-background/10",
-            ].join(" ")}
-          >
-            {minutes}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// Per-row swimmer chips (ADR 030 phase 2). Each pick / pattern entry owns
-// its own swimmer set; tapping a chip here flips that swimmer on this row
-// only and never touches sibling rows or the top-level "new picks" chip.
-interface PickSwimmerChipsProps {
-  swimmers: readonly { id: string; firstName: string }[];
-  selectedIds: readonly string[];
-  ariaLabel: string;
-  onToggle: (swimmerId: string) => void;
-}
-
-function PickSwimmerChips({
-  swimmers,
-  selectedIds,
-  ariaLabel,
-  onToggle,
-}: PickSwimmerChipsProps) {
-  if (swimmers.length <= 1) return null;
-  return (
-    <div
-      role="group"
-      aria-label={ariaLabel}
-      className="flex flex-wrap gap-1"
-      data-testid="pick-swimmer-chips"
-    >
-      {swimmers.map((swimmer) => {
-        const isActive = selectedIds.includes(swimmer.id);
-        return (
-          <button
-            key={swimmer.id}
-            type="button"
-            aria-pressed={isActive}
-            onClick={() => onToggle(swimmer.id)}
-            className={[
-              "min-h-[32px] px-2.5 rounded-full text-xs font-semibold border transition-colors duration-150 motion-reduce:transition-none",
-              isActive
-                ? "border-background bg-background text-heading"
-                : "border-background/40 text-background/80 hover:bg-background/10",
-            ].join(" ")}
-          >
-            {swimmer.firstName}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Multiple bottom bar ──────────────────────────────────────────────────────
-
-interface MultipleBottomBarProps {
-  picks: MultiplePick[];
-  totalMinutes: number;
-  swimmerCount: number;
-  swimmers: readonly { id: string; firstName: string }[];
-  needsApproval: boolean;
-  flaggedCount: number;
-  expanded: boolean;
-  onToggleExpanded: () => void;
-  onRemove: (startsAt: string) => void;
-  onChangePickDuration: (startsAt: string, duration: LessonDurationMinutes) => void;
-  onTogglePickSwimmer: (startsAt: string, swimmerId: string) => void;
-  onReview: () => void;
-  overCap: boolean;
-  emptyPicksNonce: number;
-  balanceCents: number | null;
-  totalPriceCents: number;
-  onAddFunds?: () => void;
-}
-
-function MultipleBottomBar({
-  picks,
-  totalMinutes,
-  swimmerCount,
-  swimmers,
-  needsApproval,
-  flaggedCount,
-  expanded,
-  onToggleExpanded,
-  onRemove,
-  onChangePickDuration,
-  onTogglePickSwimmer,
-  onReview,
-  overCap,
-  emptyPicksNonce,
-  balanceCents,
-  totalPriceCents,
-  onAddFunds,
-}: MultipleBottomBarProps) {
-  const firstNameById = new Map(swimmers.map((swimmer) => [swimmer.id, swimmer.firstName]));
-  const atCap = picks.length >= BATCH_LESSON_MAX;
-  const hasPicks = picks.length > 0;
-  // Review stays clickable even without picks so the swimmer-check scroll
-  // can fire from the Review tap (ADR 030 phase 2). overCap still blocks it
-  // because there is no path for the parent to proceed with too many picks.
-  const canReview = !overCap;
-
-  // Short reason shown under the Review button. Priority: structural (no
-  // picks / over cap) first, then needs-attention from the live preview, then
-  // "pick who's swimming" (soft — click still scrolls to the picker).
-  const reviewReason: string | null = (() => {
-    if (!hasPicks) return "Add at least one lesson.";
-    if (overCap) return `Over the ${BATCH_LESSON_MAX} lesson cap.`;
-    if (flaggedCount > 0) {
-      return `${flaggedCount} ${flaggedCount === 1 ? "needs" : "need"} attention.`;
-    }
-    if (swimmerCount === 0) return "Pick who's swimming first.";
-    return null;
-  })();
-
-  return (
-    <div role="region" aria-label="Booking selection" className={BAR_SHELL_CLASS}>
-      <div className={BAR_CARD_CLASS}>
-        <div className="flex items-start gap-4">
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold tabular-nums">
-              {hasPicks ? `${picks.length} ${picks.length === 1 ? "lesson" : "lessons"}` : "No lessons picked yet"}
-              {hasPicks && (
-                <span className="text-xs font-normal opacity-70 ml-2">
-                  of {BATCH_LESSON_MAX}
-                </span>
-              )}
-            </p>
-            {hasPicks && (
-              <p className="text-xs opacity-70 mt-0.5" data-testid="multiple-totals">
-                {formatHoursMinutes(totalMinutes)}
-                {swimmerCount > 0 && ` \u00b7 ${formatDollars(totalPriceCents)}`}
-                {" \u00b7 "}
-                mixed lengths welcome
-              </p>
-            )}
-            {hasPicks && balanceCents !== null && (
-              <p
-                className="text-xs opacity-70 mt-0.5"
-                data-testid="multiple-balance-line"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                Balance: {formatDollars(balanceCents)}
-                {totalPriceCents > balanceCents && (
-                  <>
-                    {" · "}
-                    <span className="font-semibold">
-                      Short by {formatDollars(totalPriceCents - balanceCents)}
-                    </span>
-                  </>
-                )}
-                {onAddFunds !== undefined && (
-                  <>
-                    {" · "}
-                    <button
-                      type="button"
-                      onClick={onAddFunds}
-                      data-testid="multiple-add-funds"
-                      className="underline hover:opacity-80 font-semibold"
-                    >
-                      Add funds
-                    </button>
-                  </>
-                )}
-              </p>
-            )}
-            {needsApproval && hasPicks && (
-              <p className="text-xs opacity-70 mt-0.5">Jason will confirm each one.</p>
-            )}
-            {atCap && !overCap && (
-              <p className="text-xs opacity-70 mt-0.5">
-                Max {BATCH_LESSON_MAX} lessons at a time.
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-1 flex-shrink-0">
-            <button
-              type="button"
-              onClick={onReview}
-              disabled={!canReview}
-              data-testid="review-multiple"
-              className={BAR_PRIMARY_BUTTON_CLASS}
-            >
-              Review
-            </button>
-            {reviewReason !== null && (
-              <p
-                // Re-mount the aria-live region on every empty-picks Review
-                // tap so screen readers announce the reason again — the sheet
-                // doesn't open, so without this the tap would feel silent.
-                key={!hasPicks ? `empty-${emptyPicksNonce}` : "static"}
-                className="text-[11px] text-background/70 text-right max-w-[12rem]"
-                data-testid="multiple-disabled-reason"
-                role={flaggedCount > 0 || overCap || !hasPicks ? "status" : undefined}
-                aria-live={!hasPicks ? "polite" : undefined}
-              >
-                {reviewReason}
-              </p>
-            )}
-          </div>
+    <>
+      <BookHero showTabs={false} />
+      <WaveDivider from="section" to="background" />
+      <div className="mx-auto max-w-content px-page pt-6 pb-tab-safe tablet:pt-8 desktop:pb-32">
+        <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
+          <p className="font-semibold text-text">{title}</p>
+          <p className="text-text-secondary text-sm mt-1">{detail}</p>
         </div>
-
-        {hasPicks && (
-          <>
-            <button
-              type="button"
-              onClick={onToggleExpanded}
-              aria-expanded={expanded}
-              data-testid="multiple-count-toggle"
-              className="flex items-center gap-2 text-xs font-semibold opacity-80 hover:opacity-100 self-start transition-opacity duration-150 motion-reduce:transition-none"
-            >
-              <span>{expanded ? "Hide picks" : "Show picks"}</span>
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 12 12"
-                fill="none"
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out motion-reduce:transition-none"
-                style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)" }}
-              >
-                <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-
-            {expanded && (
-              <ul
-                className="max-h-[40vh] overflow-y-auto flex flex-col border-t border-background/20"
-                data-testid="multiple-pick-list"
-              >
-                {picks.map((pick) => {
-                  const pickLabel = formatSlotRangeWithDate(pick.startsAt, pick.durationMinutes);
-                  const pickSwimmerNames = pick.swimmerIds
-                    .map((id) => firstNameById.get(id))
-                    .filter((name): name is string => name !== undefined);
-                  return (
-                    <li
-                      key={pick.startsAt}
-                      className="flex flex-col gap-2 py-3 border-b border-background/20 last:border-b-0"
-                      data-testid="multiple-pick-row"
-                    >
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <span className="text-sm flex-1 min-w-0">{pickLabel}</span>
-                        <PickDurationChips
-                          value={pick.durationMinutes}
-                          ariaLabel={`Length for ${pickLabel}`}
-                          onChange={(next) => onChangePickDuration(pick.startsAt, next)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => onRemove(pick.startsAt)}
-                          aria-label={`Remove ${pickLabel}`}
-                          className="min-h-[36px] px-2 rounded-full text-xs font-semibold opacity-80 hover:opacity-100 active:scale-[0.97] motion-reduce:transform-none transition-opacity duration-150"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                      {swimmers.length > 1 ? (
-                        <PickSwimmerChips
-                          swimmers={swimmers}
-                          selectedIds={pick.swimmerIds}
-                          ariaLabel={`Swimmers for ${pickLabel}`}
-                          onToggle={(swimmerId) => onTogglePickSwimmer(pick.startsAt, swimmerId)}
-                        />
-                      ) : (
-                        pickSwimmerNames.length > 0 && (
-                          <p
-                            className="text-xs opacity-70"
-                            data-testid="multiple-pick-swimmers"
-                          >
-                            Who's swimming: {pickSwimmerNames.join(", ")}
-                          </p>
-                        )
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
-        )}
       </div>
-    </div>
+    </>
   );
 }
 
-// ── Recurring bottom bar ─────────────────────────────────────────────────────
-
-interface RecurringBottomBarProps {
-  pattern: BatchPatternPair[];
-  weeks: number;
-  maxWeeks: number;
-  totalLessons: number;
-  // Lessons currently marked "Skip this week" in the review sheet.
-  // Rendered next to the total so the parent can tell at a glance that
-  // the drop in price is intentional ("3 lessons, 3 skipped").
-  skippedCount: number;
-  totalMinutes: number;
-  swimmerCount: number;
-  swimmers: readonly { id: string; firstName: string }[];
-  needsApproval: boolean;
-  flaggedCount: number;
-  expanded: boolean;
-  // First and last planned lesson ISO timestamps, used to render the
-  // "Nov 21 to Jan 23" anchor under the pattern label. Both undefined
-  // before the parent has tapped a slot or when weeks clamp the series
-  // to zero lessons.
-  firstPlannedIso: string | undefined;
-  lastPlannedIso: string | undefined;
-  onToggleExpanded: () => void;
-  onChangeWeeks: (next: number) => void;
-  onRemovePair: (pair: BatchPatternPair) => void;
-  onChangePairDuration: (pair: BatchPatternPair, next: LessonDurationMinutes) => void;
-  onTogglePairSwimmer: (pair: BatchPatternPair, swimmerId: string) => void;
-  onReview: () => void;
-  overCap: boolean;
-  emptyPicksNonce: number;
-  balanceCents: number | null;
-  totalPriceCents: number;
-  onAddFunds?: () => void;
-}
-
-function RecurringBottomBar({
-  pattern,
-  weeks,
-  maxWeeks,
-  totalLessons,
-  skippedCount,
-  totalMinutes,
-  swimmerCount,
-  swimmers,
-  needsApproval,
-  flaggedCount,
-  expanded,
-  firstPlannedIso,
-  lastPlannedIso,
-  onToggleExpanded,
-  onChangeWeeks,
-  onRemovePair,
-  onChangePairDuration,
-  onTogglePairSwimmer,
-  onReview,
-  overCap,
-  emptyPicksNonce,
-  balanceCents,
-  totalPriceCents,
-  onAddFunds,
-}: RecurringBottomBarProps) {
-  const firstNameById = new Map(swimmers.map((swimmer) => [swimmer.id, swimmer.firstName]));
-  const hasPattern = pattern.length > 0;
-  const patternLabel = hasPattern
-    ? pattern.map(formatPatternRangeAndLength).join(" + ")
-    : "No pattern yet";
-  const dateRangeLabel = formatRecurringDateRange(firstPlannedIso, lastPlannedIso);
-  // Review stays clickable even without a pattern so the swimmer-check
-  // scroll fires from the Review tap (ADR 030 phase 2); overCap blocks it.
-  const canReview = !overCap;
-
-  // Reason shown under the Review button. Match MultipleBottomBar's priority
-  // so the first blocker surfaces first; "pick who's swimming" is a soft hint
-  // that keeps Review clickable and relies on the click handler to scroll.
-  const reviewReason: string | null = (() => {
-    if (!hasPattern) return "Add at least one lesson.";
-    if (overCap) return `Over the ${BATCH_LESSON_MAX} lesson cap.`;
-    if (flaggedCount > 0) {
-      return `${flaggedCount} ${flaggedCount === 1 ? "needs" : "need"} attention.`;
-    }
-    if (swimmerCount === 0) return "Pick who's swimming first.";
-    return null;
-  })();
-
-  return (
-    <div role="region" aria-label="Booking selection" className={BAR_SHELL_CLASS}>
-      <div className={BAR_CARD_CLASS}>
-        <div className="flex items-start gap-4">
-          <div className="flex-1 min-w-0">
-            <p
-              className="text-sm font-semibold truncate"
-              data-testid="recurring-pattern-label"
-            >
-              {patternLabel}
-            </p>
-            {hasPattern && dateRangeLabel !== "" && (
-              <p
-                className="text-xs opacity-70 mt-0.5"
-                data-testid="recurring-date-range"
-              >
-                {dateRangeLabel} · {totalLessons} {totalLessons === 1 ? "lesson" : "lessons"}
-                {skippedCount > 0 && `, ${skippedCount} skipped`}
-              </p>
-            )}
-            <p className="text-xs opacity-70 mt-0.5" data-testid="recurring-total">
-              {hasPattern ? (
-                overCap
-                  ? `${totalLessons} lessons, over the ${BATCH_LESSON_MAX} cap`
-                  : `${totalLessons} ${totalLessons === 1 ? "lesson" : "lessons"} \u00b7 ${formatHoursMinutes(totalMinutes)}`
-              ) : (
-                "Tap open times to build a pattern."
-              )}
-              {hasPattern && !overCap && swimmerCount > 0 &&
-                ` \u00b7 ${formatDollars(totalPriceCents)}`}
-            </p>
-            {hasPattern && !overCap && balanceCents !== null && (
-              <p
-                className="text-xs opacity-70 mt-0.5"
-                data-testid="recurring-balance-line"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                Balance: {formatDollars(balanceCents)}
-                {totalPriceCents > balanceCents && (
-                  <>
-                    {" · "}
-                    <span className="font-semibold">
-                      Short by {formatDollars(totalPriceCents - balanceCents)}
-                    </span>
-                  </>
-                )}
-                {onAddFunds !== undefined && (
-                  <>
-                    {" · "}
-                    <button
-                      type="button"
-                      onClick={onAddFunds}
-                      data-testid="recurring-add-funds"
-                      className="underline hover:opacity-80 font-semibold"
-                    >
-                      Add funds
-                    </button>
-                  </>
-                )}
-              </p>
-            )}
-            {needsApproval && hasPattern && !overCap && (
-              <p className="text-xs opacity-70 mt-0.5">Jason will confirm each one.</p>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-1 flex-shrink-0">
-            <button
-              type="button"
-              onClick={onReview}
-              disabled={!canReview}
-              data-testid="review-recurring"
-              className={BAR_PRIMARY_BUTTON_CLASS}
-            >
-              Review
-            </button>
-            {reviewReason !== null && (
-              <p
-                // Re-mount the aria-live region on every empty-pattern
-                // Review tap so screen readers re-announce the reason — the
-                // sheet doesn't open, so the tap would feel silent otherwise.
-                key={!hasPattern ? `empty-${emptyPicksNonce}` : "static"}
-                className="text-[11px] text-background/70 text-right max-w-[12rem]"
-                data-testid="recurring-disabled-reason"
-                role={flaggedCount > 0 || overCap || !hasPattern ? "status" : undefined}
-                aria-live={!hasPattern ? "polite" : undefined}
-              >
-                {reviewReason}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          <div
-            className="flex items-center gap-1 bg-background/10 rounded-full px-1 py-1"
-            aria-label="Weeks"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeWeeks(weeks - 1)}
-              disabled={weeks <= 1}
-              aria-label="Fewer weeks"
-              data-testid="recurring-weeks-minus"
-              className="min-h-[36px] min-w-[36px] rounded-full hover:bg-background/10 active:scale-[0.97] motion-reduce:transform-none transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              &minus;
-            </button>
-            <span
-              className="min-w-[3.5rem] text-center text-xs font-semibold tabular-nums"
-              data-testid="recurring-weeks-value"
-              aria-live="polite"
-            >
-              {weeks} {weeks === 1 ? "wk" : "wks"}
-            </span>
-            <button
-              type="button"
-              onClick={() => onChangeWeeks(weeks + 1)}
-              disabled={weeks >= maxWeeks}
-              aria-label="More weeks"
-              data-testid="recurring-weeks-plus"
-              className="min-h-[36px] min-w-[36px] rounded-full hover:bg-background/10 active:scale-[0.97] motion-reduce:transform-none transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              +
-            </button>
-          </div>
-
-          {hasPattern && (
-            <button
-              type="button"
-              onClick={onToggleExpanded}
-              aria-expanded={expanded}
-              data-testid="recurring-pattern-toggle"
-              className="flex items-center gap-2 text-xs font-semibold opacity-80 hover:opacity-100 transition-opacity duration-150 motion-reduce:transition-none"
-            >
-              <span>{expanded ? "Hide pattern" : "Show pattern"}</span>
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 12 12"
-                fill="none"
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out motion-reduce:transition-none"
-                style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)" }}
-              >
-                <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        {hasPattern && expanded && (
-          <ul
-            className="flex flex-col border-t border-background/20"
-            data-testid="recurring-pattern-list"
-          >
-            {pattern.map((pair) => {
-              const pairLabel = formatPatternRangeAndLength(pair);
-              const pairSwimmerNames = pair.swimmerIds
-                .map((id) => firstNameById.get(id))
-                .filter((name): name is string => name !== undefined);
-              return (
-                <li
-                  key={`${pair.weekday}-${pair.timeOfDay}`}
-                  className="flex flex-col gap-2 py-3 border-b border-background/20 last:border-b-0"
-                  data-testid="recurring-pattern-row"
-                >
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <span className="text-xs font-semibold flex-1 min-w-0">{pairLabel}</span>
-                    <PickDurationChips
-                      value={pair.durationMinutes}
-                      ariaLabel={`Length for ${pairLabel}`}
-                      onChange={(next) => onChangePairDuration(pair, next)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => onRemovePair(pair)}
-                      aria-label={`Remove ${pairLabel}`}
-                      className="min-h-[36px] px-2 rounded-full text-xs font-semibold opacity-80 hover:opacity-100 active:scale-[0.97] motion-reduce:transform-none transition-opacity duration-150"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  {swimmers.length > 1 ? (
-                    <PickSwimmerChips
-                      swimmers={swimmers}
-                      selectedIds={pair.swimmerIds}
-                      ariaLabel={`Swimmers for ${pairLabel}`}
-                      onToggle={(swimmerId) => onTogglePairSwimmer(pair, swimmerId)}
-                    />
-                  ) : (
-                    pairSwimmerNames.length > 0 && (
-                      <p
-                        className="text-xs opacity-70"
-                        data-testid="recurring-pair-swimmers"
-                      >
-                        Who's swimming: {pairSwimmerNames.join(", ")}
-                      </p>
-                    )
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}

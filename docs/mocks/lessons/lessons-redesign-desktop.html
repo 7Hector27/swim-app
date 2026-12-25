@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessons page redesign, desktop, reference mock</title>
+<!-- Reference mock for the parent Lessons page on desktop (1024px and wider). Layout and hierarchy are the spec; map colors to the app's existing tokens. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6FA}
+.navlink{color:#C4CAE6;text-decoration:none}
+.navlink:hover{color:#ffffff}
+.act:hover{background:rgba(255,255,255,.16)}
+.row:hover{background:#F7F9FE}
+.lnk:hover{background:#F7F9FE}
+.btn-blue:hover{background:#1538C4}
+.btn-out:hover{background:#EEF2FF}
+.card:hover{border-color:#C9D3F5}
+.day:hover{background:#EEF2FF}
+</style>
+</head>
+<body>
+<div style="min-height: 100%; background: #F4F6FA; font-family: 'Figtree', system-ui, sans-serif; color: #121735">
+<header style="background: #121735">
+<div style="max-width: 1152px; margin: 0 auto; height: 66px; padding: 0 24px; box-sizing: content-box; display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 10px; color: #ffffff"><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 28px; line-height: 1">A</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 14px; letter-spacing: .06em; font-variant: small-caps">Axiom Aquatics</span></div>
+<nav style="display: flex; gap: 34px; font-size: 15px; font-weight: 600">
+<a class="navlink" href="#home" style="padding: 6px 0">Home</a>
+<a class="navlink" href="#book" style="padding: 6px 0">Book</a>
+<a class="navlink" href="#lessons" style="color: #ffffff; box-shadow: inset 0 -2px 0 #7C95FF; padding: 6px 0">Lessons</a>
+<a class="navlink" href="#progress" style="padding: 6px 0">Progress</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 50%; background: #222A55; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg></div>
+<div style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: #222A55; color: #ffffff; font-size: 14px; font-weight: 600">My account</div>
+</div>
+</div>
+</header>
+<main style="max-width: 1152px; margin: 0 auto; padding: 44px 24px 80px; box-sizing: content-box">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div>
+<h1 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 44px; line-height: 1.05">Lessons</h1>
+<div style="margin-top: 6px; font-size: 16px; color: #5B6478">6 upcoming</div>
+</div>
+<div role="tablist" style="display: flex; width: 300px; padding: 4px; border-radius: 14px; background: #E5E9F2">
+<div role="tab" aria-selected="true" style="flex: 1; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: #ffffff; box-shadow: 0 1px 3px rgba(18,23,53,.12); font-size: 15px; font-weight: 700">Upcoming</div>
+<div role="tab" aria-selected="false" style="flex: 1; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: #5B6478">Past</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: 384px minmax(0, 1fr); gap: 32px; margin-top: 28px; align-items: start">
+<div style="position: sticky; top: 24px">
+<section style="position: relative; border-radius: 24px; overflow: hidden; background: radial-gradient(circle at 100% 0%, rgba(26,68,232,.32), rgba(26,68,232,0) 55%), linear-gradient(160deg, #28326E 0%, #1A2150 50%, #121735 100%); color: #ffffff; padding: 22px 20px 20px; box-shadow: 0 14px 30px rgba(18,23,53,.25)">
+<span aria-hidden="true" style="position: absolute; right: 26px; top: 22px; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.22); border-radius: 50%"></span>
+<span aria-hidden="true" style="position: absolute; right: 54px; top: 52px; width: 10px; height: 10px; border: 2px solid rgba(255,255,255,.18); border-radius: 50%"></span>
+<span aria-hidden="true" style="position: absolute; right: 20px; top: 70px; width: 7px; height: 7px; border: 2px solid rgba(255,255,255,.15); border-radius: 50%"></span>
+<svg aria-hidden="true" viewBox="0 0 390 60" preserveAspectRatio="none" style="position: absolute; left: 0; bottom: 0; width: 100%; height: 60px"><path d="M0 30 Q 49 10 98 30 T 195 30 T 293 30 T 390 30 L390 60 L0 60 Z" fill="rgba(255,255,255,.045)"></path></svg>
+<div style="position: relative; display: flex; gap: 8px">
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,.14); font-size: 12px; font-weight: 700; letter-spacing: .08em">NEXT LESSON</span>
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: #DCE3FF; color: #121735; font-size: 12px; font-weight: 700">Tomorrow</span>
+</div>
+<div style="position: relative; margin-top: 14px; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 34px; line-height: 1.05">Thu, Dec 24</div>
+<div style="position: relative; margin-top: 6px; font-size: 20px; font-weight: 700">4:00 to 4:30 PM</div>
+<div style="position: relative; margin-top: 4px; display: flex; align-items: center; gap: 6px; font-size: 14px; color: #DDE8FF"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9BF0C4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Confirmed</div>
+<div style="position: relative; margin-top: 16px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #EAF1FF"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</div>
+<div style="position: relative; margin-top: 8px; display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; color: #EAF1FF"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 2px; flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span>Aldo House Pool<br><span style="color: #B9C6EE">13490 Jamboree Rd, Irvine, CA 92602</span></span></div>
+<div style="position: relative; margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+<a class="act" href="#calendar" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.1); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"></path></svg>Add to calendar</a>
+<a class="act" href="#reschedule" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.1); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>Reschedule</a>
+</div>
+</section>
+<section style="margin-top: 16px; border-radius: 20px; background: #ffffff; border: 1px solid #E3E8F2; padding: 20px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between">
+<div>
+<h2 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 20px">December 2026</h2>
+<div style="margin-top: 3px; font-size: 13px; color: #5B6478">5 lessons this month</div>
+</div>
+<div style="display: flex; gap: 6px">
+<span role="button" aria-label="Previous month" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #E3E8F2; display: flex; align-items: center; justify-content: center; color: #9AA3B8"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg></span>
+<span role="button" aria-label="Next month" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #E3E8F2; display: flex; align-items: center; justify-content: center; color: #121735"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></span>
+</div>
+</div>
+<div style="margin-top: 16px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px"><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">S</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">M</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">T</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">W</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">T</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">F</span><span style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: #8A92A6">S</span></div>
+<div style="margin-top: 4px; display: grid; grid-template-columns: repeat(7, 1fr)"><span></span><span></span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">1</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">2</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">3</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">4</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">5</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">6</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">7</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">8</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">9</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">10</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">11</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">12</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">13</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">14</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">15</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">16</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">17</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">18</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">19</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">20</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">21</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #B8BECC">22</span><span aria-label="Today, December 23" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #E8EBF2; color: #121735; font-weight: 700"><span style="line-height: 1">23</span><span style="margin-top: 3px; font-size: 8.5px; font-weight: 700; letter-spacing: .06em; color: #5B6478; line-height: 1">TODAY</span></span><a class="day" href="#next" aria-label="Thursday, December 24, next lesson" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #121735; color: #ffffff; font-weight: 700; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #121735"><span style="line-height: 1">24</span><span style="margin-top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #9FB4FF"></span></a><a class="day" href="#lesson" aria-label="Friday, December 25, lesson" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #DDE5FF; color: #1A2C9E; font-weight: 700"><span style="line-height: 1">25</span><span style="margin-top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #1A44E8"></span></a><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #3A4466">26</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #3A4466">27</span><span style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; color: #3A4466">28</span><a class="day" href="#lesson" aria-label="Tuesday, December 29, lesson" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #DDE5FF; color: #1A2C9E; font-weight: 700"><span style="line-height: 1">29</span><span style="margin-top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #1A44E8"></span></a><a class="day" href="#lesson" aria-label="Wednesday, December 30, lesson" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #DDE5FF; color: #1A2C9E; font-weight: 700"><span style="line-height: 1">30</span><span style="margin-top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #1A44E8"></span></a><a class="day" href="#lesson" aria-label="Thursday, December 31, lesson" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 3px auto; border-radius: 50%; font-size: 14px; text-decoration: none; background: #DDE5FF; color: #1A2C9E; font-weight: 700"><span style="line-height: 1">31</span><span style="margin-top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #1A44E8"></span></a><span></span><span></span></div>
+<div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid #EDF0F6; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; font-size: 13px; color: #3A4466">
+<span style="display: inline-flex; align-items: center; gap: 7px"><span style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #121735; box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 3px #121735"></span>Next lesson</span>
+<span style="display: inline-flex; align-items: center; gap: 7px"><span style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #DDE5FF"><span style="width: 4px; height: 4px; border-radius: 50%; background: #1A44E8"></span></span>Lesson</span>
+<span style="display: inline-flex; align-items: center; gap: 7px"><span style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #DDE5FF"><span style="width: 4px; height: 4px; border-radius: 50%; background: #E39A12"></span></span>Waiting for Jason</span>
+<span style="display: inline-flex; align-items: center; gap: 7px"><span style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #E8EBF2"></span>Today</span>
+</div>
+<a href="#january" style="margin-top: 14px; display: inline-block; font-size: 14px; font-weight: 700; color: #1A44E8; text-decoration: none">1 more lesson in January →</a>
+</section>
+</div>
+<div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; margin-top: 0">
+<h2 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px">This week</h2>
+<span style="font-size: 14px; color: #5B6478">1 more lesson</span>
+</div>
+<a class="card" href="#lesson" aria-label="Open lesson on Friday, December 25" style="margin-top: 10px; display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #E3E8F2; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">FRI</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">25</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: #5B6478">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #2A3150"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span><span style="color: #2A3150">Aldo House Pool</span> · 13490 Jamboree Rd, Irvine, CA 92602</span></span>
+</div>
+</div>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<div style="display: flex; align-items: baseline; justify-content: space-between; margin-top: 30px">
+<h2 style="margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px">Next week</h2>
+<span style="font-size: 14px; color: #5B6478">4 lessons</span>
+</div>
+<a class="card" href="#lesson" aria-label="Open lesson on Tuesday, December 29" style="margin-top: 10px; display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #E3E8F2; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">TUE</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">29</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: #5B6478">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #2A3150"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span><span style="color: #2A3150">Aldo House Pool</span> · 13490 Jamboree Rd, Irvine, CA 92602</span></span>
+</div>
+</div>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<a class="card" href="#lesson" aria-label="Open lesson on Wednesday, December 30" style="margin-top: 10px; display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #E3E8F2; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">WED</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">30</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: #5B6478">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #2A3150"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span><span style="color: #2A3150">Aldo House Pool</span> · 13490 Jamboree Rd, Irvine, CA 92602</span></span>
+</div>
+</div>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<a class="card" href="#lesson" aria-label="Open lesson on Thursday, December 31" style="margin-top: 10px; display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #E3E8F2; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">THU</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">31</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: #5B6478">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #2A3150"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span><span style="color: #2A3150">Aldo House Pool</span> · 13490 Jamboree Rd, Irvine, CA 92602</span></span>
+</div>
+</div>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<a class="card" href="#lesson" aria-label="Open lesson on Friday, January 1" style="margin-top: 10px; display: flex; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #E3E8F2; color: inherit; text-decoration: none">
+<div style="flex: none; width: 56px; height: 60px; border-radius: 14px; background: #EEF2FF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #2350F0">FRI</span><span style="font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 24px; line-height: 1.05">1</span></div>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 17px; font-weight: 700">4:00 to 4:30 PM <span style="font-weight: 500; color: #5B6478">· 30 min</span></div>
+<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: #5B6478">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #2A3150"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Aldito</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg><span><span style="color: #2A3150">Aldo House Pool</span> · 13490 Jamboree Rd, Irvine, CA 92602</span></span>
+</div>
+</div>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA3B8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+<p style="margin: 26px 0 0; text-align: center; font-size: 14px; color: #7A8296">Select any lesson to reschedule or cancel.</p>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>

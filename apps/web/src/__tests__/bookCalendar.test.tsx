@@ -840,3 +840,73 @@ describe("BookCalendarContent", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// BookSetupCard — swimmer chips
+// ---------------------------------------------------------------------------
+
+import BookSetupCard from "../content/BookCalendarContent/BookSetupCard";
+
+const SETUP_CARD_SWIMMERS = [
+  { id: "s-1", firstName: "Maya", lastName: "Smith" },
+  { id: "s-2", firstName: "Kai", lastName: "Smith" },
+];
+
+function renderSetupCard(swimmerIds: string[]) {
+  return render(
+    <BookSetupCard
+      locations={[{ id: "loc-1", name: "Sunset Pool", isHomePool: true }]}
+      swimmers={SETUP_CARD_SWIMMERS}
+      locationId="loc-1"
+      durationMinutes={30}
+      swimmerIds={swimmerIds}
+      isLoading={false}
+      swimmerErrorNonce={0}
+      onLocationChange={() => {}}
+      onDurationChange={() => {}}
+      onSwimmersChange={() => {}}
+    />,
+  );
+}
+
+describe("BookSetupCard — swimmer chips", () => {
+  it("renders aria-pressed state and a check icon on the selected chip only", () => {
+    renderSetupCard([SETUP_CARD_SWIMMERS[0]!.id]);
+    const mayaBtn = screen.getByRole("button", { name: "Maya Smith" });
+    const kaiBtn = screen.getByRole("button", { name: "Kai Smith" });
+    expect(mayaBtn).toHaveAttribute("aria-pressed", "true");
+    expect(kaiBtn).toHaveAttribute("aria-pressed", "false");
+    expect(mayaBtn.querySelector("svg")).not.toBeNull();
+    expect(kaiBtn.querySelector("svg")).toBeNull();
+  });
+
+  it("uses one uniform chip style with no per-swimmer tints", () => {
+    // Both unselected chips share the exact same class list.
+    const first = renderSetupCard([]);
+    const unselectedMaya = screen.getByRole("button", { name: "Maya Smith" }).getAttribute("class");
+    const unselectedKai = screen.getByRole("button", { name: "Kai Smith" }).getAttribute("class");
+    expect(unselectedMaya).toBe(unselectedKai);
+
+    // Guard against the old dark: + arbitrary-hex tint pattern coming back —
+    // in that pattern Tailwind's dark: variant keyed off the OS, not the
+    // site's data-theme, so light-mode chips picked up dark tints.
+    const chipButtons = first.container.querySelectorAll('[data-testid="swimmer-picker"] button');
+    expect(chipButtons.length).toBe(2);
+    for (const button of chipButtons) {
+      const className = button.getAttribute("class") ?? "";
+      expect(className).not.toMatch(/\bdark:/);
+      expect(className).not.toMatch(/\[#[0-9A-Fa-f]{3,8}\]/);
+    }
+    first.unmount();
+
+    // Both selected chips share the exact same class list, and both use the
+    // shared heading/background tokens — not an index-based palette.
+    renderSetupCard(SETUP_CARD_SWIMMERS.map((swimmer) => swimmer.id));
+    const selectedMaya = screen.getByRole("button", { name: "Maya Smith" }).getAttribute("class") ?? "";
+    const selectedKai = screen.getByRole("button", { name: "Kai Smith" }).getAttribute("class") ?? "";
+    expect(selectedMaya).toBe(selectedKai);
+    expect(selectedMaya).toContain("bg-heading");
+    expect(selectedMaya).toContain("text-background");
+    expect(selectedMaya).toContain("border-heading");
+  });
+});

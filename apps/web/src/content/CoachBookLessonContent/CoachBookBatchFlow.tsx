@@ -633,12 +633,12 @@ export default function CoachBookBatchFlow({
                 >
                   {option.name}
                   {option.isHomePool && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                       Home pool
                     </span>
                   )}
                   {isClosed && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
                       Closed
                     </span>
                   )}

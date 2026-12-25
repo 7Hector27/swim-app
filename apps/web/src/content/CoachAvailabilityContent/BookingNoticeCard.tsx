@@ -106,7 +106,7 @@ export default function BookingNoticeCard({
           </div>
           <p
             id="booking-min-advance-hours-hint"
-            className="text-[11px] text-text-secondary"
+            className="text-xs text-text-secondary"
           >
             Whole hours between {MIN_HOURS} and {MAX_HOURS} (one week).
           </p>

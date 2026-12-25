@@ -101,7 +101,7 @@ function RescheduleDayColumn({
           {getDayNumber(day.date)}
         </span>
         {label !== null && (
-          <span className="text-[10px] text-text-secondary mt-0.5">{label}</span>
+          <span className="text-xs text-text-secondary mt-0.5">{label}</span>
         )}
       </div>
 
