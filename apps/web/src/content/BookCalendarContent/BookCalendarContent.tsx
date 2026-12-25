@@ -65,6 +65,7 @@ import {
   type PickWithDuration,
 } from "./batchHelpers";
 import BookHero from "./BookHero";
+import BookModeSwitch from "./BookModeSwitch";
 import WaveDivider from "@/components/WaveDivider";
 import BookSetupCard from "./BookSetupCard";
 import BookDayPicker from "./BookDayPicker";
@@ -2119,7 +2120,7 @@ export default function BookCalendarContent({
 
   return (
     <>
-      <BookHero mode={bookingMode} onChange={requestModeChange} />
+      <BookHero />
       <WaveDivider from="section" to="background" />
       <div className="mx-auto max-w-content px-page pt-5 pb-tab-safe tablet:pt-6 desktop:pt-8 desktop:pb-32 flex flex-col gap-5">
         {/* Resume banner for the parent returning from a Stripe top-up
@@ -2149,6 +2150,7 @@ export default function BookCalendarContent({
         }
       >
         <div className="flex flex-col gap-4">
+      <BookModeSwitch mode={bookingMode} onChange={requestModeChange} />
       <BookSetupCard
         locations={locations}
         swimmers={swimmers}
@@ -2519,7 +2521,7 @@ interface ErrorShellProps {
 function ErrorShell({ title, detail }: ErrorShellProps) {
   return (
     <>
-      <BookHero showTabs={false} />
+      <BookHero />
       <WaveDivider from="section" to="background" />
       <div className="mx-auto max-w-content px-page pt-6 pb-tab-safe tablet:pt-8 desktop:pb-32">
         <div className="rounded-card border border-border p-5 text-center max-w-lg mx-auto">
