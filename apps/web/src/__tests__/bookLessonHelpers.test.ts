@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatSlotTime, mapBookingApiResponse } from "../content/BookCalendarContent/helpers";
+import {
+  formatSlotTime,
+  formatSwimmerListShort,
+  groupSlotsForDisplay,
+  mapBookingApiResponse,
+} from "../content/BookCalendarContent/helpers";
 
 describe("formatSlotTime", () => {
   it("displays 4:30 PM for a 4:30 PM Los Angeles slot regardless of the server's time zone", () => {
@@ -60,5 +65,86 @@ describe("mapBookingApiResponse", () => {
     const result = mapBookingApiResponse(422, { error: 42 });
     expect(result.status).toBe("error");
     expect("message" in result && result.message).toContain("Something went wrong");
+  });
+});
+
+describe("groupSlotsForDisplay", () => {
+  const slot = (startsAt: string) => ({ startsAt });
+
+  it("returns empty buckets for an empty slot list", () => {
+    expect(groupSlotsForDisplay([])).toEqual({ afternoon: [], evening: [] });
+  });
+
+  it("puts a 4:00 PM LA slot in afternoon and a 5:00 PM LA slot in evening", () => {
+    // 4:00 PM PST = 2026-01-27T00:00:00Z. 5:00 PM PST = 2026-01-27T01:00:00Z.
+    const fourPm = slot("2026-01-27T00:00:00.000Z");
+    const fivePm = slot("2026-01-27T01:00:00.000Z");
+    const result = groupSlotsForDisplay([fourPm, fivePm]);
+    expect(result.afternoon).toEqual([fourPm]);
+    expect(result.evening).toEqual([fivePm]);
+  });
+
+  it("includes a 4:45 PM LA slot in afternoon (boundary is 5:00 PM exact)", () => {
+    const fourFortyFive = slot("2026-01-27T00:45:00.000Z");
+    const result = groupSlotsForDisplay([fourFortyFive]);
+    expect(result.afternoon).toEqual([fourFortyFive]);
+    expect(result.evening).toEqual([]);
+  });
+
+  it("keeps slots in their input order inside each bucket", () => {
+    // Afternoon: 4:00, 4:30, 4:45. Evening: 5:00, 6:00, 7:00.
+    const inputs = [
+      slot("2026-01-27T00:00:00.000Z"),
+      slot("2026-01-27T00:30:00.000Z"),
+      slot("2026-01-27T00:45:00.000Z"),
+      slot("2026-01-27T01:00:00.000Z"),
+      slot("2026-01-27T02:00:00.000Z"),
+      slot("2026-01-27T03:00:00.000Z"),
+    ];
+    const result = groupSlotsForDisplay(inputs);
+    expect(result.afternoon.map((s) => s.startsAt)).toEqual([
+      "2026-01-27T00:00:00.000Z",
+      "2026-01-27T00:30:00.000Z",
+      "2026-01-27T00:45:00.000Z",
+    ]);
+    expect(result.evening.map((s) => s.startsAt)).toEqual([
+      "2026-01-27T01:00:00.000Z",
+      "2026-01-27T02:00:00.000Z",
+      "2026-01-27T03:00:00.000Z",
+    ]);
+  });
+
+  it("buckets pre-noon LA slots into afternoon (the mock only shows two groups)", () => {
+    // 11:00 AM PST = 2026-01-26T19:00:00Z.
+    const elevenAm = slot("2026-01-26T19:00:00.000Z");
+    const result = groupSlotsForDisplay([elevenAm]);
+    expect(result.afternoon).toEqual([elevenAm]);
+    expect(result.evening).toEqual([]);
+  });
+});
+
+describe("formatSwimmerListShort", () => {
+  it("returns an empty string for no names (caller decides the fallback)", () => {
+    expect(formatSwimmerListShort([])).toBe("");
+  });
+
+  it("returns the single name for one swimmer", () => {
+    expect(formatSwimmerListShort(["Timmy"])).toBe("Timmy");
+  });
+
+  it("joins two names with ' and '", () => {
+    expect(formatSwimmerListShort(["Timmy", "Lily"])).toBe("Timmy and Lily");
+  });
+
+  it("uses an Oxford-comma list for three names", () => {
+    expect(formatSwimmerListShort(["Timmy", "Lily", "Ava"])).toBe(
+      "Timmy, Lily, and Ava",
+    );
+  });
+
+  it("uses an Oxford-comma list for four names", () => {
+    expect(formatSwimmerListShort(["Timmy", "Lily", "Ava", "Jo"])).toBe(
+      "Timmy, Lily, Ava, and Jo",
+    );
   });
 });

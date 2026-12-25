@@ -72,6 +72,81 @@ export async function fetchMonthRangeAction(params: {
   return parsed.success ? parsed.data : null;
 }
 
+// Scan the next 8 weeks of availability (starting from `fromDate`'s
+// Monday) for the first LA date whose ISO weekday matches `weekday` and
+// has at least one open slot at the current duration. Returns that
+// date plus the week that holds it so the recurring UI can hop forward
+// past fully-booked weeks and then drive its time grid off the resolved
+// start date. Returns `null` when the cap is reached without a match.
+export async function findFirstOpenWeekdayAction(params: {
+  weekday: number;
+  fromDate: string;
+  durationMinutes: 30 | 45 | 60;
+  locationId: string;
+}): Promise<{ date: string; weekData: WeekAvailabilityResponse } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return null;
+
+  let searchFrom = params.fromDate;
+  for (let week = 0; week < 8; week++) {
+    const monday = getMondayOfWeek(searchFrom);
+    const result = await fetchRangeAvailability(token, {
+      view: "week",
+      date: monday,
+      durationMinutes: params.durationMinutes,
+      locationId: params.locationId,
+    });
+    if (result === null) return null;
+    const parsed = WeekAvailabilityResponseSchema.safeParse(result);
+    if (!parsed.success) return null;
+    const weekData = parsed.data;
+
+    for (const day of weekData.days) {
+      if (day.date < params.fromDate) continue;
+      if (day.dayState !== "open") continue;
+      if (day.openCount <= 0) continue;
+      // LA-weekday comparison: noon-UTC on the LA date lands inside
+      // that LA day regardless of DST.
+      const dayWeekday = laWeekdayFromDate(day.date);
+      if (dayWeekday !== params.weekday) continue;
+      return { date: day.date, weekData };
+    }
+
+    // Short-circuit when the booking window already starts rejecting
+    // later dates — nothing past this point is bookable anyway.
+    const hasNotOpenYet = weekData.days.some(
+      (day) => day.dayState === "not_open_yet",
+    );
+    if (hasNotOpenYet) return null;
+
+    searchFrom = addDaysToDateStr(monday, 7);
+  }
+  return null;
+}
+
+// Inline LA-weekday math so the server action doesn't need to import
+// the client-side batchHelpers. Noon-UTC on the LA date is always
+// inside that LA day; the formatter returns a 3-letter weekday name
+// which maps 1-to-1 to ISO weekday numbers.
+function laWeekdayFromDate(laDate: string): number {
+  const label = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    weekday: "short",
+  }).format(new Date(`${laDate}T12:00:00Z`));
+  const map: Record<string, number> = {
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+    Sun: 7,
+  };
+  return map[label] ?? 0;
+}
+
 export async function findFirstAvailableDayAction(params: {
   fromDate: string;
   durationMinutes: 30 | 45 | 60;

@@ -2,6 +2,8 @@ import type {
   BatchPatternPair,
   BatchPickState,
   LessonDurationMinutes,
+  WeekAvailabilityResponse,
+  WeekDayAvailability,
 } from "@swim-app/shared";
 
 export type BookingMode = "single" | "multiple" | "recurring";
@@ -363,4 +365,46 @@ export function findPickContainingSlot(
     if (slotMs >= pMs && slotMs < pMs + pick.durationMinutes * 60_000) return pick;
   }
   return null;
+}
+
+// ── Recurring weekday lookup helpers ──────────────────────────────────────
+
+// Scan an ordered sequence of week-availability responses (earliest first,
+// each a loaded week) for the first LA date whose ISO weekday matches
+// `weekday`, is on or after `fromDate`, and has `dayState === "open"` with
+// at least one slot opening. Returns the matching date (YYYY-MM-DD) or
+// null when no week in the sequence contains an open match.
+//
+// Pure: the caller does the fetch loop and feeds the returned weeks in
+// order. Lets the recurring UI "hop forward" N weeks when today's chosen
+// weekday is already booked out, without baking the fetch strategy into
+// a test fixture.
+export function pickFirstOpenDateForWeekday(
+  weeks: readonly WeekAvailabilityResponse[],
+  weekday: number,
+  fromDate: string,
+): string | null {
+  for (const week of weeks) {
+    for (const day of week.days) {
+      if (day.date < fromDate) continue;
+      if (day.dayState !== "open") continue;
+      if (day.openCount <= 0) continue;
+      if (laIsoWeekday(`${day.date}T12:00:00Z`) !== weekday) continue;
+      return day.date;
+    }
+  }
+  return null;
+}
+
+// Is a given HH:MM time of day still bookable on this day? Used when the
+// parent changes the recurring start date — if the time they picked
+// before isn't available on the new day, the UI clears the pattern's
+// time so the parent re-picks.
+export function patternTimeAvailableOnDay(
+  day: WeekDayAvailability,
+  timeOfDay: string,
+): boolean {
+  return day.slots.some(
+    (slot) => laTimeOfDay(slot.startsAt) === timeOfDay && slot.state === "available",
+  );
 }

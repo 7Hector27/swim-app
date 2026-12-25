@@ -19,6 +19,7 @@ supabase/snippets/
 *.tsbuildinfo
 .check-output/
 scripts/seed-*.sql
+apps/api/tmp/
 
 # Scratch output from local-only preview scripts (e.g. the email render
 # helper at apps/api/scripts/renderLessonConfirmedEmail.ts). Developer-
