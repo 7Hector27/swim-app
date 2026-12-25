@@ -64,9 +64,6 @@ export default function SecuritySection() {
           >
             Security
           </h2>
-          <p className="text-text-secondary leading-relaxed mt-1">
-            Your password and this device.
-          </p>
         </div>
       </div>
 
