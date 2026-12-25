@@ -1,7 +1,7 @@
 # 012 — Design token system and CSS-native theming
 
-**Date:** 2026-10-08  
-**Status:** Accepted
+**Date:** 2026-10-08
+**Status:** Accepted (dark-mode values superseded by [ADR 046 — Dark theme: bluer navy](046-dark-theme-bluer-navy.md); token names, structure, and switching strategy still apply)
 
 ## Context
 
