@@ -6,6 +6,18 @@
 //
 // Lives outside the lessonsRouter mount because lessonsRouter.use
 // (requireUser) would gate this one too. See app.ts.
+//
+// Forwarding threat model: the token is HMAC-signed but not bound to a
+// household at mint time, so this route cannot tell whether the caller is
+// the household the email was sent to. Anyone with a valid token — chiefly
+// a parent forwarding the booking email — can read back the lesson times,
+// pool address, and swimmer first names (via the .ics SUMMARY). This
+// matches the disclosure the email body itself carries, so forwarding
+// reveals nothing beyond what the forward recipient already had, but there
+// is no revocation path once the token leaves the parent's inbox. See
+// docs/accounts.md ("The /calendar/:token link is only as private as the
+// email it rides in") for the accepted threat model and the stronger
+// options available if the model needs to tighten later.
 
 import type { Response } from "express";
 import { Router } from "express";
