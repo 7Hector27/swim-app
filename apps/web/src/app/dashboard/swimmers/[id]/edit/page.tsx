@@ -5,7 +5,7 @@ import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import EditSwimmerContent from "@/content/EditSwimmerContent";
 import { fetchClubs } from "@/lib/api/clubs";
 import { fetchHousehold } from "@/lib/api/households";
-import { fetchSwimmer } from "@/lib/api/swimmers";
+import { fetchSwimmer, fetchSwimmers } from "@/lib/api/swimmers";
 import { requireAuth } from "@/lib/requireAuth";
 
 export const metadata: Metadata = {
@@ -23,8 +23,9 @@ export default async function EditSwimmerPage({ params }: Props) {
   if (auth.profile.role === "coach") redirect(`/coach/swimmers/${id}`);
   if (auth.profile.role !== "parent") redirect("/dashboard");
 
-  const [swimmerResult, householdResult, clubsResult] = await Promise.all([
+  const [swimmerResult, swimmersResult, householdResult, clubsResult] = await Promise.all([
     fetchSwimmer(id, auth.accessToken),
+    fetchSwimmers(auth.accessToken),
     fetchHousehold(auth.accessToken),
     fetchClubs(auth.accessToken),
   ]);
@@ -44,10 +45,21 @@ export default async function EditSwimmerPage({ params }: Props) {
   if (householdResult.household === null) redirect("/dashboard");
   if (!clubsResult.ok) throw new Error("Failed to load clubs");
 
+  // colorIndex drives the avatar palette so the hero tile matches the
+  // dashboard card and the swimmer-page hero. Fall back to 0 (first color)
+  // if the swimmers list fetch failed — the edit page itself doesn't
+  // need the full roster to be renderable.
+  const roster = swimmersResult.ok ? swimmersResult.data : [swimmerResult.swimmer];
+  const colorIndex = Math.max(
+    0,
+    roster.findIndex((candidate) => candidate.id === swimmerResult.swimmer.id),
+  );
+
   return (
     <EditSwimmerContent
       swimmer={swimmerResult.swimmer}
       householdRole={householdResult.household.myRole}
+      colorIndex={colorIndex}
       clubs={clubsResult.data}
     />
   );

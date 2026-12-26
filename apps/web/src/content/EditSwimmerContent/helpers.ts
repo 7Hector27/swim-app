@@ -5,6 +5,23 @@ import type { ParentSwimmer, UpdateSwimmerBody } from "@swim-app/shared";
 
 import { isApiBody, mapZodErrors } from "@/lib/mapZodErrors";
 
+// Age today from an ISO birth date (yyyy-mm-dd). Local-time computation
+// is fine on the edit page: it's only a display value for the hero + the
+// Leaderboard preview, never a gate. Kept here (rather than reused from
+// SwimmerPageContent/helpers.ts) to keep content folders independent per
+// CLAUDE.md's three-layer rule.
+export function parentSwimmerAge(birthDate: string): number {
+  const [year, month, day] = birthDate.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return 0;
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const beforeBirthday =
+    now.getMonth() + 1 < month ||
+    (now.getMonth() + 1 === month && now.getDate() < day);
+  if (beforeBirthday) age -= 1;
+  return age;
+}
+
 export type EditSwimmerState =
   | { status: "idle" }
   | { status: "no_changes" }
