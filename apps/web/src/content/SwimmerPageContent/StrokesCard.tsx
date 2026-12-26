@@ -338,7 +338,7 @@ function MeetRadar({ axes }: { axes: MeetTimeAxis[] }) {
         {missingStrokes.length > 0 && (
           <p className="text-xs text-text-secondary">
             {missingStrokes.map((axis) => STROKE_LABELS[axis.stroke]).join(", ")}
-            {" "}fill in after her first race in each.
+            {" "}fill in after the first race in each.
           </p>
         )}
       </div>

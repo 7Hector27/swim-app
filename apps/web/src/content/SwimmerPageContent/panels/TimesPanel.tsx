@@ -551,7 +551,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
       ) : (
         <svg
           viewBox={`0 0 ${VBW} ${VBH}`}
-          role="group"
+          role="img"
           aria-label={`${formatEventName(event.eventDistance, event.eventStroke)} meet times chart. ${history.length} swims from ${formatShortMonthDay(firstRow.swumOn)} to ${formatShortMonthDay(lastRow.swumOn)}, ${minTime.toFixed(2)} to ${maxTime.toFixed(2)} seconds. Use Tab to move between swims.`}
           className="mt-3 block w-full"
           style={{ overflow: "visible" }}
@@ -805,7 +805,7 @@ function CutsCard({
                   const toGoSeconds = pb === null ? null : (cut.cutHundredths - pb) / 100;
                   return (
                     <li
-                      key={`${cut.levelName}-${index}`}
+                      key={cut.levelName}
                       className={`flex items-center justify-between gap-3 py-3 ${
                         index === 0 ? "" : "border-t border-border"
                       }`}

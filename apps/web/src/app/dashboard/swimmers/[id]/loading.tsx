@@ -27,8 +27,11 @@ export default function Loading() {
           className="inline-flex gap-1 p-1 rounded-full bg-surface-raised border border-border"
           style={{ width: "max-content" }}
         >
-          {["w-24", "w-20", "w-20", "w-20"].map((width, index) => (
-            <div key={index} className={`h-10 ${width} rounded-full bg-surface-soft`} />
+          {(["overview", "skills", "starts", "times"] as const).map((tab, index) => (
+            <div
+              key={tab}
+              className={`h-10 ${index === 0 ? "w-24" : "w-20"} rounded-full bg-surface-soft`}
+            />
           ))}
         </div>
 
