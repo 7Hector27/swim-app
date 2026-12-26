@@ -1,12 +1,11 @@
-// Pronoun helper for the Edit swimmer page's privacy card copy.
+// Pronoun helper used anywhere the UI needs to refer to a swimmer
+// (Edit + Add privacy copy, shared LeaderboardConsent box).
 //
 // `sex` is a required swimmer field today (female / male), but the
 // helper keeps a `they / them / their` fallback for any future value
 // or a null slip. Callers that want to avoid pronouns entirely still
-// fall back to the swimmer's first name — the brief says
-// "pronouns come from the swimmer's gender field; fall back to the
-// name or 'they'," so this function owns the pronoun half of that
-// contract and leaves name-fallback to the caller.
+// fall back to the swimmer's first name — this function owns the
+// pronoun half of that contract and leaves name-fallback to the caller.
 
 export interface Pronouns {
   subject: "she" | "he" | "they";

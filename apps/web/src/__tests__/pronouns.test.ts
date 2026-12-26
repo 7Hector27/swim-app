@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { pronounsFor } from "../content/EditSwimmerContent/pronouns";
+import { pronounsFor } from "../lib/pronouns";
 
 describe("pronounsFor", () => {
   it("maps female to she / her / her", () => {
