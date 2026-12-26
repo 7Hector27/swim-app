@@ -46,9 +46,9 @@ describe("isLinkActive", () => {
       expect(isLinkActive("/dashboard/progress", "/dashboard/progress")).toBe(true);
     });
 
-    it("is active on any swimmer progress page", () => {
+    it("is active on any swimmer page", () => {
       expect(
-        isLinkActive("/dashboard/progress", "/dashboard/swimmers/abc-123/progress"),
+        isLinkActive("/dashboard/progress", "/dashboard/swimmers/abc-123"),
       ).toBe(true);
     });
 

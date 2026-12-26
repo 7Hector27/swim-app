@@ -161,7 +161,7 @@ function SwimmerPickerCard({
   return (
     <li>
       <Link
-        href={`/dashboard/swimmers/${swimmer.id}/progress`}
+        href={`/dashboard/swimmers/${swimmer.id}`}
         className={`block rounded-card border border-border bg-surface-raised p-4 desktop:p-5 ${styles.card}`}
       >
         <div className="flex items-center gap-3">

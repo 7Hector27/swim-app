@@ -113,16 +113,15 @@ describe("SwimmerCard", () => {
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
   });
 
-  it("View progress link points to the progress page", () => {
+  it("View progress link points to the swimmer page", () => {
     render(<SwimmerCard {...baseProps} />);
     const link = screen.getByRole("link", { name: /view progress/i });
-    expect(link).toHaveAttribute("href", "/dashboard/swimmers/swimmer-abc/progress");
+    expect(link).toHaveAttribute("href", "/dashboard/swimmers/swimmer-abc");
   });
 
-  it("View profile link points to the profile page", () => {
+  it("does not render a separate View profile button", () => {
     render(<SwimmerCard {...baseProps} />);
-    const link = screen.getByRole("link", { name: /view profile/i });
-    expect(link).toHaveAttribute("href", "/dashboard/swimmers/swimmer-abc");
+    expect(screen.queryByRole("link", { name: /view profile/i })).not.toBeInTheDocument();
   });
 
   it("overflow menu is hidden initially", () => {
