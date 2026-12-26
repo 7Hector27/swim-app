@@ -98,9 +98,23 @@ export const CreateSwimmerBodySchema = z
       .refine((val) => val < todayLA(), "Birth date must be in the past"),
     sex: SexSchema,
     isPublic: z.boolean(),
+    // Same shape as UpdateSwimmerBodySchema: optional on the wire, but
+    // required to be literally `true` when the parent is flipping the
+    // swimmer public. The refine below enforces the pairing so a public
+    // create without an explicit acknowledgement fails at validation
+    // (422) rather than silently landing a consent record with no UX
+    // trail.
+    consentAcknowledged: z.literal(true).optional(),
     clubs: z.array(SwimmerClubInputSchema),
   })
-  .strict();
+  .strict()
+  .refine(
+    (body) => body.isPublic !== true || body.consentAcknowledged === true,
+    {
+      message: "Consent acknowledgement is required to make a swimmer public",
+      path: ["consentAcknowledged"],
+    },
+  );
 
 export type CreateSwimmerBody = z.infer<typeof CreateSwimmerBodySchema>;
 

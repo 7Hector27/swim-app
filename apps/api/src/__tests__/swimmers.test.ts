@@ -732,6 +732,157 @@ describe("POST /swimmers", () => {
 
     expect(res.status).toBe(201);
   });
+
+  it("rejects isPublic: true without consentAcknowledged at the schema layer (422)", async () => {
+    authAs(profileA);
+    let call = 0;
+    mockDbSelect.mockImplementation(() => {
+      call++;
+      if (call === 1) return requireUserSelect(profileA);
+      return requireHouseholdMemberSelect(true, "owner");
+    });
+
+    const res = await request(app)
+      .post("/swimmers")
+      .set("Authorization", "Bearer token")
+      .send({
+        firstName: "Bob",
+        lastName: "Jones",
+        birthDate: "2012-03-10",
+        sex: "male",
+        isPublic: true,
+        clubs: [],
+      });
+
+    expect(res.status).toBe(422);
+    // No DB transaction ran — the refine fired inside the Zod middleware
+    // before the handler could enter.
+    expect(mockDbTransaction).not.toHaveBeenCalled();
+  });
+
+  it("owner → 201 POST /swimmers with isPublic: true + consentAcknowledged sets publicConsentAt/By", async () => {
+    authAs(profileA);
+    const createdSwimmer = {
+      ...baseSwimmerRow,
+      id: SWIMMER_B_ID,
+      isPublic: true,
+      publicConsentAt: now,
+      publicConsentBy: PROFILE_A_ID,
+    };
+    let call = 0;
+    mockDbSelect.mockImplementation(() => {
+      call++;
+      if (call === 1) return requireUserSelect(profileA);
+      if (call === 2) return requireHouseholdMemberSelect(true, "owner");
+      if (call === 3) return swimmerSelect(createdSwimmer);
+      if (call === 4) return clubsSelect();
+      return regsSelect();
+    });
+
+    const insertedSwimmerValues: unknown[] = [];
+    const insertedAuditActions: string[] = [];
+    mockDbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const tx = {
+        insert: vi.fn().mockImplementation(() => ({
+          values: vi.fn().mockImplementation((vals: unknown) => {
+            if (vals && typeof vals === "object") {
+              if ("action" in (vals as object)) {
+                insertedAuditActions.push((vals as { action: string }).action);
+              } else {
+                insertedSwimmerValues.push(vals);
+              }
+            }
+            return { returning: vi.fn().mockResolvedValue([createdSwimmer]) };
+          }),
+        })),
+      };
+      return fn(tx);
+    });
+
+    const res = await request(app)
+      .post("/swimmers")
+      .set("Authorization", "Bearer token")
+      .send({
+        firstName: "Bob",
+        lastName: "Jones",
+        birthDate: "2012-03-10",
+        sex: "male",
+        isPublic: true,
+        consentAcknowledged: true,
+        clubs: [],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ isPublic: true });
+    // The handler sets both consent fields on the insert and writes an
+    // consent_granted audit row in the same transaction. Checking the
+    // first (swimmer) insert so we don't conflate with the audit row.
+    const swimmerInsert = insertedSwimmerValues[0] as Record<string, unknown>;
+    expect(swimmerInsert.publicConsentAt).toBeInstanceOf(Date);
+    expect(swimmerInsert.publicConsentBy).toBe(PROFILE_A_ID);
+    expect(insertedAuditActions).toContain("consent_granted");
+  });
+
+  it("owner → 201 POST /swimmers with isPublic: false leaves publicConsentAt/By null", async () => {
+    authAs(profileA);
+    const createdSwimmer = {
+      ...baseSwimmerRow,
+      id: SWIMMER_B_ID,
+      isPublic: false,
+      publicConsentAt: null,
+      publicConsentBy: null,
+    };
+    let call = 0;
+    mockDbSelect.mockImplementation(() => {
+      call++;
+      if (call === 1) return requireUserSelect(profileA);
+      if (call === 2) return requireHouseholdMemberSelect(true, "owner");
+      if (call === 3) return swimmerSelect(createdSwimmer);
+      if (call === 4) return clubsSelect();
+      return regsSelect();
+    });
+
+    const insertedSwimmerValues: unknown[] = [];
+    const insertedAuditActions: string[] = [];
+    mockDbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const tx = {
+        insert: vi.fn().mockImplementation(() => ({
+          values: vi.fn().mockImplementation((vals: unknown) => {
+            if (vals && typeof vals === "object") {
+              if ("action" in (vals as object)) {
+                insertedAuditActions.push((vals as { action: string }).action);
+              } else {
+                insertedSwimmerValues.push(vals);
+              }
+            }
+            return { returning: vi.fn().mockResolvedValue([createdSwimmer]) };
+          }),
+        })),
+      };
+      return fn(tx);
+    });
+
+    const res = await request(app)
+      .post("/swimmers")
+      .set("Authorization", "Bearer token")
+      .send({
+        firstName: "Bob",
+        lastName: "Jones",
+        birthDate: "2012-03-10",
+        sex: "male",
+        isPublic: false,
+        clubs: [],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ isPublic: false });
+    const swimmerInsert = insertedSwimmerValues[0] as Record<string, unknown>;
+    // The handler only sets consent fields on the public branch; for a
+    // private create they must stay undefined / null in the insert.
+    expect(swimmerInsert.publicConsentAt).toBeUndefined();
+    expect(swimmerInsert.publicConsentBy).toBeUndefined();
+    expect(insertedAuditActions).not.toContain("consent_granted");
+  });
 });
 
 // ── Household role restrictions ───────────────────────────────────────────────
@@ -875,6 +1026,7 @@ describe("household role restrictions", () => {
         birthDate: "2012-01-01",
         sex: "male",
         isPublic: true,
+        consentAcknowledged: true,
         clubs: [],
       });
 

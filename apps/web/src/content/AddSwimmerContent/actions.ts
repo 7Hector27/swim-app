@@ -25,12 +25,21 @@ export async function addSwimmer(
   const isPublic =
     isPublicRaw === "yes" ? true : isPublicRaw === "no" ? false : undefined;
 
+  // Mirrors the Edit flow: only forward the field when the parent
+  // actually ticked the consent box. Sending `false` or omitting it
+  // both fail the refine at the schema layer, so there's no silent
+  // path from "I picked Yes but didn't check the box" to a public
+  // swimmer.
+  const consentRaw = formData.get("consentAcknowledged");
+  const consentAcknowledged = consentRaw === "true" ? (true as const) : undefined;
+
   const raw = {
     firstName: ((formData.get("firstName") as string | null) ?? "").trim(),
     lastName: ((formData.get("lastName") as string | null) ?? "").trim(),
     birthDate: (formData.get("birthDate") as string | null) ?? "",
     sex: (formData.get("sex") as string | null) ?? undefined,
     isPublic,
+    ...(consentAcknowledged && { consentAcknowledged }),
     clubs: clubsParsed,
   };
 
