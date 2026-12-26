@@ -87,6 +87,25 @@ export function formatCourseLabel(course: string): string {
   return COURSE_LABEL[course] ?? course.toUpperCase();
 }
 
+// Display-only capitalization for parent-authored notes. Skips leading
+// whitespace and any opening quote the parent typed so "  'well done"
+// renders as "  'Well done" without disturbing the stored string.
+export function capitalizeFirstLetter(input: string): string {
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index]!;
+    if (/\s/.test(char)) continue;
+    // Skip common opening quotes/brackets so the first *word* gets the
+    // capital, not the punctuation. Covers straight quotes, curly
+    // quotes, guillemets, and the quotation-mark glyphs the note
+    // template renders around the stored text.
+    if (/["'`\u2018\u2019\u201C\u201D\u00AB]/.test(char)) continue;
+    const upper = char.toUpperCase();
+    if (upper === char) return input;
+    return input.slice(0, index) + upper + input.slice(index + 1);
+  }
+  return input;
+}
+
 
 // ── Distribution bar ─────────────────────────────────────────────────────────
 

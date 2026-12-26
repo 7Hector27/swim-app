@@ -9,6 +9,7 @@ import type {
 
 import CategoryRadar from "@/content/SwimmerProgressContent/charts/CategoryRadar";
 import {
+  capitalizeFirstLetter,
   distributionBuckets,
   formatGroupList,
   formatShortMonthDay,
@@ -193,7 +194,7 @@ export default function OverviewPanel({ swimmer, progress, scoreHistory }: Overv
       {note && (
         <figure className={`${styles.rise} ${styles.riseD1} m-0 bg-surface-raised border border-border rounded-card p-5 tablet:p-6`}>
           <blockquote className="m-0 font-heading text-xl leading-tight text-heading">
-            &ldquo;{note.text}&rdquo;
+            &ldquo;{capitalizeFirstLetter(note.text)}&rdquo;
           </blockquote>
           <figcaption className="mt-2 text-sm text-text-secondary">
             {note.coachFirstName ? `Coach ${note.coachFirstName}` : "From your coach"}

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ScoreHistoryScreenGroupRollup } from "@swim-app/shared";
 import {
+  capitalizeFirstLetter,
   distributionBuckets,
   formatGroupList,
   levelName,
@@ -175,5 +176,50 @@ describe("formatGroupList", () => {
 
   it("returns an empty string for an empty list", () => {
     expect(formatGroupList([])).toBe("");
+  });
+});
+
+describe("capitalizeFirstLetter", () => {
+  it("uppercases the first letter when the note starts lowercase", () => {
+    expect(capitalizeFirstLetter("great kick drill")).toBe("Great kick drill");
+  });
+
+  it("leaves the rest of the sentence as typed", () => {
+    expect(capitalizeFirstLetter("great kick drill — more arms")).toBe(
+      "Great kick drill — more arms",
+    );
+  });
+
+  it("is a no-op when the first letter is already uppercase", () => {
+    expect(capitalizeFirstLetter("Already capital")).toBe("Already capital");
+  });
+
+  it("skips leading whitespace before capitalizing", () => {
+    expect(capitalizeFirstLetter("   padded start")).toBe("   Padded start");
+  });
+
+  it("skips a leading straight quote, then capitalizes", () => {
+    expect(capitalizeFirstLetter("'tight streamline'")).toBe("'Tight streamline'");
+    expect(capitalizeFirstLetter('"tight streamline"')).toBe('"Tight streamline"');
+  });
+
+  it("skips curly quotes and other opening-quote glyphs", () => {
+    expect(capitalizeFirstLetter("\u2018worked on breath timing\u2019")).toBe(
+      "\u2018Worked on breath timing\u2019",
+    );
+    expect(capitalizeFirstLetter("\u201Cwalled fast\u201D")).toBe("\u201CWalled fast\u201D");
+  });
+
+  it("skips a combination of whitespace and quotes", () => {
+    expect(capitalizeFirstLetter("  \u201Cnice reach\u201D")).toBe("  \u201CNice reach\u201D");
+  });
+
+  it("returns the original when there is no letter to capitalize", () => {
+    expect(capitalizeFirstLetter("")).toBe("");
+    expect(capitalizeFirstLetter("   ")).toBe("   ");
+    expect(capitalizeFirstLetter("'''")).toBe("'''");
+    // Numbers and punctuation don't have a cased form; leave them alone
+    // once the scan reaches them.
+    expect(capitalizeFirstLetter("3 x 50")).toBe("3 x 50");
   });
 });
