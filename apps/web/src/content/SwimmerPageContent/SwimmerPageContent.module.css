@@ -1,0 +1,152 @@
+/* Swimmer page v4 motion + shared layout. Each tab panel mounts once and
+   only once; the entry animations fire on that mount. Every rule below is
+   zeroed out under prefers-reduced-motion at the bottom of the file. */
+
+@property --num {
+  syntax: "<integer>";
+  initial-value: 0;
+  inherits: false;
+}
+
+.rise {
+  animation: rise 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.riseD1 {
+  animation-delay: 60ms;
+}
+.riseD2 {
+  animation-delay: 120ms;
+}
+.riseD3 {
+  animation-delay: 180ms;
+}
+.riseD4 {
+  animation-delay: 240ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Count-up numeral used on the Overview headline. Pair the span with an
+   `aria-hidden` wrapper and put the final value in `.sr`-only text next to
+   it so screen readers still get a real number. */
+.count {
+  animation: count 900ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  counter-reset: num var(--num);
+}
+.count::after {
+  content: counter(num);
+}
+
+@keyframes count {
+  from {
+    --num: 0;
+  }
+  to {
+    --num: var(--to);
+  }
+}
+
+.grow {
+  transform-origin: left center;
+  animation: grow 600ms cubic-bezier(0.23, 1, 0.32, 1) 200ms both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 900ms cubic-bezier(0.77, 0, 0.175, 1) 200ms forwards;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pop {
+  animation: pop 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fade {
+  animation: fadeIn 400ms ease-out 700ms both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Press scale. Hover gating is applied at the component level — this class
+   is only applied to <button>, <a>, and interactive cards, and the :active
+   transform is safe on touch (no hover faux-trigger). */
+.press {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* Switcher chevron. The circle is a persistent button on the navy hero
+   (bg-card token) and the SVG flips 180° when the listbox opens. Only the
+   inner SVG rotates so the button's bounding circle stays stable. */
+.chevron {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+/* Reduced-motion. "Fewer and gentler," per the animate skill: no
+   transforms, no draw, no count — everything renders at its final state. */
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .count,
+  .grow,
+  .draw,
+  .pop,
+  .fade {
+    animation: none !important;
+  }
+  .draw {
+    stroke-dashoffset: 0;
+  }
+  .press,
+  .chevron {
+    transition: none;
+  }
+}

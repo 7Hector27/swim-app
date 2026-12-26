@@ -2,53 +2,71 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
-import SwimmerProfileContent from "@/content/SwimmerProfileContent";
+import SwimmerPageContent from "@/content/SwimmerPageContent";
+import {
+  filterLessonsForSwimmer,
+  formatLastLessonLabel,
+  parentSwimmerAge,
+  swimmerClubName,
+} from "@/content/SwimmerPageContent/helpers";
 import { fetchClubs } from "@/lib/api/clubs";
 import { fetchHousehold } from "@/lib/api/households";
 import { fetchUpcomingLessons, fetchPastLessons } from "@/lib/api/lessons";
 import {
-  fetchParentPersonalBests,
+  fetchParentGolfScore,
   fetchParentScoreHistory,
+  fetchParentSkillCategories,
+  fetchParentSwimmer,
   fetchParentSwimmerProgress,
+  fetchParentSwimmerTimesView,
 } from "@/lib/api/parentProgress";
-import { fetchSwimmer } from "@/lib/api/swimmers";
-import type { SectionResult } from "@/content/SwimmerProfileContent/SwimmerProfileContent";
-import type { Club } from "@swim-app/shared";
+import { fetchSwimmers } from "@/lib/api/swimmers";
 import { requireAuth } from "@/lib/requireAuth";
 
 export const metadata: Metadata = {
-  title: "Swimmer profile · Axiom Aquatics",
+  title: "Progress · Axiom Aquatics",
 };
 
 interface Props {
   params: Promise<{ id: string }>;
 }
 
-export default async function SwimmerProfilePage({ params }: Props) {
+export default async function SwimmerPage({ params }: Props) {
   const [auth, { id }] = await Promise.all([requireAuth(), params]);
   if (!auth) return <AccountInactiveScreen />;
 
+  // Coaches have their own progress route; viewers of other roles bounce
+  // to the dashboard home.
   if (auth.profile.role === "coach") redirect(`/coach/swimmers/${id}`);
   if (auth.profile.role !== "parent") redirect("/dashboard");
 
   const token = auth.accessToken;
 
+  // Progress and swimmer are primary — if either fails we can't render the
+  // page shell. Everything else is nice-to-have and threads through as a
+  // SectionResult so the panel can choose to hide or show an inline error.
   const [
     swimmerResult,
-    householdResult,
-    clubsResult,
     progressResult,
-    personalBestsResult,
+    householdResult,
+    swimmersResult,
+    clubsResult,
     scoreHistoryResult,
+    categoriesResult,
+    golfResult,
+    timesViewResult,
     upcomingResult,
     pastResult,
   ] = await Promise.all([
-    fetchSwimmer(id, token),
-    fetchHousehold(token),
-    fetchClubs(token),
+    fetchParentSwimmer(id, token),
     fetchParentSwimmerProgress(id, token),
-    fetchParentPersonalBests(id, token),
+    fetchHousehold(token),
+    fetchSwimmers(token),
+    fetchClubs(token),
     fetchParentScoreHistory(id, token),
+    fetchParentSkillCategories(token),
+    fetchParentGolfScore(id, token),
+    fetchParentSwimmerTimesView(id, token),
     fetchUpcomingLessons(token),
     fetchPastLessons(token),
   ]);
@@ -58,35 +76,67 @@ export default async function SwimmerProfilePage({ params }: Props) {
     if (swimmerResult.status === 403) redirect("/dashboard");
     throw new Error(`Failed to load swimmer (status ${swimmerResult.status})`);
   }
-
-  // Household role gates the Edit/Book buttons. Throw on load failure so
-  // the error boundary renders — never redirect to /dashboard (which would
-  // mask a server error as a "not enrolled" state).
+  if (!progressResult.ok) {
+    if (progressResult.status === 404) notFound();
+    if (progressResult.status === 403) redirect("/dashboard");
+    throw new Error(`Failed to load progress (status ${progressResult.status})`);
+  }
   if (!householdResult.ok) {
     throw new Error(`Failed to load household (status ${householdResult.status})`);
   }
   if (householdResult.household === null) redirect("/dashboard");
 
-  // Clubs power the display-only club name on the profile. Thread the
-  // SectionResult down so the content can show "Couldn't load club" in
-  // place of a blank name instead of silently falling back to [].
-  const clubsSection: SectionResult<Club[]> = clubsResult.ok
-    ? { ok: true, data: clubsResult.data }
-    : { ok: false };
+  const swimmer = swimmerResult.swimmer;
+  const age = parentSwimmerAge(swimmer.birthDate);
+
+  const clubs = clubsResult.ok ? clubsResult.data : [];
+  const clubName = clubsResult.ok ? swimmerClubName(swimmer, clubs) : null;
+
+  // Siblings = everyone else in the household; colorIndex = position in
+  // the combined roster so the shared avatar palette stays consistent
+  // with the dashboard swimmer card and the progress picker. The parent
+  // swimmers fetch returns swimmers in a stable server order.
+  const allSwimmers = swimmersResult.ok ? swimmersResult.data : [swimmer];
+  const colorIndex = Math.max(
+    0,
+    allSwimmers.findIndex((candidate) => candidate.id === swimmer.id),
+  );
+  const siblings = allSwimmers.filter((candidate) => candidate.id !== swimmer.id);
+
+  // "Last lesson <date>" line: filter to this swimmer, pick the most recent
+  // past lesson, format on the server for SSR/hydration parity.
+  const pastList = pastResult.ok ? pastResult.data.items : [];
+  const myPastLessons = filterLessonsForSwimmer(pastList, swimmer.id).sort((a, b) =>
+    a.startsAt < b.startsAt ? 1 : -1,
+  );
+  const lastLessonLabel =
+    myPastLessons.length > 0 ? formatLastLessonLabel(myPastLessons[0]!.startsAt) : null;
+
+  const role = householdResult.household.myRole;
+  const canEdit = role === "owner" || role === "manager";
 
   return (
-    <SwimmerProfileContent
-      swimmer={swimmerResult.swimmer}
-      householdRole={householdResult.household.myRole}
-      clubsResult={clubsSection}
-      progress={progressResult.ok ? { ok: true, data: progressResult.data } : { ok: false }}
+    <SwimmerPageContent
+      swimmer={swimmer}
+      siblings={siblings}
+      colorIndex={colorIndex}
+      age={age}
+      clubName={clubName}
+      canEdit={canEdit}
+      lastLessonLabel={lastLessonLabel}
+      progress={progressResult.data}
       scoreHistory={
         scoreHistoryResult.ok ? { ok: true, data: scoreHistoryResult.data } : { ok: false }
       }
-      personalBests={
-        personalBestsResult.ok ? { ok: true, data: personalBestsResult.data } : { ok: false }
+      categories={
+        categoriesResult.ok ? { ok: true, data: categoriesResult.categories } : { ok: false }
       }
-      upcomingLessons={upcomingResult.ok ? { ok: true, data: upcomingResult.data.items } : { ok: false }}
+      golfScore={golfResult.ok ? { ok: true, data: golfResult.data } : { ok: false }}
+      timesView={timesViewResult.ok ? { ok: true, data: timesViewResult.data } : { ok: false }}
+      clubsResult={clubsResult.ok ? { ok: true, data: clubsResult.data } : { ok: false }}
+      upcomingLessons={
+        upcomingResult.ok ? { ok: true, data: upcomingResult.data.items } : { ok: false }
+      }
       pastLessons={pastResult.ok ? { ok: true, data: pastResult.data.items } : { ok: false }}
     />
   );

@@ -1,7 +1,92 @@
 import type {
+  Club,
+  ParentSwimmer,
   ScoreHistoryLevelCounts,
   ScoreHistoryScreenGroupRollup,
+  UpcomingLesson,
 } from "@swim-app/shared";
+
+const LA = "America/Los_Angeles";
+
+// ── Swimmer-shaped helpers (ported from SwimmerProfileContent/helpers.ts) ────
+
+export function parentSwimmerAge(birthDate: string): number {
+  const [year, month, day] = birthDate.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return 0;
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const beforeBirthday =
+    now.getMonth() + 1 < month ||
+    (now.getMonth() + 1 === month && now.getDate() < day);
+  if (beforeBirthday) age -= 1;
+  return age;
+}
+
+export function swimmerClubName(swimmer: ParentSwimmer, clubs: Club[]): string | null {
+  const first = swimmer.clubs[0];
+  if (!first) return null;
+  if (first.otherClubName !== null) return first.otherClubName;
+  if (first.clubId !== null) {
+    const match = clubs.find((club) => club.id === first.clubId);
+    return match ? match.name : null;
+  }
+  return null;
+}
+
+export function filterLessonsForSwimmer(
+  lessons: UpcomingLesson[],
+  swimmerId: string,
+): UpcomingLesson[] {
+  return lessons.filter((lesson) =>
+    lesson.swimmers.some((swimmer) => swimmer.swimmerId === swimmerId),
+  );
+}
+
+// "Thu, Dec 24" — the short header line next to "Last lesson". LA calendar.
+export function formatLastLessonLabel(startsAt: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(startsAt));
+}
+
+// "Dec 17" — a short month-day label for cards (coach note, recent wins).
+export function formatShortMonthDay(sessionDate: string): string {
+  const [year, month, day] = sessionDate.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return sessionDate;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+const STROKE_LABEL: Record<string, string> = {
+  free: "Free",
+  back: "Back",
+  breast: "Breast",
+  fly: "Fly",
+  im: "IM",
+};
+
+export function formatEventName(distance: number, stroke: string): string {
+  const label = STROKE_LABEL[stroke] ?? stroke;
+  return `${distance} ${label}`;
+}
+
+const COURSE_LABEL: Record<string, string> = {
+  scy: "SCY",
+  scm: "SCM",
+  lcm: "LCM",
+};
+
+export function formatCourseLabel(course: string): string {
+  return COURSE_LABEL[course] ?? course.toUpperCase();
+}
+
 
 // ── Distribution bar ─────────────────────────────────────────────────────────
 
