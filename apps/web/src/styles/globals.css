@@ -70,6 +70,8 @@
   --color-on-accent: var(--color-on-accent);
   --color-focus-ring: var(--color-focus-ring);
   --color-success: var(--color-success);
+  --color-success-on-section: var(--color-success-on-section);
+  --color-pb: var(--color-pb);
   --color-danger: var(--color-danger);
   --color-button-danger-text: var(--color-button-danger-text);
   --color-section-item-hover: var(--color-section-item-hover);
