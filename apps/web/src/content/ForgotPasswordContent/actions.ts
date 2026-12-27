@@ -2,13 +2,11 @@
 
 import { ForgotPasswordBodySchema } from "@swim-app/shared";
 
-export interface ForgotPasswordState {
-  status: "idle" | "submitted" | "error";
-  // Always set to the same generic copy on submitted/error so the UI
-  // cannot leak account existence. Keep this string as the single source
-  // of truth; ForgotPasswordContent reads it verbatim.
-  message: string | null;
-}
+export type ForgotPasswordState =
+  | { status: "idle"; message: null }
+  | { status: "submitted"; message: string }
+  | { status: "error"; message: string }
+  | { status: "field_error"; emailError: string };
 
 const GENERIC_SUBMITTED_MESSAGE =
   "If there's an account for that email, we've sent a reset link.";
@@ -19,14 +17,24 @@ export async function forgotPassword(
   _prev: ForgotPasswordState,
   formData: FormData,
 ): Promise<ForgotPasswordState> {
-  const parsed = ForgotPasswordBodySchema.safeParse({
-    email: formData.get("email"),
-  });
+  const rawEmail = formData.get("email");
+  const email = typeof rawEmail === "string" ? rawEmail : "";
 
-  // Invalid-email path: still return the generic submitted message. Any
-  // branch that confirms or denies a specific email leaks existence.
+  if (email.trim() === "") {
+    return { status: "field_error", emailError: "Enter your email." };
+  }
+
+  const parsed = ForgotPasswordBodySchema.safeParse({ email });
+
+  // Badly formatted email: return a field error rather than the generic
+  // submitted state. A well-formed email with no account still falls
+  // through to the generic submitted path below, so we never leak which
+  // emails are registered.
   if (!parsed.success) {
-    return { status: "submitted", message: GENERIC_SUBMITTED_MESSAGE };
+    return {
+      status: "field_error",
+      emailError: "Enter a valid email address.",
+    };
   }
 
   const response = await fetch(

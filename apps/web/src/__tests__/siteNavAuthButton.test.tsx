@@ -71,6 +71,27 @@ describe("SiteNav auth button swap", () => {
     expect(screen.queryByRole("link", { name: "Create account" })).not.toBeInTheDocument();
   });
 
+  it("shows 'Log in' pointing to /login when on /forgot-password", () => {
+    mockUsePathname.mockReturnValue("/forgot-password");
+    render(<SiteNav />);
+    const link = screen.getByRole("link", { name: "Log in" });
+    expect(link).toHaveAttribute("href", "/login");
+  });
+
+  it("uses the filled accent-on-section button on every signed-out page", () => {
+    for (const path of ["/", "/login", "/signup", "/forgot-password"]) {
+      mockUsePathname.mockReturnValue(path);
+      const { unmount } = render(<SiteNav />);
+      const link = screen.getByRole("link", {
+        name: path === "/login" ? "Create account" : "Log in",
+      });
+      expect(link.className).toContain("bg-accent-on-section");
+      expect(link.className).toContain("text-on-accent");
+      expect(link.className).not.toContain("border-divider-section");
+      unmount();
+    }
+  });
+
   it("keeps Pricing and FAQ on all signed-out pages", () => {
     mockUsePathname.mockReturnValue("/login");
     render(<SiteNav />);

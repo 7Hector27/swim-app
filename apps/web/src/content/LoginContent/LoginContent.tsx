@@ -60,9 +60,11 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
         </>
       }
     >
-      <p aria-live="polite" role="status" className="text-text-secondary text-sm min-h-5">
-        {notice ?? ""}
-      </p>
+      {notice && (
+        <p aria-live="polite" role="status" className="text-text-secondary text-sm">
+          {notice}
+        </p>
+      )}
 
       <form action={formAction} noValidate className="flex flex-col gap-[18px]">
         {returnTo !== undefined && (

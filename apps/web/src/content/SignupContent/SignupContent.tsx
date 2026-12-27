@@ -10,6 +10,7 @@ import {
   AUTH_INPUT_CLASSES,
   AUTH_PASSWORD_INPUT_CLASSES,
 } from "@/components/AuthShell/authInputClasses";
+import PasswordChecks from "@/components/AuthShell/PasswordChecks";
 import Button from "@/components/Button";
 import PasswordInput from "@/components/PasswordInput";
 
@@ -31,53 +32,6 @@ interface SignupContentProps {
 
 const initialState: SignupState = { status: "idle" };
 
-const SECTION_LABEL_CLASSES =
-  "text-xs font-extrabold tracking-[0.08em] text-text-secondary";
-
-function CheckIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-interface PasswordCheckProps {
-  label: string;
-  met: boolean;
-}
-
-function PasswordCheck({ label, met }: PasswordCheckProps) {
-  const iconClass = met
-    ? "bg-pill-countdown-background text-pill-countdown-text"
-    : "border border-border text-text-secondary";
-  const textClass = met ? "text-pill-countdown-text" : "text-text-secondary";
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-xs ${textClass}`}>
-      <span
-        aria-hidden="true"
-        className={`w-4 h-4 rounded-full inline-flex items-center justify-center ${iconClass}`}
-      >
-        {met && <CheckIcon />}
-      </span>
-      <span>
-        {label}
-        <span className="sr-only">, {met ? "met" : "not met"}</span>
-      </span>
-    </span>
-  );
-}
-
 export default function SignupContent({
   returnTo,
   termsVersion,
@@ -93,6 +47,12 @@ export default function SignupContent({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
+  // Local-only dismiss flag that overrides the action state so "Sign up
+  // again" on SuccessScreen can bounce back to the form with every
+  // typed field still in state (useActionState has no reset affordance
+  // of its own).
+  const [dismissedSuccess, setDismissedSuccess] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const ageError =
     birthDate !== "" && calculateAge(birthDate, todayLA()) < 18 ? AGE_ERROR : "";
@@ -103,13 +63,31 @@ export default function SignupContent({
     }
   }, [state]);
 
-  if (state.status === "success") return <SuccessScreen />;
+  // Clear the dismiss flag as soon as a new submission starts, so the
+  // next success state puts SuccessScreen back on screen (otherwise the
+  // flag from a prior "Sign up again" would keep the form rendered
+  // forever).
+  useEffect(() => {
+    if (isPending) setDismissedSuccess(false);
+  }, [isPending]);
+
+  if (state.status === "success" && !dismissedSuccess) {
+    return (
+      <SuccessScreen
+        email={state.email}
+        {...(state.returnTo !== undefined && { returnTo: state.returnTo })}
+        onSignUpAgain={() => {
+          setDismissedSuccess(true);
+          // Defer focus so the form re-renders before we try to focus
+          // the input (focus() on an unmounted input is a no-op).
+          setTimeout(() => emailInputRef.current?.focus(), 0);
+        }}
+      />
+    );
+  }
 
   const fieldErrors = state.status === "field_errors" ? state.errors : {};
   const topError = state.status === "error" ? state.message : "";
-
-  const lengthMet = password.length >= 8;
-  const matchMet = password !== "" && password === confirmPassword;
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (password !== confirmPassword) {
@@ -158,17 +136,17 @@ export default function SignupContent({
           value={paymentsRefundVersion}
         />
 
-        <p
-          ref={errorRef}
-          role="alert"
-          aria-live="assertive"
-          tabIndex={-1}
-          className="outline-none text-danger text-sm min-h-5"
-        >
-          {topError}
-        </p>
-
-        <div className={SECTION_LABEL_CLASSES}>ABOUT YOU</div>
+        {topError && (
+          <p
+            ref={errorRef}
+            role="alert"
+            aria-live="assertive"
+            tabIndex={-1}
+            className="outline-none text-danger text-sm"
+          >
+            {topError}
+          </p>
+        )}
 
         <div className="flex flex-col gap-2">
           <label htmlFor="fullName" className="text-sm font-bold text-heading">
@@ -193,6 +171,7 @@ export default function SignupContent({
               Email
             </label>
             <input
+              ref={emailInputRef}
               id="email"
               name="email"
               type="email"
@@ -249,8 +228,6 @@ export default function SignupContent({
           </p>
         </div>
 
-        <div className={SECTION_LABEL_CLASSES}>PASSWORD</div>
-
         <div className="grid grid-cols-1 gap-[18px] tablet:grid-cols-2 tablet:gap-[14px]">
           <div className="flex flex-col gap-2">
             <label htmlFor="password" className="text-sm font-bold text-heading">
@@ -290,10 +267,7 @@ export default function SignupContent({
           </div>
         </div>
 
-        <div aria-live="polite" className="flex flex-wrap gap-x-4 gap-y-2 -mt-1.5">
-          <PasswordCheck label="8+ characters" met={lengthMet} />
-          <PasswordCheck label="Passwords match" met={matchMet} />
-        </div>
+        <PasswordChecks password={password} confirmPassword={confirmPassword} />
 
         <div className="flex flex-col gap-2 mt-1">
           <label className="flex items-start gap-2.5 text-sm text-text leading-relaxed cursor-pointer">

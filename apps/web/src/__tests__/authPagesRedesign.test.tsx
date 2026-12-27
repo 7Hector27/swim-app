@@ -103,10 +103,10 @@ describe("SignupContent — AuthShell redesign", () => {
     ).toBeInTheDocument();
   });
 
-  it("groups fields under ABOUT YOU and PASSWORD section labels", () => {
+  it("does not render the ABOUT YOU / PASSWORD section labels", () => {
     render(<SignupContent {...SIGNUP_PROPS} />);
-    expect(screen.getByText("ABOUT YOU")).toBeInTheDocument();
-    expect(screen.getByText("PASSWORD")).toBeInTheDocument();
+    expect(screen.queryByText("ABOUT YOU")).not.toBeInTheDocument();
+    expect(screen.queryByText("PASSWORD")).not.toBeInTheDocument();
   });
 
   it("keeps field DOM/tab order: full name → email → phone → DOB → password → confirm", () => {

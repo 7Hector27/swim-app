@@ -17,17 +17,10 @@ export default function SiteNav() {
 
   // On /login, the right-side button links to /signup and vice versa so
   // the alternate auth action is one tap away. Every other signed-out
-  // page keeps the default "Log in" CTA.
+  // page (including /forgot-password) keeps the default "Log in" CTA.
   const onLoginPage = pathname === "/login";
-  const onAuthPage = onLoginPage || pathname === "/signup";
   const signedOutHref = onLoginPage ? "/signup" : "/login";
   const signedOutLabel = onLoginPage ? "Create account" : "Log in";
-  // On the auth pages the primary CTA lives inside the card ("Sign in" /
-  // "Create account"), so the nav's alternate-action button steps down
-  // to an outline treatment so it doesn't compete.
-  const signedOutButtonClasses = onAuthPage
-    ? "inline-flex items-center justify-center rounded-button border border-divider-section text-text-on-section font-bold text-sm px-5 h-11 transition-colors duration-150 hover:bg-section-item-hover active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-    : "inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -70,7 +63,10 @@ export default function SiteNav() {
             {isSignedIn ? (
               <ProfileMenu />
             ) : (
-              <Link href={signedOutHref} className={signedOutButtonClasses}>
+              <Link
+                href={signedOutHref}
+                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
                 {signedOutLabel}
               </Link>
             )}
