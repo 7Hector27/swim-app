@@ -23,13 +23,21 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export default async function ClaimPage({ params }: Props) {
   const { token } = await params;
 
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const isSignedIn = Boolean(claimsData);
+
   if (!TOKEN_RE.test(token)) {
-    return <ClaimContent status="not_found" token={token} />;
+    return (
+      <ClaimContent status="not_found" token={token} isSignedIn={isSignedIn} />
+    );
   }
 
   const preview = await getClaimPreview(token);
   if (!preview) {
-    return <ClaimContent status="not_found" token={token} />;
+    return (
+      <ClaimContent status="not_found" token={token} isSignedIn={isSignedIn} />
+    );
   }
 
   // Redirect unauthenticated users to sign up — but only for pending
@@ -37,9 +45,7 @@ export default async function ClaimPage({ params }: Props) {
   // as the household invite flow.
   let householdRole: "owner" | "manager" | "viewer" | null = null;
   if (preview.status === "pending") {
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getClaims();
-    if (!data) {
+    if (!isSignedIn) {
       redirect(`/signup?returnTo=/claim/${token}`);
     }
     // Resolve the role so the public-visibility checkbox renders only for
@@ -59,6 +65,7 @@ export default async function ClaimPage({ params }: Props) {
       status={preview.status}
       preview={preview}
       token={token}
+      isSignedIn={isSignedIn}
       householdRole={householdRole}
     />
   );
