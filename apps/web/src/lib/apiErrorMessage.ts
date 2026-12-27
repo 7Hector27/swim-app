@@ -4,6 +4,7 @@ const MESSAGES: Record<string, string> = {
   pool_closures_named_pools_only: "Closures only apply to named pools, not home pools.",
   not_a_lesson_day: "Jason doesn't teach on that day.",
   too_far: "That time is more than 10 weeks away.",
+  insufficient_balance: "Not enough on your balance for a longer lesson.",
   lesson_not_active: "This lesson has already been canceled or completed.",
   lesson_in_past: "This lesson has already started and can't be changed.",
   invalid_event: "That distance and stroke combination isn't a valid event.",
