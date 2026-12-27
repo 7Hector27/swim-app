@@ -19,6 +19,12 @@ interface SwimmerFormHeroProps {
   // a plus-icon chip. Decorative; its aria-hidden state is the caller's
   // choice.
   tile: ReactNode;
+  // Optional small-caps label above the title (e.g. "YOUR HOUSEHOLD").
+  eyebrow?: string;
+  // Clamp the inner column to the same 720px rail the /household cards
+  // use, so the hero's back link and title stack line up with the first
+  // card. Default to the swim-form width (max-w-content = 1200).
+  narrow?: boolean;
 }
 
 export default function SwimmerFormHero({
@@ -27,11 +33,14 @@ export default function SwimmerFormHero({
   title,
   subtitle,
   tile,
+  eyebrow,
+  narrow = false,
 }: SwimmerFormHeroProps) {
+  const widthClass = narrow ? "max-w-[720px]" : "max-w-content";
   return (
     <>
       <section className="bg-section text-text-on-section">
-        <div className="mx-auto max-w-content px-page pt-6 pb-8 tablet:pt-10 tablet:pb-10">
+        <div className={`mx-auto ${widthClass} px-page pt-6 pb-8 tablet:pt-10 tablet:pb-10`}>
           <Link
             href={backHref}
             className="inline-flex items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section"
@@ -55,6 +64,11 @@ export default function SwimmerFormHero({
           <div className="mt-6 flex items-center gap-4">
             {tile}
             <div className="min-w-0">
+              {eyebrow && (
+                <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
+                  {eyebrow}
+                </div>
+              )}
               <h1 className="m-0 font-heading text-4xl leading-tight">{title}</h1>
               <p className="mt-1 text-sm text-text-secondary-on-section">{subtitle}</p>
             </div>

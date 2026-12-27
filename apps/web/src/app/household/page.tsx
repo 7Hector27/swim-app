@@ -31,6 +31,7 @@ export default async function HouseholdPage() {
       household={householdResult.household}
       pendingInvite={pendingInvite}
       accessToken={auth.accessToken}
+      nowIso={new Date().toISOString()}
     />
   );
 }

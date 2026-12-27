@@ -57,6 +57,21 @@
   --color-section-item-hover: rgba(255, 255, 255, 0.05);
   --color-backdrop: rgba(0, 0, 0, 0.5);
 
+  /* Household role pills (Members list on /household). Owner is high-
+     contrast dark; Manager uses the accent-soft tone; Viewer uses the
+     neutral surface-soft tone. Dark values live under [data-theme="dark"]. */
+  --color-pill-owner-background: #141A2E;
+  --color-pill-owner-text: #FFFFFF;
+  --color-pill-manager-background: #EEF2FF;
+  --color-pill-manager-text: #1440F0;
+  --color-pill-viewer-background: #EBEFF5;
+  --color-pill-viewer-text: #4A5468;
+  /* Countdown pill — invite "Expires in N h" on /household. Reads as
+     "healthy / still valid" at a glance (green) separately from the
+     Manager role pill. */
+  --color-pill-countdown-background: #DDF3E7;
+  --color-pill-countdown-text: #1C7A4A;
+
   /* Lane accents — bright hues designed to read on dark section surfaces
      (goals lanes, FAQ age bands). Same value in both themes since the
      surface stays dark in both. */
@@ -162,6 +177,21 @@
 
   /* Chart dashed grid line — reuses the new soft-blue outline tone. */
   --color-chart-grid: #4C67B8;
+
+  /* Role pills, dark variants. Owner inverts to a light-on-dark chip so
+     it still reads as "selected". Manager uses the darker accent-soft
+     background with the brighter accent text. Viewer pairs the same
+     soft surface with a legible secondary text (~5.4:1 on #243868). */
+  --color-pill-owner-background: #E8EBF1;
+  --color-pill-owner-text: #10131C;
+  --color-pill-manager-background: #243868;
+  --color-pill-manager-text: #7390FF;
+  --color-pill-viewer-background: #243868;
+  --color-pill-viewer-text: #B2BEDC;
+  /* Countdown pill, dark: dim green background with a bright green text
+     so the chip keeps its "still valid" cue without lighting up. */
+  --color-pill-countdown-background: #15302A;
+  --color-pill-countdown-text: #4ADE80;
 
   /* Grade cells, dark values. Contrast matched to the darker surfaces
      the cells sit on (navy section + dark card). See the README table
