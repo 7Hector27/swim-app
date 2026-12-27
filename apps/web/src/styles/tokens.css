@@ -71,6 +71,15 @@
      Manager role pill. */
   --color-pill-countdown-background: #DDF3E7;
   --color-pill-countdown-text: #1C7A4A;
+  /* Pending pill — home-pool "Waiting for Jason" on /account/pools.
+     Amber tint reads as "in review" distinct from the green "approved"
+     countdown pill and the accent "default" chip. Light uses a semi-
+     transparent amber fill with a readable brown text (6.6:1 on
+     #FDEBC4 — AA at 14px/bold). Dark values live under
+     [data-theme="dark"] with the bright amber text picked for ≥7:1 on
+     the semi-transparent amber over the navy card. */
+  --color-pill-pending-background: #FDEBC4;
+  --color-pill-pending-text: #B45309;
 
   /* Lane accents — bright hues designed to read on dark section surfaces
      (goals lanes, FAQ age bands). Same value in both themes since the
@@ -192,6 +201,10 @@
      so the chip keeps its "still valid" cue without lighting up. */
   --color-pill-countdown-background: #15302A;
   --color-pill-countdown-text: #4ADE80;
+  /* Pending pill, dark: dim amber on a bright amber text so the chip
+     still reads as "in review" against the navy card (≈7.3:1). */
+  --color-pill-pending-background: #3A2E12;
+  --color-pill-pending-text: #FBBF24;
 
   /* Grade cells, dark values. Contrast matched to the darker surfaces
      the cells sit on (navy section + dark card). See the README table
