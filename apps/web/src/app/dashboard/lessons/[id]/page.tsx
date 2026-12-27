@@ -1,12 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 
-import type { LessonLocation, UpcomingLesson } from "@swim-app/shared";
+import { calculateAge, todayLA, type LessonLocation, type UpcomingLesson } from "@swim-app/shared";
 
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchHousehold } from "@/lib/api/households";
 import { fetchBatchCancelableLessons, fetchLesson, fetchLocations } from "@/lib/api/lessons";
-import LessonDetailContent from "@/content/LessonDetailContent";
+import { fetchSwimmers } from "@/lib/api/swimmers";
+import LessonDetailContent, { type HouseholdSwimmer } from "@/content/LessonDetailContent";
 
 export const metadata: Metadata = {
   title: "Lesson Details · Axiom Aquatics",
@@ -18,10 +19,11 @@ export default async function LessonDetailPage({ params }: { params: Promise<{ i
   if (!auth) redirect("/login");
   const { accessToken } = auth;
 
-  const [lessonResult, locationsResult, householdResult] = await Promise.all([
+  const [lessonResult, locationsResult, householdResult, swimmersResult] = await Promise.all([
     fetchLesson(accessToken, id),
     fetchLocations(accessToken),
     fetchHousehold(accessToken),
+    fetchSwimmers(accessToken),
   ]);
 
   if (!lessonResult.ok) {
@@ -61,6 +63,20 @@ export default async function LessonDetailPage({ params }: { params: Promise<{ i
     if (siblingsResult.ok) batchSiblings = siblingsResult.data;
   }
 
+  // Resolve each household swimmer's current age (in LA time) so the
+  // "Who's swimming" card can show "Age N · See progress" without the
+  // client doing date math. Order matches the household list so the
+  // index maps 1:1 to the avatar palette.
+  const today = todayLA();
+  const householdSwimmers: HouseholdSwimmer[] = swimmersResult.ok
+    ? swimmersResult.data.map((swimmer) => ({
+        id: swimmer.id,
+        ageYears: calculateAge(swimmer.birthDate, today),
+      }))
+    : [];
+
+  const nowIso = new Date().toISOString();
+
   return (
     <LessonDetailContent
       lesson={lesson}
@@ -68,6 +84,8 @@ export default async function LessonDetailPage({ params }: { params: Promise<{ i
       isViewer={isViewer}
       isCoach={isCoach}
       batchSiblings={batchSiblings}
+      householdSwimmers={householdSwimmers}
+      nowIso={nowIso}
     />
   );
 }
