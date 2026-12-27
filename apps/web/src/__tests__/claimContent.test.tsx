@@ -226,7 +226,7 @@ describe("ClaimContent — expired / revoked / accepted / not_found", () => {
     ["revoked", PREVIEW_REVOKED],
     ["accepted", PREVIEW_ACCEPTED],
   ] as const)(
-    "shows the unavailable state and never reveals swimmer details (status=%s)",
+    "shows the unavailable state and never reveals swimmer or coach details (status=%s)",
     (_status, preview) => {
       render(
         <ClaimContent
@@ -248,28 +248,17 @@ describe("ClaimContent — expired / revoked / accepted / not_found", () => {
       expect(screen.queryByText("Frankie")).toBeNull();
       expect(screen.queryByText(/Born /)).toBeNull();
       expect(screen.queryByText(/Comes with /)).toBeNull();
+      // Coach name must stay out of the unavailable copy too so the
+      // wording never reveals whether the token was ever valid.
+      expect(screen.queryByText(/Coach Jason/)).toBeNull();
+      expect(
+        screen.getByText("Ask your coach to send a new one."),
+      ).toBeInTheDocument();
     },
   );
 
-  it("shows 'Ask Coach <first name>' when the preview has a coach first name", () => {
-    render(
-      <ClaimContent
-        status="expired"
-        preview={PREVIEW_EXPIRED}
-        token={TOKEN}
-        isSignedIn
-        householdRole="owner"
-      />,
-    );
-    expect(
-      screen.getByText("Ask Coach Jason to send a new one."),
-    ).toBeInTheDocument();
-  });
-
-  it("not_found renders the unavailable state and generic 'Ask your coach' copy", () => {
-    render(
-      <ClaimContent status="not_found" token={TOKEN} isSignedIn />,
-    );
+  it("not_found renders the same generic unavailable copy", () => {
+    render(<ClaimContent status="not_found" token={TOKEN} isSignedIn />);
     expect(
       screen.getByRole("heading", { name: "Link unavailable." }),
     ).toBeInTheDocument();

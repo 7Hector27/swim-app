@@ -38,8 +38,12 @@ describe("SuccessScreen — email echo", () => {
   });
 });
 
+// URL-safe base64 token (43 chars) — same shape as /app/invite/[token]/page.tsx
+// accepts, so SuccessScreen's invite-row regex matches this but not /invite/garbage.
+const VALID_INVITE_TOKEN = "testtokenxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1";
+
 describe("SuccessScreen — invite row", () => {
-  it("renders the invite row only when returnTo points to /invite/", () => {
+  it("renders the invite row only when returnTo points to /invite/<valid token>", () => {
     const { rerender } = render(
       <SuccessScreen email="jane@example.com" onSignUpAgain={() => {}} />,
     );
@@ -59,7 +63,7 @@ describe("SuccessScreen — invite row", () => {
     rerender(
       <SuccessScreen
         email="jane@example.com"
-        returnTo="/invite/abc123"
+        returnTo={`/invite/${VALID_INVITE_TOKEN}`}
         onSignUpAgain={() => {}}
       />,
     );
@@ -67,6 +71,30 @@ describe("SuccessScreen — invite row", () => {
     expect(row).toHaveTextContent(
       "After you confirm, you'll come back to finish joining the household.",
     );
+  });
+
+  it("does not render the invite row for a garbage /invite/ path", () => {
+    // A crafted /invite/<non-token> (too short, wrong characters, extra
+    // segments) is a cosmetic-only concern but we still want the row to
+    // stay quiet so the "After you confirm..." copy only ever appears
+    // when the user is actually mid-invite.
+    const { rerender } = render(
+      <SuccessScreen
+        email="jane@example.com"
+        returnTo="/invite/garbage"
+        onSignUpAgain={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("signup-success-invite-row")).toBeNull();
+
+    rerender(
+      <SuccessScreen
+        email="jane@example.com"
+        returnTo={`/invite/${VALID_INVITE_TOKEN}/extra`}
+        onSignUpAgain={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("signup-success-invite-row")).toBeNull();
   });
 });
 
@@ -94,7 +122,7 @@ describe("SuccessScreen — resend cooldown", () => {
     render(
       <SuccessScreen
         email="jane@example.com"
-        returnTo="/invite/abc123"
+        returnTo={`/invite/${VALID_INVITE_TOKEN}`}
         onSignUpAgain={() => {}}
       />,
     );
@@ -104,7 +132,7 @@ describe("SuccessScreen — resend cooldown", () => {
     });
     const [, formData] = resendActionMock.mock.calls[0] ?? [];
     expect(formData.get("email")).toBe("jane@example.com");
-    expect(formData.get("returnTo")).toBe("/invite/abc123");
+    expect(formData.get("returnTo")).toBe(`/invite/${VALID_INVITE_TOKEN}`);
   });
 });
 

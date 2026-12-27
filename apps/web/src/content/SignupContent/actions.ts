@@ -114,19 +114,16 @@ export async function resendConfirmationAction(
   const emailRedirectTo =
     safeReturnTo !== null
       ? `${confirmBase}?returnTo=${encodeURIComponent(safeReturnTo)}`
-      : `${confirmBase}?`;
+      : confirmBase;
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.resend({
+  // Error path is deliberately swallowed: surfacing it to the UI would
+  // let an attacker enumerate accounts via differences in copy or timing.
+  // Server logs capture the real error via Supabase's dashboard.
+  await supabase.auth.resend({
     type: "signup",
     email: emailRaw,
     options: { emailRedirectTo },
   });
-  if (error) {
-    // Still surface "sent" to the UI so the copy and timing don't
-    // enumerate accounts. Server logs can capture the real error via
-    // Supabase's dashboard; the client doesn't need to know.
-    return { status: "sent" };
-  }
   return { status: "sent" };
 }

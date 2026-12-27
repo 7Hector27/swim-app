@@ -103,7 +103,7 @@ function HouseholdBlock({ householdName }: { householdName: string }) {
     <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-surface-soft">
       <span
         aria-hidden="true"
-        className="flex-none w-13 h-13 w-[52px] h-[52px] rounded-[14px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
+        className="flex-none w-[52px] h-[52px] rounded-[14px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
       >
         <HomeIcon />
       </span>

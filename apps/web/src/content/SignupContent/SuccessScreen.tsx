@@ -70,9 +70,13 @@ function HomeIcon() {
   );
 }
 
+// Same shape as the invite page's token regex: a crafted `/invite/garbage`
+// shouldn't surface the "After you confirm" row. The leading `/invite/`
+// path plus a 43-char URL-safe token is the only form the row applies to.
+const INVITE_RETURN_TO_RE = /^\/invite\/[A-Za-z0-9_-]{43}$/;
 function isInviteReturnTo(returnTo: string | undefined): boolean {
   if (returnTo === undefined) return false;
-  return returnTo.startsWith("/invite/");
+  return INVITE_RETURN_TO_RE.test(returnTo);
 }
 
 export default function SuccessScreen({ email, returnTo, onSignUpAgain }: Props) {

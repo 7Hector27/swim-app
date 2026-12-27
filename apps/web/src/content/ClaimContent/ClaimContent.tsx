@@ -141,7 +141,8 @@ export default function ClaimContent(props: Props) {
   const switchDescId = useId();
 
   if (props.status !== "pending") {
-    const coachFirstName = props.preview?.coachFirstName ?? null;
+    // Deliberately generic across every unavailable status: an "Ask Coach X"
+    // variant would tell an attacker whether the token was ever valid.
     return (
       <AuthShell
         title="Link unavailable."
@@ -162,9 +163,7 @@ export default function ClaimContent(props: Props) {
             It expired, was turned off, or was already used.
           </p>
           <p className="text-xs text-text-secondary leading-normal">
-            {coachFirstName
-              ? `Ask Coach ${coachFirstName} to send a new one.`
-              : "Ask your coach to send a new one."}
+            Ask your coach to send a new one.
           </p>
         </div>
 
