@@ -250,13 +250,15 @@ describe("AccountBalanceContent — history signs", () => {
       />,
     );
     // The row label survives, and the amount renders as +$108.00 — not
-    // -$108.00 (regression guard for the sign of balance entries).
+    // -$108.00 (regression guard for the sign of balance entries). The
+    // shared BalanceHistoryRow renders both the phone-inline and the
+    // tablet-column amount, so matching nodes come back as a pair.
     expect(screen.getByText("Added funds")).toBeInTheDocument();
-    expect(screen.getByText("+$108.00")).toBeInTheDocument();
-    expect(screen.queryByText("-$108.00")).not.toBeInTheDocument();
+    expect(screen.getAllByText("+$108.00").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/-\$108\.00/)).toHaveLength(0);
   });
 
-  it("renders a lesson_charge with a bare - prefix (money leaving)", () => {
+  it("renders a lesson_charge with a minus prefix (money leaving)", () => {
     render(
       <AccountBalanceContent
         balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
@@ -288,8 +290,10 @@ describe("AccountBalanceContent — history signs", () => {
         resumeBookingReturnTo={null}
       />,
     );
-    expect(screen.getByText("Lesson")).toBeInTheDocument();
-    expect(screen.getByText("-$60.00")).toBeInTheDocument();
+    // Shared history row uses a true U+2212 minus and renders the
+    // amount in both the phone-inline and tablet-column slots.
+    expect(screen.getAllByText("Lesson").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("\u2212$60.00").length).toBeGreaterThan(0);
   });
 
   it("renders a refund_to_balance with a + prefix", () => {
@@ -324,8 +328,8 @@ describe("AccountBalanceContent — history signs", () => {
         resumeBookingReturnTo={null}
       />,
     );
-    expect(screen.getByText("Refund")).toBeInTheDocument();
-    expect(screen.getByText("+$60.00")).toBeInTheDocument();
+    expect(screen.getAllByText("Refund").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("+$60.00").length).toBeGreaterThan(0);
   });
 
   it("shows the empty-state copy when there are no entries", () => {
@@ -428,6 +432,97 @@ describe("AccountBalanceContent — package group lock (ADR 043)", () => {
     expect(screen.getByRole("heading", { name: /^Cannonball$/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Deep End$/ })).toBeInTheDocument();
     expect(screen.getAllByText(/2-kid/i).length).toBeGreaterThan(0);
+  });
+
+  it("flags the bigger-discount package as BEST VALUE", () => {
+    render(
+      <AccountBalanceContent
+        balance={{
+          balanceCents: 0,
+          approximatePrivateHours: 0,
+          effectiveUsualGroupSize: 1,
+          alwaysChargeOneKidRate: false,
+          allowFourKidLessons: false,
+        }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    // Deep End (20% off) is the bigger discount, so it carries the flag;
+    // Cannonball (10% off) does not.
+    expect(
+      screen.getByTestId("package-card-deep_end").getAttribute("data-best-value"),
+    ).toBe("true");
+    expect(
+      screen.getByTestId("package-card-cannonball").getAttribute("data-best-value"),
+    ).toBeNull();
+    expect(screen.getByTestId("package-best-value-flag")).toBeInTheDocument();
+    expect(screen.getAllByTestId("package-best-value-flag")).toHaveLength(1);
+  });
+
+  it("renders the Payments & Refund Policy line exactly once under the two packages", () => {
+    render(
+      <AccountBalanceContent
+        balance={{
+          balanceCents: 0,
+          approximatePrivateHours: 0,
+          effectiveUsualGroupSize: 1,
+          alwaysChargeOneKidRate: false,
+          allowFourKidLessons: false,
+        }}
+        initialHistory={emptyHistory}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    expect(screen.getAllByTestId("packages-refund-policy")).toHaveLength(1);
+  });
+});
+
+describe("AccountBalanceContent — recent activity preview", () => {
+  function makeEntry(index: number) {
+    return {
+      id: `entry-${index}`,
+      entryType: "coach_adjustment" as const,
+      amountCents: 100,
+      runningBalanceCents: (index + 1) * 100,
+      // Every entry on its own LA day so each row becomes its own
+      // DayGroup and we can count rows without worrying about grouping.
+      createdAt: `2026-11-${String(30 - (index % 30)).padStart(2, "0")}T18:00:00+00:00`,
+      displayType: `Entry ${index}`,
+      lessonId: null,
+      lessonStartsAt: null,
+      lessonDurationMinutes: null,
+      lessonType: null,
+      lessonSwimmerCount: null,
+      lessonSwimmerNames: null,
+      lessonLocationName: null,
+      packageTier: null,
+      cardLast4: null,
+      reason: `Entry ${index}`,
+    };
+  }
+
+  it("caps the preview at 5 rows and shows the 'View all transactions' link when more exist", () => {
+    const entries = Array.from({ length: 7 }, (_, index) => makeEntry(index));
+    render(
+      <AccountBalanceContent
+        balance={{ balanceCents: 10_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
+        initialHistory={{ entries, nextCursor: null }}
+        activeSwimmerCount={1}
+        topupState={null}
+        resumeBookingReturnTo={null}
+      />,
+    );
+    // First 5 rows render; the 6th and 7th do not.
+    expect(screen.getAllByText(/Note from Coach Jason/).length).toBe(5);
+    expect(screen.queryByText(/Entry 5/)).toBeNull();
+    expect(screen.queryByText(/Entry 6/)).toBeNull();
+    const link = screen.getByTestId("view-all-transactions");
+    expect(link.getAttribute("href")).toBe("/account/balance/history");
   });
 });
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import BalanceHistoryContent from "@/content/BalanceHistoryContent";
-import { fetchBalanceHistory } from "@/lib/api/balance";
+import { fetchBalance, fetchBalanceHistory } from "@/lib/api/balance";
 import { requireAuth } from "@/lib/requireAuth";
 
 export const metadata: Metadata = {
@@ -12,6 +12,15 @@ export default async function AccountBalanceHistoryPage() {
   const auth = await requireAuth();
   if (!auth) return null;
 
-  const historyPage = await fetchBalanceHistory(auth.accessToken);
-  return <BalanceHistoryContent initial={historyPage} />;
+  const [historyPage, balance] = await Promise.all([
+    fetchBalanceHistory(auth.accessToken),
+    fetchBalance(auth.accessToken),
+  ]);
+
+  return (
+    <BalanceHistoryContent
+      initial={historyPage}
+      balanceCents={balance?.balanceCents ?? null}
+    />
+  );
 }
