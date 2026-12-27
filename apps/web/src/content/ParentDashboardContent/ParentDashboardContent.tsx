@@ -168,7 +168,7 @@ export default async function ParentDashboardContent({
                 <ReturningFamilyHero featured={returningState.featured} />
               ) : (
                 headerNextLesson && (
-                  <NextLessonCard lesson={headerNextLesson} nowIso={now.toISOString()} />
+                  <NextLessonCard lesson={headerNextLesson} />
                 )
               )}
 

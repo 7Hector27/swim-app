@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { UpcomingLesson } from "@swim-app/shared";
 
 import NextLessonHero from "@/components/NextLessonHero";
+import stretched from "@/components/NextLessonHero/stretchedLink.module.css";
 
 import { loadMorePastLessons, loadMoreUpcomingLessons } from "./actions";
 import { groupUpcoming, lessonDateLA, todayMondayLA, type UpcomingGroup } from "./weekGroups";
@@ -387,8 +388,9 @@ function TabButton({
 // ── Next lesson card ──────────────────────────────────────────────────────────
 
 function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
-  const { anchor, chain, endsAt, dayTag } = selection;
+  const { anchor, chain, endsAt } = selection;
   const startsAt = new Date(anchor.startsAt);
+  const dateLine = formatDateHeading(startsAt);
   const timeRange = `${formatTime(startsAt)} to ${formatTime(endsAt)}`;
   const swimmerNames = anchor.swimmers.map((swimmer) => swimmer.firstName).join(", ");
   const directionsHref = buildDirectionsHref(anchor);
@@ -398,27 +400,38 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
   const backToBackSuffix =
     chain.length > 1 ? `${chain.length} lessons back to back · ` : "";
   const detailHref = `/dashboard/lessons/${anchor.id}`;
+  const linkAriaLabel = swimmerNames
+    ? `Lesson details, ${dateLine}, ${timeRange}, ${swimmerNames}`
+    : `Lesson details, ${dateLine}, ${timeRange}`;
 
   return (
     <NextLessonHero
       id="next-lesson"
       tabIndex={-1}
       aria-label="Next lesson"
-      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className={`${stretched.outer} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
     >
       <div className="relative">
-        <div className="flex items-center gap-2">
+        <div className="relative z-[2] flex items-center justify-between gap-2 pointer-events-none">
           <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-[.08em]">
             NEXT LESSON
           </span>
-          <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-hero-chip-background text-hero-chip-text text-xs font-bold">
-            {dayTag}
+          <span
+            className={`${stretched.detailsLink} inline-flex items-center gap-0.5 text-sm font-bold text-hero-text-secondary`}
+          >
+            Details
+            <DetailsChevronIcon />
           </span>
         </div>
 
-        <div className="mt-3.5 text-3xl font-bold leading-[1.05] font-heading">
-          {formatDateHeading(startsAt)}
-        </div>
+        <Link
+          href={detailHref}
+          data-lesson-link
+          aria-label={linkAriaLabel}
+          className={`${stretched.dateLink} mt-3.5 block text-3xl font-bold leading-[1.05] font-heading`}
+        >
+          {dateLine}
+        </Link>
         <div className="mt-1.5 text-xl font-bold">{timeRange}</div>
         <div className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
           <svg
@@ -472,6 +485,24 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
   );
 }
 
+function DetailsChevronIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 // Drops any action whose href is null (home pool hides Directions,
 // pending lessons hide Calendar) so the remaining tiles fill the row
 // edge to edge instead of leaving a visible empty slot.
@@ -498,7 +529,7 @@ function ActionRow({
   const colsClass =
     actions.length === 1 ? "grid-cols-1" : actions.length === 2 ? "grid-cols-2" : "grid-cols-3";
   return (
-    <div className={`mt-4 grid ${colsClass} gap-2`}>
+    <div className={`relative z-[2] mt-4 grid ${colsClass} gap-2`}>
       {actions.map((action) => (
         <ActionTile key={action.label} {...action} />
       ))}
