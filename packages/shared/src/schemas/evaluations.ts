@@ -1052,9 +1052,15 @@ export const LatestCoachingPrioritySchema = z.object({
 });
 export type LatestCoachingPriority = z.infer<typeof LatestCoachingPrioritySchema>;
 
+// .strict() so a future coach-only field added to SwimmerProgressResponseSchema
+// cannot slip through to the parent surface without an explicit decision.
+// The web client's `fetchParentSwimmerProgress` runs this schema's safeParse
+// over the response body, so strictness here is the enforcement boundary —
+// coach-side route handlers keep using the base SwimmerProgressResponseSchema
+// without being affected.
 export const ParentSwimmerProgressResponseSchema = SwimmerProgressResponseSchema.extend({
   skills: z.array(ParentSkillProgressSchema),
   latestCoachingNotes: z.array(ParentCoachingNoteSchema),
   latestCoachingPriority: LatestCoachingPrioritySchema.nullable(),
-});
+}).strict();
 export type ParentSwimmerProgressResponse = z.infer<typeof ParentSwimmerProgressResponseSchema>;

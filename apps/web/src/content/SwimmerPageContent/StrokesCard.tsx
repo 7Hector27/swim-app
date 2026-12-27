@@ -239,7 +239,7 @@ function CoachRadar({ axes }: { axes: CoachGradeAxis[] }) {
       <div className="flex flex-col gap-4">
         <SideCallout
           label="STRONGEST STROKE"
-          strokeLabel={strongest ? STROKE_LABELS[strongest.stroke] : "—"}
+          strokeLabel={strongest ? STROKE_LABELS[strongest.stroke] : "No data yet"}
           sub={
             strongest && strongest.average !== null
               ? `${strongest.average.toFixed(1)} · ${levelNameForAverage(strongest.average)}`
@@ -324,7 +324,7 @@ function MeetRadar({ axes }: { axes: MeetTimeAxis[] }) {
       <div className="flex flex-col gap-4">
         <SideCallout
           label="STRONGEST STROKE"
-          strokeLabel={strongest ? STROKE_LABELS[strongest.stroke] : "—"}
+          strokeLabel={strongest ? STROKE_LABELS[strongest.stroke] : "No data yet"}
           sub={describeMeetAxis(strongest)}
           accent
         />
@@ -355,7 +355,7 @@ function describeMeetAxis(axis: MeetTimeAxis | null): string {
   if (axis.nextLevelName && axis.secondsToNext !== null) {
     return `${axis.reachedLevelName} · ${axis.secondsToNext.toFixed(2)} s to ${axis.nextLevelName}`;
   }
-  return axis.reachedLevelName ?? "—";
+  return axis.reachedLevelName ?? "Under B";
 }
 
 function MeetSorted({ axes }: { axes: MeetTimeAxis[] }) {
@@ -372,7 +372,7 @@ function MeetSorted({ axes }: { axes: MeetTimeAxis[] }) {
           key={axis.stroke}
           label={STROKE_LABELS[axis.stroke]}
           value={axis.score}
-          valueString={axis.reachedLevelName ?? "—"}
+          valueString={axis.reachedLevelName ?? "Under B"}
           subRight={
             axis.nextLevelName && axis.secondsToNext !== null
               ? `${axis.secondsToNext.toFixed(2)} s to ${axis.nextLevelName}`

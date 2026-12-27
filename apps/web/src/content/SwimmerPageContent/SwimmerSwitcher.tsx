@@ -132,6 +132,9 @@ export default function SwimmerSwitcher({ current, siblings }: SwimmerSwitcherPr
           ref={listRef}
           role="listbox"
           aria-label="Swimmers"
+          aria-activedescendant={
+            options[highlighted] ? `swimmer-option-${options[highlighted]!.id}` : undefined
+          }
           onKeyDown={onListKeyDown}
           tabIndex={-1}
           autoFocus
@@ -143,6 +146,7 @@ export default function SwimmerSwitcher({ current, siblings }: SwimmerSwitcherPr
             return (
               <li
                 key={option.id}
+                id={`swimmer-option-${option.id}`}
                 role="option"
                 aria-selected={isCurrent}
                 onMouseEnter={() => setHighlighted(index)}

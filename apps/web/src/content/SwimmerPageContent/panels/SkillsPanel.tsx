@@ -188,7 +188,7 @@ export default function SkillsPanel({
                     )}
                   </div>
                   <b className="text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {bar.average !== null ? bar.average.toFixed(1) : "—"}
+                    {bar.average !== null ? bar.average.toFixed(1) : ""}
                     <span className="sr-only"> of 5</span>
                   </b>
                   <span className="text-right text-text-secondary-on-section">

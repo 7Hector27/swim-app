@@ -5,6 +5,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { HouseholdRole, ParentSwimmer } from "@swim-app/shared";
 
 import LeaderboardConsent from "@/components/LeaderboardConsent";
+import { leaderboardAgeGroupLabel } from "@/lib/ageGroup";
 import { paletteFor } from "@/lib/avatarPalette";
 import { pronounsFor } from "@/lib/pronouns";
 
@@ -281,7 +282,7 @@ function PreviewRow({
           {swimmer.firstName} {lastInitial}.
         </div>
         <div className="text-xs text-text-secondary">
-          Age {age} · meet times
+          {leaderboardAgeGroupLabel(age)} · meet times
         </div>
       </div>
       <span className="text-xs text-text-secondary">

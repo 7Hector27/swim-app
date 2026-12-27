@@ -170,7 +170,11 @@ export default function OverviewPanel({ swimmer, progress, scoreHistory }: Overv
                     <span
                       aria-hidden="true"
                       className="flex-none w-[30px] h-[30px] rounded-full flex items-center justify-center"
-                      style={{ background: "rgba(74, 222, 128, 0.16)", color: "var(--color-success)" }}
+                      style={{
+                        background:
+                          "color-mix(in srgb, var(--color-success-on-section) 18%, transparent)",
+                        color: "var(--color-success-on-section)",
+                      }}
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 19V5M5 12l7-7 7 7" />

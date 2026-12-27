@@ -9,6 +9,7 @@ import LeaderboardConsent from "@/components/LeaderboardConsent";
 import SegmentedControl from "@/components/SegmentedControl";
 import SwimmerFormHero from "@/components/SwimmerFormHero";
 import ClubCombobox from "@/components/SwimmerForm/ClubCombobox";
+import { leaderboardAgeGroupLabel } from "@/lib/ageGroup";
 
 import { addSwimmer } from "./actions";
 import type { AddSwimmerState } from "./helpers";
@@ -345,7 +346,7 @@ function PreviewRow({
   const nameLine = trimmedFirst && lastInitial
     ? `${trimmedFirst} ${lastInitial}.`
     : displayName;
-  const ageLine = age !== null ? `Age ${age} \u00B7 meet times` : "Meet times";
+  const ageLine = `${leaderboardAgeGroupLabel(age)} \u00B7 meet times`;
   return (
     <div className="rounded-card p-4 bg-surface-soft flex items-center gap-3">
       <div

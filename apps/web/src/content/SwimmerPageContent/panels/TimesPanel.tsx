@@ -195,7 +195,7 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
               className="mt-1 font-heading"
               style={{ fontSize: "56px", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}
             >
-              {activeEvent.bestTimeString ?? "—"}
+              {activeEvent.bestTimeString ?? "No times yet"}
               <span className="sr-only"> seconds</span>
             </div>
             {activeEvent.bestMeetName && activeEvent.bestSwumOn && (
@@ -536,7 +536,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
           <tbody>
             {history.map((row) => (
               <tr key={row.swimId}>
-                <td className="py-1">{row.meetName ?? "—"}</td>
+                <td className="py-1">{row.meetName ?? "Meet"}</td>
                 <td className="py-1">{formatShortMonthDay(row.swumOn)}</td>
                 <td className="py-1 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
                   {row.timeString}
@@ -552,7 +552,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
         <svg
           viewBox={`0 0 ${VBW} ${VBH}`}
           role="img"
-          aria-label={`${formatEventName(event.eventDistance, event.eventStroke)} meet times chart. ${history.length} swims from ${formatShortMonthDay(firstRow.swumOn)} to ${formatShortMonthDay(lastRow.swumOn)}, ${minTime.toFixed(2)} to ${maxTime.toFixed(2)} seconds. Use Tab to move between swims.`}
+          aria-label={`${formatEventName(event.eventDistance, event.eventStroke)} meet times chart. ${history.length} swims from ${formatShortMonthDay(firstRow.swumOn)} to ${formatShortMonthDay(lastRow.swumOn)}, ${minTime.toFixed(2)} to ${maxTime.toFixed(2)} seconds. Higher points on the chart mean faster times; the gold point is the personal best. Use Tab to move between swims.`}
           className="mt-3 block w-full"
           style={{ overflow: "visible" }}
         >
@@ -648,7 +648,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                 stroke={isPb ? "var(--color-pb)" : "var(--color-accent-on-section)"}
                 strokeWidth={2.5}
                 tabIndex={0}
-                role="button"
+                role="img"
                 aria-label={`${point.row.meetName ?? "Meet"}, ${formatShortMonthDay(point.row.swumOn)}: ${point.row.timeString} seconds${isPb ? ", personal best" : ""}`}
                 className={styles.pop}
                 style={{ animationDelay: `${300 + point.index * 60}ms`, cursor: "pointer" }}
