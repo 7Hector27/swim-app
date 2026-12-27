@@ -121,16 +121,16 @@ export default function BookRecurringControls({
                   onSelectWeekday(weekday);
                 }}
                 className={
-                  "flex-1 min-w-0 h-12 rounded-[14px] text-sm font-bold" +
+                  "flex-1 min-w-0 h-12 rounded-[14px] text-sm font-bold cursor-pointer" +
                   " transition-[background-color,color,border-color,transform] duration-[160ms]" +
                   " [transition-timing-function:var(--ease-out)]" +
                   " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-                  " disabled:cursor-default" +
+                  " disabled:cursor-not-allowed" +
                   (!isOpen
                     ? " bg-transparent border border-dashed border-border text-text-secondary/60"
                     : isActive
                       ? " bg-heading text-background"
-                      : " bg-surface-raised text-heading border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)]")
+                      : " bg-surface-raised text-heading border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)] hover:bg-surface-soft")
                 }
               >
                 {abbr}
@@ -224,14 +224,14 @@ export default function BookRecurringControls({
                   }}
                   data-weeks={weeks}
                   className={
-                    "flex-1 h-11 rounded-button text-[15px] font-bold" +
+                    "flex-1 h-11 rounded-button text-[15px] font-bold cursor-pointer" +
                     " transition-[background-color,color,transform] duration-[160ms]" +
                     " [transition-timing-function:var(--ease-out)]" +
                     " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-                    " disabled:cursor-default disabled:opacity-40" +
+                    " disabled:cursor-not-allowed disabled:opacity-40" +
                     (isActive
                       ? " bg-heading text-background"
-                      : " bg-surface-soft text-heading")
+                      : " bg-surface-soft text-heading hover:bg-border/60")
                   }
                 >
                   {weeks} weeks

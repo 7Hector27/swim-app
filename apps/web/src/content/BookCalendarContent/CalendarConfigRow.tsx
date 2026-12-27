@@ -73,7 +73,7 @@ const DURATIONS: Array<30 | 45 | 60> = [30, 45, 60];
 const LABEL = "text-xs font-semibold text-text-secondary uppercase tracking-wide mb-2";
 
 const CHIP_BASE =
-  "min-h-[44px] px-3.5 rounded-full border text-sm font-semibold flex items-center gap-1.5 transition-colors duration-150 motion-reduce:transition-none disabled:opacity-40 disabled:cursor-default";
+  "min-h-[44px] px-3.5 rounded-full border text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition-colors duration-150 motion-reduce:transition-none disabled:opacity-40 disabled:cursor-not-allowed";
 
 const CHIP_ACTIVE = "border-accent bg-accent/10 text-accent";
 const CHIP_INACTIVE = "border-border text-text hover:bg-surface-soft";
@@ -348,7 +348,7 @@ export default function CalendarConfigRow({
               aria-haspopup="listbox"
               aria-expanded={poolPickerOpen}
               data-testid="pool-row-change"
-              className="w-full p-4 tablet:p-5 flex items-center justify-between gap-3 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft disabled:opacity-40 disabled:cursor-default"
+              className="w-full p-4 tablet:p-5 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">

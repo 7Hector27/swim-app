@@ -116,14 +116,14 @@ export default function BookResumeBanner({
           type="button"
           onClick={handleFinish}
           disabled={submitting}
-          className="min-h-[52px] rounded-full bg-accent-on-section text-on-accent font-body font-bold text-base px-6 disabled:opacity-60"
+          className="min-h-[52px] rounded-full bg-accent-on-section text-on-accent font-body font-bold text-base px-6 cursor-pointer transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {submitting ? "Booking…" : "Book"}
         </button>
         <button
           type="button"
           onClick={handleDismiss}
-          className="min-h-[44px] font-body text-sm text-text-secondary-on-section hover:text-text-on-section"
+          className="min-h-[44px] font-body text-sm text-text-secondary-on-section hover:text-text-on-section cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
         >
           Not now
         </button>

@@ -228,7 +228,7 @@ export default function WeekNav({
   // week" labels on tablet+ for callers that still use it. /dashboard/book
   // passes rightSlot and gets its toggle pinned at the end of this row.
   const buttonBase =
-    "inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 rounded-button border border-border text-text text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent";
+    "inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 rounded-button border border-border text-text text-sm font-semibold cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent";
 
   return (
     <div
@@ -328,7 +328,7 @@ export default function WeekNav({
                   onClick={() => dots.onJump(week.mondayStr)}
                   aria-label={`Jump to week of ${formatShortDate(week.mondayStr)}`}
                   aria-current={isActive ? "date" : undefined}
-                  className="w-6 h-6 inline-flex items-center justify-center rounded-full transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft focus:outline focus:outline-2 focus:outline-focus-ring"
+                  className="w-6 h-6 inline-flex items-center justify-center rounded-full cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft focus:outline focus:outline-2 focus:outline-focus-ring"
                 >
                   <span
                     className={`${dotClass} rounded-full transition-colors duration-150 motion-reduce:transition-none`}
@@ -352,7 +352,7 @@ export default function WeekNav({
         <button
           type="button"
           onClick={onToday}
-          className="self-end min-h-[36px] px-2 text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150 motion-reduce:transition-none"
+          className="self-end min-h-[36px] px-2 text-xs font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
         >
           Jump to this week
         </button>

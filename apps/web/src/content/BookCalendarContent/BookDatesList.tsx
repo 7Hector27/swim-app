@@ -55,7 +55,7 @@ export default function BookDatesList({ picks, onRemove }: Props) {
               aria-label={`Remove ${formatLaDisplay(pick.startsAt)}`}
               data-testid="dates-list-remove"
               className={
-                "flex-none w-9 h-9 rounded-full inline-flex items-center justify-center text-text-secondary" +
+                "flex-none w-9 h-9 rounded-full inline-flex items-center justify-center text-text-secondary cursor-pointer" +
                 " transition-[background-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                 " motion-reduce:transition-none hover:bg-surface-soft hover:text-heading" +
                 " active:scale-[0.97] motion-reduce:transform-none"

@@ -292,7 +292,7 @@ export default function BottomBar({
             onClick={onConfirm}
             disabled={!confirmEnabled}
             data-testid="confirm-single"
-            className="w-full tablet:w-auto min-h-[48px] tablet:min-h-[44px] px-5 rounded-button bg-button-primary-background text-button-primary-text text-sm font-semibold transition-opacity hover:opacity-90 active:scale-[0.97] transition-[opacity,transform] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-default"
+            className="w-full tablet:w-auto min-h-[48px] tablet:min-h-[44px] px-5 rounded-button bg-button-primary-background text-button-primary-text text-sm font-semibold cursor-pointer transition-opacity hover:opacity-90 active:scale-[0.97] transition-[opacity,transform] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <PendingLabel
               isPending={isConfirming}

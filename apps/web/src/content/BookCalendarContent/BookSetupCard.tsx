@@ -156,13 +156,13 @@ export default function BookSetupCard({
                   aria-pressed={active}
                   aria-label={`${swimmer.firstName} ${swimmer.lastName}`}
                   className={
-                    "inline-flex items-center gap-2 h-11 pl-1.5 pr-3.5 rounded-button text-[15px] font-bold" +
+                    "inline-flex items-center gap-2 h-11 pl-1.5 pr-3.5 rounded-button text-[15px] font-bold cursor-pointer" +
                     " border-[1.5px] transition-[background-color,border-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                     " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-                    " disabled:opacity-40 disabled:cursor-default" +
+                    " disabled:opacity-40 disabled:cursor-not-allowed" +
                     (active
                       ? " bg-heading border-heading text-background"
-                      : " bg-transparent border-border text-heading")
+                      : " bg-transparent border-border text-heading hover:bg-surface-soft")
                   }
                 >
                   <span
@@ -240,15 +240,15 @@ export default function BookSetupCard({
                 data-length={minutes}
                 data-blocked={blocked ? "true" : undefined}
                 className={
-                  "flex-1 h-14 rounded-[14px] flex flex-col items-center justify-center" +
+                  "flex-1 h-14 rounded-[14px] flex flex-col items-center justify-center cursor-pointer" +
                   " transition-[background-color,color,border-color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                   " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-                  " disabled:cursor-default" +
+                  " disabled:cursor-not-allowed" +
                   (blocked
                     ? " bg-transparent border border-dashed border-border text-text-secondary/60"
                     : isActive
                       ? " bg-heading text-background"
-                      : " bg-surface-soft text-heading")
+                      : " bg-surface-soft text-heading hover:bg-border/60")
                 }
               >
                 <span className="text-[15px] font-bold">{minutes} min</span>
@@ -281,9 +281,9 @@ export default function BookSetupCard({
               aria-expanded={poolPickerOpen}
               data-testid="pool-row-change"
               className={
-                "w-full p-4 tablet:p-5 flex items-center gap-3 text-left" +
+                "w-full p-4 tablet:p-5 flex items-center gap-3 text-left cursor-pointer" +
                 " transition-colors duration-[160ms] [transition-timing-function:var(--ease-out)]" +
-                " motion-reduce:transition-none hover:bg-surface-soft disabled:opacity-40 disabled:cursor-default"
+                " motion-reduce:transition-none hover:bg-surface-soft disabled:opacity-40 disabled:cursor-not-allowed"
               }
             >
               <PoolIcon />

@@ -213,6 +213,9 @@ function SlotChip({
         " [transition-timing-function:var(--ease-out)]" +
         " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
         " hover:border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)]" +
+        (slot.state === "too_soon"
+          ? " cursor-not-allowed"
+          : " cursor-pointer") +
         (isSelectedChip
           ? " bg-heading text-background border-heading"
           : slot.state === "too_soon"

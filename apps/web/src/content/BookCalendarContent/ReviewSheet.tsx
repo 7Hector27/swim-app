@@ -225,7 +225,7 @@ export default function ReviewSheet(props: Props) {
             type="button"
             onClick={props.onClose}
             aria-label="Close"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button hover:bg-surface-soft transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button cursor-pointer hover:bg-surface-soft transition-colors duration-150 motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none"
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path
@@ -323,7 +323,7 @@ function ReviewFooter(props: Props) {
             onClick={props.onBook}
             disabled={!props.canSubmit || props.isSubmitting}
             data-testid="review-book"
-            className="w-full min-h-[52px] px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full min-h-[52px] px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm cursor-pointer transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <PendingLabel
               isPending={props.isSubmitting}
@@ -544,7 +544,7 @@ function PickRow({
         <button
           type="button"
           onClick={onUnskip}
-          className="text-sm font-semibold text-link hover:text-link-hover"
+          className="text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
         >
           Undo
         </button>
@@ -596,7 +596,7 @@ function PickRow({
             <button
               type="button"
               onClick={rowAction.onClick}
-              className="text-xs font-semibold text-link hover:text-link-hover"
+              className="text-xs font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
             >
               {rowAction.label}
             </button>

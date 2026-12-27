@@ -234,10 +234,10 @@ function NavChevron({ direction, disabled, onClick, label }: NavChevronProps) {
       disabled={disabled}
       onClick={onClick}
       className={
-        "w-9 h-9 rounded-full border border-border inline-flex items-center justify-center" +
+        "w-9 h-9 rounded-full border border-border inline-flex items-center justify-center cursor-pointer" +
         " text-heading transition-colors duration-[160ms] [transition-timing-function:var(--ease-out)]" +
         " motion-reduce:transition-none hover:bg-surface-soft" +
-        " disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+        " disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       }
     >
       <svg
@@ -2057,7 +2057,7 @@ export default function BookCalendarContent({
           setFetchSpec((prev) => ({ mode: "search", key: prev.key + 1 }));
         }}
         className={[
-          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider transition-colors duration-150 motion-reduce:transition-none",
+          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
           calendarView === "week"
             ? "bg-heading text-background"
             : "text-text hover:bg-surface-soft",
@@ -2078,7 +2078,7 @@ export default function BookCalendarContent({
           }));
         }}
         className={[
-          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider border-l border-border transition-colors duration-150 motion-reduce:transition-none",
+          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider border-l border-border cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
           calendarView === "month"
             ? "bg-heading text-background"
             : "text-text hover:bg-surface-soft",
@@ -2210,7 +2210,7 @@ export default function BookCalendarContent({
           <button
             type="button"
             onClick={goToday}
-            className="min-h-[36px] px-2 text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150 motion-reduce:transition-none"
+            className="min-h-[36px] px-2 text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
             data-testid="calendar-today-link"
           >
             Today
@@ -2233,7 +2233,7 @@ export default function BookCalendarContent({
               onClick={prevMonth}
               aria-label="Previous month"
               disabled={disablePrevMonth}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text hover:bg-surface-soft transition-colors duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text cursor-pointer hover:bg-surface-soft transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               &lsaquo;
             </button>
@@ -2245,7 +2245,7 @@ export default function BookCalendarContent({
               onClick={nextMonth}
               aria-label="Next month"
               disabled={disableNextMonth}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text hover:bg-surface-soft transition-colors duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text cursor-pointer hover:bg-surface-soft transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               &rsaquo;
             </button>
@@ -2287,7 +2287,7 @@ export default function BookCalendarContent({
             <button
               type="button"
               onClick={() => setFetchSpec((spec) => ({ ...spec, key: spec.key + 1 }))}
-              className="min-h-[44px] px-5 rounded-button border-2 border-button-outline text-button-outline text-sm font-semibold transition-opacity hover:opacity-70 active:scale-[0.97]"
+              className="min-h-[44px] px-5 rounded-button border-2 border-button-outline text-button-outline text-sm font-semibold cursor-pointer transition-opacity duration-150 motion-reduce:transition-none hover:opacity-70 active:scale-[0.97]"
             >
               Retry
             </button>

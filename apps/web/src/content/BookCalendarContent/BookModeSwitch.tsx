@@ -21,7 +21,7 @@ const TABS: readonly Tab[] = [
 ];
 
 const TAB_BASE =
-  "flex-1 inline-flex items-center justify-center h-11 rounded-button text-sm font-bold" +
+  "flex-1 inline-flex items-center justify-center h-11 rounded-button text-sm font-bold cursor-pointer" +
   " transition-[background-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
   " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none";
 
@@ -65,7 +65,7 @@ export default function BookModeSwitch({ mode, onChange }: Props) {
             className={
               active
                 ? `${TAB_BASE} bg-heading text-background`
-                : `${TAB_BASE} text-text-secondary`
+                : `${TAB_BASE} text-text-secondary hover:bg-surface-soft`
             }
           >
             {tab.label}

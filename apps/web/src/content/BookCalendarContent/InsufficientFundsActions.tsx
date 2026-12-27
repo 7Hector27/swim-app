@@ -48,7 +48,7 @@ export default function InsufficientFundsActions({
             {...(scoped("add-credit") !== undefined && {
               "data-testid": scoped("add-credit"),
             })}
-            className="w-full min-h-[52px] rounded-full bg-accent text-on-accent font-body font-bold text-base disabled:opacity-60"
+            className="w-full min-h-[52px] rounded-full bg-accent text-on-accent font-body font-bold text-base cursor-pointer transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isAddingCredit
               ? "Starting checkout…"
@@ -61,7 +61,7 @@ export default function InsufficientFundsActions({
           {...(scoped("buy-package") !== undefined && {
             "data-testid": scoped("buy-package"),
           })}
-          className="w-full min-h-[52px] rounded-full border-2 border-button-outline text-button-outline font-body font-bold text-base"
+          className="w-full min-h-[52px] rounded-full border-2 border-button-outline text-button-outline font-body font-bold text-base cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft"
         >
           Buy a package · save up to 20%
         </button>
@@ -71,7 +71,7 @@ export default function InsufficientFundsActions({
           {...(scoped("not-now") !== undefined && {
             "data-testid": scoped("not-now"),
           })}
-          className="w-full min-h-[44px] font-body text-sm text-text-secondary"
+          className="w-full min-h-[44px] font-body text-sm text-text-secondary cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:text-heading"
         >
           Not now
         </button>
