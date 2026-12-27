@@ -1,23 +1,26 @@
+import { formatUnsignedDollars } from "@/components/BalanceHistory";
 import SwimmerFormHero from "@/components/SwimmerFormHero";
-
-import { formatUnsignedDollars } from "./helpers";
 
 interface Props {
   balanceCents: number | null;
 }
 
 export default function HistoryHero({ balanceCents }: Props) {
-  const amount = balanceCents !== null ? formatUnsignedDollars(balanceCents) : "\u2014";
-  const rightSlot = (
-    <div>
-      <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
-        CURRENT BALANCE
+  const rightSlot =
+    balanceCents !== null ? (
+      <div>
+        <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
+          CURRENT BALANCE
+        </div>
+        <div className="font-heading text-4xl leading-tight tabular-nums">
+          {formatUnsignedDollars(balanceCents)}
+        </div>
       </div>
-      <div className="font-heading text-4xl leading-tight tabular-nums">
-        {amount}
+    ) : (
+      <div className="text-sm text-text-secondary-on-section">
+        Balance unavailable
       </div>
-    </div>
-  );
+    );
 
   return (
     <SwimmerFormHero

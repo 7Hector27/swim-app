@@ -211,6 +211,14 @@ describe("LessonDetailContent — action card variants", () => {
     expect(screen.getByText(/view this lesson but not change it/i)).toBeInTheDocument();
   });
 
+  it("hides Reschedule and Cancel for coaches on the parent route", () => {
+    // Coaches have their own management surface at /coach/lessons/:id;
+    // defense in depth, in case a coach token reaches this page.
+    render_(futureLesson(), { isCoach: true });
+    expect(screen.queryByRole("link", { name: /Reschedule/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cancel this lesson/i })).toBeNull();
+  });
+
   it("links Reschedule to the existing /dashboard/lessons/[id]/reschedule route", () => {
     render_(futureLesson());
     expect(screen.getByRole("link", { name: /Reschedule/ })).toHaveAttribute(

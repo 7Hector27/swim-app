@@ -26,9 +26,8 @@ import {
 } from "@swim-app/shared";
 
 import { CoverageToggle } from "@/components/BalanceCoverage";
+import { DayGroup, groupByLaDay } from "@/components/BalanceHistory";
 import ContactBlock from "@/components/ContactBlock";
-import DayGroup from "@/content/BalanceHistoryContent/DayGroup";
-import { groupByLaDay } from "@/content/BalanceHistoryContent/helpers";
 
 import {
   refreshBalanceAction,

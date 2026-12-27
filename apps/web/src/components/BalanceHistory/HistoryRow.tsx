@@ -92,7 +92,7 @@ export default function HistoryRow({ entry }: Props) {
   const padding = "px-4 tablet:px-5 py-3.5";
   if (href !== null) {
     return (
-      <li className="list-none">
+      <li className="list-none" data-testid="balance-history-row">
         <Link
           href={href}
           aria-label={linkAriaLabel}
@@ -104,7 +104,7 @@ export default function HistoryRow({ entry }: Props) {
       </li>
     );
   }
-  return <li className={`list-none ${padding}`}>{body}</li>;
+  return <li className={`list-none ${padding}`} data-testid="balance-history-row">{body}</li>;
 }
 
 function buildLinkAriaLabel(title: string, amountCents: number, balanceText: string): string {

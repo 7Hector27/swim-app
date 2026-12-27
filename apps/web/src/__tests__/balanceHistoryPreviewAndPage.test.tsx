@@ -190,9 +190,10 @@ describe("BalanceHistoryContent — hero", () => {
     expect(screen.getByText("$670.00")).toBeInTheDocument();
   });
 
-  it("falls back to an em-dash in the hero when the balance fetch failed", () => {
+  it("renders 'Balance unavailable' in the hero when the balance fetch failed", () => {
     renderHistory({ entries: [], nextCursor: null }, null);
-    expect(screen.getByText("\u2014")).toBeInTheDocument();
+    expect(screen.getByText("Balance unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("CURRENT BALANCE")).toBeNull();
   });
 });
 

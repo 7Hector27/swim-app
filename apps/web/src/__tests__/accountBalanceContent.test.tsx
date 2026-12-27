@@ -518,9 +518,7 @@ describe("AccountBalanceContent — recent activity preview", () => {
       />,
     );
     // First 5 rows render; the 6th and 7th do not.
-    expect(screen.getAllByText(/Note from Coach Jason/).length).toBe(5);
-    expect(screen.queryByText(/Entry 5/)).toBeNull();
-    expect(screen.queryByText(/Entry 6/)).toBeNull();
+    expect(screen.getAllByTestId("balance-history-row").length).toBe(5);
     const link = screen.getByTestId("view-all-transactions");
     expect(link.getAttribute("href")).toBe("/account/balance/history");
   });

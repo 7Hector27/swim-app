@@ -4,12 +4,11 @@ import { useId, useMemo, useState, useTransition } from "react";
 
 import type { BalanceHistoryEntry, BalanceHistoryResponse } from "@swim-app/shared";
 
+import { DayGroup, groupByLaDay, matchesFilter, type HistoryFilter } from "@/components/BalanceHistory";
 import { fetchMoreHistoryAction } from "@/content/AccountBalanceContent/actions";
 
-import DayGroup from "./DayGroup";
 import FilterChips from "./FilterChips";
 import HistoryHero from "./HistoryHero";
-import { groupByLaDay, matchesFilter, type HistoryFilter } from "./helpers";
 
 interface BalanceHistoryContentProps {
   initial: BalanceHistoryResponse | null;

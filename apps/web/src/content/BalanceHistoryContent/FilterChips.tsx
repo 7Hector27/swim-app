@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 
-import type { HistoryFilter } from "./helpers";
+import type { HistoryFilter } from "@/components/BalanceHistory";
 
 interface Props {
   value: HistoryFilter;
