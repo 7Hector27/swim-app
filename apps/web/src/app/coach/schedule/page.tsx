@@ -6,6 +6,7 @@ import { mondayOf } from "@/lib/calendarDate";
 interface SearchParams {
   date?: string;
   view?: string;
+  canceled?: string;
 }
 
 interface Props {
@@ -20,6 +21,8 @@ export default async function CoachSchedulePage({ searchParams }: Props) {
   const rawDate = params.date ?? today;
   // For week view, normalize to Monday so the grid always starts on Monday.
   const date = view === "week" ? mondayOf(rawDate) : rawDate;
+  // ?canceled=1 flips the Show-canceled toggle; anything else leaves it off.
+  const showCanceled = params.canceled === "1";
 
   if (!auth) return null;
 
@@ -29,6 +32,7 @@ export default async function CoachSchedulePage({ searchParams }: Props) {
       date={date}
       view={view}
       today={today}
+      showCanceled={showCanceled}
     />
   );
 }

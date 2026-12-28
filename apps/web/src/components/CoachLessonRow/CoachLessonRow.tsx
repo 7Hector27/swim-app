@@ -2,7 +2,11 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import { lessonTypeLabel, type CoachScheduleLessonItem } from "@swim-app/shared";
+import {
+  lessonTypeLabel,
+  type CoachLessonSwimmer,
+  type CoachScheduleLessonItem,
+} from "@swim-app/shared";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import {
@@ -331,6 +335,8 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
               </span>
             </p>
           )}
+
+          <LastFocusBox swimmers={swimmers} />
         </div>
 
         {/* Right action rail — wraps to full width on phone (handled by
@@ -434,4 +440,57 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
       </ConfirmDialog>
     </article>
   );
+}
+
+// Last Focus box. Shows each swimmer's most recent non-null coaching_priority
+// from evaluation_sessions plus that session's date. Family lessons render
+// one line per swimmer with the first name as a label; solo lessons render
+// just the priority. Swimmers with no evaluations are skipped. The whole
+// block is suppressed when no one on the lesson has any focus yet.
+function LastFocusBox({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
+  const withFocus = swimmers.filter(
+    (swimmer): swimmer is CoachLessonSwimmer & { lastFocus: NonNullable<CoachLessonSwimmer["lastFocus"]> } =>
+      swimmer.lastFocus != null,
+  );
+  if (withFocus.length === 0) return null;
+
+  const mostRecentDate = withFocus
+    .map((swimmer) => swimmer.lastFocus.sessionDate)
+    .sort()
+    .at(-1)!;
+  const showPerSwimmerLabels = swimmers.length > 1;
+
+  return (
+    <div className="mt-2.5 rounded-card bg-surface-soft px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-accent">
+          Last focus
+        </span>
+        <span className="text-xs text-text-secondary">{formatFocusDate(mostRecentDate)}</span>
+      </div>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {withFocus.map((swimmer) => (
+          <div key={swimmer.swimmerId} className="flex items-baseline gap-2">
+            {showPerSwimmerLabels && (
+              <span className="w-12 flex-none text-xs font-extrabold text-text-secondary">
+                {swimmer.firstName}
+              </span>
+            )}
+            <span className="text-sm font-semibold text-heading">
+              {swimmer.lastFocus.coachingPriority}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function formatFocusDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
 }

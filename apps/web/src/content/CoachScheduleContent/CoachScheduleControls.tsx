@@ -16,9 +16,16 @@ interface Props {
   nextDay: string;
   prevWeekMonday: string;
   nextWeekMonday: string;
+  showCanceled: boolean;
   children: ReactNode;
 }
 
+// Toolbar + navigation wrapper for /coach/schedule. Keeps the same
+// optimistic client-side nav pattern the schedule page has shipped with —
+// arrow + date-picker + Today + Day/Week toggle — and adds a Show-canceled
+// URL-driven toggle that mirrors the mock. The children slot renders the
+// current view underneath. The toolbar itself is a single card that floats
+// just under the navy hero, matching the sched3 mocks.
 export default function CoachScheduleControls({
   date,
   view,
@@ -29,6 +36,7 @@ export default function CoachScheduleControls({
   nextDay,
   prevWeekMonday,
   nextWeekMonday,
+  showCanceled,
   children,
 }: Props) {
   const router = useRouter();
@@ -58,11 +66,16 @@ export default function CoachScheduleControls({
     }
   }, [router, view, date, weekMonday, prevDay, nextDay, prevWeekMonday, nextWeekMonday]);
 
+  function withCanceled(href: string): string {
+    if (!showCanceled) return href;
+    return href.includes("?") ? `${href}&canceled=1` : `${href}?canceled=1`;
+  }
+
   function navigate(nextView: "day" | "week", nextDate: string, href: string) {
     setOptimisticView(nextView);
     setOptimisticDate(nextDate);
     if (nextView === "week") setOptimisticWeekMonday(nextDate);
-    startTransition(() => router.push(href));
+    startTransition(() => router.push(withCanceled(href)));
   }
 
   function onLinkClick(
@@ -78,71 +91,110 @@ export default function CoachScheduleControls({
     navigate(nextView, nextDate, href);
   }
 
+  const dayLabel = dayViewLabel(optimisticDate, today);
+  const weekLabel = weekRangeLabel(optimisticWeekMonday);
+
   const dayToggleHref = `?view=day&date=${optimisticView === "day" ? optimisticDate : date}`;
   const weekToggleHref = `?view=week&date=${optimisticWeekMonday}`;
   const todayDayHref = `?view=day&date=${today}`;
   const todayWeekHref = `?view=week&date=${todayMonday}`;
-
-  // Bulk cancel pre-fills the date range from the current view. Day view
-  // seeds start=end=current date; week view seeds start=end=the first
-  // upcoming day of the viewed week (clamped to `today` if the week has
-  // already started, falling back to `today` for a fully-past week). The
-  // form itself clamps against today, so a stale URL still lands on an
-  // editable, non-past default.
-  const bulkCancelAnchor =
-    optimisticView === "day"
-      ? optimisticDate
-      : firstUpcomingOfWeek(optimisticWeekMonday, today);
-  const bulkCancelHref = `/coach/schedule/bulk-cancel?startDate=${bulkCancelAnchor}&endDate=${bulkCancelAnchor}`;
-
-  // Compute labels from optimistic state so the day/week heading matches the
-  // just-clicked state instantly, instead of lagging until the server renders
-  // the new URL. Both helpers are pure.
-  const dayLabel = dayViewLabel(optimisticDate, today);
-  const weekLabel = weekRangeLabel(optimisticWeekMonday);
+  const toggleCanceledHref = buildToggleCanceledHref(view, optimisticDate, optimisticWeekMonday, !showCanceled);
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-3xl tablet:text-4xl text-heading">Schedule</h1>
-        <div className="flex items-center gap-3 flex-wrap">
+      <div className="relative z-[2] rounded-card border border-border bg-surface-raised px-4 py-3 tablet:px-5 tablet:py-3.5 flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
+        {view === "day" ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <ArrowButton href={withCanceled(`?view=day&date=${prevDay}`)} label="Previous day" direction="left" onClick={(event) => onLinkClick(event, "day", prevDay, `?view=day&date=${prevDay}`)} />
+            <ArrowButton href={withCanceled(`?view=day&date=${nextDay}`)} label="Next day" direction="right" onClick={(event) => onLinkClick(event, "day", nextDay, `?view=day&date=${nextDay}`)} />
+            <span
+              className="px-1 text-xl leading-tight text-heading"
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              {dayLabel}
+            </span>
+            {optimisticDate !== today && (
+              <Link
+                href={withCanceled(todayDayHref)}
+                onClick={(event) => onLinkClick(event, "day", today, todayDayHref)}
+                className="inline-flex items-center justify-center h-9 px-4 rounded-full border border-border text-sm font-bold text-heading hover:bg-surface-soft transition-colors duration-100"
+              >
+                Today
+              </Link>
+            )}
+            <DatePickerInput
+              value={optimisticDate}
+              onChange={(next) => navigate("day", next, `?view=day&date=${next}`)}
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 flex-wrap">
+            <ArrowButton href={withCanceled(`?view=week&date=${prevWeekMonday}`)} label="Previous week" direction="left" onClick={(event) => onLinkClick(event, "week", prevWeekMonday, `?view=week&date=${prevWeekMonday}`)} />
+            <ArrowButton href={withCanceled(`?view=week&date=${nextWeekMonday}`)} label="Next week" direction="right" onClick={(event) => onLinkClick(event, "week", nextWeekMonday, `?view=week&date=${nextWeekMonday}`)} />
+            <span
+              className="px-1 text-xl leading-tight text-heading"
+              style={{ fontFamily: "var(--font-heading)" }}
+            >
+              {weekLabel}
+            </span>
+            {optimisticWeekMonday !== todayMonday && (
+              <Link
+                href={withCanceled(todayWeekHref)}
+                onClick={(event) => onLinkClick(event, "week", todayMonday, todayWeekHref)}
+                className="inline-flex items-center justify-center h-9 px-4 rounded-full border border-border text-sm font-bold text-heading hover:bg-surface-soft transition-colors duration-100"
+              >
+                Today
+              </Link>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-4 flex-wrap">
           <Link
-            href="/coach/book"
-            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-button bg-button-primary-background text-button-primary-text text-sm font-bold transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 active:scale-[0.97]"
+            href={toggleCanceledHref}
+            className="inline-flex items-center gap-2 text-sm font-bold text-heading"
+            aria-pressed={showCanceled}
           >
-            Book lesson
+            <span
+              aria-hidden="true"
+              className={`inline-flex h-6 w-10 items-center rounded-full p-0.5 transition-colors duration-150 ${
+                showCanceled ? "bg-accent" : "bg-border"
+              }`}
+            >
+              <span
+                className={`h-5 w-5 rounded-full bg-surface-raised shadow transition-transform duration-150 ${
+                  showCanceled ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </span>
+            Show canceled
           </Link>
-          <Link
-            href={bulkCancelHref}
-            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-button border border-border text-text-secondary text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-soft active:scale-[0.97]"
-          >
-            Cancel lessons
-          </Link>
+
           <div
-            className="flex rounded-button border border-border overflow-hidden flex-shrink-0"
+            className="inline-flex p-1 rounded-full bg-surface-soft"
             role="group"
             aria-label="Schedule view"
           >
             <Link
-              href={dayToggleHref}
+              href={withCanceled(dayToggleHref)}
               aria-current={optimisticView === "day" ? "page" : undefined}
               onClick={(event) => onLinkClick(event, "day", date, dayToggleHref)}
-              className={`px-4 h-11 inline-flex items-center text-sm font-semibold transition-colors duration-100 ${
+              className={`px-5 h-9 inline-flex items-center rounded-full text-sm font-extrabold transition-colors duration-100 ${
                 optimisticView === "day"
-                  ? "bg-accent text-on-accent"
-                  : "text-text-secondary hover:bg-surface-soft"
+                  ? "bg-section text-text-on-section"
+                  : "text-text-secondary"
               }`}
             >
               Day
             </Link>
             <Link
-              href={weekToggleHref}
+              href={withCanceled(weekToggleHref)}
               aria-current={optimisticView === "week" ? "page" : undefined}
               onClick={(event) => onLinkClick(event, "week", optimisticWeekMonday, weekToggleHref)}
-              className={`px-4 h-11 inline-flex items-center text-sm font-semibold border-l border-border transition-colors duration-100 ${
+              className={`px-5 h-9 inline-flex items-center rounded-full text-sm font-extrabold transition-colors duration-100 ${
                 optimisticView === "week"
-                  ? "bg-accent text-on-accent"
-                  : "text-text-secondary hover:bg-surface-soft"
+                  ? "bg-section text-text-on-section"
+                  : "text-text-secondary"
               }`}
             >
               Week
@@ -150,81 +202,6 @@ export default function CoachScheduleControls({
           </div>
         </div>
       </div>
-
-      {optimisticView === "day" ? (
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href={`?view=day&date=${prevDay}`}
-            aria-label="Previous day"
-            onClick={(event) => onLinkClick(event, "day", prevDay, `?view=day&date=${prevDay}`)}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-button border border-border text-text-secondary hover:bg-surface-soft transition-colors duration-100"
-          >
-            <ChevronLeftIcon />
-          </Link>
-          <Link
-            href={`?view=day&date=${nextDay}`}
-            aria-label="Next day"
-            onClick={(event) => onLinkClick(event, "day", nextDay, `?view=day&date=${nextDay}`)}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-button border border-border text-text-secondary hover:bg-surface-soft transition-colors duration-100"
-          >
-            <ChevronRightIcon />
-          </Link>
-          <span className="font-semibold text-heading text-base">{dayLabel}</span>
-          {optimisticDate !== today && (
-            <Link
-              href={todayDayHref}
-              onClick={(event) => onLinkClick(event, "day", today, todayDayHref)}
-              className="inline-flex items-center justify-center h-11 px-4 rounded-button border border-border text-text-secondary text-sm font-semibold hover:bg-surface-soft transition-colors duration-100"
-            >
-              Today
-            </Link>
-          )}
-          <input
-            type="date"
-            value={optimisticDate}
-            aria-label="Jump to date"
-            onChange={(event) => {
-              const next = event.target.value;
-              if (!next) return;
-              navigate("day", next, `?view=day&date=${next}`);
-            }}
-            className="h-11 px-3 rounded-button border border-border bg-background text-text text-sm focus:outline focus:outline-2 focus:outline-focus-ring"
-          />
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link
-            href={`?view=week&date=${prevWeekMonday}`}
-            aria-label="Previous week"
-            onClick={(event) =>
-              onLinkClick(event, "week", prevWeekMonday, `?view=week&date=${prevWeekMonday}`)
-            }
-            className="inline-flex items-center justify-center w-11 h-11 rounded-button border border-border text-text-secondary hover:bg-surface-soft transition-colors duration-100"
-          >
-            <ChevronLeftIcon />
-          </Link>
-          <Link
-            href={`?view=week&date=${nextWeekMonday}`}
-            aria-label="Next week"
-            onClick={(event) =>
-              onLinkClick(event, "week", nextWeekMonday, `?view=week&date=${nextWeekMonday}`)
-            }
-            className="inline-flex items-center justify-center w-11 h-11 rounded-button border border-border text-text-secondary hover:bg-surface-soft transition-colors duration-100"
-          >
-            <ChevronRightIcon />
-          </Link>
-          <span className="font-semibold text-heading text-base">{weekLabel}</span>
-          {optimisticWeekMonday !== todayMonday && (
-            <Link
-              href={todayWeekHref}
-              onClick={(event) => onLinkClick(event, "week", todayMonday, todayWeekHref)}
-              className="inline-flex items-center justify-center h-11 px-4 rounded-button border border-border text-text-secondary text-sm font-semibold hover:bg-surface-soft transition-colors duration-100"
-            >
-              Today
-            </Link>
-          )}
-        </div>
-      )}
 
       <div
         data-pending={isPending ? "true" : undefined}
@@ -239,14 +216,62 @@ export default function CoachScheduleControls({
   );
 }
 
-// Returns the first LA calendar date in the viewed week that is `today` or
-// later. If the entire week is in the past, falls back to `today` so the
-// bulk-cancel form opens on an editable, non-past default.
-function firstUpcomingOfWeek(weekMonday: string, today: string): string {
-  // Future week → the week's Monday. Current or past week → today. (For a
-  // past week this falls back to today so the form opens on an editable,
-  // non-past date; the form input also enforces min={today}.)
-  return today <= weekMonday ? weekMonday : today;
+function ArrowButton({
+  href,
+  label,
+  direction,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  direction: "left" | "right";
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      onClick={onClick}
+      className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-heading hover:bg-surface-soft transition-colors duration-100"
+    >
+      {direction === "left" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+    </Link>
+  );
+}
+
+function DatePickerInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <input
+      type="date"
+      value={value}
+      aria-label="Jump to date"
+      onChange={(event) => {
+        const next = event.target.value;
+        if (!next) return;
+        onChange(next);
+      }}
+      className="h-10 w-10 cursor-pointer rounded-full border border-border bg-surface-raised text-text accent-accent focus:outline focus:outline-2 focus:outline-focus-ring"
+    />
+  );
+}
+
+function buildToggleCanceledHref(
+  view: "day" | "week",
+  date: string,
+  weekMonday: string,
+  nextValue: boolean,
+): string {
+  const params = new URLSearchParams();
+  params.set("view", view);
+  params.set("date", view === "day" ? date : weekMonday);
+  if (nextValue) params.set("canceled", "1");
+  return `?${params.toString()}`;
 }
 
 function ChevronLeftIcon() {
