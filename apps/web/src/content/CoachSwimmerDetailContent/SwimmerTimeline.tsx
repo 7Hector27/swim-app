@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type {
   CategoriesResponse,
   CoachNoteType,
+  Stroke,
   TimelineItem,
   TimelineResponse,
 } from "@swim-app/shared";
@@ -47,14 +48,53 @@ function formatDate(iso: string): string {
   }).format(new Date(iso));
 }
 
-function buildSkillMap(categories: CategoriesResponse): Map<string, string> {
-  const map = new Map<string, string>();
+// Per-stroke skills share names across the catalog (e.g. "Breath timing"
+// appears in Freestyle, Backstroke, Breaststroke). A flat list of options
+// shows the same label two or three times with no context, so disambiguate
+// any repeated name with the stroke in parentheses. The labels map powers
+// the inline timeline chip too, so an edited entry reads the same there.
+const STROKE_LABELS: Record<Stroke, string> = {
+  free: "Freestyle",
+  back: "Backstroke",
+  breast: "Breaststroke",
+  fly: "Butterfly",
+};
+
+interface SkillOption {
+  id: string;
+  label: string;
+}
+
+interface SkillGroup {
+  categoryId: string;
+  categoryName: string;
+  skills: SkillOption[];
+}
+
+function buildSkillGroups(categories: CategoriesResponse): {
+  labels: Map<string, string>;
+  groups: SkillGroup[];
+} {
+  const nameCounts = new Map<string, number>();
   for (const cat of categories) {
     for (const skill of cat.skills) {
-      map.set(skill.id, skill.name);
+      nameCounts.set(skill.name, (nameCounts.get(skill.name) ?? 0) + 1);
     }
   }
-  return map;
+  const labels = new Map<string, string>();
+  const groups: SkillGroup[] = categories.map((cat) => ({
+    categoryId: cat.id,
+    categoryName: cat.name,
+    skills: cat.skills.map((skill) => {
+      const needsStroke = (nameCounts.get(skill.name) ?? 0) > 1 && skill.stroke !== null;
+      const label = needsStroke
+        ? `${skill.name} (${STROKE_LABELS[skill.stroke as Stroke]})`
+        : skill.name;
+      labels.set(skill.id, label);
+      return { id: skill.id, label };
+    }),
+  }));
+  return { labels, groups };
 }
 
 function matchesFilter(item: TimelineItem, filter: TimelineFilter): boolean {
@@ -92,9 +132,8 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
     if (state.status === "success") onSuccess();
   }, [state.status, onSuccess]);
 
-  const allSkills = categories.flatMap((cat) =>
-    cat.skills.map((skill) => ({ id: skill.id, name: skill.name })),
-  );
+  const { groups: skillGroups } = buildSkillGroups(categories);
+  const hasAnySkills = skillGroups.some((group) => group.skills.length > 0);
   const currentSkillId = item.tiedTo?.skillId ?? "";
 
   return (
@@ -111,7 +150,7 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
           ))}
         </select>
 
-        {allSkills.length > 0 && (
+        {hasAnySkills && (
           <select
             name="skillId"
             defaultValue={currentSkillId}
@@ -120,8 +159,12 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
             aria-label="Tie to skill (optional)"
           >
             <option value="">No skill</option>
-            {allSkills.map((skill) => (
-              <option key={skill.id} value={skill.id}>{skill.name}</option>
+            {skillGroups.map((group) => (
+              <optgroup key={group.categoryId} label={group.categoryName}>
+                {group.skills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>{skill.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         )}
@@ -221,15 +264,19 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
   const [editingId, setEditingId] = useState<string | null>(null);
   const onMutated = useRef(() => { router.refresh(); });
 
-  const skillMap = buildSkillMap(categories);
+  const { labels: skillMap, groups: skillGroups } = buildSkillGroups(categories);
 
-  const skillsInTimeline = Array.from(
-    new Map(
-      items
-        .filter((item) => item.tiedTo?.skillId !== undefined)
-        .map((item) => [item.tiedTo!.skillId!, skillMap.get(item.tiedTo!.skillId!) ?? item.tiedTo!.skillId!]),
-    ).entries(),
+  const skillIdsInTimeline = new Set(
+    items
+      .map((item) => item.tiedTo?.skillId)
+      .filter((skillId): skillId is string => skillId !== undefined),
   );
+  const skillGroupsInTimeline = skillGroups
+    .map((group) => ({
+      ...group,
+      skills: group.skills.filter((skill) => skillIdsInTimeline.has(skill.id)),
+    }))
+    .filter((group) => group.skills.length > 0);
 
   const filtered = items.filter((item) => {
     if (!matchesFilter(item, activeFilter)) return false;
@@ -264,7 +311,7 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
         </div>
       )}
 
-      {showFilters && skillsInTimeline.length > 0 && (
+      {showFilters && skillGroupsInTimeline.length > 0 && (
         <select
           value={skillFilter}
           onChange={(event) => setSkillFilter(event.target.value)}
@@ -272,8 +319,12 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
           aria-label="Filter by skill"
         >
           <option value="all">All skills</option>
-          {skillsInTimeline.map(([skillId, skillName]) => (
-            <option key={skillId} value={skillId}>{skillName}</option>
+          {skillGroupsInTimeline.map((group) => (
+            <optgroup key={group.categoryId} label={group.categoryName}>
+              {group.skills.map((skill) => (
+                <option key={skill.id} value={skill.id}>{skill.label}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
       )}
