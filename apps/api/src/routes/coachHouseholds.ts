@@ -217,9 +217,11 @@ coachHouseholdsRouter.get(
               memberRows: [],
               swimmerCountRows: [],
               swimmerSampleRows: [],
-              lastEntryTypeRows: [] as unknown as Array<{
-                household_id: string;
-                entry_type: string;
+              lastEntryTypeRows: [] as Array<{
+                householdId: string | null;
+                entryType: BalanceEntryType;
+                createdAt: Date;
+                id: string;
               }>,
             };
           }
@@ -271,9 +273,11 @@ coachHouseholdsRouter.get(
               memberRows: [],
               swimmerCountRows: [],
               swimmerSampleRows: [],
-              lastEntryTypeRows: [] as unknown as Array<{
-                household_id: string;
-                entry_type: string;
+              lastEntryTypeRows: [] as Array<{
+                householdId: string | null;
+                entryType: BalanceEntryType;
+                createdAt: Date;
+                id: string;
               }>,
             };
           }
@@ -324,22 +328,25 @@ coachHouseholdsRouter.get(
                 ),
               // Newest ledger entry per household → entry type, so the
               // list can label last activity ("Lesson booked", "Funds
-              // added", …) without a per-row subquery. Postgres
-              // DISTINCT ON picks the first row per partition ordered
-              // by (createdAt DESC, id DESC).
-              tx.execute<{
-                household_id: string;
-                entry_type: string;
-              }>(sql`
-                SELECT DISTINCT ON (household_id)
-                       household_id, entry_type
-                  FROM household_balance_ledger
-                 WHERE household_id IN ${inArray(
-                   householdBalanceLedger.householdId,
-                   pageIds,
-                 )}
-                 ORDER BY household_id, created_at DESC, id DESC
-              `),
+              // added", …) without a per-row subquery. The query pulls
+              // every ledger row for the page's households, ordered
+              // newest-first; the first row per household wins and the
+              // rest are dropped in JS below. Over a 20-row page this
+              // still visits a small index range, and avoids a raw
+              // DISTINCT ON template.
+              tx
+                .select({
+                  householdId: householdBalanceLedger.householdId,
+                  entryType: householdBalanceLedger.entryType,
+                  createdAt: householdBalanceLedger.createdAt,
+                  id: householdBalanceLedger.id,
+                })
+                .from(householdBalanceLedger)
+                .where(inArray(householdBalanceLedger.householdId, pageIds))
+                .orderBy(
+                  desc(householdBalanceLedger.createdAt),
+                  desc(householdBalanceLedger.id),
+                ),
             ]);
 
           return {
@@ -356,11 +363,16 @@ coachHouseholdsRouter.get(
       );
 
     const membersByHousehold = new Map<string, string[]>();
+    const memberCountByHousehold = new Map<string, number>();
     const ownerByHousehold = new Map<string, string>();
     for (const row of memberRows) {
       const list = membersByHousehold.get(row.householdId) ?? [];
       if (row.fullName) list.push(row.fullName);
       membersByHousehold.set(row.householdId, list);
+      memberCountByHousehold.set(
+        row.householdId,
+        (memberCountByHousehold.get(row.householdId) ?? 0) + 1,
+      );
       if (row.role === "owner" && row.fullName) {
         ownerByHousehold.set(row.householdId, row.fullName);
       }
@@ -387,13 +399,16 @@ coachHouseholdsRouter.get(
     }
     const lastEntryByHousehold = new Map<string, BalanceEntryType>();
     const entryTypeSet = new Set<string>(BalanceEntryTypeSchema.options);
-    const lastEntryRaw = lastEntryTypeRows as unknown as Array<{
-      household_id: string;
-      entry_type: string;
-    }>;
-    for (const row of lastEntryRaw) {
-      if (entryTypeSet.has(row.entry_type)) {
-        lastEntryByHousehold.set(row.household_id, row.entry_type as BalanceEntryType);
+    // Rows are ordered newest-first across the whole page set. First
+    // row seen per householdId is that household's latest activity.
+    for (const row of lastEntryTypeRows) {
+      if (row.householdId === null) continue;
+      if (lastEntryByHousehold.has(row.householdId)) continue;
+      if (entryTypeSet.has(row.entryType)) {
+        lastEntryByHousehold.set(
+          row.householdId,
+          row.entryType as BalanceEntryType,
+        );
       }
     }
 
@@ -416,7 +431,9 @@ coachHouseholdsRouter.get(
         lastActivityType: lastEntryByHousehold.get(row.id) ?? null,
       };
     });
-    const items = allItems.filter((item) => item.memberFullNames.length > 0);
+    const items = allItems.filter(
+      (item) => (memberCountByHousehold.get(item.householdId) ?? 0) > 0,
+    );
 
     const response: CoachHouseholdBalanceListResponse = {
       items,

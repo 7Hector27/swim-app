@@ -234,6 +234,14 @@ describe("GET /coach/households/:id/balance/history", () => {
 // ownerPhone on the per-id summary response, and empty-member filter.
 describe("GET /coach/households/balances — ownerFullName, swimmer chips, activity type", () => {
   it("returns owner full name, active-swimmer first names, and newest ledger entry type per row", async () => {
+    // Test users are created via the admin API without full_name
+    // metadata, so profiles.full_name defaults to null. Seed it here
+    // so ownerFullName is non-null; cleanup in afterAll removes the
+    // profile row entirely so no need to clear.
+    await adminDb()
+      .update(profiles)
+      .set({ fullName: "Owner A" })
+      .where(eq(profiles.id, familyA.userId));
     // Seed two swimmers on familyA so the chips array is populated.
     // These reference the test user's household; cleanup drops them
     // via the household's cascade in afterAll (owner.cleanup / the
@@ -306,30 +314,28 @@ describe("GET /coach/households/balances — ownerFullName, swimmer chips, activ
 
 describe("GET /coach/households/:id/summary — owner contact fields", () => {
   it("returns the owner's email and phone alongside the summary row", async () => {
-    // familyA's beforeAll user is the owner — its createTestUser helper
-    // writes profiles.email on insert, so the summary endpoint should
-    // echo that back (and null phone unless explicitly seeded).
+    // The test-user helper creates auth users via the admin API and
+    // doesn't populate profiles.full_name (the handle_new_user trigger
+    // only sets it when raw_user_meta_data carries one). Seed a name +
+    // phone so we have something to assert against; restored after.
     await adminDb()
       .update(profiles)
-      .set({ phone: "(949) 555-0101" })
+      .set({ fullName: "Test Owner", phone: "(949) 555-0101" })
       .where(eq(profiles.id, familyA.userId));
     try {
       const res = await request(app)
         .get(`/coach/households/${familyA.householdId}/summary`)
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(res.status).toBe(200);
-      expect(res.body.ownerFullName).not.toBeNull();
+      expect(res.body.ownerFullName).toBe("Test Owner");
       // email comes from the test-user helper (createTestUser writes a
       // profiles.email mirror from auth.users via the trigger).
       expect(typeof res.body.ownerEmail).toBe("string");
       expect(res.body.ownerPhone).toBe("(949) 555-0101");
-      // Owner-role lookup must prefer role=owner, not just the first
-      // household_members row — confirm by removing the phone and
-      // re-reading.
     } finally {
       await adminDb()
         .update(profiles)
-        .set({ phone: null })
+        .set({ fullName: null, phone: null })
         .where(eq(profiles.id, familyA.userId));
     }
   });
