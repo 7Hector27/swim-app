@@ -37,6 +37,7 @@ import {
 import {
   approximatePrivateHours,
   balanceDisplayType,
+  BalanceEntryTypeSchema,
   BalanceHistoryQuerySchema,
   CashOutBreakdownSchema,
   CashOutResponseSchema,
@@ -67,6 +68,7 @@ import {
   type IdParams,
   type NeedsManualRefundJob,
   type NeedsManualRefundListResponse,
+  type BalanceEntryType,
 } from "@swim-app/shared";
 
 import { db } from "../db/client";
@@ -181,8 +183,15 @@ coachHouseholdsRouter.get(
             ),
           );
 
-    const { totalCount, lowBalanceCount, pagedRows, memberRows, swimmerCountRows } =
-      await db.transaction(
+    const {
+      totalCount,
+      lowBalanceCount,
+      pagedRows,
+      memberRows,
+      swimmerCountRows,
+      swimmerSampleRows,
+      lastEntryTypeRows,
+    } = await db.transaction(
         async (tx) => {
           const whereCondition = searchFilter;
           const base = buildRosterQuery(tx, whereCondition).as("roster");
@@ -207,6 +216,11 @@ coachHouseholdsRouter.get(
               pagedRows: [],
               memberRows: [],
               swimmerCountRows: [],
+              swimmerSampleRows: [],
+              lastEntryTypeRows: [] as unknown as Array<{
+                household_id: string;
+                entry_type: string;
+              }>,
             };
           }
 
@@ -256,33 +270,77 @@ coachHouseholdsRouter.get(
               pagedRows: [],
               memberRows: [],
               swimmerCountRows: [],
+              swimmerSampleRows: [],
+              lastEntryTypeRows: [] as unknown as Array<{
+                household_id: string;
+                entry_type: string;
+              }>,
             };
           }
 
           const pageIds = pagedRowsRaw.map((row) => row.id);
-          const [memberRows, swimmerCountRows] = await Promise.all([
-            tx
-              .select({
-                householdId: householdMembers.householdId,
-                fullName: profiles.fullName,
-              })
-              .from(householdMembers)
-              .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
-              .where(inArray(householdMembers.householdId, pageIds)),
-            tx
-              .select({
-                householdId: swimmers.householdId,
-                count: sql<string>`COUNT(*)`,
-              })
-              .from(swimmers)
-              .where(
-                and(
-                  inArray(swimmers.householdId, pageIds),
-                  sql`${swimmers.archivedAt} IS NULL`,
+          const [memberRows, swimmerCountRows, swimmerSampleRows, lastEntryTypeRows] =
+            await Promise.all([
+              tx
+                .select({
+                  householdId: householdMembers.householdId,
+                  fullName: profiles.fullName,
+                  role: householdMembers.role,
+                })
+                .from(householdMembers)
+                .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+                .where(inArray(householdMembers.householdId, pageIds)),
+              tx
+                .select({
+                  householdId: swimmers.householdId,
+                  count: sql<string>`COUNT(*)`,
+                })
+                .from(swimmers)
+                .where(
+                  and(
+                    inArray(swimmers.householdId, pageIds),
+                    sql`${swimmers.archivedAt} IS NULL`,
+                  ),
+                )
+                .groupBy(swimmers.householdId),
+              // First four active swimmer first-names per household for
+              // the chip row. ROW_NUMBER keeps the sample stable per
+              // household without a per-row subquery.
+              tx
+                .select({
+                  householdId: swimmers.householdId,
+                  id: swimmers.id,
+                  firstName: swimmers.firstName,
+                  rn: sql<string>`ROW_NUMBER() OVER (PARTITION BY ${swimmers.householdId} ORDER BY ${swimmers.firstName}, ${swimmers.id})`.as(
+                    "rn",
+                  ),
+                })
+                .from(swimmers)
+                .where(
+                  and(
+                    inArray(swimmers.householdId, pageIds),
+                    sql`${swimmers.archivedAt} IS NULL`,
+                  ),
                 ),
-              )
-              .groupBy(swimmers.householdId),
-          ]);
+              // Newest ledger entry per household → entry type, so the
+              // list can label last activity ("Lesson booked", "Funds
+              // added", …) without a per-row subquery. Postgres
+              // DISTINCT ON picks the first row per partition ordered
+              // by (createdAt DESC, id DESC).
+              tx.execute<{
+                household_id: string;
+                entry_type: string;
+              }>(sql`
+                SELECT DISTINCT ON (household_id)
+                       household_id, entry_type
+                  FROM household_balance_ledger
+                 WHERE household_id IN ${inArray(
+                   householdBalanceLedger.householdId,
+                   pageIds,
+                 )}
+                 ORDER BY household_id, created_at DESC, id DESC
+              `),
+            ]);
 
           return {
             totalCount,
@@ -290,16 +348,22 @@ coachHouseholdsRouter.get(
             pagedRows: pagedRowsRaw,
             memberRows,
             swimmerCountRows,
+            swimmerSampleRows,
+            lastEntryTypeRows,
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
 
     const membersByHousehold = new Map<string, string[]>();
+    const ownerByHousehold = new Map<string, string>();
     for (const row of memberRows) {
       const list = membersByHousehold.get(row.householdId) ?? [];
       if (row.fullName) list.push(row.fullName);
       membersByHousehold.set(row.householdId, list);
+      if (row.role === "owner" && row.fullName) {
+        ownerByHousehold.set(row.householdId, row.fullName);
+      }
     }
     const countsByHousehold = new Map<string, number>();
     for (const row of swimmerCountRows) {
@@ -309,18 +373,50 @@ coachHouseholdsRouter.get(
       if (row.householdId === null) continue;
       countsByHousehold.set(row.householdId, Number(row.count));
     }
+    // First four active swimmers per household — matches the schema cap.
+    const swimmersByHousehold = new Map<
+      string,
+      CoachHouseholdBalanceSummary["activeSwimmers"]
+    >();
+    for (const row of swimmerSampleRows) {
+      if (row.householdId === null) continue;
+      if (Number(row.rn) > 4) continue;
+      const list = swimmersByHousehold.get(row.householdId) ?? [];
+      list.push({ id: row.id, firstName: row.firstName });
+      swimmersByHousehold.set(row.householdId, list);
+    }
+    const lastEntryByHousehold = new Map<string, BalanceEntryType>();
+    const entryTypeSet = new Set<string>(BalanceEntryTypeSchema.options);
+    const lastEntryRaw = lastEntryTypeRows as unknown as Array<{
+      household_id: string;
+      entry_type: string;
+    }>;
+    for (const row of lastEntryRaw) {
+      if (entryTypeSet.has(row.entry_type)) {
+        lastEntryByHousehold.set(row.household_id, row.entry_type as BalanceEntryType);
+      }
+    }
 
-    const items: CoachHouseholdBalanceSummary[] = pagedRows.map((row) => {
+    // Hide empty-member households from the list. These are leftover
+    // household rows whose last owner profile was scrubbed by the
+    // ADR 034 "leave" deletion flow — the row survives for FK integrity
+    // on audit log and ledger, but there's no person to show. See
+    // docs/accounts.md.
+    const allItems: CoachHouseholdBalanceSummary[] = pagedRows.map((row) => {
       const lastActivityAt = row.lastAt ? new Date(row.lastAt).toISOString() : null;
       return {
         householdId: row.id,
         householdName: row.name,
         memberFullNames: membersByHousehold.get(row.id) ?? [],
+        ownerFullName: ownerByHousehold.get(row.id) ?? null,
         activeSwimmerCount: countsByHousehold.get(row.id) ?? 0,
+        activeSwimmers: swimmersByHousehold.get(row.id) ?? [],
         balanceCents: Number(row.balanceCents),
         lastActivityAt,
+        lastActivityType: lastEntryByHousehold.get(row.id) ?? null,
       };
     });
+    const items = allItems.filter((item) => item.memberFullNames.length > 0);
 
     const response: CoachHouseholdBalanceListResponse = {
       items,
@@ -345,70 +441,129 @@ coachHouseholdsRouter.get(
   validate({ params: IdParamsSchema }),
   asyncHandler(async (req, res) => {
     const { id } = req.params as unknown as IdParams;
-    const { householdRow, memberRows, swimmerCountRows, balanceSumRow, lastActivityRow } =
-      await db.transaction(
-        async (tx) => {
-          const householdRows = await tx
-            .select({ id: households.id, name: households.name })
-            .from(households)
-            .where(eq(households.id, id))
-            .limit(1);
-          const householdRow = householdRows[0] ?? null;
-          if (!householdRow) {
-            return {
-              householdRow: null,
-              memberRows: [],
-              swimmerCountRows: [],
-              balanceSumRow: null,
-              lastActivityRow: null,
-            };
-          }
-          const [memberRows, swimmerCountRows, balanceSumRows, lastActivityRows] =
-            await Promise.all([
-              tx
-                .select({
-                  householdId: householdMembers.householdId,
-                  fullName: profiles.fullName,
-                })
-                .from(householdMembers)
-                .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
-                .where(eq(householdMembers.householdId, id)),
-              tx
-                .select({
-                  householdId: swimmers.householdId,
-                  count: sql<string>`COUNT(*)`,
-                })
-                .from(swimmers)
-                .where(
-                  and(
-                    eq(swimmers.householdId, id),
-                    sql`${swimmers.archivedAt} IS NULL`,
-                  ),
-                )
-                .groupBy(swimmers.householdId),
-              tx
-                .select({
-                  sum: sql<string>`COALESCE(SUM(${householdBalanceLedger.amountCents}), 0)`,
-                })
-                .from(householdBalanceLedger)
-                .where(eq(householdBalanceLedger.householdId, id)),
-              tx
-                .select({
-                  lastAt: sql<string | null>`MAX(${householdBalanceLedger.createdAt})::text`,
-                })
-                .from(householdBalanceLedger)
-                .where(eq(householdBalanceLedger.householdId, id)),
-            ]);
+    const {
+      householdRow,
+      memberRows,
+      swimmerCountRows,
+      swimmerSampleRows,
+      balanceSumRow,
+      lastActivityRow,
+      lastEntryTypeRow,
+    } = await db.transaction(
+      async (tx) => {
+        const householdRows = await tx
+          .select({ id: households.id, name: households.name })
+          .from(households)
+          .where(eq(households.id, id))
+          .limit(1);
+        const householdRow = householdRows[0] ?? null;
+        if (!householdRow) {
           return {
-            householdRow,
-            memberRows,
-            swimmerCountRows,
-            balanceSumRow: balanceSumRows[0] ?? null,
-            lastActivityRow: lastActivityRows[0] ?? null,
+            householdRow: null,
+            memberRows: [] as Array<{
+              householdId: string;
+              fullName: string | null;
+              email: string | null;
+              phone: string | null;
+              role: "owner" | "manager" | "viewer";
+            }>,
+            swimmerCountRows: [] as Array<{
+              householdId: string | null;
+              count: string;
+            }>,
+            swimmerSampleRows: [] as Array<{
+              householdId: string | null;
+              id: string;
+              firstName: string;
+            }>,
+            balanceSumRow: null as { sum: string } | null,
+            lastActivityRow: null as { lastAt: string | null } | null,
+            lastEntryTypeRow: null as { entryType: BalanceEntryType } | null,
           };
-        },
-        { isolationLevel: "repeatable read", accessMode: "read only" },
-      );
+        }
+        const [
+          memberRows,
+          swimmerCountRows,
+          swimmerSampleRows,
+          balanceSumRows,
+          lastActivityRows,
+          lastEntryTypeRows,
+        ] = await Promise.all([
+          tx
+            .select({
+              householdId: householdMembers.householdId,
+              fullName: profiles.fullName,
+              email: profiles.email,
+              phone: profiles.phone,
+              role: householdMembers.role,
+            })
+            .from(householdMembers)
+            .innerJoin(profiles, eq(profiles.id, householdMembers.profileId))
+            .where(eq(householdMembers.householdId, id)),
+          tx
+            .select({
+              householdId: swimmers.householdId,
+              count: sql<string>`COUNT(*)`,
+            })
+            .from(swimmers)
+            .where(
+              and(
+                eq(swimmers.householdId, id),
+                sql`${swimmers.archivedAt} IS NULL`,
+              ),
+            )
+            .groupBy(swimmers.householdId),
+          tx
+            .select({
+              householdId: swimmers.householdId,
+              id: swimmers.id,
+              firstName: swimmers.firstName,
+            })
+            .from(swimmers)
+            .where(
+              and(
+                eq(swimmers.householdId, id),
+                sql`${swimmers.archivedAt} IS NULL`,
+              ),
+            )
+            .orderBy(asc(swimmers.firstName), asc(swimmers.id))
+            .limit(4),
+          tx
+            .select({
+              sum: sql<string>`COALESCE(SUM(${householdBalanceLedger.amountCents}), 0)`,
+            })
+            .from(householdBalanceLedger)
+            .where(eq(householdBalanceLedger.householdId, id)),
+          tx
+            .select({
+              lastAt: sql<string | null>`MAX(${householdBalanceLedger.createdAt})::text`,
+            })
+            .from(householdBalanceLedger)
+            .where(eq(householdBalanceLedger.householdId, id)),
+          tx
+            .select({ entryType: householdBalanceLedger.entryType })
+            .from(householdBalanceLedger)
+            .where(eq(householdBalanceLedger.householdId, id))
+            .orderBy(
+              desc(householdBalanceLedger.createdAt),
+              desc(householdBalanceLedger.id),
+            )
+            .limit(1),
+        ]);
+        return {
+          householdRow,
+          memberRows,
+          swimmerCountRows,
+          swimmerSampleRows,
+          balanceSumRow: balanceSumRows[0] ?? null,
+          lastActivityRow: lastActivityRows[0] ?? null,
+          lastEntryTypeRow: (lastEntryTypeRows[0] ?? null) as
+            | { entryType: BalanceEntryType }
+            | null,
+        };
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 
     if (householdRow === null) {
       res.status(404).json({ error: "household_not_found" });
@@ -418,7 +573,13 @@ coachHouseholdsRouter.get(
     const memberFullNames = memberRows
       .map((row) => row.fullName)
       .filter((name): name is string => typeof name === "string" && name.length > 0);
+    const ownerRow = memberRows.find((row) => row.role === "owner") ?? null;
     const activeSwimmerCount = Number(swimmerCountRows[0]?.count ?? 0);
+    const activeSwimmers = swimmerSampleRows
+      .filter((row): row is { householdId: string; id: string; firstName: string } =>
+        row.householdId !== null,
+      )
+      .map((row) => ({ id: row.id, firstName: row.firstName }));
     const balanceCents = Number(balanceSumRow?.sum ?? 0);
     const lastActivityAt = lastActivityRow?.lastAt
       ? new Date(lastActivityRow.lastAt).toISOString()
@@ -428,9 +589,14 @@ coachHouseholdsRouter.get(
       householdId: householdRow.id,
       householdName: householdRow.name,
       memberFullNames,
+      ownerFullName: ownerRow?.fullName ?? null,
+      ownerEmail: ownerRow?.email ?? null,
+      ownerPhone: ownerRow?.phone ?? null,
       activeSwimmerCount,
+      activeSwimmers,
       balanceCents,
       lastActivityAt,
+      lastActivityType: lastEntryTypeRow?.entryType ?? null,
     };
     res.json(response);
   }),

@@ -13,7 +13,13 @@ import {
   seedHouseholdBalanceForTest,
   type TestUser,
 } from "./helpers";
-import { households, householdBalanceLedger, profiles } from "../../db/schema";
+import {
+  households,
+  householdBalanceLedger,
+  householdMembers,
+  profiles,
+  swimmers,
+} from "../../db/schema";
 
 const app = createApp(pino({ level: "silent" }));
 
@@ -222,3 +228,121 @@ describe("GET /coach/households/:id/balance/history", () => {
     expect(page2.body.nextCursor).toBeNull();
   });
 });
+
+// Families lane extensions (feat/coach-families): ownerFullName +
+// activeSwimmers + lastActivityType on the list response, ownerEmail +
+// ownerPhone on the per-id summary response, and empty-member filter.
+describe("GET /coach/households/balances — ownerFullName, swimmer chips, activity type", () => {
+  it("returns owner full name, active-swimmer first names, and newest ledger entry type per row", async () => {
+    // Seed two swimmers on familyA so the chips array is populated.
+    // These reference the test user's household; cleanup drops them
+    // via the household's cascade in afterAll (owner.cleanup / the
+    // test-user helper removes the household row).
+    await adminDb()
+      .insert(swimmers)
+      .values([
+        {
+          householdId: familyA.householdId,
+          firstName: "Aria",
+          lastName: "Z",
+          birthDate: "2015-01-01",
+          sex: "female",
+          isPublic: false,
+        },
+        {
+          householdId: familyA.householdId,
+          firstName: "Brooks",
+          lastName: "Z",
+          birthDate: "2017-02-02",
+          sex: "male",
+          isPublic: false,
+        },
+      ]);
+
+    const res = await request(app)
+      .get(
+        `/coach/households/balances?search=${encodeURIComponent(UNIQUE_SUITE_TOKEN)}`,
+      )
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(res.status).toBe(200);
+    const rowA = (res.body.items as Array<{
+      householdId: string;
+      ownerFullName: string | null;
+      activeSwimmers: Array<{ id: string; firstName: string }>;
+      lastActivityType: string | null;
+    }>).find((row) => row.householdId === familyA.householdId);
+    expect(rowA).toBeDefined();
+    expect(rowA!.ownerFullName).not.toBeNull();
+    // The adjustment made in beforeAll produced a coach_adjustment row.
+    expect(rowA!.lastActivityType).toBe("coach_adjustment");
+    const names = rowA!.activeSwimmers.map((swimmer) => swimmer.firstName).sort();
+    expect(names).toEqual(["Aria", "Brooks"]);
+  });
+
+  it("hides zero-member households from the list", async () => {
+    // Create an orphaned household row: no household_members link.
+    // Mimics the leftover state the ADR 034 leave path can produce.
+    const [orphan] = await adminDb()
+      .insert(households)
+      .values({ name: `${UNIQUE_SUITE_TOKEN}-orphan` })
+      .returning({ id: households.id });
+    const orphanId = orphan!.id;
+    try {
+      const res = await request(app)
+        .get(
+          `/coach/households/balances?search=${encodeURIComponent(UNIQUE_SUITE_TOKEN)}`,
+        )
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(res.status).toBe(200);
+      const ids = (res.body.items as Array<{ householdId: string }>).map(
+        (row) => row.householdId,
+      );
+      expect(ids).not.toContain(orphanId);
+    } finally {
+      await adminDb().delete(households).where(eq(households.id, orphanId));
+    }
+  });
+});
+
+describe("GET /coach/households/:id/summary — owner contact fields", () => {
+  it("returns the owner's email and phone alongside the summary row", async () => {
+    // familyA's beforeAll user is the owner — its createTestUser helper
+    // writes profiles.email on insert, so the summary endpoint should
+    // echo that back (and null phone unless explicitly seeded).
+    await adminDb()
+      .update(profiles)
+      .set({ phone: "(949) 555-0101" })
+      .where(eq(profiles.id, familyA.userId));
+    try {
+      const res = await request(app)
+        .get(`/coach/households/${familyA.householdId}/summary`)
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.ownerFullName).not.toBeNull();
+      // email comes from the test-user helper (createTestUser writes a
+      // profiles.email mirror from auth.users via the trigger).
+      expect(typeof res.body.ownerEmail).toBe("string");
+      expect(res.body.ownerPhone).toBe("(949) 555-0101");
+      // Owner-role lookup must prefer role=owner, not just the first
+      // household_members row — confirm by removing the phone and
+      // re-reading.
+    } finally {
+      await adminDb()
+        .update(profiles)
+        .set({ phone: null })
+        .where(eq(profiles.id, familyA.userId));
+    }
+  });
+
+  it("returns 403 to a non-coach parent caller", async () => {
+    const res = await request(app)
+      .get(`/coach/households/${familyA.householdId}/summary`)
+      .set("Authorization", `Bearer ${familyA.accessToken}`);
+    expect(res.status).toBe(403);
+  });
+});
+
+// Reference the member table import so TS doesn't drop it when the
+// above two blocks don't touch it directly. The orphan test creates a
+// household with no householdMembers row.
+void householdMembers;
