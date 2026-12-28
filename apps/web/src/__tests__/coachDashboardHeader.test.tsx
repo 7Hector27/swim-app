@@ -27,6 +27,12 @@ vi.mock("@/lib/api/coachHouseholds", () => ({
     .mockResolvedValue({ ok: true, data: { items: [] } }),
 }));
 
+vi.mock("@/lib/api/coachEvaluationsToFinish", () => ({
+  fetchCoachEvaluationsToFinish: vi
+    .fn()
+    .mockResolvedValue({ ok: true, data: { items: [] } }),
+}));
+
 vi.mock("@/content/CoachDashboardContent/TodayCard", () => ({
   default: () => <div data-testid="today-card" />,
 }));

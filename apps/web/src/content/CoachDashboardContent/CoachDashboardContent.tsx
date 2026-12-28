@@ -2,6 +2,7 @@ import type { CoachScheduleLessonItem } from "@swim-app/shared";
 import { todayLA } from "@swim-app/shared";
 
 import CoachPageHeader from "@/components/CoachPageHeader";
+import { fetchCoachEvaluationsToFinish } from "@/lib/api/coachEvaluationsToFinish";
 import { fetchCoachPendingHomePools } from "@/lib/api/coachHouseholds";
 import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
 import {
@@ -63,12 +64,14 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
     pendingPoolsResult,
     weekScheduleResult,
     swimmersResult,
+    evaluationsToFinishResult,
   ] = await Promise.all([
     coachGetPendingLessons(accessToken),
     fetchCoachSchedule(accessToken, today),
     fetchCoachPendingHomePools(accessToken),
     fetchCoachWeekSchedule(accessToken, weekStart),
     fetchCoachSwimmers(accessToken),
+    fetchCoachEvaluationsToFinish(accessToken),
   ]);
 
   const pendingLessons = pendingLessonsResult.ok ? pendingLessonsResult.data : [];
@@ -89,6 +92,12 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
   const swimmersSection = swimmersResult.ok
     ? { ok: true as const, data: swimmersResult.data }
     : { ok: false as const };
+  const evaluationsToFinish = evaluationsToFinishResult.ok
+    ? evaluationsToFinishResult.data.items
+    : [];
+  const evaluationsToFinishSection = evaluationsToFinishResult.ok
+    ? { ok: true as const, data: evaluationsToFinishResult.data.items }
+    : { ok: false as const };
 
   // "Requested by the <family> household" line. We don't have the
   // parent's display name on /coach/lessons responses, so we fall back
@@ -101,9 +110,11 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
   }
 
   // Count of items the coach has to touch. Pending bookings +
-  // pool-approval requests. Evaluations are deferred (per dashboard rework
-  // plan) so nothing from that bucket counts here yet.
-  const waitingCount = pendingLessons.length + pendingPools.length;
+  // pool-approval requests + evaluations still owed. Keep in sync with
+  // WaitingOnYouCard's total pill — both come from the same three
+  // sections.
+  const waitingCount =
+    pendingLessons.length + pendingPools.length + evaluationsToFinish.length;
   const todaysLessonCount = scheduleItems.filter((item) => item.type === "lesson").length;
 
   // "Next lesson" = next approved lesson starting at or after now in the
@@ -204,9 +215,11 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
               <WaitingOnYouCard
                 initialBookings={pendingLessons}
                 initialPools={pendingPools}
+                initialEvaluations={evaluationsToFinish}
                 householdNames={householdNames}
                 bookingsResult={pendingLessonsSection}
                 poolsResult={pendingPoolsSection}
+                evaluationsResult={evaluationsToFinishSection}
                 nowIso={now.toISOString()}
               />
               <TodayCard

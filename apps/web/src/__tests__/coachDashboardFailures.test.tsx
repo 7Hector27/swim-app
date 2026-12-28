@@ -21,12 +21,14 @@ const {
   mockFetchCoachWeekSchedule,
   mockCoachGetPendingLessons,
   mockFetchCoachPendingHomePools,
+  mockFetchCoachEvaluationsToFinish,
 } = vi.hoisted(() => ({
   mockFetchCoachSwimmers: vi.fn(),
   mockFetchCoachSchedule: vi.fn(),
   mockFetchCoachWeekSchedule: vi.fn(),
   mockCoachGetPendingLessons: vi.fn(),
   mockFetchCoachPendingHomePools: vi.fn(),
+  mockFetchCoachEvaluationsToFinish: vi.fn(),
 }));
 
 vi.mock("@/lib/api/lessons", () => ({
@@ -39,6 +41,9 @@ vi.mock("@/lib/api/coachSwimmers", () => ({
 }));
 vi.mock("@/lib/api/coachHouseholds", () => ({
   fetchCoachPendingHomePools: mockFetchCoachPendingHomePools,
+}));
+vi.mock("@/lib/api/coachEvaluationsToFinish", () => ({
+  fetchCoachEvaluationsToFinish: mockFetchCoachEvaluationsToFinish,
 }));
 
 vi.mock("@/content/CoachDashboardContent/NextLessonCard", () => ({
@@ -53,6 +58,7 @@ beforeEach(() => {
   mockFetchCoachWeekSchedule.mockReset();
   mockCoachGetPendingLessons.mockReset();
   mockFetchCoachPendingHomePools.mockReset();
+  mockFetchCoachEvaluationsToFinish.mockReset();
 
   // Healthy defaults; individual tests override via mockResolvedValueOnce.
   mockFetchCoachSwimmers.mockResolvedValue({ ok: true, data: [] });
@@ -60,6 +66,7 @@ beforeEach(() => {
   mockFetchCoachWeekSchedule.mockResolvedValue({ ok: true, data: { days: [] } });
   mockCoachGetPendingLessons.mockResolvedValue({ ok: true, data: [] });
   mockFetchCoachPendingHomePools.mockResolvedValue({ ok: true, data: { items: [] } });
+  mockFetchCoachEvaluationsToFinish.mockResolvedValue({ ok: true, data: { items: [] } });
 });
 
 async function renderDashboard() {

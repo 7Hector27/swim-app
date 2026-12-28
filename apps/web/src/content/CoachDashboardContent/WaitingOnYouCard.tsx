@@ -10,7 +10,11 @@ import {
   useState,
   useTransition,
 } from "react";
-import type { CoachPendingHomePool, LessonResponse } from "@swim-app/shared";
+import type {
+  CoachPendingHomePool,
+  EvaluationToFinish,
+  LessonResponse,
+} from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
 import {
@@ -22,14 +26,17 @@ import {
   approvePoolRequestAction,
   rejectPoolRequestAction,
 } from "./poolRequestsActions";
-import { formatBookingWhen, timeAgo } from "./helpers";
+import { skipEvalAction, undoSkipEvalAction } from "./skipEvalActions";
+import { formatLessonMeta, formatBookingWhen, timeAgo } from "./helpers";
 
 type BookingResult = { ok: true; data: LessonResponse[] } | { ok: false };
 type PoolResult = { ok: true; data: CoachPendingHomePool[] } | { ok: false };
+type EvalResult = { ok: true; data: EvaluationToFinish[] } | { ok: false };
 
 interface Props {
   initialBookings: LessonResponse[];
   initialPools: CoachPendingHomePool[];
+  initialEvaluations: EvaluationToFinish[];
   // Booking-request rows need a "household" (parent) display name for
   // the Requested-by line; the coach API ships pending lessons with
   // swimmer last-initial labels only, so the server maps batchId /
@@ -38,10 +45,16 @@ interface Props {
   householdNames: Record<string, string>;
   bookingsResult: BookingResult;
   poolsResult: PoolResult;
+  evaluationsResult: EvalResult;
   // Server-provided "now" so time-ago labels stay stable between the
   // server render and the first client render.
   nowIso: string;
 }
+
+// Toast lifetime for the Skip-with-undo affordance. Plenty of time to
+// read the message and catch a misclick without parking the toast on
+// screen for ages.
+const SKIP_TOAST_MS = 5000;
 
 const ROW_EXIT_MS = 220;
 
@@ -144,25 +157,41 @@ function CheckIcon() {
 
 // ── Card ─────────────────────────────────────────────────────────────────────
 
+interface SkipToast {
+  lessonId: string;
+  swimmerId: string;
+  swimmerFirstName: string;
+  // The row we optimistically removed, kept around in case Undo fires.
+  restored: EvaluationToFinish;
+}
+
 export default function WaitingOnYouCard({
   initialBookings,
   initialPools,
+  initialEvaluations,
   householdNames,
   bookingsResult,
   poolsResult,
+  evaluationsResult,
   nowIso,
 }: Props) {
   const [bookings, setBookings] = useState(initialBookings);
   const [pools, setPools] = useState(initialPools);
+  const [evaluations, setEvaluations] = useState(initialEvaluations);
   const [exitingBookingIds, setExitingBookingIds] = useState<Set<string>>(() => new Set());
   const [exitingPoolIds, setExitingPoolIds] = useState<Set<string>>(() => new Set());
+  const [skipToast, setSkipToast] = useState<SkipToast | null>(null);
+  const [skipError, setSkipError] = useState<string | null>(null);
+  const [isSkipping, startSkipTransition] = useTransition();
   const exitTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const timers = exitTimersRef.current;
     return () => {
       timers.forEach(clearTimeout);
       timers.clear();
+      if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -176,8 +205,13 @@ export default function WaitingOnYouCard({
     () => [...pools].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [pools],
   );
+  const sortedEvaluations = useMemo(
+    () => [...evaluations].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    [evaluations],
+  );
 
-  const total = sortedBookings.length + sortedPools.length;
+  const total =
+    sortedBookings.length + sortedPools.length + sortedEvaluations.length;
 
   function exitBooking(id: string) {
     setExitingBookingIds((prev) => new Set(prev).add(id));
@@ -207,11 +241,77 @@ export default function WaitingOnYouCard({
     exitTimersRef.current.set(`p-${poolId}`, timer);
   }
 
+  function clearToast() {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setSkipToast(null);
+  }
+
+  function handleSkip(item: EvaluationToFinish) {
+    setSkipError(null);
+    // Optimistic remove, then confirm on the server. On failure we
+    // restore the row and surface the error.
+    setEvaluations((prev) =>
+      prev.filter(
+        (other) => !(other.lessonId === item.lessonId && other.swimmerId === item.swimmerId),
+      ),
+    );
+    // Show the undo toast for this row, replacing any prior toast.
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+    setSkipToast({
+      lessonId: item.lessonId,
+      swimmerId: item.swimmerId,
+      swimmerFirstName: item.swimmerFirstName,
+      restored: item,
+    });
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setSkipToast(null);
+    }, SKIP_TOAST_MS);
+
+    startSkipTransition(async () => {
+      const result = await skipEvalAction(item.lessonId, item.swimmerId);
+      if (result.kind !== "ok") {
+        // Roll the row back in; keep nothing in the toast.
+        setEvaluations((prev) => [...prev, item]);
+        clearToast();
+        setSkipError(result.message);
+      }
+    });
+  }
+
+  function handleUndoSkip() {
+    const current = skipToast;
+    if (!current) return;
+    // Restore the row immediately. If the server undo fails we quietly
+    // fall back by removing the row again and surfacing the error.
+    setEvaluations((prev) => [...prev, current.restored]);
+    clearToast();
+    startSkipTransition(async () => {
+      const result = await undoSkipEvalAction(current.lessonId, current.swimmerId);
+      if (result.kind !== "ok") {
+        setEvaluations((prev) =>
+          prev.filter(
+            (other) =>
+              !(other.lessonId === current.lessonId && other.swimmerId === current.swimmerId),
+          ),
+        );
+        setSkipError(result.message);
+      }
+    });
+  }
+
   // Nothing to show: the hero's "Nothing waiting on you" line covers
   // the empty state, so the card hides entirely. A failed fetch still
-  // renders the card so the inline error can be seen.
-  const anyFailure = !bookingsResult.ok || !poolsResult.ok;
-  if (total === 0 && !anyFailure) return null;
+  // renders the card so the inline error can be seen. And we also
+  // keep the card mounted while a skip-undo toast is live or a skip
+  // error is on screen, so the Undo affordance has a place to render.
+  const anyFailure =
+    !bookingsResult.ok || !poolsResult.ok || !evaluationsResult.ok;
+  const hasTransientState = skipToast !== null || skipError !== null;
+  if (total === 0 && !anyFailure && !hasTransientState) return null;
 
   return (
     <section
@@ -273,6 +373,42 @@ export default function WaitingOnYouCard({
             />
           ))}
         </>
+      )}
+
+      {!evaluationsResult.ok && (
+        <div className="mt-4" data-testid="waiting-on-you-evaluations-error">
+          <InlineError message="Couldn't load evaluations to finish." reloadOnRetry />
+        </div>
+      )}
+
+      {evaluationsResult.ok && sortedEvaluations.length > 0 && (
+        <>
+          <SectionLabel
+            label="Evaluations to finish"
+            count={sortedEvaluations.length}
+          />
+          {sortedEvaluations.map((item) => (
+            <EvaluationToFinishRow
+              key={`${item.lessonId}:${item.swimmerId}`}
+              item={item}
+              onSkip={handleSkip}
+              isSkipping={isSkipping}
+            />
+          ))}
+        </>
+      )}
+
+      {skipError !== null && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {skipError}
+        </p>
+      )}
+
+      {skipToast !== null && (
+        <SkipToastView
+          swimmerFirstName={skipToast.swimmerFirstName}
+          onUndo={handleUndoSkip}
+        />
       )}
     </section>
   );
@@ -598,6 +734,89 @@ function PoolRequestRow({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+// ── Evaluation-to-finish row ─────────────────────────────────────────────────
+
+function EvaluationToFinishRow({
+  item,
+  onSkip,
+  isSkipping,
+}: {
+  item: EvaluationToFinish;
+  onSkip: (item: EvaluationToFinish) => void;
+  isSkipping: boolean;
+}) {
+  const initial = item.swimmerFirstName.charAt(0).toUpperCase();
+  const metaLine = formatLessonMeta(item.startsAt, item.poolName ?? "Pool");
+  return (
+    <div
+      className="flex items-center gap-3 border-t border-border py-3"
+      data-testid={`eval-row-${item.lessonId}-${item.swimmerId}`}
+    >
+      <span
+        aria-hidden="true"
+        className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-surface-soft text-sm font-extrabold text-text"
+      >
+        {initial}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold text-heading">
+          {item.swimmerFirstName} {item.swimmerLastName}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-text-secondary">{metaLine}</p>
+      </div>
+      <div className="flex flex-none items-center gap-2">
+        <Link
+          href={`/coach/swimmers/${item.swimmerId}/evaluate?lessonId=${item.lessonId}`}
+          aria-label={`Evaluate ${item.swimmerFirstName}`}
+          className="inline-flex h-10 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))] px-3.5 text-xs font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]"
+        >
+          Evaluate
+        </Link>
+        <button
+          type="button"
+          onClick={() => onSkip(item)}
+          disabled={isSkipping}
+          data-testid={`eval-row-skip-${item.lessonId}-${item.swimmerId}`}
+          className="inline-flex h-10 items-center justify-center rounded-button px-3 text-xs font-bold text-text-secondary transition-colors duration-150 hover:text-text disabled:opacity-60"
+        >
+          Skip
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Skip toast ──────────────────────────────────────────────────────────────
+
+function SkipToastView({
+  swimmerFirstName,
+  onUndo,
+}: {
+  swimmerFirstName: string;
+  onUndo: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="eval-skip-toast"
+      className="fixed inset-x-4 bottom-[calc(56px+env(safe-area-inset-bottom,0px)+1rem)] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-card border border-border bg-surface-raised px-4 py-3 text-sm text-text shadow-lg tablet:bottom-6 tablet:inset-x-auto tablet:right-6"
+    >
+      <span>
+        Skipped {swimmerFirstName}.{" "}
+        <button
+          type="button"
+          onClick={onUndo}
+          data-testid="eval-skip-toast-undo"
+          className="font-bold text-link hover:text-link-hover transition-colors duration-150"
+        >
+          Undo
+        </button>
+      </span>
     </div>
   );
 }
