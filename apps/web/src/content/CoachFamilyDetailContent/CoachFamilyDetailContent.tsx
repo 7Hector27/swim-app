@@ -19,6 +19,9 @@ import type {
 import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
 import CoachPageHeader from "@/components/CoachPageHeader";
 import InlineError from "@/components/InlineError";
+import SwimmerAvatar, {
+  type SwimmerAvatarTone,
+} from "@/components/SwimmerAvatar";
 import { formatDollars } from "@/lib/formatDollars";
 import {
   approveParentHomePoolAction,
@@ -777,7 +780,10 @@ export default function CoachFamilyDetailContent(props: Props) {
                     data-testid="family-swimmer-row"
                     className="flex items-center gap-3 px-5 py-3 min-h-[44px] hover:bg-surface-soft transition-colors duration-100"
                   >
-                    <SwimmerInitialsAvatar swimmer={swimmer} />
+                    <SwimmerAvatar
+                      name={swimmer.firstName}
+                      tone={swimmerAvatarTone(swimmer)}
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-extrabold text-heading truncate">
                         {swimmer.firstName} {swimmer.lastName}
@@ -2104,24 +2110,11 @@ function InlinePhoneIcon() {
   );
 }
 
-// Mirrors the CoachRoster AvatarCircle so the two swimmer tiles look
-// identical. Female → cool tone (green countdown pill), male → warm
-// tone (amber pending pill); both roles have AA contrast on the
-// surface-raised card and the dark variant.
-function SwimmerInitialsAvatar({ swimmer }: { swimmer: CoachSwimmer }) {
-  const palette =
-    swimmer.sex === "female"
-      ? "bg-[color:var(--color-pill-countdown-background)] text-[color:var(--color-pill-countdown-text)]"
-      : "bg-[color:var(--color-pending-soft)] text-[color:var(--color-pending-text)]";
-  const initial = swimmer.firstName.trim().charAt(0).toUpperCase() || "?";
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex h-9 w-9 flex-none items-center justify-center rounded-button text-sm font-extrabold ${palette}`}
-    >
-      {initial}
-    </span>
-  );
+// Female → cool tone (green countdown pill), male → warm tone (amber
+// pending pill). Same mapping the coach roster uses; keeps the two
+// surfaces' swimmer tiles in sync.
+function swimmerAvatarTone(swimmer: CoachSwimmer): SwimmerAvatarTone {
+  return swimmer.sex === "female" ? "cool" : "warm";
 }
 
 function ShieldIcon() {
