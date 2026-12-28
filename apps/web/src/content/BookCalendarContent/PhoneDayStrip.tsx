@@ -71,15 +71,15 @@ export default function PhoneDayStrip({
         const unavailable = isUnavailable(day);
 
         const base =
-          "relative min-h-[64px] flex flex-col items-center justify-center gap-0.5 rounded-[14px] border px-1 py-1.5 text-xs transition-colors duration-100 motion-reduce:transition-none";
+          "relative min-h-[64px] flex flex-col items-center justify-center gap-0.5 rounded-[14px] border px-1 py-1.5 text-xs transition-colors duration-150 motion-reduce:transition-none";
 
         let stateClasses: string;
         if (isSelected) {
-          stateClasses = "border-accent bg-accent/10 text-accent";
+          stateClasses = "border-accent bg-accent/10 text-accent cursor-pointer";
         } else if (unavailable) {
-          stateClasses = "border-border bg-surface-soft text-text-secondary";
+          stateClasses = "border-border bg-surface-soft text-text-secondary cursor-not-allowed";
         } else {
-          stateClasses = "border-border text-text hover:bg-surface-soft";
+          stateClasses = "border-border text-text hover:bg-surface-soft cursor-pointer";
         }
 
         return (

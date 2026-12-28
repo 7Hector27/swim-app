@@ -2,7 +2,12 @@ import { isApiBody, mapZodErrors } from "@/lib/mapZodErrors";
 
 export type SignupState =
   | { status: "idle" }
-  | { status: "success" }
+  // The success state carries the email so the "Check your email."
+  // screen can echo it back to the user, plus the returnTo so the
+  // invite-aware row and the eventual confirm link stay anchored to
+  // the right destination. returnTo is optional — normal signups don't
+  // have one.
+  | { status: "success"; email: string; returnTo?: string }
   | { status: "error"; message: string }
   | { status: "field_errors"; errors: Record<string, string> };
 
@@ -14,8 +19,15 @@ export { AGE_ERROR };
 export function mapApiResponse(
   status: number,
   body: unknown,
+  input: { email: string; returnTo?: string },
 ): Exclude<SignupState, { status: "idle" }> {
-  if (status === 201) return { status: "success" };
+  if (status === 201) {
+    return {
+      status: "success",
+      email: input.email,
+      ...(input.returnTo !== undefined && { returnTo: input.returnTo }),
+    };
+  }
   if (status === 403)
     return { status: "field_errors", errors: { birthDate: AGE_ERROR } };
 

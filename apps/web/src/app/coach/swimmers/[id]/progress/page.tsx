@@ -65,6 +65,7 @@ export default async function SwimmerProgressPage({ params }: ProgressPageProps)
         milestones: [],
         faultTrends: [],
         measurements: [],
+        seasonSummary: null,
       };
   const golfScore = golfScoreResult.ok ? golfScoreResult.data : { trends: [] };
   const timesView = timesViewResult.ok ? timesViewResult.data : null;

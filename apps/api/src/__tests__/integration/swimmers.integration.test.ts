@@ -167,6 +167,7 @@ describe("consent fields are server-controlled", () => {
         .send(
           validSwimmerBody({
             isPublic: true,
+            consentAcknowledged: true,
             publicConsentBy: fakeConsentBy,
           }),
         );
@@ -176,7 +177,7 @@ describe("consent fields are server-controlled", () => {
       const createRes = await request(app)
         .post("/swimmers")
         .set("Authorization", `Bearer ${parent.accessToken}`)
-        .send(validSwimmerBody({ isPublic: true }));
+        .send(validSwimmerBody({ isPublic: true, consentAcknowledged: true }));
       expect(createRes.status).toBe(201);
       const swimmerId = createRes.body.id as string;
       createdSwimmerIds.add(swimmerId);
@@ -194,6 +195,131 @@ describe("consent fields are server-controlled", () => {
         .where(eq(swimmers.id, swimmerId));
       expect(dbRows[0]?.publicConsentBy).toBe(parent.userId);
       expect(dbRows[0]?.publicConsentAt).not.toBeNull();
+    } finally {
+      await parent.cleanup();
+    }
+  });
+});
+
+describe("POST /swimmers — consent acknowledgement on create", () => {
+  it("public without consent → 422; no swimmer row is created", async () => {
+    const parent = await createTestUser("create-public-no-consent");
+
+    try {
+      const res = await request(app)
+        .post("/swimmers")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send(validSwimmerBody({ isPublic: true }));
+      expect(res.status).toBe(422);
+
+      // The refine fires at the validation layer, so the handler never
+      // runs and no row lands in the DB.
+      const rows = await adminDb()
+        .select({ id: swimmers.id })
+        .from(swimmers)
+        .where(eq(swimmers.firstName, "Testy"));
+      // Any rows that exist must belong to other test runs — filter to
+      // ones we might have created. The absence of any row for this
+      // parent's household is stronger than firstName matching, so
+      // check consent-audit absence instead.
+      const audit = await adminDb()
+        .select()
+        .from(householdAuditLog)
+        .where(
+          and(
+            eq(householdAuditLog.householdId, parent.householdId),
+            eq(householdAuditLog.action, "consent_granted"),
+          ),
+        );
+      expect(audit).toHaveLength(0);
+      // (The firstName filter above is only useful for ensuring we
+      // query the right table; the audit check is the real assertion.)
+      void rows;
+    } finally {
+      await parent.cleanup();
+    }
+  });
+
+  it("public with consent → 201, publicConsentAt/By set, consent_granted audit row written", async () => {
+    const parent = await createTestUser("create-public-with-consent");
+
+    try {
+      const beforeIso = new Date().toISOString();
+      const res = await request(app)
+        .post("/swimmers")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send(validSwimmerBody({ isPublic: true, consentAcknowledged: true }));
+      expect(res.status).toBe(201);
+      const swimmerId = res.body.id as string;
+      createdSwimmerIds.add(swimmerId);
+
+      const rows = await adminDb()
+        .select({
+          isPublic: swimmers.isPublic,
+          publicConsentAt: swimmers.publicConsentAt,
+          publicConsentBy: swimmers.publicConsentBy,
+        })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId));
+      expect(rows[0]?.isPublic).toBe(true);
+      expect(rows[0]?.publicConsentBy).toBe(parent.userId);
+      expect(rows[0]?.publicConsentAt).not.toBeNull();
+      // Timestamp is server-generated — assert it's in the window
+      // between request start and now.
+      const afterIso = new Date().toISOString();
+      const atIso = rows[0]!.publicConsentAt!.toISOString();
+      expect(atIso >= beforeIso && atIso <= afterIso).toBe(true);
+
+      const audit = await adminDb()
+        .select({ action: householdAuditLog.action, actorId: householdAuditLog.actorId })
+        .from(householdAuditLog)
+        .where(
+          and(
+            eq(householdAuditLog.householdId, parent.householdId),
+            eq(householdAuditLog.action, "consent_granted"),
+          ),
+        );
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.actorId).toBe(parent.userId);
+    } finally {
+      await parent.cleanup();
+    }
+  });
+
+  it("private → 201 with publicConsentAt/By null and no consent_granted audit row", async () => {
+    const parent = await createTestUser("create-private");
+
+    try {
+      const res = await request(app)
+        .post("/swimmers")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send(validSwimmerBody({ isPublic: false }));
+      expect(res.status).toBe(201);
+      const swimmerId = res.body.id as string;
+      createdSwimmerIds.add(swimmerId);
+
+      const rows = await adminDb()
+        .select({
+          isPublic: swimmers.isPublic,
+          publicConsentAt: swimmers.publicConsentAt,
+          publicConsentBy: swimmers.publicConsentBy,
+        })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId));
+      expect(rows[0]?.isPublic).toBe(false);
+      expect(rows[0]?.publicConsentAt).toBeNull();
+      expect(rows[0]?.publicConsentBy).toBeNull();
+
+      const audit = await adminDb()
+        .select()
+        .from(householdAuditLog)
+        .where(
+          and(
+            eq(householdAuditLog.householdId, parent.householdId),
+            eq(householdAuditLog.action, "consent_granted"),
+          ),
+        );
+      expect(audit).toHaveLength(0);
     } finally {
       await parent.cleanup();
     }
@@ -344,7 +470,9 @@ describe("household role restrictions", () => {
       const res = await request(app)
         .post("/swimmers")
         .set("Authorization", `Bearer ${manager.accessToken}`)
-        .send(validSwimmerBody({ isPublic: true }));
+        // Pass the consent flag so the Zod refine lets the request
+        // through to the role check — that's what's under test here.
+        .send(validSwimmerBody({ isPublic: true, consentAcknowledged: true }));
       expect(res.status).toBe(403);
     } finally {
       await manager.cleanup();

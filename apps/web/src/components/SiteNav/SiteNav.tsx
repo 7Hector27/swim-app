@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { useSession } from "@/components/Providers";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -10,8 +11,16 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 export default function SiteNav() {
   const { isSignedIn } = useSession();
+  const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // On /login, the right-side button links to /signup and vice versa so
+  // the alternate auth action is one tap away. Every other signed-out
+  // page (including /forgot-password) keeps the default "Log in" CTA.
+  const onLoginPage = pathname === "/login";
+  const signedOutHref = onLoginPage ? "/signup" : "/login";
+  const signedOutLabel = onLoginPage ? "Create account" : "Log in";
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -55,10 +64,10 @@ export default function SiteNav() {
               <ProfileMenu />
             ) : (
               <Link
-                href="/login"
-                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97]"
+                href={signedOutHref}
+                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
-                Log in
+                {signedOutLabel}
               </Link>
             )}
           </div>

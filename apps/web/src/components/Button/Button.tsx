@@ -19,7 +19,7 @@ type ButtonProps = ButtonAsButton | ButtonAsAnchor;
 // transition is spelled out so :active snaps to scale(0.97) with the
 // 160ms ease-out curve specified by the animate skill.
 const BASE_CLASSES =
-  "inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 transition-[colors,transform,opacity] duration-200 motion-reduce:transition-colors disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]";
+  "inline-flex items-center justify-center rounded-button font-bold text-sm min-h-[52px] px-7 cursor-pointer transition-[colors,transform,opacity] duration-200 motion-reduce:transition-colors disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]";
 
 const VARIANT_CLASSES: Record<Variant, string> = {
   primary:

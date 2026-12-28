@@ -8,7 +8,7 @@ function resolveProgressDestination(
   if (swimmers.length === 0) return { type: "redirect", path: "/dashboard" };
   const first = swimmers[0];
   if (swimmers.length === 1 && first) {
-    return { type: "redirect", path: `/dashboard/swimmers/${first.id}/progress` };
+    return { type: "redirect", path: `/dashboard/swimmers/${first.id}` };
   }
   return { type: "picker" };
 }
@@ -34,11 +34,11 @@ describe("progress page routing", () => {
     });
   });
 
-  it("redirects straight to the swimmer's progress page when there is exactly one swimmer", () => {
+  it("redirects straight to the swimmer page when there is exactly one swimmer", () => {
     const result = resolveProgressDestination([makeSwimmer("swimmer-1")]);
     expect(result).toEqual({
       type: "redirect",
-      path: "/dashboard/swimmers/swimmer-1/progress",
+      path: "/dashboard/swimmers/swimmer-1",
     });
   });
 

@@ -740,6 +740,22 @@ export const ScoreHistoryMeasurementSeriesSchema = z.object({
 });
 export type ScoreHistoryMeasurementSeries = z.infer<typeof ScoreHistoryMeasurementSeriesSchema>;
 
+// Season rollup for the swimmer page's Overview headline ("17 skills moved
+// up since November"). `startDate` is the later of this school year's Sept 1
+// and the swimmer's first session date. `startDateLabel` is the month name
+// of startDate ("September", "November"), pre-formatted so the UI never has
+// to re-derive it. `skillsMovedUpCount` is the count of distinct skill slugs
+// whose collapsed numeric grade is strictly greater now than it was at the
+// start of the window (unrated / not_legal / no_concept all compare as 0).
+// null when the swimmer has no sessions yet — the UI then hides the headline
+// entirely rather than showing "0 skills moved up since September".
+export const SeasonSummarySchema = z.object({
+  startDate: z.string().date(),
+  startDateLabel: z.string().min(1),
+  skillsMovedUpCount: z.number().int().nonnegative(),
+});
+export type SeasonSummary = z.infer<typeof SeasonSummarySchema>;
+
 export const ScoreHistoryResponseSchema = z.object({
   points: z.array(ScoreHistoryPointSchema),
   // Newest first, capped at the 20 most recent effective-grade transitions.
@@ -751,6 +767,9 @@ export const ScoreHistoryResponseSchema = z.object({
   faultTrends: z.array(ScoreHistoryFaultTrendSchema),
   // One series per (skill, unit) with at least one measured rating.
   measurements: z.array(ScoreHistoryMeasurementSeriesSchema),
+  // Current-season rollup. Independent of recentChanges — that list is
+  // capped at 20, this count is exact.
+  seasonSummary: SeasonSummarySchema.nullable(),
 });
 export type ScoreHistoryResponse = z.infer<typeof ScoreHistoryResponseSchema>;
 
@@ -835,6 +854,8 @@ export const ParentScoreHistoryResponseSchema = z.object({
   recentChanges: z.array(ParentScoreHistoryRecentChangeSchema),
   milestones: z.array(ParentScoreHistoryMilestoneSchema),
   measurements: z.array(ParentScoreHistoryMeasurementSeriesSchema),
+  // Mirrors the coach response. No session ids or coach-only data to strip.
+  seasonSummary: SeasonSummarySchema.nullable(),
 }).strict();
 export type ParentScoreHistoryResponse = z.infer<typeof ParentScoreHistoryResponseSchema>;
 
@@ -1031,9 +1052,15 @@ export const LatestCoachingPrioritySchema = z.object({
 });
 export type LatestCoachingPriority = z.infer<typeof LatestCoachingPrioritySchema>;
 
+// .strict() so a future coach-only field added to SwimmerProgressResponseSchema
+// cannot slip through to the parent surface without an explicit decision.
+// The web client's `fetchParentSwimmerProgress` runs this schema's safeParse
+// over the response body, so strictness here is the enforcement boundary —
+// coach-side route handlers keep using the base SwimmerProgressResponseSchema
+// without being affected.
 export const ParentSwimmerProgressResponseSchema = SwimmerProgressResponseSchema.extend({
   skills: z.array(ParentSkillProgressSchema),
   latestCoachingNotes: z.array(ParentCoachingNoteSchema),
   latestCoachingPriority: LatestCoachingPrioritySchema.nullable(),
-});
+}).strict();
 export type ParentSwimmerProgressResponse = z.infer<typeof ParentSwimmerProgressResponseSchema>;

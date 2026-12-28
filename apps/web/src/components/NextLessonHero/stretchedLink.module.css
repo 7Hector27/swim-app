@@ -1,0 +1,72 @@
+/* Stretched-link treatment for NextLessonHero consumers (/dashboard and
+   /dashboard/lessons). The date heading is a <Link>; its ::after overlay
+   spans the whole card so a tap anywhere on the card body opens the
+   lesson detail page. Interactive tiles (Calendar, Reschedule,
+   Directions) and the top-right Details hint sit above the overlay via
+   position: relative + z-index; the Details hint uses pointer-events:
+   none so clicks on it still land on the stretched link. */
+
+.outer {
+  transition: transform 180ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .outer:hover {
+    transform: translateY(-2px);
+  }
+
+  .outer:hover .dateLink,
+  .outer:hover .detailsLink {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outer,
+  .outer:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* One focus ring around the whole card when the stretched link is
+   keyboard-focused. The section has overflow: hidden, but outline is
+   drawn outside the element's own border box and is not clipped. */
+.outer:has(.dateLink:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.dateLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.dateLink:focus,
+.dateLink:focus-visible {
+  outline: none;
+}
+
+/* Negative insets match the card's padding (p-5 mobile, p-7 desktop)
+   so the overlay extends from the content wrapper out to the card
+   edges. The section clips to its rounded corners via overflow-hidden,
+   so the overlay inherits the rounded tap target. */
+.dateLink::after {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  z-index: 1;
+}
+
+@media (min-width: 1024px) {
+  .dateLink::after {
+    inset: -28px;
+  }
+}
+
+.detailsLink {
+  pointer-events: none;
+  user-select: none;
+}

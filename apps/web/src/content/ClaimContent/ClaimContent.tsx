@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { useActionState, useId, useState } from "react";
 import type { ClaimLinkStatus, ClaimPreviewResponse } from "@swim-app/shared";
 
+import AuthShell from "@/components/AuthShell";
 import Button from "@/components/Button";
 
 import { acceptClaimAction, type AcceptState } from "./actions";
@@ -11,26 +13,19 @@ type Props =
   | {
       status: "not_found";
       token: string;
+      isSignedIn: boolean;
       preview?: undefined;
       householdRole?: undefined;
     }
   | {
       status: ClaimLinkStatus;
       token: string;
+      isSignedIn: boolean;
       preview: ClaimPreviewResponse;
       householdRole?: "owner" | "manager" | "viewer" | null;
     };
 
 const initialState: AcceptState = { status: "idle" };
-
-const UNAVAILABLE_COPY: Record<ClaimLinkStatus | "not_found", string> = {
-  not_found: "This claim link is not valid.",
-  expired: "This claim link has expired. Ask the coach to send a new one.",
-  revoked: "This claim link has been revoked. Ask the coach to send a new one.",
-  accepted: "This claim link has already been used.",
-  // pending is handled separately below.
-  pending: "",
-};
 
 function formatBirthMonthYear(ym: string | null): string {
   if (!ym) return "";
@@ -44,125 +39,336 @@ function formatBirthMonthYear(ym: string | null): string {
   }).format(date);
 }
 
+function StarIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />
+    </svg>
+  );
+}
+
+function NoteIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 4h10l4 4v12H5z" />
+      <path d="M9 12h6M9 16h6" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2 2M10 2h4" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function LinkBrokenIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </svg>
+  );
+}
+
 export default function ClaimContent(props: Props) {
   const boundAction = acceptClaimAction.bind(null, props.token);
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
   const [guardianChecked, setGuardianChecked] = useState(false);
+  const [makePublic, setMakePublic] = useState(false);
+  const guardianId = useId();
+  const switchDescId = useId();
 
   if (props.status !== "pending") {
-    const message = UNAVAILABLE_COPY[props.status];
+    // Deliberately generic across every unavailable status: an "Ask Coach X"
+    // variant would tell an attacker whether the token was ever valid.
     return (
-      <div className="flex flex-col flex-1">
-        <main className="flex-1 flex items-center justify-center px-page py-16">
-          <div className="w-full max-w-sm text-center">
-            <h1 className="text-heading mb-4">Claim link unavailable</h1>
-            <p className="text-text-secondary">{message}</p>
-          </div>
-        </main>
-      </div>
+      <AuthShell
+        title="Link unavailable."
+        subtitle="Claim links last 72 hours and work once."
+        cardSize="sm"
+      >
+        <div className="flex flex-col items-center text-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="w-14 h-14 rounded-2xl bg-pill-manager-background text-accent inline-flex items-center justify-center"
+          >
+            <LinkBrokenIcon />
+          </span>
+          <h2 className="text-2xl mt-1 text-heading">
+            This link can&apos;t be used.
+          </h2>
+          <p className="text-sm text-text leading-relaxed">
+            It expired, was turned off, or was already used.
+          </p>
+          <p className="text-xs text-text-secondary leading-normal">
+            Ask your coach to send a new one.
+          </p>
+        </div>
+
+        {props.isSignedIn ? (
+          <Button href="/dashboard" className="w-full">
+            Go to my dashboard
+          </Button>
+        ) : (
+          <Button href="/" className="w-full">
+            Back to home
+          </Button>
+        )}
+      </AuthShell>
     );
   }
 
   const { preview, householdRole = null } = props;
-  const swimmerFirstName = preview.swimmerFirstName ?? "this swimmer";
-  const coachFirstName = preview.coachFirstName ?? "Your coach";
+  const hasFirstName = Boolean(preview.swimmerFirstName);
+  const first = preview.swimmerFirstName ?? "this swimmer";
+  const hasCoachFirst = Boolean(preview.coachFirstName);
+  const coachFirst = preview.coachFirstName;
+  const coachPhrase = hasCoachFirst ? `Coach ${coachFirst}` : "Your coach";
+  const notesLabel = hasCoachFirst
+    ? `Coach ${coachFirst}\u2019s notes`
+    : "Coach\u2019s notes";
   const birthLine = formatBirthMonthYear(preview.birthMonthYear);
+  const initial = hasFirstName ? first[0]!.toUpperCase() : "?";
   const errorMessage = state.status === "error" ? state.error : null;
 
-  return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 flex items-center justify-center px-page py-16">
-        <div className="w-full max-w-md flex flex-col gap-6">
-          <div className="text-center flex flex-col gap-2">
-            <h1 className="text-heading">
-              Coach {coachFirstName} has started tracking a swimmer for your
-              family.
-            </h1>
-            <p className="text-text-secondary text-sm">
-              Confirm you&apos;re the parent and accept to bring this swimmer
-              into your family in the app. Their evaluations, notes, and meet
-              times carry over.
-            </p>
-          </div>
+  // Fresh signups land here as owners of a brand-new household. Null role
+  // means the household fetch failed on the server; default to owner so we
+  // don't silently hide the switch from the actual owner.
+  const role: "owner" | "manager" | "viewer" = householdRole ?? "owner";
 
-          <section
-            aria-label="Swimmer details"
-            className="rounded-lg border border-border bg-background p-4 flex flex-col gap-2"
+  const title = hasFirstName
+    ? `Add ${first} to your family.`
+    : "Add this swimmer to your family.";
+  const subtitle = `${coachPhrase} started tracking ${first}. Accept to see everything in your account.`;
+
+  return (
+    <AuthShell title={title} subtitle={subtitle} cardSize="sm">
+      <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-surface-soft">
+        <span
+          aria-hidden="true"
+          className="flex-none w-[52px] h-[52px] rounded-[14px] inline-flex items-center justify-center font-heading font-bold text-xl bg-[#FFE3D8] text-[#C2410C] dark:bg-[#4A2A20] dark:text-[#FFB59A]"
+        >
+          {initial}
+        </span>
+        <div className="min-w-0">
+          <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
+            SWIMMER
+          </div>
+          <div className="font-heading text-xl text-heading leading-tight">
+            {first}
+          </div>
+          {birthLine && (
+            <div className="text-sm text-text-secondary">Born {birthLine}</div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <div className="text-[15px] font-bold text-heading">
+          Comes with {first}
+        </div>
+        <ul className="list-none mt-2.5 p-0 flex flex-col gap-2 text-sm text-text">
+          <li className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex-none w-[30px] h-[30px] rounded-[10px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
+            >
+              <StarIcon />
+            </span>
+            <span>Skills and evaluations</span>
+          </li>
+          <li className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex-none w-[30px] h-[30px] rounded-[10px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
+            >
+              <NoteIcon />
+            </span>
+            <span>{notesLabel}</span>
+          </li>
+          <li className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex-none w-[30px] h-[30px] rounded-[10px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
+            >
+              <ClockIcon />
+            </span>
+            <span>Meet times</span>
+          </li>
+        </ul>
+      </div>
+
+      <form action={formAction} className="flex flex-col gap-[18px]">
+        <label
+          htmlFor={guardianId}
+          className="flex items-start gap-2.5 min-h-11 py-1 text-sm leading-relaxed text-text cursor-pointer"
+        >
+          <input
+            id={guardianId}
+            type="checkbox"
+            name="guardianConfirmed"
+            checked={guardianChecked}
+            onChange={(event) => setGuardianChecked(event.target.checked)}
+            required
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`flex-none mt-[1px] w-[22px] h-[22px] rounded-md border-[1.5px] inline-flex items-center justify-center transition-colors duration-150 motion-reduce:transition-none peer-focus-visible:ring-2 peer-focus-visible:ring-focus-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${
+              guardianChecked
+                ? "bg-accent border-accent text-on-accent"
+                : "bg-surface-raised border-border"
+            }`}
           >
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs uppercase tracking-wider font-bold text-text-secondary">
-                Swimmer
-              </span>
-              <span className="text-text font-semibold">
-                {preview.swimmerFirstName ?? ""}
-              </span>
-            </div>
-            {birthLine && (
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs uppercase tracking-wider font-bold text-text-secondary">
-                  Born
+            {guardianChecked && <CheckIcon />}
+          </span>
+          <span>I&apos;m {first}&apos;s parent or legal guardian.</span>
+        </label>
+
+        {role === "owner" && (
+          <div className="p-[14px_16px] rounded-[14px] border border-border">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={makePublic}
+              aria-describedby={switchDescId}
+              onClick={() => setMakePublic((prev) => !prev)}
+              className="w-full flex items-center gap-3 min-h-11 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md"
+            >
+              <span className="flex-1">
+                <span className="block text-[15px] font-bold text-heading">
+                  Public leaderboards
                 </span>
-                <span className="text-text-secondary text-sm">{birthLine}</span>
+                <span
+                  id={switchDescId}
+                  className="block text-[13px] text-text-secondary"
+                >
+                  {makePublic
+                    ? `On. ${first} will show up.`
+                    : "Off. You can turn this on later."}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`flex-none w-[46px] h-7 rounded-full p-[3px] box-border inline-flex transition-colors duration-200 motion-reduce:transition-none ${
+                  makePublic ? "bg-accent justify-end" : "bg-border justify-start"
+                }`}
+              >
+                <span className="block w-[22px] h-[22px] rounded-full bg-text-on-section" />
+              </span>
+            </button>
+            {makePublic && (
+              <div className="mt-3 pt-3 border-t border-border flex flex-col gap-1.5 text-[13px] leading-[1.5] text-text">
+                <div>
+                  Anyone can see their first name and last initial, their age
+                  group and meet times.
+                </div>
+                <div className="text-text-secondary">
+                  Full name, birthday, photo and club details stay private. You
+                  can turn this off anytime.
+                </div>
               </div>
             )}
-          </section>
+            {makePublic && <input type="hidden" name="makePublic" value="on" />}
+          </div>
+        )}
 
-          <form action={formAction} className="flex flex-col gap-4">
-            <label className="flex items-start gap-3 text-sm text-text">
-              <input
-                type="checkbox"
-                name="guardianConfirmed"
-                checked={guardianChecked}
-                onChange={(event) => setGuardianChecked(event.target.checked)}
-                className="mt-1 h-4 w-4"
-              />
-              <span>
-                I confirm that I am a parent or legal guardian of {swimmerFirstName}.
-              </span>
-            </label>
+        {role === "manager" && (
+          <div className="px-[14px] py-3 rounded-[14px] bg-surface-soft text-[13px] leading-[1.5] text-text-secondary">
+            {first} stays off public leaderboards. The household owner can turn
+            that on later.
+          </div>
+        )}
 
-            {householdRole === "owner" && (
-              <label className="flex items-start gap-3 text-sm text-text">
-                <input
-                  type="checkbox"
-                  name="makePublic"
-                  className="mt-1 h-4 w-4"
-                />
-                <span>
-                  Make {swimmerFirstName} visible on public leaderboards.
-                </span>
-              </label>
-            )}
+        {errorMessage && (
+          <p role="alert" aria-live="assertive" className="text-danger text-sm">
+            {errorMessage}
+          </p>
+        )}
 
-            {householdRole === "manager" && (
-              <p className="text-xs text-text-secondary">
-                The household owner can turn public leaderboard visibility on later.
-              </p>
-            )}
+        <Button
+          type="submit"
+          disabled={!guardianChecked || isPending}
+          className="w-full"
+        >
+          {isPending
+            ? "Accepting\u2026"
+            : hasFirstName
+              ? `Accept and add ${first}`
+              : "Accept and add swimmer"}
+        </Button>
+      </form>
 
-            {errorMessage && (
-              <p aria-live="polite" className="text-danger text-sm">
-                {errorMessage}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              disabled={!guardianChecked || isPending}
-              className="w-full"
-            >
-              {isPending ? "Accepting." : "Accept and add swimmer"}
-            </Button>
-          </form>
-
-          <a
-            href="/dashboard"
-            className="text-center text-sm text-text-secondary hover:text-text transition-colors duration-150"
-          >
-            Cancel
-          </a>
-        </div>
-      </main>
-    </div>
+      <div className="text-center">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center min-h-11 px-2.5 text-[15px] font-bold text-text-secondary hover:text-text focus-visible:outline-none focus-visible:underline"
+        >
+          Not now
+        </Link>
+      </div>
+    </AuthShell>
   );
 }

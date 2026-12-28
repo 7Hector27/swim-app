@@ -26,7 +26,7 @@ export default async function ParentProgressPage() {
 
   const firstSwimmer = swimmers[0];
   if (swimmers.length === 1 && firstSwimmer) {
-    redirect(`/dashboard/swimmers/${firstSwimmer.id}/progress`);
+    redirect(`/dashboard/swimmers/${firstSwimmer.id}`);
   }
 
   // Summaries are nice-to-have decoration (last-rated date, chip, rope).

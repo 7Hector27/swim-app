@@ -209,6 +209,8 @@ describe("MonthCalendarCard — more-lessons-in-month link", () => {
 });
 
 describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
+  // The whole-card stretched link (date heading) is now a <Link> too, so
+  // each case has one extra link alongside the action tiles.
   it("renders only two action tiles (Calendar, Reschedule) at a home pool, with no empty placeholder tile", () => {
     const homePoolApproved = makeLesson({
       id: "l-home",
@@ -218,7 +220,7 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     renderPage([homePoolApproved]);
     const nextCard = screen.getByLabelText("Next lesson");
     const links = within(nextCard).getAllByRole("link");
-    expect(links.length).toBe(2);
+    expect(links.length).toBe(3);
     expect(within(nextCard).queryByRole("link", { name: /Directions/ })).toBeNull();
     expect(within(nextCard).getByRole("link", { name: /Calendar/ })).toBeInTheDocument();
     expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
@@ -233,7 +235,7 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     renderPage([pendingApproved]);
     const nextCard = screen.getByLabelText("Next lesson");
     const links = within(nextCard).getAllByRole("link");
-    expect(links.length).toBe(2);
+    expect(links.length).toBe(3);
     expect(within(nextCard).queryByRole("link", { name: /Calendar/ })).toBeNull();
     expect(within(nextCard).getByRole("link", { name: /Directions/ })).toBeInTheDocument();
     expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
@@ -249,7 +251,7 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     renderPage([pendingHome]);
     const nextCard = screen.getByLabelText("Next lesson");
     const links = within(nextCard).getAllByRole("link");
-    expect(links.length).toBe(1);
+    expect(links.length).toBe(2);
     expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
   });
 });

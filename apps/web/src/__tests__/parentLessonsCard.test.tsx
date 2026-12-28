@@ -4,7 +4,7 @@
 // old MULTI-BOOKING / WEEKLY / HOME POOL badges.
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 import type { UpcomingLesson } from "@swim-app/shared";
 
@@ -255,6 +255,101 @@ describe("Lesson row — tags and removed badges", () => {
     expect(screen.queryByText(/^WEEKLY$/i)).toBeNull();
     expect(screen.queryByText(/^HOME POOL$/i)).toBeNull();
     expect(screen.queryByText(/^Home pool$/i)).toBeNull();
+  });
+});
+
+describe("Next-lesson card — stretched link to lesson detail", () => {
+  it("exposes the whole card as a link to the detail page with an accessible name describing the lesson", () => {
+    const approved = makeLesson({
+      id: "a-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      isHomePool: true,
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const link = screen.getByRole("link", {
+      name: /^Lesson details, Tue, Oct 27, 5:00 PM to 5:30 PM, Aldito$/,
+    });
+    expect(link).toHaveAttribute("href", "/dashboard/lessons/a-1");
+  });
+
+  it("keeps Calendar and Reschedule pointed at their own targets, not at the detail page", () => {
+    const approved = makeLesson({
+      id: "b-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      isHomePool: true,
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const calendar = screen.getByRole("link", { name: /Calendar/ });
+    const reschedule = screen.getByRole("link", { name: /Reschedule/ });
+    expect(calendar).toHaveAttribute("href", "/api/lessons/b-1/calendar.ics");
+    expect(reschedule).toHaveAttribute("href", "/dashboard/lessons/b-1/reschedule");
+    // Neither action tile shares the detail-page href.
+    expect(calendar.getAttribute("href")).not.toBe("/dashboard/lessons/b-1");
+    expect(reschedule.getAttribute("href")).not.toBe("/dashboard/lessons/b-1");
+  });
+
+  it("puts the detail link first in DOM order so tab lands on it before Calendar, then Reschedule", () => {
+    const approved = makeLesson({
+      id: "c-1",
+      startsAt: "2026-10-27T17:00:00-07:00",
+      isHomePool: true, // hides Directions so the sequence is link → Calendar → Reschedule
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const nextCard = screen.getByLabelText("Next lesson");
+    const links = Array.from(nextCard.querySelectorAll("a"));
+    const sequence = links.map((anchor) => anchor.getAttribute("href"));
+    expect(sequence).toEqual([
+      "/dashboard/lessons/c-1",
+      "/api/lessons/c-1/calendar.ics",
+      "/dashboard/lessons/c-1/reschedule",
+    ]);
+  });
+
+  it("drops the day pill (Today / Tomorrow / weekday) next to NEXT LESSON", () => {
+    const approved = makeLesson({
+      id: "d-1",
+      startsAt: "2026-10-27T17:00:00-07:00", // Tomorrow in LA
+      isHomePool: true,
+    });
+    render(
+      <ParentLessonsContent
+        initialLessons={[approved]}
+        initialHasMore={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    const nextCard = screen.getByLabelText("Next lesson");
+    // The day pill used to repeat the date. The restyle removes it in
+    // favor of the Details link on the right side of the badge row.
+    expect(within(nextCard).queryByText(/^Tomorrow$/)).toBeNull();
+    expect(within(nextCard).queryByText(/^Today$/)).toBeNull();
+    expect(within(nextCard).getByText(/^Details$/)).toBeInTheDocument();
   });
 });
 

@@ -1,0 +1,345 @@
+/* AuthShell water hero
+ *
+ * Four see-through accent water layers behind the hero and a soft splash
+ * entrance that plays every time the shell renders. Tokens:
+ *   --color-section          -> hero background
+ *   --color-accent-on-section -> wave fill/stroke, flash, card ring
+ *   --color-text-on-section  -> teardrop + ripple rings
+ */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 40px 0 96px;
+  text-align: center;
+}
+
+@media (min-width: 769px) {
+  .hero {
+    padding: 72px 0 140px;
+  }
+}
+
+.layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.layer1 { top: 14%; }
+.layer2 { top: 32%; }
+.layer3 { top: 50%; }
+.layer4 { top: 68%; }
+
+.wave {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200%;
+  height: 280px;
+  overflow: visible;
+}
+
+@media (min-width: 769px) {
+  .wave {
+    height: 400px;
+  }
+}
+
+.drift1 { animation: linesdrift 110s linear infinite; }
+.drift2 { animation: linesdrift 80s linear infinite reverse; }
+.drift3 { animation: linesdrift 54s linear infinite; }
+.drift4 { animation: linesdrift 36s linear infinite reverse; }
+
+.bob2 { animation: bobY 9s ease-in-out infinite; }
+.bob3 { animation: bobY 7s ease-in-out infinite; }
+.bob4 { animation: bobY 6s ease-in-out infinite; }
+
+.splashOrigin {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 0;
+  height: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.fall {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 14px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--color-text-on-section);
+  animation:
+    fall 0.36s cubic-bezier(0.55, 0, 1, 0.45) both,
+    fallout 0.01s 0.37s both;
+}
+
+.ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 170px;
+  height: 36px;
+  margin: -18px 0 0 -85px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-text-on-section);
+  animation: ringout 1.5s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@media (min-width: 769px) {
+  .ring {
+    width: 260px;
+    height: 54px;
+    margin: -27px 0 0 -130px;
+  }
+}
+
+.flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 180px;
+  height: 44px;
+  margin-left: -90px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: var(--color-accent-on-section);
+  animation: flash 0.7s 0.36s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.drop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--color-text-on-section);
+  animation: dropout 0.85s cubic-bezier(0.3, 0.6, 0.6, 1) both;
+}
+
+.heroContent {
+  position: relative;
+  z-index: 2;
+}
+
+.title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+  animation: surface 1s 0.6s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@media (min-width: 769px) {
+  .title {
+    font-size: 56px;
+  }
+}
+
+.subtitle {
+  margin-top: 8px;
+  font-size: 1rem;
+  animation: surface 1s 0.72s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@media (min-width: 769px) {
+  .subtitle {
+    margin-top: 12px;
+    font-size: 1.25rem;
+  }
+}
+
+/* The bottom wave is rendered inside the hero so water layers run
+ * underneath it. The path matches WaveDivider.MAIN_WAVE, filled with
+ * --color-background to hide water below the crest. No separate
+ * --color-section strip, so there's no seam between the hero and the
+ * next section in either theme. */
+.heroBottomWave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+@media (min-width: 769px) {
+  .heroBottomWave {
+    height: 80px;
+  }
+}
+
+@media (min-width: 1248px) {
+  .heroBottomWave {
+    height: 110px;
+  }
+}
+
+.crestLight {
+  stroke-dasharray: 90 910;
+  animation: crestdraw 9s linear infinite;
+}
+
+.cardRing {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  width: 440px;
+  height: 40px;
+  margin-left: -220px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-accent-on-section);
+  pointer-events: none;
+  animation: ripplecard 1.2s 1s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.card {
+  animation: cardsplash 1.05s 0.9s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.waterWrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Paused class toggled by IntersectionObserver while the hero is off
+ * screen. Lives on the water wrapper inside AuthHeroWater, so it
+ * cascades to the wave + layer children. */
+.paused .wave,
+.paused .layer {
+  animation-play-state: paused;
+}
+
+@keyframes linesdrift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes bobY {
+  0%, 100% { transform: translateY(-4px); }
+  50% { transform: translateY(4px); }
+}
+
+@keyframes crestdraw {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes fall {
+  0% {
+    transform: translate(-50%, -260px) scaleY(1.5);
+    opacity: 0;
+  }
+  12% { opacity: 1; }
+  100% {
+    transform: translate(-50%, -6px) scaleY(1.2);
+    opacity: 1;
+  }
+}
+
+@keyframes fallout {
+  to { opacity: 0; }
+}
+
+@keyframes ringout {
+  0% { transform: scale(0.12); opacity: 0.85; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+@keyframes flash {
+  0% { transform: scale(0.2); opacity: 0; }
+  20% { opacity: 0.28; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+@keyframes dropout {
+  0% {
+    transform: translate(-50%, 0) scale(0.6);
+    opacity: 0;
+  }
+  10% { opacity: 1; }
+  45% {
+    transform:
+      translate(calc(-50% + var(--dx) * 0.55), var(--dy))
+      scale(1);
+  }
+  100% {
+    transform:
+      translate(calc(-50% + var(--dx)), 12px)
+      scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes surface {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3px);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes cardsplash {
+  0% { opacity: 0; transform: translateY(34px) scale(0.97); }
+  55% { opacity: 1; transform: translateY(-6px) scale(1.005); }
+  78% { transform: translateY(2px) scale(1); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes ripplecard {
+  0% {
+    transform: scale(0.3);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@keyframes fadeplain {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave,
+  .bob2,
+  .bob3,
+  .bob4,
+  .crestLight {
+    animation: none !important;
+  }
+
+  .fall,
+  .ring,
+  .flash,
+  .drop,
+  .cardRing {
+    animation: none !important;
+    display: none !important;
+  }
+
+  .title,
+  .subtitle,
+  .card {
+    animation: fadeplain 0.2s linear both !important;
+  }
+}

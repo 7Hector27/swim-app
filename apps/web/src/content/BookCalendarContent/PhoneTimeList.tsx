@@ -63,7 +63,7 @@ function SlotRow({
 
   if (slot.state === "unavailable") {
     return (
-      <div className={`${BASE_CLASSES} border-border text-text-secondary line-through opacity-60`}>
+      <div className={`${BASE_CLASSES} border-border text-text-secondary line-through opacity-60 cursor-not-allowed`}>
         {time}
       </div>
     );
@@ -73,7 +73,7 @@ function SlotRow({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} border-border text-text-secondary line-through opacity-60 active:scale-[0.97] motion-reduce:transform-none`}
+        className={`${BASE_CLASSES} border-border text-text-secondary line-through opacity-60 cursor-not-allowed active:scale-[0.97] motion-reduce:transform-none`}
         onClick={() => onSlotClick(slot)}
       >
         {time}
@@ -86,7 +86,7 @@ function SlotRow({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} border-2 border-danger bg-danger/5 text-danger font-semibold active:scale-[0.97] motion-reduce:transform-none`}
+        className={`${BASE_CLASSES} border-2 border-danger bg-danger/5 text-danger font-semibold cursor-pointer hover:bg-danger/10 active:scale-[0.97] motion-reduce:transform-none`}
         aria-pressed={true}
         aria-label={`${time}, flagged: ${title}`}
         title={title}
@@ -103,7 +103,7 @@ function SlotRow({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} border-transparent bg-heading text-background font-semibold active:scale-[0.97] motion-reduce:transform-none`}
+        className={`${BASE_CLASSES} border-transparent bg-heading text-background font-semibold cursor-pointer active:scale-[0.97] motion-reduce:transform-none`}
         aria-pressed={true}
         data-your-pick="true"
         onClick={() => onSlotClick(slot)}
@@ -117,7 +117,7 @@ function SlotRow({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} border border-dashed border-accent bg-accent/10 text-accent font-semibold active:scale-[0.97] motion-reduce:transform-none`}
+        className={`${BASE_CLASSES} border border-dashed border-accent bg-accent/10 text-accent font-semibold cursor-pointer hover:bg-accent/20 active:scale-[0.97] motion-reduce:transform-none`}
         aria-pressed={true}
         data-planned="true"
         onClick={() => onSlotClick(slot)}
@@ -130,7 +130,7 @@ function SlotRow({
   if (isTakenByPicks) {
     return (
       <div
-        className={`${BASE_CLASSES} border-dashed border-border bg-surface-soft text-text-secondary line-through opacity-70`}
+        className={`${BASE_CLASSES} border-dashed border-border bg-surface-soft text-text-secondary line-through opacity-70 cursor-not-allowed`}
         title="Taken by your picks"
         data-taken-by-picks="true"
       >
@@ -142,7 +142,7 @@ function SlotRow({
   return (
     <button
       type="button"
-      className={`${BASE_CLASSES} border-border bg-surface-soft hover:bg-accent/10 active:scale-[0.97] motion-reduce:transform-none`}
+      className={`${BASE_CLASSES} border-border bg-surface-soft cursor-pointer hover:bg-accent/10 active:scale-[0.97] motion-reduce:transform-none`}
       aria-pressed={false}
       onClick={() => onSlotClick(slot)}
     >

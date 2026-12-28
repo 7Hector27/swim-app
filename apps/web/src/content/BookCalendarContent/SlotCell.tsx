@@ -44,7 +44,10 @@ function buildAriaLabel(dayDate: string, rowHHMM: string, state: string): string
 }
 
 const BASE_CLASSES =
-  "min-h-[40px] w-full flex items-center justify-center text-xs rounded-[4px] transition-colors duration-100 [transition-timing-function:var(--ease-out-strong)] motion-reduce:transition-none";
+  "min-h-[40px] w-full flex items-center justify-center text-xs rounded-[4px] transition-colors duration-150 [transition-timing-function:var(--ease-out-strong)] motion-reduce:transition-none";
+
+const INTERACTIVE_CURSOR = "cursor-pointer";
+const BLOCKED_CURSOR = "cursor-not-allowed";
 
 export default function SlotCell({
   slot,
@@ -73,7 +76,7 @@ export default function SlotCell({
   if (state === "not_open_yet") {
     return (
       <div
-        className={`${BASE_CLASSES} text-text-secondary opacity-60`}
+        className={`${BASE_CLASSES} ${BLOCKED_CURSOR} text-text-secondary opacity-60`}
         aria-label={`${ariaLabel}, not open yet`}
         title="Not open yet"
         data-not-open-yet="true"
@@ -86,7 +89,7 @@ export default function SlotCell({
   if (state === "unavailable") {
     return (
       <div
-        className={`${BASE_CLASSES} text-text-secondary line-through opacity-60`}
+        className={`${BASE_CLASSES} ${BLOCKED_CURSOR} text-text-secondary line-through opacity-60`}
         aria-label={ariaLabel}
       >
         {formatSlotTime(slot.startsAt)}
@@ -100,7 +103,7 @@ export default function SlotCell({
       return (
         <button
           type="button"
-          className={`${BASE_CLASSES} border-2 border-danger bg-danger/5 text-danger font-semibold active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
+          className={`${BASE_CLASSES} ${INTERACTIVE_CURSOR} border-2 border-danger bg-danger/5 text-danger font-semibold hover:bg-danger/10 active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
           aria-label={`${ariaLabel}, flagged: ${flagTitle}`}
           aria-pressed={true}
           title={flagTitle}
@@ -115,7 +118,7 @@ export default function SlotCell({
       return (
         <button
           type="button"
-          className={`${BASE_CLASSES} bg-heading text-background font-semibold active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
+          className={`${BASE_CLASSES} ${INTERACTIVE_CURSOR} bg-heading text-background font-semibold active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
           aria-label={ariaLabel}
           aria-pressed={true}
           data-your-pick="true"
@@ -129,7 +132,7 @@ export default function SlotCell({
       return (
         <button
           type="button"
-          className={`${BASE_CLASSES} border border-dashed border-accent bg-accent/10 text-accent font-semibold active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
+          className={`${BASE_CLASSES} ${INTERACTIVE_CURSOR} border border-dashed border-accent bg-accent/10 text-accent font-semibold hover:bg-accent/20 active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
           aria-label={`${ariaLabel}, planned`}
           aria-pressed={true}
           data-planned="true"
@@ -142,7 +145,7 @@ export default function SlotCell({
     if (isTakenByPicks) {
       return (
         <div
-          className={`${BASE_CLASSES} border border-dashed border-border bg-surface-soft text-text-secondary line-through opacity-70`}
+          className={`${BASE_CLASSES} ${BLOCKED_CURSOR} border border-dashed border-border bg-surface-soft text-text-secondary line-through opacity-70`}
           aria-label={`${ariaLabel}, taken by your picks`}
           title="Taken by your picks"
           data-taken-by-picks="true"
@@ -154,7 +157,7 @@ export default function SlotCell({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} bg-surface-soft border border-border hover:bg-accent/10 active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
+        className={`${BASE_CLASSES} ${INTERACTIVE_CURSOR} bg-surface-soft border border-border hover:bg-accent/10 active:scale-[0.97] transition-[colors,transform] motion-reduce:transform-none`}
         aria-label={ariaLabel}
         aria-pressed={false}
         onClick={() => onSlotClick(slot)}
@@ -168,7 +171,7 @@ export default function SlotCell({
     return (
       <button
         type="button"
-        className={`${BASE_CLASSES} text-text-secondary line-through opacity-60`}
+        className={`${BASE_CLASSES} ${BLOCKED_CURSOR} text-text-secondary line-through opacity-60`}
         aria-label={ariaLabel}
         aria-pressed={false}
         onClick={() => onSlotClick(slot)}

@@ -4,7 +4,44 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 
-export type RescheduleState = { status: "idle" } | { status: "error"; message: string };
+// The parent reschedule action surfaces a typed shortfall so
+// RescheduleContent can render the inline "Buy lessons" affordance
+// instead of a generic error. The API response for 422
+// insufficient_balance (apps/api/src/routes/lessons.ts:2340-2347)
+// carries balanceCents (available after refund), priceCents (the new
+// charge), and shortfallCents (price minus balance). See coachBooking.ts
+// for the same pattern on the coach booking surface.
+export type RescheduleState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  | {
+      status: "insufficient_balance";
+      balanceCents: number;
+      priceCents: number;
+      shortfallCents: number;
+    };
+
+function readInsufficientBalance(
+  body: unknown,
+):
+  | { balanceCents: number; priceCents: number; shortfallCents: number }
+  | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  if (record.error !== "insufficient_balance") return null;
+  if (
+    typeof record.balanceCents !== "number" ||
+    typeof record.priceCents !== "number" ||
+    typeof record.shortfallCents !== "number"
+  ) {
+    return null;
+  }
+  return {
+    balanceCents: record.balanceCents,
+    priceCents: record.priceCents,
+    shortfallCents: record.shortfallCents,
+  };
+}
 
 export async function rescheduleLessonAction(
   _prev: RescheduleState,
@@ -66,6 +103,20 @@ export async function rescheduleLessonAction(
   const code = (responseBody as { error?: string } | null)?.error;
   if (responseStatus === 403)
     return { status: "error", message: "You don't have permission to reschedule this lesson." };
+  if (responseStatus === 422 && code === "insufficient_balance") {
+    const shortfall = readInsufficientBalance(responseBody);
+    if (shortfall) {
+      return {
+        status: "insufficient_balance",
+        balanceCents: shortfall.balanceCents,
+        priceCents: shortfall.priceCents,
+        shortfallCents: shortfall.shortfallCents,
+      };
+    }
+    // Body shape was unexpected; fall back to a plain message so the
+    // parent still sees something actionable instead of a silent fail.
+    return { status: "error", message: apiErrorMessage("insufficient_balance") };
+  }
   if (code) return { status: "error", message: apiErrorMessage(code) };
   return { status: "error", message: apiErrorMessage(undefined) };
 }

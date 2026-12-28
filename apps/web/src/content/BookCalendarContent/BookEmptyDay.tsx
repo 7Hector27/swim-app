@@ -34,7 +34,7 @@ export default function BookEmptyDay({
           onClick={onJumpToNextOpen}
           data-testid="book-empty-day-jump"
           className={
-            "mt-4 inline-flex items-center justify-center h-11 px-5 rounded-button border-2 border-heading text-heading text-[15px] font-bold" +
+            "mt-4 inline-flex items-center justify-center h-11 px-5 rounded-button border-2 border-heading text-heading text-[15px] font-bold cursor-pointer" +
             " transition-[background-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
             " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
             " hover:bg-heading hover:text-background"

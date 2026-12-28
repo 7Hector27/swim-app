@@ -4,7 +4,13 @@ import { isSafeReturnTo, SignUpBodySchema } from "@swim-app/shared";
 
 import { publicEnv } from "@/lib/env";
 import { mapZodErrors } from "@/lib/mapZodErrors";
+import { createClient } from "@/lib/supabase/server";
 import { mapApiResponse, type SignupState } from "./helpers";
+
+export type ResendConfirmationState =
+  | { status: "idle" }
+  | { status: "sent" }
+  | { status: "error"; message: string };
 
 export async function signup(
   _prev: SignupState,
@@ -75,5 +81,49 @@ export async function signup(
     }
   }
 
-  return mapApiResponse(response.status, responseBody);
+  return mapApiResponse(response.status, responseBody, {
+    email: parsed.data.email,
+    ...(returnTo !== undefined && { returnTo }),
+  });
+}
+
+// Resend the Supabase signup-confirmation email for a given address.
+// Supabase's `auth.resend({ type: "signup", email })` works without a
+// session (the user hasn't confirmed yet, so there is none). The server
+// never leaks whether the account exists: any Supabase error is
+// collapsed into a plain string we don't differentiate on the client.
+// Supabase has its own per-email resend throttle, and the client-side
+// 60s cooldown mirrors that so users can't hammer the button.
+export async function resendConfirmationAction(
+  _prev: ResendConfirmationState,
+  formData: FormData,
+): Promise<ResendConfirmationState> {
+  const emailRaw = formData.get("email");
+  const returnToRaw = formData.get("returnTo");
+  if (typeof emailRaw !== "string" || emailRaw.length === 0) {
+    // No email to act on. Keep the surface quiet so we don't leak
+    // anything about state — return "sent" to the UI so the countdown
+    // starts and the copy stays the same.
+    return { status: "sent" };
+  }
+  const safeReturnTo =
+    typeof returnToRaw === "string" && isSafeReturnTo(returnToRaw, publicEnv.siteUrl)
+      ? returnToRaw
+      : null;
+  const confirmBase = `${publicEnv.siteUrl}/auth/confirm`;
+  const emailRedirectTo =
+    safeReturnTo !== null
+      ? `${confirmBase}?returnTo=${encodeURIComponent(safeReturnTo)}`
+      : confirmBase;
+
+  const supabase = await createClient();
+  // Error path is deliberately swallowed: surfacing it to the UI would
+  // let an attacker enumerate accounts via differences in copy or timing.
+  // Server logs capture the real error via Supabase's dashboard.
+  await supabase.auth.resend({
+    type: "signup",
+    email: emailRaw,
+    options: { emailRedirectTo },
+  });
+  return { status: "sent" };
 }

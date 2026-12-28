@@ -145,7 +145,9 @@ describe("PATCH /coach/swimmers/:id/visibility — sets isPublic false", () => {
     await makeCoach(coach.userId);
 
     try {
-      // Create swimmer as public so there are consent fields to preserve
+      // Create swimmer as public so there are consent fields to preserve.
+      // Create requires consentAcknowledged on isPublic:true (same rule
+      // as PATCH).
       const res = await request(app)
         .post("/swimmers")
         .set("Authorization", `Bearer ${parent.accessToken}`)
@@ -155,6 +157,7 @@ describe("PATCH /coach/swimmers/:id/visibility — sets isPublic false", () => {
           birthDate: "2015-06-01",
           sex: "female" as const,
           isPublic: true,
+          consentAcknowledged: true,
           clubs: [],
         });
       expect(res.status).toBe(201);

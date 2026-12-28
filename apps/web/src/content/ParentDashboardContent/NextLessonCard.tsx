@@ -1,23 +1,25 @@
+import Link from "next/link";
+
 import type { UpcomingLesson } from "@swim-app/shared";
 
 import NextLessonHero from "@/components/NextLessonHero";
+import stretched from "@/components/NextLessonHero/stretchedLink.module.css";
 
 const LA = "America/Los_Angeles";
 
 interface Props {
   lesson: UpcomingLesson;
-  nowIso: string;
 }
 
 // Hero card that anchors the parent dashboard with the next upcoming lesson.
 // Layout and palette match docs/mocks/dashboard/dashboard-phone.html and
 // dashboard-desktop.html; the dark variant inherits via tokens and the
-// explicit box-shadow highlight on dark mode.
-export default function NextLessonCard({ lesson, nowIso }: Props) {
+// explicit box-shadow highlight on dark mode. The date heading is a stretched
+// Link to /dashboard/lessons/[id]; Calendar, Reschedule, and Directions sit
+// above the overlay so their own navigation still works.
+export default function NextLessonCard({ lesson }: Props) {
   const startsAt = new Date(lesson.startsAt);
   const endsAt = new Date(startsAt.getTime() + lesson.durationMinutes * 60 * 1000);
-  const now = new Date(nowIso);
-  const relativeChip = relativeDayChip(startsAt, now);
   const dateLine = formatDateLine(startsAt);
   const timeRange = formatTimeRange(startsAt, endsAt);
   const statusLine = statusSubtitle(lesson.status);
@@ -27,25 +29,35 @@ export default function NextLessonCard({ lesson, nowIso }: Props) {
   );
   const address = addressParts.join(", ");
   const directionsHref = buildDirectionsHref(lesson.locationName, address);
+  const detailHref = `/dashboard/lessons/${lesson.id}`;
+  const linkAriaLabel = swimmerNames
+    ? `Lesson details, ${dateLine}, ${timeRange}, ${swimmerNames}`
+    : `Lesson details, ${dateLine}, ${timeRange}`;
 
   return (
-    <NextLessonHero>
+    <NextLessonHero className={`${stretched.outer}`}>
       <div className="relative flex flex-col min-[1024px]:flex-row min-[1024px]:items-start min-[1024px]:gap-7">
         <div className="flex-1 min-w-0">
-          <div className="flex gap-2">
+          <div className="relative z-[2] flex items-center justify-between gap-2 pointer-events-none">
             <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-white/20 text-xs font-bold tracking-wider">
               NEXT LESSON
             </span>
-            {relativeChip && (
-              <span className="inline-flex items-center h-[26px] px-2.5 rounded-full bg-hero-chip-background text-hero-chip-text text-xs font-bold">
-                {relativeChip}
-              </span>
-            )}
+            <span
+              className={`${stretched.detailsLink} inline-flex items-center gap-0.5 text-sm font-bold text-hero-text-secondary`}
+            >
+              Details
+              <ChevronRightIcon />
+            </span>
           </div>
 
-          <p className="mt-3.5 font-heading font-bold text-2xl leading-[1.05] min-[1024px]:text-4xl">
+          <Link
+            href={detailHref}
+            data-lesson-link
+            aria-label={linkAriaLabel}
+            className={`${stretched.dateLink} mt-3.5 block font-heading font-bold text-2xl leading-[1.05] min-[1024px]:text-4xl`}
+          >
             {dateLine}
-          </p>
+          </Link>
           <p className="mt-1.5 text-xl font-bold">{timeRange}</p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
             <CheckIcon />
@@ -79,7 +91,7 @@ export default function NextLessonCard({ lesson, nowIso }: Props) {
           </div>
         </div>
 
-        <div className="relative mt-4 min-[1024px]:mt-0 min-[1024px]:w-[220px] min-[1024px]:flex-none">
+        <div className="relative z-[2] mt-4 min-[1024px]:mt-0 min-[1024px]:w-[220px] min-[1024px]:flex-none">
           <div className="grid grid-cols-3 gap-2 min-[1024px]:grid-cols-1">
             {directionsHref && (
               <ActionTile
@@ -193,33 +205,6 @@ function formatTimeRange(start: Date, end: Date): string {
     return `${startShort} to ${endStr}`;
   }
   return `${fmt.format(start)} to ${endStr}`;
-}
-
-function laCalendarKey(instant: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: LA,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(instant);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
-
-function relativeDayChip(start: Date, now: Date): string | null {
-  const startKey = laCalendarKey(start);
-  const todayKey = laCalendarKey(now);
-  const [y, m, d] = startKey.split("-").map(Number);
-  const [ty, tm, td] = todayKey.split("-").map(Number);
-  if (y === undefined || m === undefined || d === undefined) return null;
-  if (ty === undefined || tm === undefined || td === undefined) return null;
-  const diffDays = Math.round(
-    (Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86_400_000,
-  );
-  if (diffDays <= 0) return "Today";
-  if (diffDays === 1) return "Tomorrow";
-  if (diffDays < 7) return `In ${diffDays} days`;
-  return null;
 }
 
 function buildDirectionsHref(name: string, address: string): string | null {
@@ -336,6 +321,24 @@ function RepeatIcon() {
     >
       <path d="M20 11a8 8 0 1 0-2.3 5.7" />
       <path d="M20 4v7h-7" />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 6l6 6-6 6" />
     </svg>
   );
 }

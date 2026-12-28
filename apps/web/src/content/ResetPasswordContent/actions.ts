@@ -20,7 +20,14 @@ export type ResetSubmitState =
   | { status: "invalid_link" }
   | { status: "weak_password" }
   | { status: "mismatch" }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string }
+  // "success" is reserved for a future action variant that stops
+  // redirecting on the happy path. The current completeReset still
+  // redirect()s to /login?notice=password-updated, so this branch is
+  // only reachable in tests today — but the client renders a proper
+  // "You're all set." / "Sign in" state for it so dropping the
+  // redirect later is a one-line change.
+  | { status: "success" };
 
 export async function completeReset(
   _prev: ResetSubmitState,

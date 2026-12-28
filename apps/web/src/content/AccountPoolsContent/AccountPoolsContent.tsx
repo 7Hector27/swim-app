@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import type {
   HomePoolHideBlockedBody,
@@ -8,33 +7,24 @@ import type {
   LessonLocation,
 } from "@swim-app/shared";
 
+import PoolCard from "./PoolCard";
+import PoolsHero from "./PoolsHero";
 import {
   createParentHomePoolAction,
   deleteParentHomePoolAction,
   patchParentHomePoolAction,
 } from "./actions";
+import {
+  EMPTY_FORM,
+  formatLessonStart,
+  trimForm,
+  validateForm,
+  type FormValues,
+} from "./helpers";
 
 interface Props {
   initialPools: LessonLocation[];
 }
-
-interface FormValues {
-  name: string;
-  address: string;
-  city: string;
-  state: string;
-  zip: string;
-  isDefault: boolean;
-}
-
-const EMPTY_FORM: FormValues = {
-  name: "",
-  address: "",
-  city: "",
-  state: "CA",
-  zip: "",
-  isDefault: false,
-};
 
 interface CreateOutcome {
   pool: LessonLocation;
@@ -241,24 +231,19 @@ export default function AccountPoolsContent({ initialPools }: Props) {
 
   return (
     <div className="flex flex-col flex-1">
-      <main id="main-content" className="flex-1 px-page py-16">
-        <div className="mx-auto max-w-content flex flex-col gap-6 desktop:gap-10">
-          <div className="flex flex-col gap-2">
-            <Link href="/account" className="text-sm text-link hover:text-link-hover">
-              ← Account
-            </Link>
-            <h1 className="text-heading">Home pools</h1>
-            <p className="text-sm text-text-secondary">
-              Add a pool you can host lessons at. Pools close to a named pool
-              go live right away. Pools farther away wait for Jason&apos;s approval.
-            </p>
-          </div>
+      <PoolsHero />
+      <main
+        id="main-content"
+        className="flex-1 bg-background pb-14 tablet:pb-24"
+      >
+        <div className="mx-auto max-w-[720px] px-page pt-1 flex flex-col gap-4">
+          <InfoNote />
 
           {lastCreated && (
             <div
               role="status"
               aria-live="polite"
-              className="rounded-card border border-border bg-surface-soft p-4 text-sm text-text"
+              className="rounded-card border border-border bg-surface-raised p-4 text-sm text-text"
               data-testid="account-pools-created"
             >
               {lastCreated.pool.approvalStatus === "approved" ? (
@@ -281,91 +266,25 @@ export default function AccountPoolsContent({ initialPools }: Props) {
             </div>
           )}
 
-          {activePools.length === 0 ? (
-            <p className="text-text-secondary">
-              No home pools yet. Add one to see it in your booking flow.
-            </p>
+          {activePools.length === 0 && modal?.kind !== "add" ? (
+            <EmptyState onAdd={openAdd} />
           ) : (
             <ul
-              className="flex flex-col divide-y divide-border rounded-card border border-border bg-background"
+              className="list-none m-0 p-0 flex flex-col gap-3.5"
               data-testid="account-pools-list"
             >
               {activePools.map((pool) => (
-                <li
+                <PoolCard
                   key={pool.id}
-                  className="flex flex-col gap-2 p-4"
-                  data-testid="account-pools-row"
-                >
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-base font-semibold text-text flex items-center gap-2 flex-wrap">
-                        {pool.name}
-                        {pool.isDefaultHomePool && (
-                          <span className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent">
-                            Default
-                          </span>
-                        )}
-                        <StatusChip status={pool.approvalStatus} />
-                      </p>
-                      <p className="text-xs text-text-secondary">
-                        {pool.address}, {pool.city}, {pool.state} {pool.zip}
-                      </p>
-                      {pool.approvalStatus === "rejected" &&
-                        pool.approvalReason !== null && (
-                          <p
-                            className="text-xs text-text-secondary mt-1"
-                            data-testid="account-pools-rejection-reason"
-                          >
-                            Reason: {pool.approvalReason}
-                          </p>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap justify-end">
-                      {pool.approvalStatus === "approved" &&
-                        !pool.isDefaultHomePool && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetDefault(pool)}
-                            disabled={savingDefaultForId !== null}
-                            className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold disabled:opacity-60"
-                          >
-                            {savingDefaultForId === pool.id ? "Saving…" : "Set as default"}
-                          </button>
-                        )}
-                      <button
-                        type="button"
-                        onClick={() => openEdit(pool)}
-                        data-testid="account-pools-edit"
-                        className="min-h-[36px] px-3 rounded-full border border-border text-text-secondary text-xs font-bold"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setModal({ kind: "delete", pool })}
-                        data-testid="account-pools-delete"
-                        className="min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-bold"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </li>
+                  pool={pool}
+                  onEdit={() => openEdit(pool)}
+                  onDelete={() => setModal({ kind: "delete", pool })}
+                  onMakeDefault={() => handleSetDefault(pool)}
+                  savingDefault={savingDefaultForId === pool.id}
+                  anyDefaultSaving={savingDefaultForId !== null}
+                />
               ))}
             </ul>
-          )}
-
-          {modal?.kind !== "add" && (
-            <div>
-              <button
-                type="button"
-                onClick={openAdd}
-                data-testid="account-pools-add-open"
-                className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-              >
-                Add a home pool
-              </button>
-            </div>
           )}
 
           {modal?.kind === "add" && (
@@ -396,6 +315,10 @@ export default function AccountPoolsContent({ initialPools }: Props) {
               hint="An address change will be re-checked with Jason's drive-time limit."
             />
           )}
+
+          {activePools.length > 0 && modal?.kind !== "add" && modal?.kind !== "edit" && (
+            <AddPoolCta onClick={openAdd} />
+          )}
         </div>
       </main>
 
@@ -422,34 +345,111 @@ export default function AccountPoolsContent({ initialPools }: Props) {
   );
 }
 
-function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
-  if (status === "approved") {
-    return (
-      <span
-        className="text-xs font-bold uppercase tracking-wider rounded-full border border-border px-2 py-0.5 text-text-secondary"
-        data-testid="account-pools-approved-chip"
-      >
-        Approved
-      </span>
-    );
-  }
-  if (status === "pending") {
-    return (
-      <span
-        className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
-        data-testid="account-pools-pending-chip"
-      >
-        Pending Jason&apos;s approval
-      </span>
-    );
-  }
+function InfoNote() {
   return (
-    <span
-      className="text-xs font-bold uppercase tracking-wider rounded-full border border-danger px-2 py-0.5 text-danger"
-      data-testid="account-pools-rejected-chip"
+    <div className="flex gap-2.5 items-start rounded-card border border-border bg-surface-raised px-4 py-3.5 text-sm leading-relaxed text-text-secondary">
+      <span className="flex-none text-accent flex mt-px" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" />
+        </svg>
+      </span>
+      <span>
+        Pools close to one of Coach Jason&apos;s pools go live right away.
+        Farther ones wait for his approval.
+      </span>
+    </div>
+  );
+}
+
+function AddPoolCta({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid="account-pools-add-open"
+      className="w-full flex items-center justify-center gap-2 min-h-16 rounded-card border-2 border-dashed border-placeholder-border text-accent text-base font-bold transition-colors duration-150 hover:border-accent hover:bg-surface-soft active:scale-[0.99] motion-reduce:transform-none"
     >
-      Rejected
-    </span>
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Add a home pool
+    </button>
+  );
+}
+
+function EmptyState({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div
+      className="rounded-card border border-border bg-surface-raised px-6 py-8 text-center flex flex-col items-center"
+      data-testid="account-pools-empty"
+    >
+      <div
+        aria-hidden="true"
+        className="w-14 h-14 rounded-[16px] bg-surface-soft text-accent flex items-center justify-center"
+      >
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5" />
+          <path d="M2 13c2 0 2-1.5 4-1.5S8 13 10 13s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5" />
+          <path d="M8 11V5a2 2 0 0 1 4 0M16 11V5a2 2 0 0 0-4 0" />
+        </svg>
+      </div>
+      <h2 className="mt-3 font-heading text-xl leading-tight text-heading">
+        No home pools yet
+      </h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-text-secondary max-w-sm">
+        Have a pool at home? Add it and Coach Jason can teach there.
+      </p>
+      <button
+        type="button"
+        onClick={onAdd}
+        data-testid="account-pools-empty-add"
+        className="mt-4 inline-flex items-center gap-2 h-12 px-6 rounded-full bg-button-primary-background text-button-primary-text text-base font-bold transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none"
+      >
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Add a home pool
+      </button>
+    </div>
   );
 }
 
@@ -481,16 +481,11 @@ function PoolFormCard({
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-card border border-border bg-background p-5 flex flex-col gap-3"
+      className="rounded-card border border-border bg-surface-raised p-5 flex flex-col gap-3"
       noValidate
       data-testid={testId}
     >
-      <h2
-        className="text-lg font-heading text-heading"
-        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-      >
-        {title}
-      </h2>
+      <h2 className="font-heading text-lg text-heading">{title}</h2>
       {hint && <p className="text-xs text-text-secondary">{hint}</p>}
 
       <label className="flex flex-col gap-1">
@@ -500,7 +495,7 @@ function PoolFormCard({
           value={form.name}
           onChange={(event) => setForm({ ...form, name: event.target.value })}
           disabled={submitting}
-          className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
+          className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:border-text disabled:opacity-60"
         />
       </label>
 
@@ -511,7 +506,7 @@ function PoolFormCard({
           value={form.address}
           onChange={(event) => setForm({ ...form, address: event.target.value })}
           disabled={submitting}
-          className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
+          className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:border-text disabled:opacity-60"
         />
       </label>
 
@@ -523,7 +518,7 @@ function PoolFormCard({
             value={form.city}
             onChange={(event) => setForm({ ...form, city: event.target.value })}
             disabled={submitting}
-            className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
+            className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:border-text disabled:opacity-60"
           />
         </label>
         <label className="flex flex-col gap-1 tablet:w-24">
@@ -544,7 +539,7 @@ function PoolFormCard({
             value={form.zip}
             onChange={(event) => setForm({ ...form, zip: event.target.value })}
             disabled={submitting}
-            className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
+            className="h-11 rounded-button border border-border bg-background px-3 text-base text-text focus:border-text disabled:opacity-60"
           />
         </label>
       </div>
@@ -570,7 +565,7 @@ function PoolFormCard({
           type="button"
           onClick={onCancel}
           disabled={submitting}
-          className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+          className="min-h-11 px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
         >
           Cancel
         </button>
@@ -578,9 +573,9 @@ function PoolFormCard({
           type="submit"
           disabled={submitting}
           data-testid="account-pools-submit"
-          className="min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold disabled:opacity-60"
+          className="min-h-11 px-4 rounded-full bg-button-primary-background text-button-primary-text font-bold disabled:opacity-60"
         >
-          {submitting ? "Saving…" : submitLabel}
+          {submitting ? "Saving\u2026" : submitLabel}
         </button>
       </div>
     </form>
@@ -614,7 +609,7 @@ function ConfirmDialog({
       aria-labelledby="account-pools-confirm-title"
       data-testid="account-pools-delete-modal"
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div className="w-full max-w-[480px] bg-surface-raised rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
         <h2
           id="account-pools-confirm-title"
           className="font-heading text-xl text-heading"
@@ -632,7 +627,7 @@ function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={submitting}
-            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+            className="min-h-11 px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
           >
             Cancel
           </button>
@@ -641,9 +636,9 @@ function ConfirmDialog({
             onClick={onConfirm}
             disabled={submitting}
             data-testid="account-pools-delete-confirm"
-            className="min-h-[44px] px-4 rounded-full border border-danger text-danger font-bold disabled:opacity-60"
+            className="min-h-11 px-4 rounded-full border border-danger text-danger font-bold disabled:opacity-60"
           >
-            {submitting ? "Deleting…" : confirmLabel}
+            {submitting ? "Deleting\u2026" : confirmLabel}
           </button>
         </div>
       </div>
@@ -666,7 +661,7 @@ function BlockedByLessonsDialog({ title, lessons, onClose }: BlockedDialogProps)
       aria-labelledby="account-pools-blocked-title"
       data-testid="account-pools-blocked-modal"
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div className="w-full max-w-[480px] bg-surface-raised rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
         <h2
           id="account-pools-blocked-title"
           className="font-heading text-xl text-heading"
@@ -692,7 +687,7 @@ function BlockedByLessonsDialog({ title, lessons, onClose }: BlockedDialogProps)
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold"
+            className="min-h-11 px-4 rounded-full border border-border text-text font-semibold"
           >
             Close
           </button>
@@ -700,39 +695,4 @@ function BlockedByLessonsDialog({ title, lessons, onClose }: BlockedDialogProps)
       </div>
     </div>
   );
-}
-
-function formatLessonStart(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
-}
-
-function trimForm(form: FormValues): FormValues {
-  return {
-    name: form.name.trim(),
-    address: form.address.trim(),
-    city: form.city.trim(),
-    state: form.state.trim().toUpperCase(),
-    zip: form.zip.trim(),
-    isDefault: form.isDefault,
-  };
-}
-
-function validateForm(form: FormValues): string | null {
-  if (
-    form.name.length === 0 ||
-    form.address.length === 0 ||
-    form.city.length === 0 ||
-    form.state.length === 0 ||
-    form.zip.length === 0
-  ) {
-    return "Fill in every field, please.";
-  }
-  return null;
 }

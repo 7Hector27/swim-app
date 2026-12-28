@@ -11,6 +11,8 @@ import {
   lessonsCoveredBy,
 } from "@swim-app/shared";
 
+import { formatApproxHours } from "@/lib/formatApproxHours";
+
 // Shared hours line + "See what this covers" expandable used by both
 // /account/balance's big card and the parent dashboard's compact tile.
 // Matches docs/mocks/dashboard/balance-what-this-covers.html: ink-style
@@ -35,13 +37,6 @@ const GROUP_PILL_LABEL: Record<SwimmerCount, string> = {
   3: "3 kids",
   4: "4 kids",
 };
-
-function formatApproxHours(hours: number): string {
-  if (hours === 0) return "≈ 0 hours";
-  const str = hours % 1 === 0 ? hours.toString() : hours.toFixed(1);
-  const noun = hours === 1 ? "hour" : "hours";
-  return `≈ ${str} ${noun}`;
-}
 
 interface Props {
   balance: BalanceResponse;
@@ -96,18 +91,22 @@ export default function BalanceCoverage({
 // Stacked trigger (divider above + full-width "See what this covers")
 // by default; inline trigger ("What this covers" on the right of a
 // caller-provided leftSlot row, panel below with a divider) when
-// inlineTrigger is set. Opens to a pill radiogroup for group size and
-// a list of (length / lessons) rows filtered by LENGTHS_ALLOWED_BY_GROUP.
+// inlineTrigger is set; standalone pill-shaped card with sparkle icon
+// and chevron when slimCard is set (used on /account/balance under the
+// hero). Opens to a pill radiogroup for group size and a list of
+// (length / lessons) rows filtered by LENGTHS_ALLOWED_BY_GROUP.
 export function CoverageToggle({
   balanceCents,
   effectiveGroup,
   allowFourKidLessons,
   inlineTrigger,
+  slimCard,
 }: {
   balanceCents: number;
   effectiveGroup: SwimmerCount;
   allowFourKidLessons: boolean;
   inlineTrigger?: { leftSlot: ReactNode };
+  slimCard?: boolean;
 }) {
   // Default to the family's effective group, clamped to what the UI
   // offers (4 only when the flag is on).
@@ -153,8 +152,8 @@ export function CoverageToggle({
                 data-testid={`coverage-grid-group-pill-${count}`}
                 className={
                   active
-                    ? `flex-1 h-9 rounded-full text-sm font-bold bg-heading text-background ${PRESS_BUTTON_CLASS}`
-                    : `flex-1 h-9 rounded-full text-sm font-bold text-text-secondary ${PRESS_BUTTON_CLASS}`
+                    ? `flex-1 min-h-11 rounded-full text-sm font-bold bg-heading text-background focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${PRESS_BUTTON_CLASS}`
+                    : `flex-1 min-h-11 rounded-full text-sm font-bold text-text-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${PRESS_BUTTON_CLASS}`
                 }
               >
                 {GROUP_PILL_LABEL[count]}
@@ -193,6 +192,31 @@ export function CoverageToggle({
     </div>
   );
 
+  if (slimCard) {
+    return (
+      <div className="rounded-card border border-border bg-surface-raised">
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-expanded={open}
+          data-testid="coverage-grid-toggle"
+          className={`w-full min-h-14 flex items-center justify-between gap-2.5 px-5 rounded-card text-left font-body text-[15px] font-bold text-heading focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${PRESS_BUTTON_CLASS}`}
+        >
+          <span className="flex items-center gap-2.5">
+            <SparkleIcon />
+            See what your balance covers
+          </span>
+          <span className="text-text-secondary">
+            <Chevron open={open} />
+          </span>
+        </button>
+        {open ? (
+          <div className="border-t border-border px-5 pb-5">{panel}</div>
+        ) : null}
+      </div>
+    );
+  }
+
   if (inlineTrigger) {
     return (
       <>
@@ -203,7 +227,7 @@ export function CoverageToggle({
             onClick={() => setOpen((prev) => !prev)}
             aria-expanded={open}
             data-testid="coverage-grid-toggle"
-            className={`inline-flex items-center gap-1.5 text-text-secondary hover:text-text transition-colors ${PRESS_BUTTON_CLASS}`}
+            className={`inline-flex items-center gap-1.5 min-h-11 text-text-secondary hover:text-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-full px-2 -mx-2 ${PRESS_BUTTON_CLASS}`}
           >
             <span>What this covers</span>
             <Chevron open={open} />
@@ -223,13 +247,28 @@ export function CoverageToggle({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         data-testid="coverage-grid-toggle"
-        className={`w-full flex items-center justify-between gap-2 text-left font-body text-sm text-text-secondary py-1 ${PRESS_BUTTON_CLASS}`}
+        className={`w-full min-h-11 flex items-center justify-between gap-2 text-left font-body text-sm text-text-secondary py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-full ${PRESS_BUTTON_CLASS}`}
       >
         <span>See what this covers</span>
         <Chevron open={open} />
       </button>
       {open ? panel : null}
     </div>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className="shrink-0 text-accent"
+    >
+      <path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" />
+    </svg>
   );
 }
 

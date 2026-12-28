@@ -133,7 +133,7 @@ function DayCard({ day, mode, selected, picked, isToday, onClick }: DayCardProps
   } else {
     cardClass =
       "bg-surface-raised text-heading border-[1.5px] " +
-      "border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)]";
+      "border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)] hover:bg-surface-soft";
     statusColor = "text-accent";
   }
 
@@ -154,11 +154,11 @@ function DayCard({ day, mode, selected, picked, isToday, onClick }: DayCardProps
       onClick={onClick}
       className={
         "relative flex-none w-[68px] h-[84px] tablet:w-auto tablet:min-w-0 snap-center" +
-        " flex flex-col items-center justify-center gap-0.5 rounded-[16px]" +
+        " flex flex-col items-center justify-center gap-0.5 rounded-[16px] cursor-pointer" +
         " transition-[background-color,border-color,color,transform] duration-[160ms]" +
         " [transition-timing-function:var(--ease-out)]" +
         " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-        " disabled:cursor-default" +
+        " disabled:cursor-not-allowed" +
         ` ${cardClass}${todayRing}`
       }
     >

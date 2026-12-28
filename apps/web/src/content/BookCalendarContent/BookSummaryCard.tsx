@@ -130,8 +130,8 @@ export default function BookSummaryCard({
           " [transition-timing-function:var(--ease-out)]" +
           " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
           (confirmEnabled
-            ? " bg-button-primary-background text-button-primary-text"
-            : " bg-border text-text-secondary cursor-default")
+            ? " bg-button-primary-background text-button-primary-text cursor-pointer hover:opacity-90"
+            : " bg-border text-text-secondary cursor-not-allowed")
         }
       >
         <PendingLabel

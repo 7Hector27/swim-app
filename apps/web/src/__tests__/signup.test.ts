@@ -76,7 +76,13 @@ describe("signup server action — confirm password", () => {
     const result = await signup({ status: "idle" }, formData);
 
     expect(mockFetch).toHaveBeenCalledOnce();
-    expect(result).toEqual({ status: "success" });
+    // Success now carries the email through so the "Check your email."
+    // screen can echo it back without a round-trip (and the resend
+    // action knows what address to resend to).
+    expect(result).toEqual({
+      status: "success",
+      email: "jane@example.com",
+    });
   });
 });
 
@@ -114,12 +120,27 @@ describe("mapZodErrors", () => {
 });
 
 describe("mapApiResponse", () => {
-  it("201 → success", () => {
-    expect(mapApiResponse(201, null)).toEqual({ status: "success" });
+  const INPUT = { email: "jane@example.com" };
+
+  it("201 → success carrying the email", () => {
+    expect(mapApiResponse(201, null, INPUT)).toEqual({
+      status: "success",
+      email: "jane@example.com",
+    });
+  });
+
+  it("201 → success also carries returnTo when provided", () => {
+    expect(
+      mapApiResponse(201, null, { email: "jane@example.com", returnTo: "/invite/abc" }),
+    ).toEqual({
+      status: "success",
+      email: "jane@example.com",
+      returnTo: "/invite/abc",
+    });
   });
 
   it("403 → field_errors with birthDate message regardless of body", () => {
-    expect(mapApiResponse(403, { error: "Under 18" })).toEqual({
+    expect(mapApiResponse(403, { error: "Under 18" }, INPUT)).toEqual({
       status: "field_errors",
       errors: { birthDate: AGE_ERROR },
     });
@@ -130,28 +151,30 @@ describe("mapApiResponse", () => {
       error: "Validation error",
       issues: [{ path: ["email"], message: "Invalid email" }],
     };
-    expect(mapApiResponse(422, body)).toEqual({
+    expect(mapApiResponse(422, body, INPUT)).toEqual({
       status: "field_errors",
       errors: { email: "Invalid email" },
     });
   });
 
   it("400 → generic error regardless of API message", () => {
-    expect(mapApiResponse(400, { error: "Could not create account" })).toEqual({
+    expect(
+      mapApiResponse(400, { error: "Could not create account" }, INPUT),
+    ).toEqual({
       status: "error",
       message: "Something went wrong. Please try again.",
     });
   });
 
   it("500 → generic error", () => {
-    expect(mapApiResponse(500, {})).toEqual({
+    expect(mapApiResponse(500, {}, INPUT)).toEqual({
       status: "error",
       message: "Something went wrong. Please try again.",
     });
   });
 
   it("unknown status with no parseable body → generic error", () => {
-    expect(mapApiResponse(503, null)).toEqual({
+    expect(mapApiResponse(503, null, INPUT)).toEqual({
       status: "error",
       message: "Something went wrong. Please try again.",
     });

@@ -1,9 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import {
-  formatApproxHours,
-  formatSignedDollars,
-} from "@/content/AccountBalanceContent/formatters";
+import { formatSignedDollars } from "@/components/BalanceHistory";
+import { formatApproxHours } from "@/content/AccountBalanceContent/formatters";
 import { formatDollars } from "@/lib/formatDollars";
 
 describe("formatDollars", () => {
@@ -32,8 +30,8 @@ describe("formatSignedDollars", () => {
     expect(formatSignedDollars(10_800)).toBe("+$108.00");
   });
 
-  it("formats negative amounts with the minus sign from formatDollars", () => {
-    expect(formatSignedDollars(-6_000)).toBe("-$60.00");
+  it("formats negative amounts with a U+2212 minus (not a hyphen)", () => {
+    expect(formatSignedDollars(-6_000)).toBe("\u2212$60.00");
   });
 
   it("renders zero without a sign", () => {

@@ -42,10 +42,14 @@ function EyeOffIcon() {
 
 type PasswordInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & {
   wrapperClassName?: string;
+  inputClassName?: string;
 };
 
+const DEFAULT_INPUT_CLASSES =
+  "h-12 pl-4 pr-12 w-full rounded-lg border border-border bg-background text-text";
+
 const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  function PasswordInput({ wrapperClassName, ...rest }, forwardedRef) {
+  function PasswordInput({ wrapperClassName, inputClassName, ...rest }, forwardedRef) {
     const [visible, setVisible] = useState(false);
     const innerRef = useRef<HTMLInputElement>(null);
 
@@ -74,7 +78,7 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
             }
           }}
           type={visible ? "text" : "password"}
-          className="h-12 pl-4 pr-12 w-full rounded-lg border border-border bg-background text-text"
+          className={inputClassName ?? DEFAULT_INPUT_CLASSES}
           {...rest}
         />
         <button
@@ -82,7 +86,7 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
           onClick={handleToggle}
-          className="absolute right-0 top-0 h-full min-w-[44px] flex items-center justify-center text-text-secondary hover:text-text"
+          className="absolute right-0 top-0 h-full min-w-[44px] flex items-center justify-center text-text-secondary hover:text-text transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-[inherit]"
         >
           {visible ? <EyeOffIcon /> : <EyeIcon />}
         </button>

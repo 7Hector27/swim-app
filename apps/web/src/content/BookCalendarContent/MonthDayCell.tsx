@@ -47,7 +47,7 @@ export default function MonthDayCell({ cell, todayStr, onDayClick }: Props) {
   const baseClasses = `bg-background flex flex-col p-2 min-h-[72px] text-left w-full transition-colors duration-100 motion-reduce:transition-none ${
     cell.isCurrentMonth ? "" : "opacity-40"
   } ${isToday ? "ring-2 ring-inset ring-accent" : ""} ${
-    isInteractive ? "hover:bg-surface-soft cursor-pointer active:scale-[0.98] motion-reduce:transform-none" : "cursor-default"
+    isInteractive ? "hover:bg-surface-soft cursor-pointer active:scale-[0.98] motion-reduce:transform-none" : "cursor-not-allowed"
   }`;
 
   return (

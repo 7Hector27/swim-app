@@ -15,6 +15,7 @@ const {
   mockFetchSwimmerSkills,
   mockFetchSession,
   mockFetchSwimmer,
+  mockFetchSwimmers,
   mockFetchHousehold,
   mockFetchClubs,
   mockFetchSwimmerEvaluations,
@@ -31,6 +32,7 @@ const {
   mockFetchSwimmerSkills: vi.fn(),
   mockFetchSession: vi.fn(),
   mockFetchSwimmer: vi.fn(),
+  mockFetchSwimmers: vi.fn(),
   mockFetchHousehold: vi.fn(),
   mockFetchClubs: vi.fn(),
   mockFetchSwimmerEvaluations: vi.fn(),
@@ -52,6 +54,7 @@ vi.mock("@/lib/api/evaluations", () => ({
 }));
 vi.mock("@/lib/api/swimmers", () => ({
   fetchSwimmer: mockFetchSwimmer,
+  fetchSwimmers: mockFetchSwimmers,
 }));
 vi.mock("@/lib/api/households", () => ({
   fetchHousehold: mockFetchHousehold,
@@ -162,6 +165,7 @@ describe("parent swimmer edit page — all data treated as primary", () => {
       ok: true,
       household: { id: "h-1", myRole: "owner", members: [], swimmerIds: [] },
     });
+    mockFetchSwimmers.mockResolvedValue({ ok: true, data: [{ id: SWIMMER_ID }] });
     mockFetchClubs.mockResolvedValue({ ok: false, reason: "server" });
 
     const { default: EditPage } = await import(
@@ -182,6 +186,7 @@ describe("parent swimmer edit page — all data treated as primary", () => {
       ok: true,
       household: { id: "h-1", myRole: "owner", members: [], swimmerIds: [] },
     });
+    mockFetchSwimmers.mockResolvedValue({ ok: true, data: [{ id: SWIMMER_ID }] });
     mockFetchClubs.mockResolvedValue({ ok: true, data: [] });
 
     const { default: EditPage } = await import(

@@ -1,40 +1,43 @@
 "use client";
 
-import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useId, useMemo, useState, useTransition } from "react";
 
 import type { BalanceHistoryEntry, BalanceHistoryResponse } from "@swim-app/shared";
 
+import { DayGroup, groupByLaDay, matchesFilter, type HistoryFilter } from "@/components/BalanceHistory";
 import { fetchMoreHistoryAction } from "@/content/AccountBalanceContent/actions";
-import { HistoryRow } from "@/content/AccountBalanceContent/HistoryRow";
 
-import styles from "./BalanceHistoryContent.module.css";
+import FilterChips from "./FilterChips";
+import HistoryHero from "./HistoryHero";
 
 interface BalanceHistoryContentProps {
   initial: BalanceHistoryResponse | null;
+  balanceCents: number | null;
 }
-
-// Rows appended via Load more fade in with a 20ms stagger capped at 6
-// so the 20th row doesn't delay 400ms. Matches the stagger-N selectors
-// in BalanceHistoryContent.module.css.
-const STAGGER_CAP = 6;
 
 // ADR 036 Phase 8 Part B Stop 3 piece 7: full transaction history at
 // /account/balance/history. The API already returns 20 rows per page
 // anchored to the ledger's temporal boundary, so running balances stay
 // correct across pages — no client-side summing. See
 // apps/api/src/routes/payments.ts HISTORY_PAGE_SIZE for the page size.
-export default function BalanceHistoryContent({ initial }: BalanceHistoryContentProps) {
+export default function BalanceHistoryContent({
+  initial,
+  balanceCents,
+}: BalanceHistoryContentProps) {
   const [entries, setEntries] = useState<BalanceHistoryEntry[]>(initial?.entries ?? []);
   const [cursor, setCursor] = useState<string | null>(initial?.nextCursor ?? null);
+  const [filter, setFilter] = useState<HistoryFilter>("all");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // Tracks entry ids added since mount. The CSS reads data-newly-appended
-  // to trigger the fade; server-rendered rows don't carry the attribute
-  // and stay still on first paint.
-  const [newlyAppendedIds, setNewlyAppendedIds] = useState<
-    Map<string, number>
-  >(() => new Map());
+  const headingIdPrefix = useId();
+
+  // The history endpoint has no `type` query param — filtering is purely
+  // client-side over the rows the API has already paged in. Load more
+  // keeps appending raw rows; the active filter re-applies naturally.
+  const visibleGroups = useMemo(() => {
+    const filtered = entries.filter((entry) => matchesFilter(entry, filter));
+    return groupByLaDay(filtered);
+  }, [entries, filter]);
 
   function handleLoadMore() {
     if (!cursor) return;
@@ -45,68 +48,39 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
         setError(result.message);
         return;
       }
-      // Stamp a stagger index on each appended row so the CSS can
-      // delay the fade in groups of 20ms.
-      setNewlyAppendedIds((prev) => {
-        const next = new Map(prev);
-        result.data.entries.forEach((entry, index) => {
-          next.set(entry.id, Math.min(index, STAGGER_CAP - 1));
-        });
-        return next;
-      });
       setEntries((prev) => [...prev, ...result.data.entries]);
       setCursor(result.data.nextCursor);
     });
   }
 
+  const hasAnyEntries = entries.length > 0;
+  const hasFilteredEntries = visibleGroups.length > 0;
+
   return (
-    <main className="min-h-screen bg-background">
-      <div className="mx-auto w-full max-w-[720px] px-4 py-8 tablet:py-12">
-        <Link
-          href="/account/balance"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M10 12L6 8l4-4"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Back to balance
-        </Link>
+    <div className="flex flex-col flex-1 bg-background">
+      <HistoryHero balanceCents={balanceCents} />
 
-        <h1 className="text-text font-heading text-4xl tablet:text-4xl leading-tight mt-4 mb-6">
-          Transaction history
-        </h1>
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-[720px] px-page pt-4 pb-24 flex flex-col gap-5"
+      >
+        {hasAnyEntries && <FilterChips value={filter} onChange={setFilter} />}
 
-        {entries.length === 0 ? (
-          <p className="font-body text-sm text-text-secondary">
-            No transactions yet.
-          </p>
+        {!hasAnyEntries ? (
+          <EmptyState />
+        ) : !hasFilteredEntries ? (
+          <FilteredEmptyState />
         ) : (
-          <ul
-            data-testid="balance-history-list"
-            className="rounded-card border border-border bg-background divide-y divide-border"
-          >
-            {entries.map((entry) => {
-              const staggerIndex = newlyAppendedIds.get(entry.id);
-              const newlyAppended = staggerIndex !== undefined;
-              return (
-                <HistoryRow
-                  key={entry.id}
-                  entry={entry}
-                  {...(newlyAppended && {
-                    className: styles.row,
-                    "data-newly-appended": true,
-                    "data-stagger": staggerIndex,
-                  })}
-                />
-              );
-            })}
-          </ul>
+          <div data-testid="balance-history-list" className="flex flex-col gap-5">
+            {visibleGroups.map((group) => (
+              <DayGroup
+                key={group.key}
+                headingId={`${headingIdPrefix}-${group.key}`}
+                heading={group.heading}
+                entries={group.entries}
+              />
+            ))}
+          </div>
         )}
 
         {cursor ? (
@@ -115,18 +89,40 @@ export default function BalanceHistoryContent({ initial }: BalanceHistoryContent
             onClick={handleLoadMore}
             disabled={pending}
             data-testid="balance-history-load-more"
-            className="mt-4 w-full min-h-[44px] rounded-full border-2 border-button-outline text-button-outline font-body font-bold text-sm disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center h-12 rounded-button border-[1.5px] border-button-outline text-button-outline font-bold text-sm transition-opacity hover:opacity-80 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            {pending ? "Loading…" : "Load more"}
+            {pending ? "Loading\u2026" : "Load more"}
           </button>
         ) : null}
 
         {error ? (
-          <p role="alert" className="font-body text-sm text-danger mt-2">
+          <p role="alert" aria-live="polite" className="text-sm text-danger">
             {error}
           </p>
         ) : null}
-      </div>
-    </main>
+      </main>
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <section className="bg-surface-raised border border-border rounded-card p-6 text-center">
+      <p className="text-base font-bold text-heading">No transactions yet.</p>
+      <p className="mt-1 text-sm text-text-secondary">
+        Charges and refunds show up here.
+      </p>
+    </section>
+  );
+}
+
+function FilteredEmptyState() {
+  return (
+    <section className="bg-surface-raised border border-border rounded-card p-6 text-center">
+      <p className="text-base font-bold text-heading">No matching transactions.</p>
+      <p className="mt-1 text-sm text-text-secondary">
+        Try a different filter.
+      </p>
+    </section>
   );
 }

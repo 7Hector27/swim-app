@@ -176,7 +176,7 @@ export default function SwimmerCard({
         />
       )}
 
-      <div className="mt-auto grid grid-cols-2 gap-2.5">
+      <div className="mt-auto">
         {showBookFirstLesson ? (
           <a
             href="/dashboard/book"
@@ -186,18 +186,12 @@ export default function SwimmerCard({
           </a>
         ) : (
           <a
-            href={`/dashboard/swimmers/${id}/progress`}
+            href={`/dashboard/swimmers/${id}`}
             className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
           >
             View progress
           </a>
         )}
-        <a
-          href={`/dashboard/swimmers/${id}`}
-          className="flex items-center justify-center h-11 rounded-full border-2 border-button-outline text-button-outline font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
-        >
-          View profile
-        </a>
       </div>
 
       <ConfirmDialog

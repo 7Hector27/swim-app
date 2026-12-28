@@ -94,53 +94,29 @@ describe("Buy single lessons — quantity-aware form", () => {
     expect((inc as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("shows the Cannonball nudge with the package's credit + price at ≥10 hours and <20 hours", () => {
-    // Cannonball at 1 swimmer: creditCents = 10 hours × $120 = $1,200;
-    // priceCents = $1,200 × 0.9 = $1,080. Copy is factual about the
-    // package itself — not about the parent's current cart total —
-    // so landing on 10, 15, or 19 hours all surface the same line.
+  it("updates the Buy button label with the quantity (plural) and the live total", () => {
     renderAt(1);
-    pickDuration(/60 min/);
-    fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "10" },
-    });
-    const nudge = screen.getByTestId("buy-lessons-package-nudge");
-    expect(nudge.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Buying 10+ hours? Cannonball gets you $1,200.00 of credit for $1,080.00.",
+    // At the default quantity of 1 the button reads "Buy 1 lesson · $60.00".
+    expect(screen.getByTestId("buy-lessons-submit").textContent?.trim()).toBe(
+      "Buy 1 lesson \u00B7 $60.00",
     );
-
-    // Bump to 15 hours (9 × 60 + still Cannonball territory): same
-    // copy, regardless of exact total.
+    // Bump to 3 and the label pluralizes and the total updates.
     fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "15" },
+      target: { value: "3" },
     });
-    expect(
-      screen.getByTestId("buy-lessons-package-nudge").textContent?.replace(/\s+/g, " ").trim(),
-    ).toBe("Buying 10+ hours? Cannonball gets you $1,200.00 of credit for $1,080.00.");
-  });
-
-  it("switches the nudge to Deep End at ≥20 hours", () => {
-    // Deep End at 1 swimmer: creditCents = 20 hours × $120 = $2,400;
-    // priceCents = $2,400 × 0.8 = $1,920.
-    renderAt(1);
-    pickDuration(/60 min/);
-    fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "20" },
-    });
-    const nudge = screen.getByTestId("buy-lessons-package-nudge");
-    expect(nudge.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Buying 20+ hours? Deep End gets you $2,400.00 of credit for $1,920.00.",
+    expect(screen.getByTestId("buy-lessons-submit").textContent?.trim()).toBe(
+      "Buy 3 lessons \u00B7 $180.00",
     );
   });
 
-  it("hides the nudge below 10 hours", () => {
-    renderAt(1);
-    // 5 × 60-min = 5 hours at 1 swimmer → nudge should be absent.
-    pickDuration(/60 min/);
-    fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "5" },
-    });
-    expect(screen.queryByTestId("buy-lessons-package-nudge")).toBeNull();
+  it("disables the lengths disallowed for the selected group (2 kids → 30 min disabled)", () => {
+    renderAt(2);
+    const thirty = screen.getByRole("radio", { name: /30 min/ }) as HTMLButtonElement;
+    const fortyfive = screen.getByRole("radio", { name: /45 min/ }) as HTMLButtonElement;
+    const sixty = screen.getByRole("radio", { name: /60 min/ }) as HTMLButtonElement;
+    expect(thirty.disabled).toBe(true);
+    expect(fortyfive.disabled).toBe(false);
+    expect(sixty.disabled).toBe(false);
   });
 
   it("threads the current quantity into startLessonTopupAction on submit", async () => {

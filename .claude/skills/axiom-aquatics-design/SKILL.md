@@ -118,6 +118,8 @@ Sizes (desktop / mobile): h1 about 3.75rem / 2.125rem, section h2 2.5rem / 1.875
 
 **Footer.** `bg-section border-t border-divider-section` (same dark surface as the CTA band above it). Two link columns — Explore (Home, Lessons, Leaderboards, Coach Jason) and Legal (Privacy, Terms). Logo lockup left (`onDark`), columns right. Copyright "Axiom Aquatics". Use `text-text-on-section` / `text-text-secondary-on-section` for footer text.
 
+**AuthShell water hero.** Every auth page (login, signup, signup check-email, forgot password, reset password, invite accept, claim) wraps its form in `components/AuthShell`. The hero sits on `--color-section` with four see-through `--color-accent-on-section` water layers drifting sideways at different speeds and three of them bobbing gently. The bottom edge is an inline wave matching `WaveDivider.MAIN_WAVE` with a faint crest line and a slow traveling light; water runs behind it so the only visible seam is the wave curve. Every render plays the splash: a teardrop falls into the water, ripples out in `--color-text-on-section` rings, the title surfaces, and the card splashes up. Under `prefers-reduced-motion`, the water stays static and everything else does a plain 200ms opacity fade. Nothing in the decorative layer is announced to screen readers.
+
 ## Logo
 
 | File                                   | Use                                                              |
