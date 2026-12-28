@@ -12,7 +12,6 @@ import type {
   CoachSwimmer,
   HomePoolHideBlockedBody,
   HouseholdBillingSummary,
-  League,
   LessonLocation,
   NeedsManualRefundJob,
 } from "@swim-app/shared";
@@ -221,11 +220,6 @@ interface Props {
   initialBilling?: { ok: true; data: HouseholdBillingSummary } | { ok: false };
 }
 
-const LEAGUE_LABELS: Record<League, string> = {
-  club: "Club",
-  summer_league: "Summer League",
-};
-
 function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
   return clubs
     .map((club) => club.clubName ?? club.otherClubName)
@@ -233,12 +227,14 @@ function swimmerClubLabel(clubs: CoachSwimmer["clubs"]): string {
     .join(", ");
 }
 
-function formatLastLessonDate(iso: string): string {
+// Swimmer-row Last lesson date. Matches the family-detail mock:
+// "Wed, Dec 23" (weekday + short month + day, no year).
+function formatSwimmerLastLessonDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
+    weekday: "short",
     month: "short",
     day: "numeric",
-    year: "numeric",
   }).format(new Date(iso));
 }
 
@@ -728,18 +724,6 @@ export default function CoachFamilyDetailContent(props: Props) {
         </p>
       )}
 
-      {billing ? (
-        <BillingSettingsCard
-          householdId={props.householdId}
-          initial={billing}
-        />
-      ) : props.initialBilling?.ok === false ? (
-        <InlineError
-          message="Couldn't load billing settings."
-          reloadOnRetry
-        />
-      ) : null}
-
       {legacyHoursOpen && (
         <LegacyHoursDialog
           householdId={props.householdId}
@@ -783,41 +767,52 @@ export default function CoachFamilyDetailContent(props: Props) {
           <ul className="divide-y divide-border" data-testid="family-swimmers-list">
             {props.swimmers.data.map((swimmer) => {
               const clubLabel = swimmerClubLabel(swimmer.clubs);
-              const leagueLabel = swimmer.currentLeagues
-                .map((league) => LEAGUE_LABELS[league])
-                .join(", ");
-              const metaParts = [clubLabel, leagueLabel].filter(
-                (part) => part.length > 0,
-              );
+              const lastLessonText = swimmer.lastLesson
+                ? formatSwimmerLastLessonDate(swimmer.lastLesson.startsAt)
+                : null;
               return (
                 <li key={swimmer.id}>
                   <Link
                     href={`/coach/swimmers/${swimmer.id}`}
-                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-soft transition-colors duration-100"
+                    data-testid="family-swimmer-row"
+                    className="flex items-center gap-3 px-5 py-3 min-h-[44px] hover:bg-surface-soft transition-colors duration-100"
                   >
+                    <SwimmerInitialsAvatar swimmer={swimmer} />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-text truncate">
+                      <p className="text-base font-extrabold text-heading truncate">
                         {swimmer.firstName} {swimmer.lastName}
-                        <span className="ml-2 text-text-secondary font-normal tabular-nums">
-                          {swimmer.age}
-                        </span>
                       </p>
-                      {metaParts.length > 0 && (
-                        <p className="text-xs text-text-secondary truncate">
-                          {metaParts.join(" · ")}
+                      <p className="mt-0.5 text-sm text-text-secondary">
+                        Age {swimmer.age}
+                      </p>
+                      {clubLabel.length > 0 && (
+                        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-text-secondary truncate">
+                          <ShieldIcon />
+                          <span className="truncate">{clubLabel}</span>
                         </p>
                       )}
+                      {/* Mobile-only Last lesson line. Hidden on
+                          tablet+ where the right column carries it. */}
+                      <p className="tablet:hidden mt-0.5 flex items-center gap-1.5 text-sm text-text">
+                        <ClockIcon />
+                        <span className="truncate">
+                          {lastLessonText !== null
+                            ? `Last lesson ${lastLessonText}`
+                            : "No lessons yet"}
+                        </span>
+                      </p>
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                    <div className="hidden tablet:block text-right shrink-0">
+                      <p className="text-[11px] font-extrabold tracking-wider uppercase text-text-secondary">
                         Last lesson
                       </p>
-                      <p className="text-sm text-text tabular-nums">
-                        {swimmer.lastLesson
-                          ? formatLastLessonDate(swimmer.lastLesson.startsAt)
-                          : "No lessons yet"}
+                      <p className="mt-0.5 text-sm font-bold text-heading tabular-nums">
+                        {lastLessonText ?? "No lessons yet"}
                       </p>
                     </div>
+                    <span className="shrink-0 text-text-secondary">
+                      <ChevronRightIcon />
+                    </span>
                   </Link>
                 </li>
               );
@@ -1033,6 +1028,18 @@ export default function CoachFamilyDetailContent(props: Props) {
           </button>
         )}
       </section>
+
+      {billing ? (
+        <BillingSettingsCard
+          householdId={props.householdId}
+          initial={billing}
+        />
+      ) : props.initialBilling?.ok === false ? (
+        <InlineError
+          message="Couldn't load billing settings."
+          reloadOnRetry
+        />
+      ) : null}
 
       {adjustOpen && (
         <AdjustBalanceModal
@@ -2093,6 +2100,83 @@ function InlinePhoneIcon() {
       strokeLinejoin="round"
     >
       <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
+    </svg>
+  );
+}
+
+// Mirrors the CoachRoster AvatarCircle so the two swimmer tiles look
+// identical. Female → cool tone (green countdown pill), male → warm
+// tone (amber pending pill); both roles have AA contrast on the
+// surface-raised card and the dark variant.
+function SwimmerInitialsAvatar({ swimmer }: { swimmer: CoachSwimmer }) {
+  const palette =
+    swimmer.sex === "female"
+      ? "bg-[color:var(--color-pill-countdown-background)] text-[color:var(--color-pill-countdown-text)]"
+      : "bg-[color:var(--color-pending-soft)] text-[color:var(--color-pending-text)]";
+  const initial = swimmer.firstName.trim().charAt(0).toUpperCase() || "?";
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex h-9 w-9 flex-none items-center justify-center rounded-button text-sm font-extrabold ${palette}`}
+    >
+      {initial}
+    </span>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0 text-text-secondary"
+    >
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 6l6 6-6 6" />
     </svg>
   );
 }
