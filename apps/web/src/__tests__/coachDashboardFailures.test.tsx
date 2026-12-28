@@ -70,7 +70,15 @@ beforeEach(() => {
 });
 
 async function renderDashboard() {
-  const node = await CoachDashboardContent({ accessToken: "token" });
+  const node = await CoachDashboardContent({
+    accessToken: "token",
+    profile: {
+      email: "jason@example.test",
+      fullName: "Jason Gates",
+      phone: null,
+      role: "coach",
+    },
+  });
   render(node as React.ReactElement);
 }
 

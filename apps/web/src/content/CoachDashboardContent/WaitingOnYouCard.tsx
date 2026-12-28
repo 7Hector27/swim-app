@@ -39,9 +39,9 @@ interface Props {
   initialEvaluations: EvaluationToFinish[];
   // Booking-request rows need a "household" (parent) display name for
   // the Requested-by line; the coach API ships pending lessons with
-  // swimmer last-initial labels only, so the server maps batchId /
-  // householdId → a display name once and hands it down as a plain
-  // string map here.
+  // swimmer last-initial labels only, so the server maps each pending
+  // lesson.id → a display name once and hands it down as a plain
+  // string map here. Keyed by lesson.id (not batchId / householdId).
   householdNames: Record<string, string>;
   bookingsResult: BookingResult;
   poolsResult: PoolResult;
@@ -345,7 +345,7 @@ export default function WaitingOnYouCard({
             <BookingRequestRow
               key={lesson.id}
               lesson={lesson}
-              requesterName={householdNames[lesson.id] ?? "Household"}
+              requesterName={householdNames[lesson.id] ?? "a household"}
               exiting={exitingBookingIds.has(lesson.id)}
               onDone={exitBooking}
               nowMs={nowMs}

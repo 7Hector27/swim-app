@@ -20,7 +20,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   const { profile, accessToken } = auth;
 
   if (profile.role === "coach") {
-    return <CoachDashboardContent accessToken={accessToken} />;
+    return <CoachDashboardContent accessToken={accessToken} profile={profile} />;
   }
 
   const { booked, rescheduled, from: rescheduledFrom } = await searchParams;

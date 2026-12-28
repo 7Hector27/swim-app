@@ -522,6 +522,18 @@ describe("role boundary", () => {
       .set("Authorization", `Bearer ${parent.accessToken}`);
     expect(response.status).toBe(403);
   });
+
+  it("returns 403 for a parent on undo-skip-eval", async () => {
+    const lessonId = await seedLesson({
+      startsAt: recentStart(2),
+      swimmers: [swimmerAId],
+      status: "approved",
+    });
+    const response = await request(app)
+      .post(`/coach/lessons/${lessonId}/swimmers/${swimmerAId}/undo-skip-eval`)
+      .set("Authorization", `Bearer ${parent.accessToken}`);
+    expect(response.status).toBe(403);
+  });
 });
 
 // ── helpers ─────────────────────────────────────────────────────────────────

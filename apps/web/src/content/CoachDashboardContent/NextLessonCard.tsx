@@ -68,12 +68,7 @@ export default function NextLessonCard({
 
   return (
     <div
-      className="rounded-card border p-5 tablet:min-w-[360px]"
-      style={{
-        background: "color-mix(in srgb, var(--color-accent-on-section) 14%, var(--color-section))",
-        borderColor:
-          "color-mix(in srgb, var(--color-accent-on-section) 45%, var(--color-section))",
-      }}
+      className="rounded-card border border-[color-mix(in_srgb,var(--color-accent-on-section)_45%,var(--color-section))] bg-[color-mix(in_srgb,var(--color-accent-on-section)_14%,var(--color-section))] p-5 tablet:min-w-[360px]"
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-extrabold uppercase tracking-[0.1em] text-accent-on-section">

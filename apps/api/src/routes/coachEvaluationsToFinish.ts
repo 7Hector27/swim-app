@@ -51,7 +51,7 @@ const HAPPENED_STATUSES = ["approved", "completed"] as const;
 coachEvaluationsToFinishRouter.get(
   "/evaluations-to-finish",
   validate({}),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const now = nowUtc();
     const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
     const migrationFloor = new Date(EVALUATIONS_TO_FINISH_START_ISO);
@@ -112,6 +112,8 @@ coachEvaluationsToFinishRouter.get(
         poolName: row.poolName,
       })),
     };
+
+    req.log.info({ count: response.items.length }, "evaluations-to-finish fetched");
 
     // Validate the shape we're sending matches the shared schema at the
     // boundary, consistent with other coach dashboard endpoints.

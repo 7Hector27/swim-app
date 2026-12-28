@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@swim-app/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@swim-app/shared")>();
-  return { ...actual, todayLA: vi.fn().mockReturnValue("2025-06-02") };
+  return { ...actual, todayLA: vi.fn().mockReturnValue("2026-06-01") };
 });
 
 vi.mock("@/lib/api/lessons", () => ({
@@ -51,16 +51,41 @@ vi.mock("@/content/CoachDashboardContent/NextLessonCard", () => ({
 
 import CoachDashboardContent from "../content/CoachDashboardContent/CoachDashboardContent";
 
+const coachProfile = {
+  email: "jason@example.test",
+  fullName: "Jason Gates",
+  phone: null,
+  role: "coach" as const,
+};
+
 describe("CoachDashboardContent — hero", () => {
   async function renderDashboard() {
-    render(await CoachDashboardContent({ accessToken: "test-token" }));
+    render(
+      await CoachDashboardContent({
+        accessToken: "test-token",
+        profile: coachProfile,
+      }),
+    );
   }
 
-  it("renders a greeting addressed to Jason", async () => {
+  it("renders a greeting addressed to the coach's first name", async () => {
     await renderDashboard();
     // Any of morning / afternoon / evening depending on the host's
     // local clock; we don't pin the time, just the name.
     expect(screen.getByRole("heading", { level: 1, name: /Jason\./ })).toBeInTheDocument();
+  });
+
+  it("drops the name when the profile has no fullName", async () => {
+    render(
+      await CoachDashboardContent({
+        accessToken: "test-token",
+        profile: { ...coachProfile, fullName: null },
+      }),
+    );
+    // "Good <period>, <first>." becomes "Good <period>." — no comma.
+    expect(
+      screen.getByRole("heading", { level: 1 }).textContent,
+    ).toMatch(/^Good (morning|afternoon|evening)\.$/);
   });
 
   it("shows the all-caught-up meta line when there are no bookings and no pool requests", async () => {

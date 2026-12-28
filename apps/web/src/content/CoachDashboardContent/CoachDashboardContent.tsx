@@ -1,4 +1,4 @@
-import type { CoachScheduleLessonItem } from "@swim-app/shared";
+import type { CoachScheduleLessonItem, MeResponse } from "@swim-app/shared";
 import { todayLA } from "@swim-app/shared";
 
 import CoachPageHeader from "@/components/CoachPageHeader";
@@ -19,6 +19,7 @@ import { dateEyebrow, greetingFor } from "./helpers";
 
 interface Props {
   accessToken: string;
+  profile: MeResponse;
 }
 
 // Monday-first week start for the LA calendar day passed in.
@@ -53,7 +54,7 @@ function buildDirectionsHref(item: CoachScheduleLessonItem): string | null {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(streetParts.join(", "))}`;
 }
 
-export default async function CoachDashboardContent({ accessToken }: Props) {
+export default async function CoachDashboardContent({ accessToken, profile }: Props) {
   const now = new Date();
   const today = todayLA();
   const weekStart = mondayOfWeek(today);
@@ -152,7 +153,12 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
           }).format(new Date(nextLessonItem.lesson.startsAt));
         })();
 
-  const greeting = `${greetingFor(now)}, Jason.`;
+  // First whitespace-separated token of fullName. Null / empty fullName
+  // drops the name entirely so the greeting still reads naturally
+  // ("Good afternoon.").
+  const firstName = profile.fullName?.trim().split(/\s+/)[0] ?? null;
+  const greetingTime = greetingFor(now);
+  const greeting = firstName ? `${greetingTime}, ${firstName}.` : `${greetingTime}.`;
   const eyebrow = dateEyebrow(now);
 
   const todaysLessonsPhrase =
