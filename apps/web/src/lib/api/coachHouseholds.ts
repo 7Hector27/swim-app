@@ -55,21 +55,11 @@ export async function fetchCoachPendingHomePools(
         cache: "no-store",
       },
     );
-    if (!response.ok) {
-      console.warn(`fetchCoachPendingHomePools: non-2xx response — ${response.status}`);
-      return loadError("server");
-    }
+    if (!response.ok) return loadError("server");
     const parsed = CoachPendingHomePoolsResponseSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      const detail = parsed.error.issues
-        .map((issue) => `${issue.path.join(".")} (${issue.message})`)
-        .join("; ");
-      console.warn(`fetchCoachPendingHomePools: response shape mismatch — ${detail}`);
-      return loadError("schema");
-    }
+    if (!parsed.success) return loadError("schema");
     return loadOk(parsed.data);
-  } catch (error) {
-    console.warn("fetchCoachPendingHomePools: network error —", error);
+  } catch {
     return loadError("network");
   }
 }

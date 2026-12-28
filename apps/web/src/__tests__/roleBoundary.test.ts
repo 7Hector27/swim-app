@@ -2,11 +2,28 @@
 // coach split for imports that belong to the opposite role. The lists
 // live in src/lib/api/roles.ts — add there when a new fetcher lands.
 //
-// Coverage target: any file under src/app/coach/** or src/content/Coach*
-// / src/content/Evaluate* must not import a PARENT_ONLY_FETCHERS name,
-// and any file under src/app/dashboard/** must not import a
-// COACH_ONLY_FETCHERS name. Shared files (src/components, lib, etc.)
-// are not policed — they serve both roles.
+// Coverage target:
+//   - COACH side: src/app/coach/** and src/content/{Coach,Evaluate,
+//     SwimmerProgress}* must not import a PARENT_ONLY_FETCHERS name.
+//   - PARENT side: src/app/{dashboard,account,household,lessons}/** and
+//     src/content/{Account,BalanceHistory,Book,Dashboard,Household,
+//     Lesson,Parent,Reschedule,SwimmerPage}* must not import a
+//     COACH_ONLY_FETCHERS name.
+//
+// Intentionally out of scope — these are shared or unauthenticated
+// surfaces that don't belong to either role:
+//   - src/app/auth/** — unauth: signup, login, confirm, reset password
+//   - src/app/leaderboard/** — public opted-in swimmer pages
+//   - src/app/calendar/** — public token-based parent calendar link
+//   - src/app/{signup,login,forgot-password,reset-password}/** — unauth
+//   - src/app/{faq,pricing,privacy,terms,refund-policy}/** — marketing
+//   - src/app/{claim,invite,policy-updated}/** — transitional / landing
+//   - src/app/api/** — Next.js route-handler proxies
+//   - src/components/** and src/lib/** — shared primitives
+//
+// If a page under one of those surfaces starts pulling role-specific
+// data, add its path (or a src/content/ prefix) to the appropriate
+// `roots` array below.
 //
 // The guard is a text scan, not an AST walk, to keep it fast and side-
 // effect-free. It matches `<Name>` inside `import { ... }` blocks,
@@ -136,12 +153,18 @@ describe("role boundary — parent-side files must not import coach-only fetcher
     const roots = [
       "app/dashboard",
       "app/account",
+      "app/household",
+      "app/lessons",
       ...dirsMatching("content", [
-        "Lesson",
-        "Dashboard",
+        "Account",
+        "BalanceHistory",
         "Book",
+        "Dashboard",
+        "Household",
+        "Lesson",
+        "Parent",
         "Reschedule",
-        "AccountBalance",
+        "SwimmerPage",
       ]),
     ];
     const files = filesIn(roots).filter((file) => !file.includes("__tests__"));

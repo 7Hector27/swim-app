@@ -8,6 +8,17 @@
 // can list them and Jason can reschedule by hand. No auto-move: home pools
 // never carry closures, so there is no natural replacement to jump to.
 //
+// Single-coach model: every route in this router accepts any `:id` household
+// path parameter from any authenticated coach — there is no join through
+// `lessons` / `lesson_swimmers` to restrict access to households the caller
+// actually teaches. This is intentional. Jason is the only coach, and he
+// reviews and approves every family's pools across the entire system (same
+// posture as `GET /coach/pool-roster`, which also ignores household → coach
+// relationships — see the pool-roster note in `docs/accounts.md`). If a
+// second coach account is ever added, these routes must scope by the coach's
+// own households before serving pool data or writing audit entries; see the
+// Multi-coach model section in `docs/launch-checklist.md`.
+//
 // The resolver (packages/shared/src/lib/resolveDefaultPool.ts) short-circuits
 // to a family's default home pool before the shared-pool fallback runs, so
 // setting the flag here is the only step needed for preselect to flip.

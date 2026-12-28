@@ -412,9 +412,10 @@ export default function EvaluateContent({
   async function handleDeepLinkSwitch(): Promise<void> {
     if (!deepLinkConflict) return;
     const { slug, targetScreenSlug } = deepLinkConflict;
-    // Discard the other screen's draft so the switch is a clean start
-    // on the target. Clear localStorage first; drop the resumed server
-    // draft too so a reload doesn't resurrect it.
+    const draftIdToDelete = serverDraftId;
+    // Close the modal and complete the local switch BEFORE the server
+    // round-trip so a rejected or failed delete can't strand the UI
+    // with the modal open and the local draft already gone.
     try {
       const metaRaw = localStorage.getItem(metaKey);
       if (metaRaw) {
@@ -426,17 +427,28 @@ export default function EvaluateContent({
     } catch {
       // ignore
     }
-    if (serverDraftId !== null) {
-      await deleteDraft(serverDraftId);
-      setServerDraftId(null);
-    }
     pendingHighlightSlugRef.current = slug;
     setDeepLinkConflict(null);
+    setServerDraftId(null);
     // Reset the whole draft to its initial shape before switching so
     // coaching priority / breathing pattern from the abandoned screen
     // don't bleed into the new one.
     setDraft({ ...initialSessionDraft(), screenSlug: targetScreenSlug });
     setOpenSections({});
+    if (draftIdToDelete !== null) {
+      try {
+        const result = await deleteDraft(draftIdToDelete);
+        if (!result.ok) {
+          setDraftDeleteError(
+            "Couldn't remove the old draft from the server. It may reappear later.",
+          );
+        }
+      } catch {
+        setDraftDeleteError(
+          "Couldn't remove the old draft from the server. It may reappear later.",
+        );
+      }
+    }
   }
 
   // Persist draft to localStorage on every change. Suppressed in edit mode

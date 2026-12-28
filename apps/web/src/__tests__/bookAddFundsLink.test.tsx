@@ -1,9 +1,16 @@
-// ADR 036 Phase 8 Part B Stop 3 piece 4: the Book calendar bottom bar
-// grows an "Add funds" link next to the balance line (Single / Multiple /
-// Recurring). Clicking it stashes the parent's current picks under the
-// same sessionStorage key the insufficient-funds flow uses, then sends
-// them to /account/balance?resume=book. When they come back the resume
-// path rehydrates the picks they had.
+// Book calendar bottom bar — primary button label swap.
+//
+// When the parent's balance is short against the current picks' total,
+// the Book calendar's primary bottom-bar button (Confirm / Book / Start
+// recurring) relabels itself to "Add funds to book" across all three
+// modes (Single / Multiple / Recurring). The click behavior itself is
+// not under test here — these tests verify only the label swap and the
+// inverse (button stays as its mode-specific label when the balance is
+// plenty). The ADR 036 Phase 8 Part B Stop 3 piece 4 "stash picks then
+// redirect to /account/balance?resume=book" flow was removed when the
+// bottom-bar relabel replaced the separate Add funds link; the handler
+// (`handleAddFundsFromBottomBar`) and the `onAddFunds` prop were
+// deleted along with it.
 
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";

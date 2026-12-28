@@ -67,3 +67,9 @@ Audit item 8 — login runs `supabase.auth.signInWithPassword` directly from the
 ## Browser response headers
 
 - [ ] **CSP report endpoint before enforcing the policy.** `apps/web/next.config.ts` currently emits `Content-Security-Policy-Report-Only` with no `report-uri` / `report-to` directive, so violations only show up in each user's browser console and are never collected centrally. Before promoting to the enforcing `Content-Security-Policy` header, wire up a report collector — either a cheap `/api/csp-report` route on the web that forwards to our log sink, or a hosted collector (e.g. report-uri.com, Sentry's CSP endpoint) — and add it as a `report-uri` + `report-to` pair. Promoting without a collector means we have no idea what we just broke.
+
+---
+
+## Multi-coach model
+
+- [ ] If a second coach account is ever added, scope coach home-pool routes to households that coach serves. Today `coachHomePoolsRouter` (`apps/api/src/routes/coachHomePools.ts`) accepts any `householdId` from any coach because Jason is the single coach and reviews / approves all families' pools. The analogous admin-table route `GET /coach/pool-roster` is coach-wide by the same assumption. With a second coach the routes must filter to households the coach actually teaches (join through `lessons` / `lesson_swimmers`) before returning pool data or audit-logging a change. See the header comment on `coachHomePoolsRouter` and the note on coach home pools in `docs/accounts.md`.

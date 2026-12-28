@@ -123,6 +123,12 @@ describe("coach-page endpoints — every GET the coach pages hit answers 200", (
   it("coach reschedule page — every GET the page fires answers 200", async () => {
     const lesson = await get(`/coach/lessons/${lessonId}`);
     expect(lesson.status).toBe(200);
+    // Mirror the production flow: derive the household id from the lesson
+    // response rather than reusing the seeded owner's id directly. The
+    // page reads `lessonResult.lesson.householdId` and forwards it to the
+    // home-pools fetch, so the test covers that join.
+    const lessonHouseholdId = (lesson.body as { householdId: string | null }).householdId;
+    expect(lessonHouseholdId).toBe(owner.householdId);
 
     const sharedPools = await get("/coach/locations");
     expect(sharedPools.status).toBe(200);
@@ -133,7 +139,7 @@ describe("coach-page endpoints — every GET the coach pages hit answers 200", (
     const yearly = await get("/coach/pool-closures-yearly");
     expect(yearly.status).toBe(200);
 
-    const homePools = await get(`/coach/households/${owner.householdId}/home-pools`);
+    const homePools = await get(`/coach/households/${lessonHouseholdId}/home-pools`);
     expect(homePools.status).toBe(200);
   });
 

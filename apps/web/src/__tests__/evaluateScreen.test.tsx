@@ -1535,4 +1535,72 @@ describe("EvaluateContent — deep link ?skill=<slug>", () => {
       expect(scrollSpy).toHaveBeenCalled();
     });
   });
+
+  it("closes the conflict modal and surfaces an error when the server delete rejects on Start", async () => {
+    const { deleteDraft: mockDeleteDraft } = await import(
+      "../content/EvaluateContent/actions"
+    );
+    vi.mocked(mockDeleteDraft).mockRejectedValueOnce(new Error("network"));
+
+    const resumeDraft = {
+      id: "00000000-0000-0000-dddd-000000000001",
+      swimmerId: SWIMMER_ID,
+      screenSlug: SCREEN_A_SLUG,
+      sessionDate: "2026-10-14",
+      context: "practice" as const,
+      coachingPriority: "Keep this",
+      breathingPattern: "every_3" as const,
+      payload: {},
+      createdAt: "2026-10-14T00:00:00.000Z",
+      updatedAt: "2026-10-14T00:00:00.000Z",
+    };
+    setSearch("?skill=back-kick");
+
+    render(
+      <EvaluateContent
+        swimmer={SWIMMER_DETAIL}
+        screens={TEST_SCREENS}
+        prevGrades={{}}
+        resumeDraft={resumeDraft}
+      />,
+    );
+
+    const startButton = await screen.findByRole("button", { name: /start backstroke/i });
+    fireEvent.click(startButton);
+
+    // Modal disappears regardless of the server delete outcome.
+    await waitFor(() => {
+      expect(screen.queryByTestId("evaluate-deep-link-conflict")).toBeNull();
+    });
+    // Target screen is selected.
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(select.value).toBe(SCREEN_B_SLUG);
+    // Non-blocking error banner is shown so the coach knows the server copy
+    // might reappear on reload.
+    const alert = await screen.findByTestId("evaluate-draft-delete-error");
+    expect(alert).toHaveTextContent(/couldn't remove the old draft from the server/i);
+    expect(mockDeleteDraft).toHaveBeenCalledWith(resumeDraft.id);
+  });
+
+  it("does not show a conflict modal when stored meta has an empty screenSlug; it jumps straight to the target", async () => {
+    // Meta row present but with no selected screen. The peek-localStorage
+    // branch should fall through to the plain auto-select path instead of
+    // surfacing the conflict dialog.
+    localStorage.setItem(metaKey(SWIMMER_ID), JSON.stringify({
+      screenSlug: "",
+      sessionDate: "2026-10-14",
+      context: null,
+      coachingPriority: "",
+      breathingPattern: null,
+    }));
+    setSearch("?skill=back-kick");
+
+    render(<EvaluateContent swimmer={SWIMMER_DETAIL} screens={TEST_SCREENS} prevGrades={{}} />);
+
+    await waitFor(() => {
+      const select = screen.getByRole("combobox") as HTMLSelectElement;
+      expect(select.value).toBe(SCREEN_B_SLUG);
+    });
+    expect(screen.queryByTestId("evaluate-deep-link-conflict")).toBeNull();
+  });
 });
