@@ -41,22 +41,23 @@ function getBottomNav() {
   return screen.getByTestId("coach-bottom-nav");
 }
 
-describe("CoachNav — bottom tab bar has exactly 4 items", () => {
-  it("renders Home, Schedule, Swimmers, and More tabs in the bottom bar", () => {
+describe("CoachNav — bottom tab bar has exactly 5 items", () => {
+  it("renders Home, Schedule, Swimmers, Families, and More tabs in the bottom bar", () => {
     render(<CoachNav />);
     const bottomNav = getBottomNav();
     expect(within(bottomNav).getByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(within(bottomNav).getByRole("link", { name: "Schedule" })).toBeInTheDocument();
     expect(within(bottomNav).getByRole("link", { name: "Swimmers" })).toBeInTheDocument();
+    expect(within(bottomNav).getByRole("link", { name: "Families" })).toBeInTheDocument();
     expect(within(bottomNav).getByRole("button", { name: /more/i })).toBeInTheDocument();
   });
 
-  it("bottom tab bar has exactly 4 interactive items", () => {
+  it("bottom tab bar has exactly 5 interactive items", () => {
     render(<CoachNav />);
     const bottomNav = getBottomNav();
     const links = within(bottomNav).getAllByRole("link");
     const buttons = within(bottomNav).getAllByRole("button");
-    expect(links.length + buttons.length).toBe(4);
+    expect(links.length + buttons.length).toBe(5);
   });
 
   it("Availability and Meets are not tab links in the bottom bar", () => {
@@ -81,16 +82,16 @@ describe("CoachNav — More sheet", () => {
     expect(dialog).toHaveAttribute("open");
   });
 
-  it("sheet contains Meets, Families, Availability, Account settings, Log out", () => {
+  it("sheet contains Availability, Meets, Account settings, Log out", () => {
     render(<CoachNav />);
     fireEvent.click(screen.getByRole("button", { name: /more/i }));
     const dialog = document.querySelector("dialog[aria-label='More navigation options']") as HTMLElement;
-    // ADR 0045 cleanup: Meets is a top-level destination again.
-    expect(within(dialog).getByRole("link", { name: "Meets" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Families" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Availability" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Meets" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Account settings" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    // Families is a top-level bottom tab now, not a More-sheet entry.
+    expect(within(dialog).queryByRole("link", { name: "Families" })).not.toBeInTheDocument();
   });
 
   it("Close button closes the sheet", () => {

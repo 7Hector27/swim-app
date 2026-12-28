@@ -13,11 +13,126 @@ import {
 
 interface Props {
   item: CoachScheduleLessonItem;
+  // When true the row paints a light accent frame and shows an "Up next"
+  // pill in place of the status badge. Dashboard "Today" sets this on
+  // the next upcoming approved lesson; the schedule day view leaves it
+  // off. Not persisted on the lesson itself.
+  isUpNext?: boolean;
+  // When provided, used for the "Requested by <name> · <time ago>" line
+  // that pending/booking-request rows show. The schedule-day view wires
+  // this in from the booking batch; the dashboard's Today card doesn't.
+  requestedBy?: {
+    name: string;
+    timeAgo: string;
+  };
 }
 
 const initialState: CoachLessonActionState = { status: "idle" };
 
-export default function CoachLessonRow({ item }: Props) {
+function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+function splitTime(label: string): { time: string; period: string } {
+  const match = /^(.+?)\s+(AM|PM)$/i.exec(label);
+  if (match === null) return { time: label, period: "" };
+  return { time: match[1]!, period: match[2]!.toUpperCase() };
+}
+
+function initial(name: string): string {
+  return name.charAt(0).toUpperCase();
+}
+
+// Icon strokes inherit currentColor so the muted/accent tone flows from
+// the parent class.
+function ClubIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PoolIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="10" r="2.5" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function PersonIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M5 20a7 7 0 0 1 14 0"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function PaperAirplaneIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3 11l18-8-8 18-2-8z"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M9 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: Props) {
   const {
     lesson,
     locationName,
@@ -41,175 +156,250 @@ export default function CoachLessonRow({ item }: Props) {
     FormData
   >(declineAction, initialState);
 
-  const startLabel = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(lesson.startsAt));
+  const { time, period } = splitTime(formatTime(lesson.startsAt));
 
-  // Anonymized rows (ADR 034) have swimmers=[] because the family is
-  // gone; surface "Deleted family" so the row is distinguishable from a
-  // legitimately empty lesson. The deletion engine always leaves future
-  // anonymized rows at status='canceled', so the existing status-badge
-  // path renders the "Canceled" chip without extra work here.
   const isAnonymized = lesson.anonymizedAt != null;
-  const swimmerNames = isAnonymized
+  const swimmers = isAnonymized ? [] : lesson.swimmers;
+  const swimmerNamesLabel = isAnonymized
     ? "Deleted family"
-    : lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ") || "No swimmers";
+    : swimmers.map((swimmer) => swimmer.firstName).join(" & ") || "No swimmers";
   const clubNames = isAnonymized
     ? []
-    : [
-        ...new Set(
-          lesson.swimmers
+    : Array.from(
+        new Set(
+          swimmers
             .map((swimmer) => swimmer.clubName)
-            .filter((name): name is string => name !== null),
+            .filter((name): name is string => name !== null && name.length > 0),
         ),
-      ];
-  // Size-aware label (private / 2-kid / 3-kid / 4-kid). Capitalized here
-  // so it slots in next to the pool name without reading as a stray
-  // lowercase phrase.
-  const rawLabel = lessonTypeLabel(lesson.swimmers.length);
-  const sizeLabel = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
+      );
+  const rawTypeLabel = lessonTypeLabel(lesson.swimmers.length);
+  const sizeLabel = rawTypeLabel.charAt(0).toUpperCase() + rawTypeLabel.slice(1);
+
   const isPending = lesson.status === "pending" && !isAnonymized;
   const isCanceled = lesson.status === "canceled" || lesson.status === "declined";
-  const showEvaluate = !isCanceled && !isAnonymized && lesson.swimmers.length > 0;
-  // Only show the address line when the pool is a home pool and we actually
-  // have the street address on hand. Anonymized rows always have null here.
-  // A deleted home-pool stub (docs/plans/pool-delete.md) ships empty strings
-  // instead of null, so check for both to keep the Directions link off a
-  // scrubbed row.
+  const showEvaluate = !isCanceled && !isAnonymized && swimmers.length > 0;
+
   const showHomePoolAddress =
     isHomePool &&
-    locationAddress !== null && locationAddress !== "" &&
-    locationCity !== null && locationCity !== "";
+    locationAddress !== null &&
+    locationAddress !== "" &&
+    locationCity !== null &&
+    locationCity !== "";
   const streetLine = showHomePoolAddress
-    ? `${locationAddress}, ${locationCity}${locationState !== null ? `, ${locationState}` : ""}${locationZip !== null ? ` ${locationZip}` : ""}`
+    ? `${locationAddress}, ${locationCity}${locationState !== null ? `, ${locationState}` : ""}${
+        locationZip !== null ? ` ${locationZip}` : ""
+      }`
     : null;
   const directionsHref = streetLine
     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(streetLine)}`
     : null;
+
   const approveFormId = `approve-${lesson.id}`;
   const declineFormId = `decline-${lesson.id}`;
 
+  // Pending rows get the dashed amber frame; up-next gets a soft accent
+  // frame; everything else sits on a plain card border.
+  const rowFrame = isPending
+    ? "rounded-card border-[1.5px] border-dashed border-[color-mix(in_srgb,#F59E0B_60%,var(--color-border))] bg-[color-mix(in_srgb,#F59E0B_6%,var(--color-card))]"
+    : isUpNext
+      ? "rounded-card border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-card))] bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-card))]"
+      : "rounded-card border border-border bg-card";
+
+  const timeToneClass =
+    isUpNext || (isPending && !isCanceled) || lesson.status === "approved"
+      ? "text-heading"
+      : "text-text-secondary";
+
   return (
-    <div className="rounded-card border border-border overflow-hidden">
-      <div className="flex items-stretch">
-        {/* Time slab — w-[92px] fits "12:45 PM" at text-sm without wrapping */}
-        <div className="bg-surface-soft border-r border-border flex flex-col items-center justify-center w-[92px] flex-shrink-0 px-2 py-5 gap-1">
-          <p className="text-sm font-semibold text-text tabular-nums text-center leading-tight whitespace-nowrap">
-            {startLabel}
-          </p>
-          <p className="text-xs text-text-secondary text-center leading-tight">
-            {lesson.durationMinutes} min
-          </p>
+    <article className={`${rowFrame} overflow-hidden`}>
+      <div className="flex flex-col gap-3 p-4 tablet:grid tablet:grid-cols-[96px_1fr_auto] tablet:items-center tablet:gap-5 tablet:p-5">
+        {/* Time block. On phone it rides on one line with the status
+            pill; on tablet+ it becomes the left column. */}
+        <div className="flex items-baseline justify-between gap-3 tablet:flex-col tablet:items-start tablet:justify-center tablet:gap-1">
+          <div className="flex items-baseline gap-1.5 tablet:flex-col tablet:items-start tablet:gap-1">
+            <span
+              className={`font-heading text-[1.75rem] leading-none tabular-nums tablet:text-[1.625rem] ${timeToneClass}`}
+            >
+              {time}
+            </span>
+            <span className="text-xs font-bold text-text-secondary tablet:mt-0">
+              {period}
+              {period && " · "}
+              {lesson.durationMinutes} min
+            </span>
+          </div>
+          {/* Status / Up next pill — shows on the phone header row.
+              Hidden on tablet+ because the main content column takes
+              over badge placement. */}
+          <div className="flex items-center gap-1.5 tablet:hidden">
+            {item.poolClosed && !isCanceled && (
+              <span className="inline-flex items-center rounded-full border border-danger/20 bg-danger/10 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-danger">
+                Pool closed
+              </span>
+            )}
+            {isUpNext ? (
+              <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-1 text-xs font-extrabold text-on-accent">
+                Up next
+              </span>
+            ) : (
+              <LessonStatusBadge status={lesson.status} viewer="coach" />
+            )}
+          </div>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 min-w-0 px-4 py-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <p className={`text-base font-semibold truncate ${isAnonymized ? "text-text-secondary italic" : "text-text"}`}>{swimmerNames}</p>
-              {clubNames.length > 0 && (
-                <p className="text-xs text-text-secondary mt-0.5 truncate">
-                  {clubNames.join(" · ")}
-                </p>
-              )}
-              <p className="text-xs text-text-secondary mt-0.5 truncate">
-                {locationName} &middot; {sizeLabel}
-                {isHomePool && (
-                  <>
-                    {" "}
-                    <span className="inline-flex items-center h-[18px] px-1.5 ml-1 rounded-full text-xs font-semibold uppercase tracking-wide bg-surface-soft text-text-secondary border border-border align-middle">
-                      Home pool
-                    </span>
-                  </>
-                )}
-              </p>
-              {streetLine !== null && directionsHref !== null && (
-                <p className="text-xs text-text-secondary mt-0.5 flex flex-wrap items-center gap-x-2">
-                  <span className="truncate">{streetLine}</span>
-                  <a
-                    href={directionsHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Directions to ${locationName}`}
-                    className="text-link hover:text-link-hover transition-colors duration-150 font-semibold"
+        {/* Main content column */}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {swimmers.length > 0 && (
+              <div className="flex -space-x-2" aria-hidden="true">
+                {swimmers.slice(0, 3).map((swimmer) => (
+                  <span
+                    key={swimmer.swimmerId}
+                    className="flex h-9 w-9 flex-none items-center justify-center rounded-full border-2 border-card bg-surface-soft text-sm font-extrabold text-text"
                   >
-                    Directions
-                  </a>
-                </p>
-              )}
-            </div>
-            <div className="flex items-center gap-2 flex-wrap justify-end">
+                    {initial(swimmer.firstName)}
+                  </span>
+                ))}
+              </div>
+            )}
+            <span
+              className={`text-base font-extrabold ${
+                isAnonymized ? "italic text-text-secondary" : "text-heading"
+              }`}
+            >
+              {swimmerNamesLabel}
+            </span>
+            {/* Desktop status pill sits inline with the name row */}
+            <div className="hidden items-center gap-1.5 tablet:flex">
               {item.poolClosed && !isCanceled && (
-                <span className="inline-flex items-center h-[22px] px-2 rounded-full text-xs font-semibold uppercase tracking-wide bg-danger/10 text-danger border border-danger/20">
+                <span className="inline-flex items-center rounded-full border border-danger/20 bg-danger/10 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-danger">
                   Pool closed
                 </span>
               )}
-              <LessonStatusBadge status={lesson.status} viewer="coach" />
+              {isUpNext ? (
+                <span className="inline-flex items-center rounded-full bg-accent px-2.5 py-1 text-xs font-extrabold text-on-accent">
+                  Up next
+                </span>
+              ) : (
+                <LessonStatusBadge status={lesson.status} viewer="coach" />
+              )}
             </div>
           </div>
 
-          {isPending && (
-            <div className="flex items-center gap-2 mt-3 flex-wrap">
+          {clubNames.length > 0 && (
+            <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
+              <span className="inline-flex flex-none text-text-secondary">
+                <ClubIcon />
+              </span>
+              <span className="min-w-0 truncate">{clubNames.join(" · ")}</span>
+            </p>
+          )}
+
+          <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <PoolIcon />
+            </span>
+            <span className="min-w-0 truncate">
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {locationName}
+                {isHomePool && (
+                  <span className="inline-flex items-center rounded-full border border-border bg-surface-soft px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-text-secondary">
+                    Home pool
+                  </span>
+                )}
+              </span>
+            </span>
+          </p>
+
+          {streetLine !== null && directionsHref !== null && (
+            <p className="mt-1.5 text-xs text-text-secondary">
+              {streetLine}
+              <span className="sr-only">. {sizeLabel} lesson.</span>
+            </p>
+          )}
+
+          {requestedBy !== undefined && (
+            <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
+              <span className="inline-flex flex-none text-text-secondary">
+                <PersonIcon />
+              </span>
+              <span className="min-w-0 truncate">
+                Requested by {requestedBy.name} · {requestedBy.timeAgo}
+              </span>
+            </p>
+          )}
+        </div>
+
+        {/* Right action rail — wraps to full width on phone (handled by
+            the parent flex-col). On tablet+ it sits on its own column. */}
+        <div
+          className={`flex items-center gap-2 ${
+            isPending ? "flex-col items-stretch tablet:flex-row tablet:items-center" : "flex-wrap"
+          }`}
+        >
+          {isPending ? (
+            <>
               <form id={approveFormId} action={approveFormAction} />
               <button
                 type="submit"
                 form={approveFormId}
                 disabled={isApproving || isDeclining}
-                className="inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-semibold text-sm px-4 h-9 transition-opacity disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-button bg-button-primary-background px-5 text-sm font-extrabold text-button-primary-text transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-60 motion-reduce:transform-none"
               >
+                <CheckIcon />
                 {isApproving ? "Approving…" : "Approve"}
               </button>
               <button
                 type="button"
                 disabled={isApproving || isDeclining}
                 onClick={() => declineDialogRef.current?.showModal()}
-                className="inline-flex items-center justify-center rounded-button border border-border text-text-secondary font-semibold text-sm px-4 h-9 transition-colors disabled:opacity-60 hover:border-text-secondary"
+                className="inline-flex h-11 items-center justify-center rounded-button border-[1.5px] border-border px-4 text-sm font-bold text-heading transition-colors duration-150 hover:border-text-secondary disabled:opacity-60"
               >
                 Decline
               </button>
-              {approveState.status === "error" && (
-                <p className="text-sm text-danger w-full">{approveState.message}</p>
+            </>
+          ) : (
+            <>
+              {showEvaluate &&
+                swimmers.map((swimmer) => (
+                  <Link
+                    key={swimmer.swimmerId}
+                    href={`/coach/swimmers/${swimmer.swimmerId}/evaluate`}
+                    aria-label={`Evaluate ${swimmer.firstName}`}
+                    className="inline-flex h-11 min-w-0 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-card))] px-4 text-sm font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-card))]"
+                  >
+                    Evaluate {swimmer.firstName}
+                  </Link>
+                ))}
+              {directionsHref !== null && (
+                <a
+                  href={directionsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Directions to ${locationName}`}
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-button border-[1.5px] border-border px-4 text-sm font-bold text-heading transition-colors duration-150 hover:border-text-secondary"
+                >
+                  <PaperAirplaneIcon />
+                  Directions
+                </a>
               )}
-            </div>
+              <Link
+                href={`/coach/lessons/${lesson.id}`}
+                aria-label="Open lesson"
+                className="inline-flex h-11 w-11 flex-none items-center justify-center rounded-full border-[1.5px] border-border text-text-secondary transition-colors duration-150 hover:border-text-secondary hover:text-text"
+              >
+                <ChevronRightIcon />
+              </Link>
+            </>
           )}
         </div>
-      </div>
 
-      {/* Action rail — links sized to 44px touch targets */}
-      <div className="border-t border-border px-4 flex items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-x-4 min-w-0">
-          {showEvaluate ? (
-            lesson.swimmers.map((swimmer) => (
-              <Link
-                key={swimmer.swimmerId}
-                href={`/coach/swimmers/${swimmer.swimmerId}/evaluate`}
-                aria-label={`Evaluate ${swimmer.firstName}`}
-                className="inline-flex items-center min-h-[44px] text-sm font-semibold text-link hover:text-link-hover transition-colors duration-150"
-              >
-                Evaluate {swimmer.firstName} &rarr;
-              </Link>
-            ))
-          ) : isCanceled ? (
-            // Only echo the actual terminal status. Earlier this branch
-            // defaulted to "Declined" whenever showEvaluate was false,
-            // so an anonymized completed/no_show row (swimmers=[]) read
-            // "Completed" on the badge and "Declined" in the action rail
-            // at the same time. The LessonStatusBadge above already
-            // labels every other state, so render nothing here.
-            <span className="inline-flex items-center min-h-[44px] text-sm text-text-secondary italic">
-              {lesson.status === "canceled" ? "Canceled" : "Declined"}
-            </span>
-          ) : null}
-        </div>
-        <Link
-          href={`/coach/lessons/${lesson.id}`}
-          aria-label="Open lesson"
-          className="inline-flex items-center min-h-[44px] text-sm font-semibold text-text-secondary hover:text-text transition-colors duration-150 flex-shrink-0"
-        >
-          Open &rarr;
-        </Link>
+        {(approveState.status === "error" || declineState.status === "error") && (
+          <div className="text-sm text-danger tablet:col-span-3">
+            {approveState.status === "error" ? approveState.message : null}
+            {declineState.status === "error" ? declineState.message : null}
+          </div>
+        )}
       </div>
 
       <form id={declineFormId} action={declineFormAction} />
@@ -237,6 +427,6 @@ export default function CoachLessonRow({ item }: Props) {
           />
         </label>
       </ConfirmDialog>
-    </div>
+    </article>
   );
 }

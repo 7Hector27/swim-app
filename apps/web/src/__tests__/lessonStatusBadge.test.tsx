@@ -18,9 +18,21 @@ describe("LessonStatusBadge — pending", () => {
     expect(screen.getByText("Waiting for Jason")).toBeInTheDocument();
   });
 
-  it("shows 'Waiting for approval' for coach viewer", () => {
+  it("shows 'Needs approval' for coach viewer", () => {
     render(<LessonStatusBadge status="pending" viewer="coach" />);
-    expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
+    expect(screen.getByText("Needs approval")).toBeInTheDocument();
+  });
+});
+
+describe("LessonStatusBadge — completed", () => {
+  it("shows 'Completed' for parent viewer", () => {
+    render(<LessonStatusBadge status="completed" viewer="parent" />);
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+  });
+
+  it("shows 'Done' for coach viewer", () => {
+    render(<LessonStatusBadge status="completed" viewer="coach" />);
+    expect(screen.getByText("Done")).toBeInTheDocument();
   });
 });
 

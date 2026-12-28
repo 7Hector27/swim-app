@@ -146,8 +146,8 @@ describe("CoachLessonRow — Evaluate links", () => {
     expect(screen.queryByRole("link", { name: /Evaluate/ })).toBeNull();
   });
 
-  it("shows Evaluate links for approved, pending, completed, and no_show lessons", () => {
-    const statuses = ["approved", "pending", "completed", "no_show"] as const;
+  it("shows Evaluate links for approved, completed, and no_show lessons", () => {
+    const statuses = ["approved", "completed", "no_show"] as const;
     for (const status of statuses) {
       const { unmount } = render(
         <CoachLessonRow item={{ ...privateItem, lesson: { ...privateItem.lesson, status } }} />,
@@ -155,6 +155,15 @@ describe("CoachLessonRow — Evaluate links", () => {
       expect(screen.getByRole("link", { name: "Evaluate Morgan" })).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("hides Evaluate and shows Approve / Decline for a pending lesson", () => {
+    render(
+      <CoachLessonRow item={{ ...privateItem, lesson: { ...privateItem.lesson, status: "pending" } }} />,
+    );
+    expect(screen.queryByRole("link", { name: "Evaluate Morgan" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Decline/ })).toBeInTheDocument();
   });
 });
 
