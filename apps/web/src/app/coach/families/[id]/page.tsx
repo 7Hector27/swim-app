@@ -100,23 +100,24 @@ export default async function CoachFamilyDetailPage(props: {
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-24">
-          <CoachFamilyDetailContent
-            householdId={id}
-            householdName={family.householdName}
-            memberFullNames={family.memberFullNames}
-            ownerFullName={family.ownerFullName}
-            ownerEmail={family.ownerEmail}
-            ownerPhone={family.ownerPhone}
-            activeSwimmerCount={family.activeSwimmerCount}
-            swimmers={swimmersSection}
-            initialBalance={balanceResult.data}
-            initialHistory={historyResult.data}
-            initialNeedsManualJobs={initialNeedsManualJobs}
-            initialHomePools={initialHomePools}
-            initialBilling={initialBilling}
-          />
-        </div>
+        {/* Content wraps itself: CoachPageHeader renders the navy hero
+            full-bleed, and the body sits in its own max-w-content
+            container below. */}
+        <CoachFamilyDetailContent
+          householdId={id}
+          householdName={family.householdName}
+          memberFullNames={family.memberFullNames}
+          ownerFullName={family.ownerFullName}
+          ownerEmail={family.ownerEmail}
+          ownerPhone={family.ownerPhone}
+          activeSwimmerCount={family.activeSwimmerCount}
+          swimmers={swimmersSection}
+          initialBalance={balanceResult.data}
+          initialHistory={historyResult.data}
+          initialNeedsManualJobs={initialNeedsManualJobs}
+          initialHomePools={initialHomePools}
+          initialBilling={initialBilling}
+        />
       </main>
     </div>
   );

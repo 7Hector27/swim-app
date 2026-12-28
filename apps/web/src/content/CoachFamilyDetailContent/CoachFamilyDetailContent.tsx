@@ -18,6 +18,7 @@ import type {
 } from "@swim-app/shared";
 
 import { BalanceHistoryRow } from "@/components/BalanceHistoryRow";
+import CoachPageHeader from "@/components/CoachPageHeader";
 import InlineError from "@/components/InlineError";
 import { formatDollars } from "@/lib/formatDollars";
 import {
@@ -605,78 +606,80 @@ export default function CoachFamilyDetailContent(props: Props) {
     return entries.filter((entry) => types.has(entry.entryType));
   }, [entries, historyFilter]);
 
+  const hasContact =
+    (props.ownerFullName ?? null) !== null ||
+    (props.ownerEmail ?? null) !== null ||
+    (props.ownerPhone ?? null) !== null;
+
+  const headerMeta = hasContact ? (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {props.ownerFullName !== null && props.ownerFullName !== undefined && (
+        <span className="inline-flex items-center gap-1.5">
+          <InlinePersonIcon />
+          <span>{props.ownerFullName} · Owner</span>
+        </span>
+      )}
+      {props.ownerEmail !== null && props.ownerEmail !== undefined && (
+        <a
+          href={`mailto:${props.ownerEmail}`}
+          className="inline-flex items-center gap-1.5 hover:text-text-on-section"
+        >
+          <InlineMailIcon />
+          <span className="truncate">{props.ownerEmail}</span>
+        </a>
+      )}
+      {props.ownerPhone !== null && props.ownerPhone !== undefined && (
+        <a
+          href={`tel:${props.ownerPhone}`}
+          className="inline-flex items-center gap-1.5 hover:text-text-on-section"
+        >
+          <InlinePhoneIcon />
+          <span>{props.ownerPhone}</span>
+        </a>
+      )}
+    </div>
+  ) : (
+    <>
+      {props.memberFullNames.length > 0
+        ? props.memberFullNames.join(", ")
+        : "No members yet"}
+      {props.activeSwimmerCount > 0 && (
+        <>
+          {" · "}
+          {props.activeSwimmerCount} swimmer
+          {props.activeSwimmerCount === 1 ? "" : "s"}
+        </>
+      )}
+    </>
+  );
+
+  const headerRightSlot = (
+    <BalanceHeaderCard
+      balanceCents={balance.balanceCents}
+      approximatePrivateHours={balance.approximatePrivateHours}
+      onAdjust={() => setAdjustOpen(true)}
+      onAddLegacyHours={() => setLegacyHoursOpen(true)}
+      onRefundLeftover={
+        balance.balanceCents > 0 ? () => setCashOutOpen(true) : null
+      }
+    />
+  );
+
   return (
-    <div className="mx-auto max-w-content flex flex-col gap-5">
-      <div className="flex items-center gap-2 text-sm text-text-secondary">
+    <>
+      <CoachPageHeader
+        title={props.householdName}
+        meta={headerMeta}
+        rightSlot={headerRightSlot}
+      />
+
+      <div className="mx-auto max-w-content px-page pt-6 pb-tab-safe tablet:pt-8 tablet:pb-24 flex flex-col gap-5">
         <Link
           href="/coach/families"
-          className="inline-flex items-center gap-1 text-link font-semibold hover:text-link-hover"
+          className="inline-flex items-center gap-1 text-link font-semibold text-sm hover:text-link-hover w-fit"
         >
           <BackArrowIcon /> Families
         </Link>
-      </div>
-
-      <header className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between tablet:gap-8">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
-            {props.householdName}
-          </h1>
-          {(props.ownerFullName ??
-            props.ownerEmail ??
-            props.ownerPhone ??
-            null) !== null ? (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-secondary">
-              {props.ownerFullName !== null && props.ownerFullName !== undefined && (
-                <span className="inline-flex items-center gap-1.5">
-                  <InlinePersonIcon />
-                  <span>{props.ownerFullName} · Owner</span>
-                </span>
-              )}
-              {props.ownerEmail !== null && props.ownerEmail !== undefined && (
-                <a
-                  href={`mailto:${props.ownerEmail}`}
-                  className="inline-flex items-center gap-1.5 hover:text-text"
-                >
-                  <InlineMailIcon />
-                  <span className="truncate">{props.ownerEmail}</span>
-                </a>
-              )}
-              {props.ownerPhone !== null && props.ownerPhone !== undefined && (
-                <a
-                  href={`tel:${props.ownerPhone}`}
-                  className="inline-flex items-center gap-1.5 hover:text-text"
-                >
-                  <InlinePhoneIcon />
-                  <span>{props.ownerPhone}</span>
-                </a>
-              )}
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-text-secondary">
-              {props.memberFullNames.length > 0
-                ? props.memberFullNames.join(", ")
-                : "No members yet"}
-              {props.activeSwimmerCount > 0 && (
-                <>
-                  {" · "}
-                  {props.activeSwimmerCount} swimmer
-                  {props.activeSwimmerCount === 1 ? "" : "s"}
-                </>
-              )}
-            </p>
-          )}
-        </div>
-
-        <BalanceHeaderCard
-          balanceCents={balance.balanceCents}
-          approximatePrivateHours={balance.approximatePrivateHours}
-          onAdjust={() => setAdjustOpen(true)}
-          onAddLegacyHours={() => setLegacyHoursOpen(true)}
-          onRefundLeftover={
-            balance.balanceCents > 0 ? () => setCashOutOpen(true) : null
-          }
-        />
-      </header>
 
       {needsManualJobs.length > 0 && (
         <section
@@ -1109,7 +1112,8 @@ export default function CoachFamilyDetailContent(props: Props) {
           closing={decisionAnim.closing}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1934,17 +1938,24 @@ function BalanceHeaderCard({
     <div
       ref={menuRef}
       data-testid="family-balance-card"
-      className="relative w-full tablet:w-auto tablet:min-w-[320px] tablet:max-w-[360px] rounded-card border border-border bg-surface-raised p-5"
+      className="relative w-full rounded-card border p-5"
+      style={{
+        // Soft blue tint + a brighter blue outline so the card lifts
+        // off the navy hero. Matches the approved mock's
+        // color-mix(accSec, section) treatment with tokens only.
+        background:
+          "color-mix(in srgb, var(--color-accent-on-section) 14%, var(--color-section))",
+        borderColor:
+          "color-mix(in srgb, var(--color-accent-on-section) 45%, var(--color-section))",
+      }}
     >
-      <p className="text-xs font-extrabold tracking-wider uppercase text-accent">
+      <p className="text-xs font-extrabold tracking-wider uppercase text-accent-on-section">
         Balance
       </p>
-      <p
-        className="mt-1 font-heading text-4xl text-heading tabular-nums"
-      >
+      <p className="mt-1 font-heading text-4xl text-text-on-section tabular-nums">
         {formatDollars(balanceCents)}
       </p>
-      <p className="mt-1 text-sm text-text-secondary">
+      <p className="mt-1 text-sm text-text-secondary-on-section">
         About {approximatePrivateHours}{" "}
         {approximatePrivateHours === 1 ? "hr" : "hrs"} of private lessons
       </p>
@@ -1953,7 +1964,11 @@ function BalanceHeaderCard({
           type="button"
           onClick={onAdjust}
           data-testid="adjust-balance-open"
-          className="flex-1 min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold text-sm"
+          className="flex-1 min-h-[44px] px-4 rounded-full bg-accent-on-section text-section font-bold text-sm"
+          style={{
+            backgroundColor: "var(--color-accent-on-section)",
+            color: "var(--color-section)",
+          }}
         >
           Adjust balance
         </button>
@@ -1964,7 +1979,7 @@ function BalanceHeaderCard({
           aria-expanded={menuOpen}
           aria-label="More balance actions"
           data-testid="balance-more-menu"
-          className="w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full border border-border text-text hover:bg-surface-soft"
+          className="w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full border border-divider-section text-text-on-section hover:bg-section-item-hover"
         >
           <MoreDotsIcon />
         </button>
@@ -1972,7 +1987,7 @@ function BalanceHeaderCard({
       {menuOpen && (
         <div
           role="menu"
-          className="absolute right-4 top-[calc(100%-4px)] z-10 mt-2 w-[240px] rounded-card border border-border bg-surface-raised shadow-sm"
+          className="absolute right-4 top-[calc(100%-4px)] z-10 mt-2 w-[240px] rounded-card border border-border bg-surface-raised"
         >
           <button
             type="button"
