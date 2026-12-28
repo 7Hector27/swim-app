@@ -96,44 +96,57 @@ function renderPage(seasons: SeasonWithIsCurrent[] = []) {
   );
 }
 
-describe("Availability page — phone card sections", () => {
+describe("Availability page — section headings", () => {
   it("renders a Seasons heading", () => {
     renderPage([season()]);
     expect(screen.getByRole("heading", { name: "Seasons" })).toBeInTheDocument();
   });
 
-  it("renders a One-off changes heading (phone card)", () => {
+  it("renders a Time off and changes heading", () => {
     renderPage();
-    const headings = screen.getAllByRole("heading", { name: "One-off changes" });
-    expect(headings.length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole("heading", { name: "Time off and changes" }),
+    ).toBeInTheDocument();
   });
 
-  it("renders What parents see heading (WeekPreview)", () => {
+  it("renders What parents see heading", () => {
     renderPage();
-    const previews = screen.getAllByText("What parents see");
-    expect(previews.length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole("heading", { name: "What parents see" }),
+    ).toBeInTheDocument();
   });
 
   it("renders Default hours section", () => {
     renderPage();
-    expect(screen.getByText("Default hours")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Default hours" }),
+    ).toBeInTheDocument();
   });
 
-  it("no tab buttons exist", () => {
+  it("renders Booking notice section", () => {
     renderPage();
-    expect(screen.queryByRole("button", { name: "Seasons", pressed: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "One-off changes", pressed: false })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Booking notice" }),
+    ).toBeInTheDocument();
   });
 
-  it("Add season button is present in the phone Seasons card", () => {
+  it("shows the Seasons card Add button (opens the season form)", () => {
     renderPage();
-    const addBtns = screen.getAllByRole("button", { name: /\+ Add season/ });
-    expect(addBtns.length).toBeGreaterThanOrEqual(1);
+    const seasonsHeading = screen.getByRole("heading", { name: "Seasons" });
+    const section = seasonsHeading.closest("section");
+    expect(section).not.toBeNull();
+    const addButtons = section!.querySelectorAll("button");
+    const hasAdd = Array.from(addButtons).some(
+      (button) => button.textContent?.trim() === "Add",
+    );
+    expect(hasAdd).toBe(true);
   });
 
-  it("Add override button is present in the phone One-off changes card", () => {
+  it("shows the bottom Add a day off or custom hours button", () => {
     renderPage();
-    const addBtns = screen.getAllByRole("button", { name: /\+ Add a day off or custom hours/ });
-    expect(addBtns.length).toBeGreaterThanOrEqual(1);
+    const buttons = screen.getAllByRole("button", {
+      name: /Add a day off or custom hours/,
+    });
+    expect(buttons.length).toBeGreaterThanOrEqual(1);
   });
 });

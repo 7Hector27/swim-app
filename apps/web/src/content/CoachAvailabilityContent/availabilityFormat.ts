@@ -137,6 +137,86 @@ export function withIsCurrent(
   return seasons.map((season) => ({ ...season, isCurrent: season.id === activeId }));
 }
 
+// "15:00" -> { hour: 3, minute: 0, period: "PM" }
+function parseHM(time: string): { hour: number; minute: number; period: "AM" | "PM" } {
+  const [hoursStr, minutesStr] = time.split(":") as [string, string];
+  const hours = Number(hoursStr);
+  const minute = Number(minutesStr);
+  const period: "AM" | "PM" = hours >= 12 ? "PM" : "AM";
+  const hour = hours % 12 === 0 ? 12 : hours % 12;
+  return { hour, minute, period };
+}
+
+function timePart(hour: number, minute: number): string {
+  return minute === 0 ? `${hour}` : `${hour}:${String(minute).padStart(2, "0")}`;
+}
+
+// "15:00", "19:00" -> "3 to 7 PM"; "09:00", "13:00" -> "9 AM to 1 PM";
+// "15:30", "19:00" -> "3:30 to 7 PM". Drops :00, uppercases AM/PM, and
+// collapses the first AM/PM when start and end share a period.
+export function formatHourRange(start: string, end: string): string {
+  const a = parseHM(start);
+  const b = parseHM(end);
+  const left = timePart(a.hour, a.minute);
+  const right = `${timePart(b.hour, b.minute)} ${b.period}`;
+  if (a.period === b.period) return `${left} to ${right}`;
+  return `${left} ${a.period} to ${right}`;
+}
+
+// "15:00", "19:00" -> "4 hrs"; "15:30", "19:00" -> "3.5 hrs".
+export function hoursBetween(start: string, end: string): number {
+  const a = parseHM(start);
+  const b = parseHM(end);
+  const startMin = (a.period === "AM" ? (a.hour === 12 ? 0 : a.hour) : a.hour === 12 ? 12 : a.hour + 12) * 60 + a.minute;
+  const endMin = (b.period === "AM" ? (b.hour === 12 ? 0 : b.hour) : b.hour === 12 ? 12 : b.hour + 12) * 60 + b.minute;
+  return Math.max(0, endMin - startMin) / 60;
+}
+
+// Renders a day run as the actual day labels. "Mon to Fri" for 3+ contiguous
+// days, "Sat, Sun" for a 2-day run, "Sat" for one. Never "Weekdays/Weekends".
+export function formatDayGroupShort(days: readonly number[]): string {
+  const LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.length === 0) return "";
+  if (sorted.length === 1) return LABELS[sorted[0]! - 1] ?? "";
+  const contiguous = sorted.every(
+    (day, index) => index === 0 || day === sorted[index - 1]! + 1,
+  );
+  if (contiguous && sorted.length >= 3) {
+    return `${LABELS[sorted[0]! - 1]} to ${LABELS[sorted[sorted.length - 1]! - 1]}`;
+  }
+  return sorted.map((day) => LABELS[day - 1]).join(", ");
+}
+
+// Literal day list for a season's teaches line (no "Weekdays"/"Weekends"
+// abbreviation). If any weekday is dropped we append "· Monday off" style,
+// mirroring the mock's "Mon to Sat · Sunday off" phrasing.
+export function formatTeachesDaysLiteral(days: readonly number[]): string {
+  const WEEK = [1, 2, 3, 4, 5, 6, 7];
+  const LABELS_FULL = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ] as const;
+  const set = new Set(days);
+  if (set.size === 7) return "Every day";
+  const teaching = WEEK.filter((day) => set.has(day));
+  if (teaching.length === 0) return "No days";
+  const missing = WEEK.filter((day) => !set.has(day));
+  const taughtLine = formatDayGroupShort(teaching);
+  // Only tack on "· <day> off" when exactly one day is missing to keep the
+  // phrasing short. With two or more gaps the list of taught days already
+  // reads cleanly on its own.
+  if (missing.length === 1) {
+    return `${taughtLine} · ${LABELS_FULL[missing[0]! - 1]} off`;
+  }
+  return taughtLine;
+}
+
 export function addDaysIso(dateIso: string, offset: number): string {
   if (!isValidDateIso(dateIso)) return "";
   const [year, month, day] = dateIso.split("-").map(Number) as [number, number, number];

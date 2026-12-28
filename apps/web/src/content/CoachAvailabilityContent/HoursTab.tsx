@@ -19,7 +19,6 @@ import type {
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import {
-  copyNextYearAction,
   createOverrideAction,
   createSeasonAction,
   deleteOverrideAction,
@@ -32,13 +31,7 @@ import {
   patchSeasonAction,
 } from "./actions";
 import { addDaysIso, withIsCurrent } from "./availabilityFormat";
-import {
-  formatSeasonTitle,
-  formatWeekdayLine,
-  formatWeekendLine,
-} from "./seasonSummary";
 import BookingNoticeCard from "./BookingNoticeCard";
-import CopyToNextYearButton from "./CopyToNextYearButton";
 import DefaultHoursCard from "./DefaultHoursCard";
 import DefaultHoursModal from "./DefaultHoursModal";
 import DeleteSeasonConfirmModal from "./DeleteSeasonConfirmModal";
@@ -47,7 +40,6 @@ import OverrideFormModal from "./OverrideFormModal";
 import OverridesList from "./OverridesList";
 import SeasonCard from "./SeasonCard";
 import SeasonFormModal from "./SeasonFormModal";
-import SeasonsTable from "./SeasonsTable";
 import WeekPreview from "./WeekPreview";
 
 interface Props {
@@ -58,6 +50,7 @@ interface Props {
   initialWeekStart: string;
   initialConfig: AvailabilityConfig;
   today: string;
+  openAddTimeOffNonce?: number;
 }
 
 type PendingDeleteSeason = {
@@ -72,6 +65,44 @@ type PendingDeleteOverride = {
 
 type PendingDelete = PendingDeleteSeason | PendingDeleteOverride;
 
+type SeasonStatus = "current" | "upcoming" | "ended";
+
+interface SeasonRowView {
+  season: SeasonWithIsCurrent;
+  status: SeasonStatus;
+}
+
+interface SeasonYearGroup {
+  year: string;
+  rows: SeasonRowView[];
+}
+
+// Buckets seasons by their start year, newest year first. Each season gets a
+// status pill derived from its date vs. today so the card can draw it without
+// repeating the comparison.
+function groupSeasonsByYear(
+  seasons: readonly SeasonWithIsCurrent[],
+  today: string,
+): SeasonYearGroup[] {
+  const byYear = new Map<string, SeasonRowView[]>();
+  for (const season of seasons) {
+    const year = season.startDate.slice(0, 4);
+    const list = byYear.get(year) ?? [];
+    let status: SeasonStatus = "ended";
+    if (season.isCurrent) status = "current";
+    else if (season.startDate > today) status = "upcoming";
+    list.push({ season, status });
+    byYear.set(year, list);
+  }
+  const years = Array.from(byYear.keys()).sort((a, b) => b.localeCompare(a));
+  return years.map((year) => ({
+    year,
+    rows: (byYear.get(year) ?? []).sort((a, b) =>
+      b.season.startDate.localeCompare(a.season.startDate),
+    ),
+  }));
+}
+
 export default function HoursTab({
   initialSeasons,
   initialOverrides,
@@ -80,6 +111,7 @@ export default function HoursTab({
   initialWeekStart,
   initialConfig,
   today,
+  openAddTimeOffNonce = 0,
 }: Props) {
   const [seasons, setSeasons] = useState(initialSeasons);
   const [overrides, setOverrides] = useState(initialOverrides);
@@ -138,10 +170,6 @@ export default function HoursTab({
     () => seasons.find((season) => season.isCurrent) ?? null,
     [seasons],
   );
-  const upcomingSeasons = useMemo(
-    () => seasons.filter((season) => season.startDate > today),
-    [seasons, today],
-  );
   const firstSeasonDate = useMemo(() => {
     const future = seasons.filter((season) => season.startDate >= today);
     if (future.length === 0) return null;
@@ -185,6 +213,14 @@ export default function HoursTab({
   useEffect(() => {
     if (warnings.length > 0) setWarningsOpen(true);
   }, [warnings]);
+
+  // Parent CoachAvailabilityContent bumps this when the hero "+ Add time off"
+  // is clicked. Skip the mount value so the modal doesn't auto-open on load.
+  useEffect(() => {
+    if (openAddTimeOffNonce === 0) return;
+    setEditingOverride(null);
+    setOverrideModalOpen(true);
+  }, [openAddTimeOffNonce]);
 
   useEffect(() => {
     const dialog = confirmDialogRef.current;
@@ -265,11 +301,6 @@ export default function HoursTab({
     } finally {
       setSeasonPending(false);
     }
-  }
-
-  function requestDeleteSeason(season: SeasonWithIsCurrent) {
-    setDeleteError(null);
-    setPendingDelete({ kind: "season", season });
   }
 
   function requestDeleteOverride(override: AvailabilityOverride) {
@@ -381,24 +412,6 @@ export default function HoursTab({
     }
   }
 
-  async function handleCopyNextYear(): Promise<
-    { insertedCount: number } | { error: string }
-  > {
-    const result = await copyNextYearAction();
-    if (!result.ok) return { error: apiErrorMessage(result.code) };
-    const inserted = result.data.inserted;
-    if (inserted.length > 0) {
-      setSeasons((prev) => {
-        const next = [...prev, ...inserted].sort((a, b) =>
-          a.startDate.localeCompare(b.startDate),
-        );
-        return withIsCurrent(next, today);
-      });
-      await refreshPreview(weekStart);
-    }
-    return { insertedCount: inserted.length };
-  }
-
   async function handleOverrideSubmit(
     body: CreateOverrideBody | PatchOverrideBody,
     mode: "create" | "patch",
@@ -485,196 +498,121 @@ export default function HoursTab({
       ? "Booked lessons stay on the calendar. If any fall outside the new hours, you'll see them next."
       : "The date returns to its season hours. Booked lessons stay on the calendar.";
 
+  const seasonsByYear = groupSeasonsByYear(seasons, today);
+
   return (
-    <div className="flex flex-col gap-6 tablet:gap-8">
-      {/* Top action bar: Copy + Add season, right-aligned */}
-      <div className="flex items-center gap-3 flex-wrap justify-end">
-        <CopyToNextYearButton
-          nextYearLabel={nextYearLabel}
-          onConfirm={handleCopyNextYear}
+    <div className="grid gap-5 tablet:grid-cols-[1fr_360px] tablet:gap-5 tablet:items-start">
+      {/* Left column: What parents see + Time off and changes */}
+      <div className="flex flex-col gap-5 min-w-0">
+        <WeekPreview
+          weekStart={weekStart}
+          preview={preview}
+          overrides={overrides}
+          today={today}
+          isLoading={previewLoading}
+          onPrev={() => shiftWeek(-7)}
+          onNext={() => shiftWeek(7)}
         />
-        <button
-          type="button"
-          onClick={openAddSeason}
-          className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-        >
-          + Add season
-        </button>
-      </div>
-
-      {/* ── Default hours ─────────────────────────────────────────────── */}
-      <DefaultHoursCard
-        config={config}
-        firstSeasonDate={firstSeasonDate}
-        onEdit={() => setDefaultHoursModalOpen(true)}
-      />
-
-      {/* ── Booking notice ────────────────────────────────────────────── */}
-      <BookingNoticeCard
-        bookingMinAdvanceHours={config.bookingMinAdvanceHours}
-        onSave={handleBookingNoticeSave}
-        isPending={bookingNoticePending}
-      />
-
-      {/* ── Seasons ───────────────────────────────────────────────────── */}
-      <section aria-label="Seasons">
-        {/* Phone: card with heading */}
-        <div className="tablet:hidden rounded-card border border-border bg-background p-5 flex flex-col gap-5">
-          <h2
-            className="text-base font-heading font-semibold text-heading"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            Seasons
-          </h2>
-
-          {currentSeason ? (
-            <SeasonCard
-              season={currentSeason}
-              onEdit={() => openEditSeason(currentSeason)}
-            />
-          ) : (
-            <p className="text-sm text-text-secondary">
-              No season active right now. Your default hours above are in
-              effect. Add a season to override them for a stretch.
-            </p>
-          )}
-
-          {upcomingSeasons.length > 0 && (
-            <div className="flex flex-col gap-3">
-              <h3 className="text-sm font-semibold text-text-secondary uppercase tracking-widest">
-                Coming up
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {upcomingSeasons.map((season) => (
-                  <li key={season.id}>
-                    <button
-                      type="button"
-                      onClick={() => openEditSeason(season)}
-                      className="w-full text-left rounded-card border border-border bg-surface-soft p-4 min-h-[52px] flex items-center justify-between gap-3 hover:bg-border transition-colors duration-150 active:scale-[0.995]"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-text truncate">
-                          {formatSeasonTitle(season)}
-                        </p>
-                        <p className="text-xs text-text-secondary truncate">
-                          {formatWeekdayLine(season)}
-                        </p>
-                        <p className="text-xs text-text-secondary truncate">
-                          {formatWeekendLine(season)}
-                        </p>
-                      </div>
-                      <span
-                        className="text-text-secondary"
-                        aria-hidden="true"
-                      >
-                        ›
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={openAddSeason}
-            className="inline-flex items-center justify-center h-12 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-          >
-            + Add season
-          </button>
-        </div>
-
-        {/* Desktop: heading row + table */}
-        <div className="hidden tablet:flex items-baseline justify-between mb-4">
-          <h2
-            className="text-xl font-heading text-text"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            {cycleLabel}
-          </h2>
-        </div>
-        <div className="hidden tablet:block">
-          <SeasonsTable
-            seasons={seasons}
-            onEdit={openEditSeason}
-            onDelete={requestDeleteSeason}
-          />
-        </div>
-      </section>
-
-      {/* ── One-off changes — phone card (always visible) ─────────────── */}
-      <section
-        aria-labelledby="overrides-heading-phone"
-        className="tablet:hidden rounded-card border border-border bg-background p-5 flex flex-col gap-4"
-      >
-        <h2
-          id="overrides-heading-phone"
-          className="text-base font-heading font-semibold text-heading"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-        >
-          One-off changes
-        </h2>
         <OverridesList
           overrides={overrides}
           blockedTimes={blockedTimes}
+          defaultStartTime={config.defaultStartTime}
+          defaultEndTime={config.defaultEndTime}
           onEdit={openEditOverride}
           onDelete={requestDeleteOverride}
-        />
-        <button
-          type="button"
-          onClick={openAddOverride}
-          className="inline-flex items-center justify-center h-11 px-5 rounded-button border-2 border-button-outline text-button-outline font-bold text-sm transition-opacity duration-150 hover:opacity-80 active:scale-[0.98]"
-        >
-          + Add a day off or custom hours
-        </button>
-      </section>
-
-      {/* ── What parents see — phone (always visible) ─────────────────── */}
-      <div className="tablet:hidden">
-        <WeekPreview
-          weekStart={weekStart}
-          preview={preview}
-          isLoading={previewLoading}
-          onPrev={() => shiftWeek(-7)}
-          onNext={() => shiftWeek(7)}
+          onAddClick={openAddOverride}
         />
       </div>
 
-      {/* ── Desktop: week preview + overrides side-by-side ────────────── */}
-      <div className="hidden tablet:grid tablet:grid-cols-[2fr_1fr] tablet:gap-6">
-        <WeekPreview
-          weekStart={weekStart}
-          preview={preview}
-          isLoading={previewLoading}
-          onPrev={() => shiftWeek(-7)}
-          onNext={() => shiftWeek(7)}
+      {/* Right column: Default hours, Seasons, Booking notice */}
+      <div className="flex flex-col gap-5">
+        <DefaultHoursCard
+          config={config}
+          firstSeasonDate={firstSeasonDate}
+          hasActiveSeason={currentSeason !== null}
+          onEdit={() => setDefaultHoursModalOpen(true)}
         />
+
         <section
-          aria-labelledby="overrides-heading-desktop"
-          className="rounded-card border border-border bg-background p-5 flex flex-col gap-4"
+          aria-labelledby="seasons-heading"
+          className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
         >
-          <h3
-            id="overrides-heading-desktop"
-            className="text-base font-heading text-text"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-          >
-            One-off changes
-          </h3>
-          <OverridesList
-            overrides={overrides}
-            blockedTimes={blockedTimes}
-            onEdit={openEditOverride}
-            onDelete={requestDeleteOverride}
-          />
-          <button
-            type="button"
-            onClick={openAddOverride}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button border-2 border-button-outline text-button-outline font-bold text-sm transition-opacity duration-150 hover:opacity-80 active:scale-[0.98]"
-          >
-            + Add a day off or custom hours
-          </button>
+          <div className="flex items-center justify-between mb-1">
+            <h2
+              id="seasons-heading"
+              className="text-xl font-heading font-semibold text-heading"
+              style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+            >
+              Seasons
+            </h2>
+            <button
+              type="button"
+              onClick={openAddSeason}
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 transition-opacity duration-150"
+              aria-label={`Add season for ${nextYearLabel}`}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add
+            </button>
+          </div>
+          <p className="text-xs text-text-secondary mb-2.5">
+            A season replaces your default hours for a stretch of dates.
+          </p>
+
+          {seasonsByYear.length === 0 ? (
+            <p className="py-4 border-t border-border text-sm text-text-secondary">
+              No seasons yet. {cycleLabel} will appear here once you add one.
+            </p>
+          ) : (
+            seasonsByYear.map(({ year, rows }) => (
+              <div key={year}>
+                <div className="flex items-center justify-between py-2 border-t border-border">
+                  <span className="text-xs font-extrabold tracking-[0.1em] text-text-secondary">
+                    {year}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-2.5 pb-2.5">
+                  {rows.map((row) => (
+                    <SeasonCard
+                      key={row.season.id}
+                      season={row.season}
+                      status={row.status}
+                      onEdit={() => openEditSeason(row.season)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+
+          <div className="flex justify-end items-center mt-1">
+            <button
+              type="button"
+              className="text-sm font-bold text-text-secondary hover:text-text transition-colors duration-150"
+              aria-label="See past seasons"
+            >
+              Past seasons ›
+            </button>
+          </div>
         </section>
+
+        <BookingNoticeCard
+          bookingMinAdvanceHours={config.bookingMinAdvanceHours}
+          onSave={handleBookingNoticeSave}
+          isPending={bookingNoticePending}
+        />
       </div>
 
       <DefaultHoursModal

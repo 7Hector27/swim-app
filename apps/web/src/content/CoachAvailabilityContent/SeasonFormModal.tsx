@@ -10,7 +10,14 @@ import type {
 import { isQuarterHour } from "@swim-app/shared";
 
 import TimeSelect from "@/components/TimeSelect";
-import { formatMonthDay, isValidDateIso } from "./availabilityFormat";
+import {
+  formatDayGroupShort,
+  formatHourRange,
+  formatMonthDay,
+  formatMonthDayYear,
+  hoursBetween,
+  isValidDateIso,
+} from "./availabilityFormat";
 import styles from "./CoachAvailabilityContent.module.css";
 
 interface Props {
@@ -30,13 +37,13 @@ interface Props {
 }
 
 const DAY_OPTIONS = [
-  { value: 1, label: "Mon" },
-  { value: 2, label: "Tue" },
-  { value: 3, label: "Wed" },
-  { value: 4, label: "Thu" },
-  { value: 5, label: "Fri" },
-  { value: 6, label: "Sat" },
-  { value: 7, label: "Sun" },
+  { value: 1, short: "M", long: "Monday" },
+  { value: 2, short: "T", long: "Tuesday" },
+  { value: 3, short: "W", long: "Wednesday" },
+  { value: 4, short: "T", long: "Thursday" },
+  { value: 5, short: "F", long: "Friday" },
+  { value: 6, short: "S", long: "Saturday" },
+  { value: 7, short: "S", long: "Sunday" },
 ] as const;
 
 function hasWeekday(days: number[]): boolean {
@@ -46,17 +53,20 @@ function hasWeekend(days: number[]): boolean {
   return days.some((day) => day === 6 || day === 7);
 }
 
-type FieldErrors = Partial<Record<"weekdayStart" | "weekdayEnd" | "weekendStart" | "weekendEnd", string>>;
+type FieldErrors = Partial<
+  Record<"weekdayStart" | "weekdayEnd" | "weekendStart" | "weekendEnd", string>
+>;
 
 export default function SeasonFormModal({
   open,
   season,
-  seasons,
+  seasons: _seasons,
   onCancel,
   onSubmit,
   isPending,
   onDelete,
 }: Props) {
+  void _seasons;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -101,21 +111,33 @@ export default function SeasonFormModal({
     }
   }, [open, season]);
 
-  const afterMessage = useMemo(() => {
-    if (!isValidDateIso(endDate)) return null;
-    const editingId = season?.id ?? null;
-    const next = seasons
-      .filter((s) => s.id !== editingId && s.startDate > endDate)
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0] ?? null;
-    if (next) {
-      return `After ${formatMonthDay(endDate)}, ${next.name} starts on ${formatMonthDay(next.startDate)}.`;
+  const weekdayDays = useMemo(
+    () => teachesDays.filter((day) => day >= 1 && day <= 5),
+    [teachesDays],
+  );
+  const weekendDays = useMemo(
+    () => teachesDays.filter((day) => day === 6 || day === 7),
+    [teachesDays],
+  );
+  const weekdayLabel = formatDayGroupShort(weekdayDays);
+  const weekendLabel = formatDayGroupShort(weekendDays);
+
+  const previewPerWeek = useMemo(() => {
+    let hours = 0;
+    if (weekdayDays.length > 0 && weekdayStart && weekdayEnd) {
+      hours += hoursBetween(weekdayStart, weekdayEnd) * weekdayDays.length;
     }
-    return `After ${formatMonthDay(endDate)}, your default hours apply.`;
-  }, [endDate, season, seasons]);
+    if (weekendDays.length > 0 && weekendStart && weekendEnd) {
+      hours += hoursBetween(weekendStart, weekendEnd) * weekendDays.length;
+    }
+    return hours;
+  }, [weekdayDays, weekendDays, weekdayStart, weekdayEnd, weekendStart, weekendEnd]);
 
   function toggleDay(day: number) {
     setTeachesDays((prev) =>
-      prev.includes(day) ? prev.filter((value) => value !== day) : [...prev, day].sort(),
+      prev.includes(day)
+        ? prev.filter((value) => value !== day)
+        : [...prev, day].sort(),
     );
   }
 
@@ -124,7 +146,7 @@ export default function SeasonFormModal({
     setErrorMessage(null);
 
     if (teachesDays.length === 0) {
-      setErrorMessage("Pick at least one day Jason teaches this season.");
+      setErrorMessage("Pick at least one day you teach this season.");
       return;
     }
 
@@ -200,213 +222,389 @@ export default function SeasonFormModal({
 
   const teachesWeekday = hasWeekday(teachesDays);
   const teachesWeekend = hasWeekend(teachesDays);
-  const inputClass =
-    "h-11 px-3 rounded-button border border-border bg-background text-text text-sm focus:outline focus:outline-2 focus:outline-focus-ring";
-  const labelClass = "text-sm font-semibold text-text";
-  const fieldLabelClass = "text-xs font-semibold text-text-secondary";
 
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={styles.seasonDialog}
       onClick={handleBackdropClick}
       onCancel={onCancel}
       aria-labelledby="season-form-title"
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-        <h2
-          id="season-form-title"
-          className="text-lg font-heading font-semibold text-text leading-tight"
-          style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-        >
-          {season === null ? "Add season" : "Edit season"}
-        </h2>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-0" noValidate>
+        <div className={styles.sheetGrip} aria-hidden="true" />
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="season-name" className={labelClass}>
-            Name
-          </label>
-          <input
-            id="season-name"
-            type="text"
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className={inputClass}
-          />
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold tracking-[0.1em] text-accent">
+              SEASON
+            </p>
+            <h2
+              id="season-form-title"
+              className="mt-1 text-2xl font-heading font-semibold text-heading leading-tight"
+              style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+            >
+              {season === null ? "Add season" : "Edit season"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150"
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="season-start-date" className={labelClass}>
-                Start date
-              </label>
-              <input
-                id="season-start-date"
-                type="date"
-                required
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                className={inputClass}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="season-end-date" className={labelClass}>
-                End date
-              </label>
-              <input
-                id="season-end-date"
-                type="date"
-                required
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                className={inputClass}
-              />
-            </div>
+        <FieldLabel htmlFor="season-name" className="mt-4">
+          Name
+        </FieldLabel>
+        <input
+          id="season-name"
+          type="text"
+          required
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Spring"
+          className={fieldInputClass}
+        />
+
+        <div className="grid grid-cols-2 gap-2.5 mt-3.5">
+          <div>
+            <FieldLabel htmlFor="season-start-date">Starts</FieldLabel>
+            <input
+              id="season-start-date"
+              type="date"
+              required
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              className={fieldInputClass}
+            />
           </div>
-          {afterMessage && (
-            <p className="text-xs text-text-secondary -mt-2">{afterMessage}</p>
-          )}
+          <div>
+            <FieldLabel htmlFor="season-end-date">Ends</FieldLabel>
+            <input
+              id="season-end-date"
+              type="date"
+              required
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              className={fieldInputClass}
+            />
+          </div>
         </div>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className={labelClass}>Teaching days</legend>
-          <p className="text-xs text-text-secondary">Tap the days you teach.</p>
-          <div className="flex flex-wrap gap-2">
-            {DAY_OPTIONS.map((option) => {
-              const active = teachesDays.includes(option.value);
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => toggleDay(option.value)}
-                  aria-pressed={active}
-                  className={`inline-flex items-center justify-center h-11 min-w-[52px] px-3 rounded-button border-2 text-sm font-semibold transition-colors duration-150 ${
-                    active
-                      ? "bg-button-primary-background text-button-primary-text border-button-primary-background"
-                      : "bg-transparent border-button-outline text-text"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <h3 className="mt-5 text-sm font-extrabold text-heading">
+          Teaching days
+        </h3>
+        <p className="text-xs text-text-secondary mt-0.5">
+          Tap the days you teach.
+        </p>
+        <div className="flex gap-1.5 mt-2.5">
+          {DAY_OPTIONS.map((option) => {
+            const active = teachesDays.includes(option.value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => toggleDay(option.value)}
+                aria-pressed={active}
+                aria-label={option.long}
+                className={`flex-1 inline-flex items-center justify-center h-11 rounded-xl text-sm font-extrabold transition-colors duration-150 ${
+                  active
+                    ? "bg-section text-text-on-section"
+                    : "border border-border text-text-secondary hover:text-text"
+                }`}
+              >
+                {option.short}
+              </button>
+            );
+          })}
+        </div>
 
-        {teachesWeekday && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Weekday hours</legend>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <label htmlFor="weekday-start" className={fieldLabelClass}>
-                  Start
-                </label>
-                <TimeSelect
-                  id="weekday-start"
-                  value={weekdayStart}
-                  onChange={setWeekdayStart}
-                  className={inputClass}
-                />
-                {fieldErrors.weekdayStart && (
-                  <p className="text-xs text-danger">{fieldErrors.weekdayStart}</p>
-                )}
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="weekday-end" className={fieldLabelClass}>
-                  End
-                </label>
-                <TimeSelect
-                  id="weekday-end"
-                  value={weekdayEnd}
-                  onChange={setWeekdayEnd}
-                  className={inputClass}
-                />
-                {fieldErrors.weekdayEnd && (
-                  <p className="text-xs text-danger">{fieldErrors.weekdayEnd}</p>
-                )}
-              </div>
-            </div>
-          </fieldset>
+        {(teachesWeekday || teachesWeekend) && (
+          <>
+            <h3 className="mt-5 text-sm font-extrabold text-heading">Hours</h3>
+            <p className="text-xs text-text-secondary mt-0.5">
+              Weekdays and the weekend can have different hours.
+            </p>
+
+            {teachesWeekday && (
+              <HourBox
+                label={weekdayLabel}
+                startId="weekday-start"
+                endId="weekday-end"
+                startValue={weekdayStart}
+                endValue={weekdayEnd}
+                onStartChange={setWeekdayStart}
+                onEndChange={setWeekdayEnd}
+                startError={fieldErrors.weekdayStart ?? null}
+                endError={fieldErrors.weekdayEnd ?? null}
+              />
+            )}
+            {teachesWeekend && (
+              <HourBox
+                label={weekendLabel}
+                startId="weekend-start"
+                endId="weekend-end"
+                startValue={weekendStart}
+                endValue={weekendEnd}
+                onStartChange={setWeekendStart}
+                onEndChange={setWeekendEnd}
+                startError={fieldErrors.weekendStart ?? null}
+                endError={fieldErrors.weekendEnd ?? null}
+              />
+            )}
+          </>
         )}
 
-        {teachesWeekend && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Weekend hours</legend>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <label htmlFor="weekend-start" className={fieldLabelClass}>
-                  Start
-                </label>
-                <TimeSelect
-                  id="weekend-start"
-                  value={weekendStart}
-                  onChange={setWeekendStart}
-                  className={inputClass}
-                />
-                {fieldErrors.weekendStart && (
-                  <p className="text-xs text-danger">{fieldErrors.weekendStart}</p>
-                )}
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="weekend-end" className={fieldLabelClass}>
-                  End
-                </label>
-                <TimeSelect
-                  id="weekend-end"
-                  value={weekendEnd}
-                  onChange={setWeekendEnd}
-                  className={inputClass}
-                />
-                {fieldErrors.weekendEnd && (
-                  <p className="text-xs text-danger">{fieldErrors.weekendEnd}</p>
-                )}
-              </div>
-            </div>
-          </fieldset>
-        )}
+        <PreviewBox
+          weekdayLabel={weekdayLabel}
+          weekdayStart={weekdayStart}
+          weekdayEnd={weekdayEnd}
+          weekdayShown={teachesWeekday}
+          weekendLabel={weekendLabel}
+          weekendStart={weekendStart}
+          weekendEnd={weekendEnd}
+          weekendShown={teachesWeekend}
+          perWeek={previewPerWeek}
+          startDate={startDate}
+          endDate={endDate}
+        />
 
         {errorMessage && (
-          <p role="alert" aria-live="polite" className="text-sm text-danger">
+          <p role="alert" aria-live="polite" className="mt-3 text-sm text-danger">
             {errorMessage}
           </p>
         )}
 
-        <div className="flex gap-3 justify-end flex-wrap">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button border border-border text-text font-semibold text-sm transition-colors duration-150 hover:border-text-secondary"
-          >
-            Cancel
-          </button>
+        {/* Phone layout: Save/Cancel stacked + Delete under them in red */}
+        <div className="mt-5 flex flex-col gap-2.5 tablet:hidden">
           <button
             type="submit"
             disabled={isPending}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
           >
-            {isPending ? "Saving…" : season === null ? "Add season" : "Save"}
+            {isPending ? "Saving…" : "Save season"}
           </button>
-        </div>
-
-        {/* Quiet destructive action pinned to the bottom in edit mode so
-            it reads as a secondary path, not a sibling of Save. The
-            actual confirmation (with impact preview + solid red
-            confirm) lives in DeleteSeasonConfirmModal. */}
-        {season !== null && onDelete && (
-          <div className="pt-4 border-t border-border flex justify-center">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary"
+          >
+            Cancel
+          </button>
+          {season !== null && onDelete && (
             <button
               type="button"
               onClick={() => onDelete(season)}
               disabled={isPending}
-              className="inline-flex items-center justify-center h-11 px-5 rounded-button border border-danger text-danger font-semibold text-sm transition-colors duration-150 hover:bg-surface-soft disabled:opacity-60"
+              className="text-center py-2 text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 disabled:opacity-50"
             >
               Delete season
             </button>
+          )}
+        </div>
+
+        {/* Desktop layout: Delete pinned left, Save/Cancel right */}
+        <div className="hidden tablet:flex items-center justify-between gap-3 mt-6 pt-4 border-t border-border">
+          {season !== null && onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(season)}
+              disabled={isPending}
+              className="text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 disabled:opacity-50"
+            >
+              Delete season
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+            >
+              {isPending ? "Saving…" : "Save season"}
+            </button>
           </div>
-        )}
+        </div>
       </form>
     </dialog>
   );
+}
+
+function FieldLabel({
+  htmlFor,
+  className = "",
+  children,
+}: {
+  htmlFor: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className={`block text-xs font-bold text-text-secondary mb-1.5 ${className}`}
+    >
+      {children}
+    </label>
+  );
+}
+
+const fieldInputClass =
+  "block w-full h-11 px-3.5 rounded-xl border border-border bg-surface-raised text-heading text-sm font-semibold focus:outline focus:outline-2 focus:outline-focus-ring";
+
+function HourBox({
+  label,
+  startId,
+  endId,
+  startValue,
+  endValue,
+  onStartChange,
+  onEndChange,
+  startError,
+  endError,
+}: {
+  label: string;
+  startId: string;
+  endId: string;
+  startValue: string;
+  endValue: string;
+  onStartChange: (value: string) => void;
+  onEndChange: (value: string) => void;
+  startError: string | null;
+  endError: string | null;
+}) {
+  return (
+    <div className="mt-3 p-3.5 rounded-xl bg-surface-soft">
+      <p className="text-[13px] font-extrabold text-accent mb-2">{label}</p>
+      <div className="flex gap-2.5 items-end">
+        <div className="flex-1 min-w-0">
+          <FieldLabel htmlFor={startId}>Starts</FieldLabel>
+          <TimeSelect
+            id={startId}
+            value={startValue}
+            onChange={onStartChange}
+            className={fieldInputClass}
+          />
+          {startError && <p className="text-xs text-danger mt-1">{startError}</p>}
+        </div>
+        <span className="pb-3 text-sm text-text-secondary">to</span>
+        <div className="flex-1 min-w-0">
+          <FieldLabel htmlFor={endId}>Ends</FieldLabel>
+          <TimeSelect
+            id={endId}
+            value={endValue}
+            onChange={onEndChange}
+            className={fieldInputClass}
+          />
+          {endError && <p className="text-xs text-danger mt-1">{endError}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PreviewBox({
+  weekdayLabel,
+  weekdayStart,
+  weekdayEnd,
+  weekdayShown,
+  weekendLabel,
+  weekendStart,
+  weekendEnd,
+  weekendShown,
+  perWeek,
+  startDate,
+  endDate,
+}: {
+  weekdayLabel: string;
+  weekdayStart: string;
+  weekdayEnd: string;
+  weekdayShown: boolean;
+  weekendLabel: string;
+  weekendStart: string;
+  weekendEnd: string;
+  weekendShown: boolean;
+  perWeek: number;
+  startDate: string;
+  endDate: string;
+}) {
+  const weekdayLine =
+    weekdayShown && weekdayStart && weekdayEnd
+      ? `${weekdayLabel}: ${formatHourRange(weekdayStart, weekdayEnd)}`
+      : null;
+  const weekendLine =
+    weekendShown && weekendStart && weekendEnd
+      ? `${weekendLabel}: ${formatHourRange(weekendStart, weekendEnd)}`
+      : null;
+
+  const range =
+    isValidDateIso(startDate) && isValidDateIso(endDate)
+      ? `${formatMonthDay(startDate)} to ${startDate.slice(0, 4) === endDate.slice(0, 4) ? formatMonthDay(endDate) : formatMonthDayYear(endDate)}`
+      : null;
+
+  return (
+    <div className="mt-5 p-3.5 rounded-xl border border-dashed border-border">
+      <p className="text-[11px] font-extrabold tracking-[0.08em] text-text-secondary">
+        PARENTS WILL SEE
+      </p>
+      {weekdayLine ? (
+        <p className="mt-1.5 text-sm text-heading">
+          <strong className="font-extrabold">{weekdayLabel}</strong>{" "}
+          {formatHourRange(weekdayStart, weekdayEnd)}
+        </p>
+      ) : (
+        weekdayShown && (
+          <p className="mt-1.5 text-sm text-text-secondary">
+            {weekdayLabel}: pick start and end hours.
+          </p>
+        )
+      )}
+      {weekendLine ? (
+        <p className="mt-0.5 text-sm text-heading">
+          <strong className="font-extrabold">{weekendLabel}</strong>{" "}
+          {formatHourRange(weekendStart, weekendEnd)}
+        </p>
+      ) : (
+        weekendShown && (
+          <p className="mt-0.5 text-sm text-text-secondary">
+            {weekendLabel}: pick start and end hours.
+          </p>
+        )
+      )}
+      <p className="mt-1.5 text-xs text-text-secondary">
+        {formatHoursLabel(perWeek)} a week{range ? ` · ${range}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function formatHoursLabel(hours: number): string {
+  if (hours <= 0) return "0 hrs";
+  if (hours === Math.floor(hours)) return `${hours} hrs`;
+  return `${hours.toFixed(1).replace(/\.0$/, "")} hrs`;
 }

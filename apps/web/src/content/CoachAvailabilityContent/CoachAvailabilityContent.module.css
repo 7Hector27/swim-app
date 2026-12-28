@@ -61,39 +61,184 @@
   bottom: calc(3.9rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Week preview day pills. Rounded rectangles (not circles). Accent tint for
-   open days, muted dashed outline for days off. Hand-mixed from --color-accent
-   via color-mix so the tint stays theme-aware. */
-.previewDay {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-height: 88px;
-  padding: 0.75rem;
-  border-radius: 12px;
+/* "What parents see" day row. Base shape is the same across every variant;
+   the tint + border swaps per state. Mixing into --color-surface-raised keeps
+   the tints readable against the enclosing light-surface card. */
+.dayRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  border: 1px solid transparent;
 }
 
-.previewDayOpen {
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-background));
-  border: 1px solid color-mix(in srgb, var(--color-accent) 24%, transparent);
+.dayRowOpen {
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-raised));
+}
+.dayRowOpenToday {
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-raised));
+  border-color: var(--color-accent);
+  border-width: 1.5px;
+}
+.dayRowCustom {
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-raised));
+  border: 1.5px dashed var(--color-accent);
+}
+.dayRowDayOff {
+  background: color-mix(in srgb, var(--color-pending-border) 20%, var(--color-surface-raised));
+}
+.dayRowOff {
+  background: var(--color-surface-soft);
+}
+.dayRowOffToday {
+  background: var(--color-surface-soft);
+  border-color: var(--color-accent);
+  border-width: 1.5px;
 }
 
-.previewDayClosed {
-  background: transparent;
-  border: 1px dashed var(--color-border);
+:root[data-theme="dark"] .dayRowOpen,
+:root[data-theme="dark"] .dayRowOpenToday,
+:root[data-theme="dark"] .dayRowCustom {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface-raised));
 }
 
-:root[data-theme="dark"] .previewDayOpen {
-  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-background));
-  border-color: color-mix(in srgb, var(--color-accent) 36%, transparent);
+/* Legend swatches — tiny color chips that mirror the day-row tints. */
+.legendOpen {
+  display: inline-block;
+  width: 14px;
+  height: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-raised));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-raised));
+}
+.legendChanged {
+  display: inline-block;
+  width: 14px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px dashed var(--color-accent);
+}
+.legendDayOff {
+  display: inline-block;
+  width: 14px;
+  height: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-pending-border) 20%, var(--color-surface-raised));
 }
 
-/* On the tinted background, --color-link (brand blue in light, lighter blue
-   in dark) sits above 4.5:1 against the pale tint and reads as "accent text". */
-.previewDayLabel {
-  color: var(--color-link);
+/* Icon tiles used in the "Time off and changes" list. One for custom-hours
+   rows (blue), one for day-off rows (amber). */
+.overrideIconTileCustom {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-raised));
+  color: var(--color-accent);
+}
+.overrideIconTileDayOff {
+  background: color-mix(in srgb, var(--color-pending-border) 28%, var(--color-surface-raised));
+  color: var(--color-pending-text);
 }
 
-.previewDayHours {
+/* Season modal — centered on desktop, bottom sheet on phone. Uses
+   max-height: 96vh so the sheet never swallows the whole screen on a
+   short viewport, and padding-bottom that respects the home indicator. */
+.seasonDialog {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 22px;
+  background: var(--color-surface-raised);
   color: var(--color-text);
+  border: 1px solid var(--color-border);
+  padding: 1.5rem 1.75rem 1.75rem;
+  margin: auto;
+
+  transition:
+    transform 220ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
+    opacity 220ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+.seasonDialog[open] {
+  transform: scale(1);
+  opacity: 1;
+}
+@starting-style {
+  .seasonDialog[open] {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+}
+.seasonDialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  transition:
+    opacity 220ms,
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+@starting-style {
+  .seasonDialog::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Grip handle shown on phone bottom sheets. Hidden on tablet+ because the
+   dialog becomes a centered card where a grip would read as noise. */
+.sheetGrip {
+  display: block;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-border);
+  margin: 0 auto 0.875rem;
+}
+
+@media (max-width: 768px) {
+  .seasonDialog {
+    max-width: none;
+    max-height: 96vh;
+    margin: 0;
+    margin-top: auto;
+    border-radius: 22px 22px 0 0;
+    padding: 0.625rem 1.125rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+  }
+  @starting-style {
+    .seasonDialog[open] {
+      transform: translateY(100%);
+      opacity: 1;
+    }
+  }
+}
+@media (min-width: 769px) {
+  .sheetGrip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonDialog,
+  .seasonDialog::backdrop {
+    transition: opacity 150ms;
+  }
+  @starting-style {
+    .seasonDialog[open] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+}
+
+/* Soft accent pill backgrounds for "In effect" / "Upcoming" tags. */
+.pillAccent {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-raised));
+  color: var(--color-accent);
+}
+.pillMuted {
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+}
+.pillPending {
+  background: color-mix(in srgb, var(--color-pending-border) 28%, var(--color-surface-raised));
+  color: var(--color-pending-text);
 }
