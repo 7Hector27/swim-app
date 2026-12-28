@@ -22,7 +22,6 @@ interface Props {
   canConfirm: boolean;
   isConfirming: boolean;
   onConfirm: () => void;
-  onAddFunds?: () => void;
 }
 
 export default function BookSummaryCard({
@@ -38,7 +37,6 @@ export default function BookSummaryCard({
   canConfirm,
   isConfirming,
   onConfirm,
-  onAddFunds,
 }: Props) {
   const confirmEnabled = canConfirm && !isConfirming;
   const showBalanceLine = balanceCents !== null && hasAnyPick;
@@ -93,26 +91,23 @@ export default function BookSummaryCard({
             {formatDollars(totalPriceCents)}
           </b>
         </div>
-        {showBalanceLine && (
+        {showBalanceLine && !isShort && (
           <div className="flex items-baseline justify-between text-sm text-text-secondary">
             <span>Balance after</span>
             <span style={{ fontVariantNumeric: "tabular-nums" }}>
               {formatDollars(balanceCents ?? 0)} &rarr;{" "}
-              <span className={isShort ? "font-semibold text-danger" : ""}>
-                {formatDollars(balanceAfter ?? 0)}
-              </span>
+              <span>{formatDollars(balanceAfter ?? 0)}</span>
             </span>
           </div>
         )}
-        {isShort && onAddFunds !== undefined && (
-          <button
-            type="button"
-            onClick={onAddFunds}
-            data-testid="summary-add-funds"
-            className="self-start text-xs font-bold text-link underline"
+        {showBalanceLine && isShort && (
+          <p
+            className="text-sm font-semibold text-danger"
+            data-testid="summary-shortfall"
+            style={{ fontVariantNumeric: "tabular-nums" }}
           >
-            Add funds
-          </button>
+            Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book this lesson
+          </p>
         )}
         {needsApproval && hasAnyPick && (
           <p className="text-xs text-text-secondary">Jason will confirm this one.</p>

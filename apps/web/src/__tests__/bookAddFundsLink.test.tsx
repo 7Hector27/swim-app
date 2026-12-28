@@ -6,7 +6,7 @@
 // path rehydrates the picks they had.
 
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import type { ParentSwimmer } from "@swim-app/shared";
 
@@ -142,68 +142,32 @@ function firstSlotButton(timeLabel: RegExp): HTMLElement {
   return screen.getAllByRole("button", { name: timeLabel })[0]!;
 }
 
-describe("Book bottom bar — Add funds link (ADR 036 Phase 8 Part B Stop 3 piece 4)", () => {
-  it("Single mode: stashes the current pick and navigates to /account/balance?resume=book", async () => {
-    // Single-mode v2 shows the Add funds button only when the balance is
-    // short, so the fixture sets a balance under the 1-swimmer / 30-min
-    // $60 price.
+describe("Book bottom bar — primary button swap when balance is short", () => {
+  it("Single mode: primary button swaps to 'Add funds to book' when balance is short", async () => {
+    // 1-swimmer / 30-min = $60. Balance $20 → short, button should relabel.
     await renderCalendar(2000);
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("confirm-bar-add-funds")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-single")).toHaveTextContent(/add funds to book/i);
     });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("confirm-bar-add-funds"));
-    });
-
-    const raw = window.sessionStorage.getItem("axiom:pending-booking");
-    expect(raw).not.toBeNull();
-    const stash = JSON.parse(raw!);
-    expect(stash.mode).toBe("single");
-    expect(stash.startsAt).toBe("2026-11-02T23:00:00.000Z");
-    expect(stash.durationMinutes).toBe(30);
-    expect(stash.locationId).toBe(LOCATION_ID);
-    expect(stash.swimmerIds).toEqual([SWIMMER_ID]);
-
-    expect(window.location.href).toBe("/account/balance?resume=book");
   });
 
-  it("Multiple mode: stashes the picks array and navigates", async () => {
-    // Two 30-min picks × $60 = $120. Balance $100 → short by $20 so
-    // the Add funds link surfaces in the shared confirm bar.
+  it("Multiple mode: primary button swaps to 'Add funds to book' when total exceeds balance", async () => {
+    // Two 30-min picks × $60 = $120. Balance $100 → short by $20.
     await renderCalendar(10_000);
     fireEvent.click(screen.getByTestId("mode-multiple"));
-    // v2 Multi: the day-picker auto-selects the first open day, so the
-    // first slot tap lands on 2026-11-02. Then switch to 2026-11-04
-    // (second day card in the strip) and tap its slot to add a second
-    // pick on a different day.
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     const secondDay = document.querySelector<HTMLElement>('[data-date="2026-11-04"]');
     if (secondDay !== null) fireEvent.click(secondDay);
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     await waitFor(() => {
-      expect(screen.getByTestId("confirm-bar-add-funds")).toBeInTheDocument();
+      expect(screen.getByTestId("confirm-single")).toHaveTextContent(/add funds to book/i);
     });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("confirm-bar-add-funds"));
-    });
-
-    const stash = JSON.parse(window.sessionStorage.getItem("axiom:pending-booking")!);
-    expect(stash.mode).toBe("multiple");
-    expect(stash.locationId).toBe(LOCATION_ID);
-    expect(stash.picks).toHaveLength(2);
-    expect(stash.picks[0].startsAt).toBe("2026-11-02T23:00:00.000Z");
-    expect(stash.picks[1].startsAt).toBe("2026-11-04T23:00:00.000Z");
-    expect(window.location.href).toBe("/account/balance?resume=book");
   });
 
-  it("Single mode: no Add funds button when there's no selection yet", async () => {
-    // Single-mode v2 hides Add funds until a time is picked AND balance
-    // is short. Here the balance is plenty so even picking a time would
-    // not surface it — this test just confirms the un-picked state.
+  it("Single mode: primary button stays Confirm when balance is plenty", async () => {
     await renderCalendar(500_000);
-    expect(screen.queryByTestId("confirm-bar-add-funds")).toBeNull();
+    expect(screen.getByTestId("confirm-single")).toHaveTextContent(/confirm/i);
+    expect(screen.getByTestId("confirm-single")).not.toHaveTextContent(/add funds/i);
   });
 });

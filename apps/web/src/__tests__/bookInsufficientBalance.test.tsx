@@ -174,7 +174,7 @@ function firstSlotButton(timeLabel: RegExp): HTMLElement {
 // ── Single mode ────────────────────────────────────────────────────────────
 
 describe("Single mode balance + insufficient-funds", () => {
-  it("shows the balance line and 'short by' copy in the confirm bar when the lesson costs more than the balance", async () => {
+  it("shows the shortfall call-to-action in the confirm bar when the lesson costs more than the balance", async () => {
     // 1-swimmer 30-min lesson = $60 ($6000c). Balance $20 → short by $40.
     await renderCalendar(2000);
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
@@ -182,8 +182,9 @@ describe("Single mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(line).toMatch(/Balance\s*\$20\.00/);
-    expect(line).toMatch(/short by\s*\$40\.00/i);
+    expect(line).toMatch(/Add\s*\$40\.00\s*to book this lesson/i);
+    // Primary button swaps to the add-funds label.
+    expect(screen.getByTestId("confirm-single")).toHaveTextContent(/add funds to book/i);
   });
 
   it("opens the insufficient-funds modal preemptively instead of calling the API when balance is short", async () => {
@@ -247,8 +248,7 @@ describe("Multiple mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(line).toMatch(/Balance\s*\$50\.00/);
-    expect(line).toMatch(/short by\s*\$70\.00/i);
+    expect(line).toMatch(/Add\s*\$70\.00\s*to book this lesson/i);
   });
 
   it("review sheet shows the insufficient-funds options instead of the Book button when total > balance", async () => {
@@ -257,6 +257,12 @@ describe("Multiple mode balance + insufficient-funds", () => {
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
     selectDayCard("2026-11-04");
     fireEvent.click(firstSlotButton(/^3:00 PM$/i));
+    // Primary button swaps to the add-funds label when balance is short
+    // (batch path still opens the review sheet, which shows the
+    // insufficient-funds options).
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-single")).toHaveTextContent(/add funds to book/i);
+    });
     mockPreview.mockResolvedValue({
       kind: "ok",
       data: {
@@ -271,16 +277,10 @@ describe("Multiple mode balance + insufficient-funds", () => {
     await screen.findByTestId("review-sheet");
 
     await waitFor(() => {
-      // Footer swaps the Book button for the add-funds stack when the
-      // review set exceeds balance.
       expect(screen.getByTestId("review-insufficient-balance")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("review-book")).toBeNull();
     expect(screen.getByTestId("review-buy-package")).toBeInTheDocument();
-    // Dollar amounts now live in the dedicated summary block above the
-    // button stack (Total, Your balance, and the "You need $X more"
-    // danger line only when short). Wait for the debounced preview to
-    // resolve so previewPicks is non-empty and the summary block renders.
     await waitFor(() => {
       expect(screen.getByTestId("review-summary-balance").textContent).toContain(
         "$50.00",
@@ -376,8 +376,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(line).toMatch(/Balance\s*\$100\.00/);
-    expect(line).toMatch(/short by\s*\$140\.00/i);
+    expect(line).toMatch(/Add\s*\$140\.00\s*to book this lesson/i);
   });
 
   it("skipping a flagged recurring lesson drops it from the total and clears the shortfall", async () => {
@@ -394,8 +393,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const barBefore = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(barBefore).toMatch(/Balance\s*\$300\.00/);
-    expect(barBefore).toMatch(/short by\s*\$180\.00/i);
+    expect(barBefore).toMatch(/Add\s*\$180\.00\s*to book this lesson/i);
 
     // Preview returns 8 picks, 4 flagged.
     mockPreview.mockResolvedValue({
@@ -435,7 +433,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
     await waitFor(() => {
       const after = screen.getByTestId("confirm-bar-balance").textContent ?? "";
       expect(after).toMatch(/Balance\s*\$300\.00/);
-      expect(after).not.toMatch(/short by/i);
+      expect(after).not.toMatch(/to book this lesson/i);
     });
 
     // Submitting sends exactly the four flagged indexes as skips.
@@ -489,7 +487,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
     // Confirm the bar total dropped by $60 (one flagged pick removed).
     await waitFor(() => {
       const after = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-      expect(after).not.toMatch(/short by/i);
+      expect(after).not.toMatch(/to book this lesson/i);
     });
     // Undo the single skip — the lesson comes back, bar total rebuilds.
     const undo = screen.getAllByRole("button", { name: /^Undo$/ })[0]!;
