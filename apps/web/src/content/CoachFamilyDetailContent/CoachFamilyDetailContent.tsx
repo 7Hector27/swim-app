@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type {
+  BalanceEntryType,
   BalanceHistoryEntry,
   BalanceHistoryResponse,
   BalanceResponse,
@@ -39,6 +40,48 @@ import LegacyHoursDialog from "./LegacyHoursDialog";
 import styles from "./CoachFamilyDetailContent.module.css";
 
 const LOW_BALANCE_THRESHOLD_CENTS = 6_000;
+
+// History filter chips above the ledger list. Maps each chip to the
+// set of BalanceEntryType values it includes so the client can filter
+// the already-loaded entries without a round-trip.
+type HistoryFilterKey = "all" | "lessons" | "funds" | "refunds" | "adjustments";
+
+const HISTORY_FILTERS: ReadonlyArray<{
+  key: HistoryFilterKey;
+  label: string;
+  entryTypes: ReadonlySet<BalanceEntryType> | null;
+}> = [
+  { key: "all", label: "All", entryTypes: null },
+  {
+    key: "lessons",
+    label: "Lessons",
+    entryTypes: new Set<BalanceEntryType>(["lesson_charge", "free_lesson"]),
+  },
+  {
+    key: "funds",
+    label: "Funds",
+    entryTypes: new Set<BalanceEntryType>([
+      "card_topup",
+      "package_purchase",
+      "package_bonus",
+      "legacy_hours_import",
+    ]),
+  },
+  {
+    key: "refunds",
+    label: "Refunds",
+    entryTypes: new Set<BalanceEntryType>([
+      "refund_to_balance",
+      "cash_refund",
+      "balance_writeoff",
+    ]),
+  },
+  {
+    key: "adjustments",
+    label: "Adjustments",
+    entryTypes: new Set<BalanceEntryType>(["coach_adjustment"]),
+  },
+];
 // Matches the 160ms exit transition on .modalPanel[data-state="closed"]
 // in the CSS module. Keep in sync.
 const MODAL_EXIT_MS = 160;
@@ -145,6 +188,14 @@ interface Props {
   householdId: string;
   householdName: string;
   memberFullNames: string[];
+  // Owner contact — surfaced in the header. Null when no owner profile
+  // is attached (scrubbed households are hidden from the list, but the
+  // detail route could still be hit by a stale URL). Optional so
+  // pre-existing unit test fixtures that don't need the header don't
+  // have to be rewritten.
+  ownerFullName?: string | null;
+  ownerEmail?: string | null;
+  ownerPhone?: string | null;
   activeSwimmerCount: number;
   // Discriminated so a roster outage can render its own InlineError with
   // retry — the card never falls back to "No swimmers yet" on failure.
@@ -217,6 +268,7 @@ export default function CoachFamilyDetailContent(props: Props) {
   const [cashOutOpen, setCashOutOpen] = useState(false);
   const [markHandledForJobId, setMarkHandledForJobId] = useState<string | null>(null);
   const [legacyHoursOpen, setLegacyHoursOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilterKey>("all");
   const billing =
     props.initialBilling?.ok === true ? props.initialBilling.data : null;
 
@@ -313,7 +365,17 @@ export default function CoachFamilyDetailContent(props: Props) {
   // is_active=false rows are handled by the one-off cleanup SQL.
   // Keeping the filter so an in-flight stub (is_active=false) stops
   // appearing right after delete without a server refresh.
-  const activeHomePools = homePools.filter((pool) => pool.isActive);
+  const activeHomePools = homePools
+    .filter((pool) => pool.isActive)
+    // Surface pending-approval pools at the top so the coach sees the
+    // parent's request (and its Approve/Reject actions) before any
+    // settled pools below.
+    .slice()
+    .sort((a, b) => {
+      const aPending = a.approvalStatus === "pending" ? 0 : 1;
+      const bPending = b.approvalStatus === "pending" ? 0 : 1;
+      return aPending - bPending;
+    });
   const currentDefault = activeHomePools.find((pool) => pool.isDefaultHomePool) ?? null;
 
   function closeHomePoolDialog() {
@@ -536,30 +598,84 @@ export default function CoachFamilyDetailContent(props: Props) {
 
   const isLow = balance.balanceCents < LOW_BALANCE_THRESHOLD_CENTS;
 
+  const filteredEntries = useMemo(() => {
+    const filter = HISTORY_FILTERS.find((row) => row.key === historyFilter);
+    if (!filter || filter.entryTypes === null) return entries;
+    const types = filter.entryTypes;
+    return entries.filter((entry) => types.has(entry.entryType));
+  }, [entries, historyFilter]);
+
   return (
     <div className="mx-auto max-w-content flex flex-col gap-5">
       <div className="flex items-center gap-2 text-sm text-text-secondary">
-        <Link href="/coach/families" className="text-link hover:text-link-hover">
-          ← Families
+        <Link
+          href="/coach/families"
+          className="inline-flex items-center gap-1 text-link font-semibold hover:text-link-hover"
+        >
+          <BackArrowIcon /> Families
         </Link>
       </div>
 
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
-          {props.householdName}
-        </h1>
-        <p className="text-sm text-text-secondary">
-          {props.memberFullNames.length > 0
-            ? props.memberFullNames.join(", ")
-            : "No members yet"}
-          {props.activeSwimmerCount > 0 && (
-            <>
-              {" · "}
-              {props.activeSwimmerCount} swimmer
-              {props.activeSwimmerCount === 1 ? "" : "s"}
-            </>
+      <header className="flex flex-col gap-4 tablet:flex-row tablet:items-start tablet:justify-between tablet:gap-8">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
+            {props.householdName}
+          </h1>
+          {(props.ownerFullName ??
+            props.ownerEmail ??
+            props.ownerPhone ??
+            null) !== null ? (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-secondary">
+              {props.ownerFullName !== null && props.ownerFullName !== undefined && (
+                <span className="inline-flex items-center gap-1.5">
+                  <InlinePersonIcon />
+                  <span>{props.ownerFullName} · Owner</span>
+                </span>
+              )}
+              {props.ownerEmail !== null && props.ownerEmail !== undefined && (
+                <a
+                  href={`mailto:${props.ownerEmail}`}
+                  className="inline-flex items-center gap-1.5 hover:text-text"
+                >
+                  <InlineMailIcon />
+                  <span className="truncate">{props.ownerEmail}</span>
+                </a>
+              )}
+              {props.ownerPhone !== null && props.ownerPhone !== undefined && (
+                <a
+                  href={`tel:${props.ownerPhone}`}
+                  className="inline-flex items-center gap-1.5 hover:text-text"
+                >
+                  <InlinePhoneIcon />
+                  <span>{props.ownerPhone}</span>
+                </a>
+              )}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-text-secondary">
+              {props.memberFullNames.length > 0
+                ? props.memberFullNames.join(", ")
+                : "No members yet"}
+              {props.activeSwimmerCount > 0 && (
+                <>
+                  {" · "}
+                  {props.activeSwimmerCount} swimmer
+                  {props.activeSwimmerCount === 1 ? "" : "s"}
+                </>
+              )}
+            </p>
           )}
-        </p>
+        </div>
+
+        <BalanceHeaderCard
+          balanceCents={balance.balanceCents}
+          approximatePrivateHours={balance.approximatePrivateHours}
+          onAdjust={() => setAdjustOpen(true)}
+          onAddLegacyHours={() => setLegacyHoursOpen(true)}
+          onRefundLeftover={
+            balance.balanceCents > 0 ? () => setCashOutOpen(true) : null
+          }
+        />
       </header>
 
       {needsManualJobs.length > 0 && (
@@ -603,59 +719,11 @@ export default function CoachFamilyDetailContent(props: Props) {
         </section>
       )}
 
-      <section
-        aria-label="Family balance"
-        data-testid="family-balance-card"
-        className="rounded-card border border-border bg-background p-5 flex items-start justify-between gap-4 flex-wrap"
-      >
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Current balance
-          </p>
-          <p
-            className="font-heading text-3xl text-heading mt-1"
-            style={{ fontVariantNumeric: "tabular-nums" }}
-          >
-            {formatDollars(balance.balanceCents)}
-          </p>
-          {isLow && (
-            <p className="text-sm text-danger font-semibold mt-1">Running low</p>
-          )}
-          <p className="text-xs text-text-secondary mt-1">
-            ≈ {balance.approximatePrivateHours}{" "}
-            {balance.approximatePrivateHours === 1 ? "hour" : "hours"} of
-            private lessons.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setAdjustOpen(true)}
-            data-testid="adjust-balance-open"
-            className="min-h-[44px] px-4 rounded-full border-2 border-button-outline text-button-outline text-sm font-bold"
-          >
-            Adjust balance
-          </button>
-          <button
-            type="button"
-            onClick={() => setLegacyHoursOpen(true)}
-            data-testid="legacy-hours-open"
-            className="min-h-[44px] px-4 rounded-full border-2 border-button-outline text-button-outline text-sm font-bold"
-          >
-            Add old-package hours
-          </button>
-          {balance.balanceCents > 0 && (
-            <button
-              type="button"
-              onClick={() => setCashOutOpen(true)}
-              data-testid="refund-leftover-open"
-              className="min-h-[44px] px-4 rounded-full border-2 border-button-outline text-button-outline text-sm font-bold"
-            >
-              Refund leftover balance
-            </button>
-          )}
-        </div>
-      </section>
+      {isLow && (
+        <p className="sr-only" aria-live="polite">
+          Running low on funds.
+        </p>
+      )}
 
       {billing ? (
         <BillingSettingsCard
@@ -691,15 +759,14 @@ export default function CoachFamilyDetailContent(props: Props) {
         />
       )}
 
+      <div className="grid gap-5 tablet:grid-cols-2 items-stretch">
       <section
         aria-label="Swimmers"
         data-testid="family-swimmers-card"
-        className="rounded-card border border-border bg-background overflow-hidden"
+        className="h-full rounded-card border border-border bg-surface-raised overflow-hidden flex flex-col"
       >
-        <header className="px-4 py-3 border-b border-border">
-          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Swimmers
-          </p>
+        <header className="px-5 py-4 border-b border-border">
+          <h2 className="font-heading text-xl text-heading m-0">Swimmers</h2>
         </header>
         {!props.swimmers.ok ? (
           <div className="p-4" data-testid="family-swimmers-error">
@@ -759,20 +826,18 @@ export default function CoachFamilyDetailContent(props: Props) {
       <section
         aria-label="Home pools"
         data-testid="family-home-pools-card"
-        className="rounded-card border border-border bg-background overflow-hidden"
+        className="h-full rounded-card border border-border bg-surface-raised overflow-hidden flex flex-col"
       >
-        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
-          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Home pools
-          </p>
+        <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
+          <h2 className="font-heading text-xl text-heading m-0">Home pools</h2>
           <button
             type="button"
             onClick={() => setHomePoolDialog({ mode: "create" })}
             data-testid="family-home-pools-add"
             disabled={homePoolsFailed}
-            className="min-h-[36px] px-3 rounded-full border-2 border-button-outline text-button-outline text-xs font-bold"
+            className="inline-flex items-center gap-1 min-h-[36px] px-3 text-link text-sm font-extrabold hover:text-link-hover disabled:opacity-60"
           >
-            Add pool
+            <PlusIcon /> Add
           </button>
         </header>
         {homePoolsFailed ? (
@@ -795,7 +860,13 @@ export default function CoachFamilyDetailContent(props: Props) {
                 data-exiting={exitingPoolIds.has(pool.id) || undefined}
                 inert={exitingPoolIds.has(pool.id) || undefined}
               >
-                <div className={`${styles.poolRowInner} flex flex-col gap-2 px-4 py-3`}>
+                <div
+                  className={`${styles.poolRowInner} flex flex-col gap-2 px-4 py-3 ${
+                    pool.approvalStatus === "pending"
+                      ? "m-3 rounded-card border-2 border-dashed border-pending-border bg-pending-soft"
+                      : ""
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-text truncate flex items-center gap-2 flex-wrap">
@@ -807,10 +878,10 @@ export default function CoachFamilyDetailContent(props: Props) {
                       )}
                       {pool.approvalStatus === "pending" && (
                         <span
-                          className="text-xs font-bold uppercase tracking-wider rounded-full border border-accent px-2 py-0.5 text-accent"
+                          className="text-xs font-bold uppercase tracking-wider rounded-full border border-pending-border px-2 py-0.5 text-pending-text bg-pending-soft"
                           data-testid="family-home-pool-pending-chip"
                         >
-                          Pending your approval
+                          Needs approval
                         </span>
                       )}
                       {pool.approvalStatus === "rejected" && (
@@ -897,6 +968,7 @@ export default function CoachFamilyDetailContent(props: Props) {
           </p>
         )}
       </section>
+      </div>
 
       {pageError !== null && (
         <p role="alert" className="text-sm text-danger">
@@ -906,20 +978,38 @@ export default function CoachFamilyDetailContent(props: Props) {
 
       <section
         aria-label="History"
-        className="rounded-card border border-border bg-background overflow-hidden"
+        className="rounded-card border border-border bg-surface-raised overflow-hidden"
       >
-        <header className="px-4 py-3 border-b border-border">
-          <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            History
-          </p>
+        <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
+          <h2 className="font-heading text-xl text-heading m-0">History</h2>
         </header>
-        {entries.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-text-secondary text-center">
-            No ledger activity yet.
+        <div className="flex gap-2 overflow-x-auto scrollbar-none px-5 pt-3 pb-2 -mx-1">
+          {HISTORY_FILTERS.map((filter) => (
+            <button
+              key={filter.key}
+              type="button"
+              onClick={() => setHistoryFilter(filter.key)}
+              aria-pressed={historyFilter === filter.key}
+              data-testid={`family-history-filter-${filter.key}`}
+              className={`flex-none inline-flex items-center h-[40px] px-4 rounded-full text-sm font-bold ${
+                historyFilter === filter.key
+                  ? "bg-ink text-text-on-section"
+                  : "border border-border text-heading"
+              }`}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+        {filteredEntries.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-text-secondary text-center">
+            {entries.length === 0
+              ? "No ledger activity yet."
+              : "No entries match that filter."}
           </p>
         ) : (
           <ul className="divide-y divide-border" data-testid="family-history-list">
-            {entries.map((entry) => (
+            {filteredEntries.map((entry) => (
               <BalanceHistoryRow
                 key={entry.id}
                 entry={entry}
@@ -1801,5 +1891,231 @@ function MarkCashRefundHandledModal({
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Balance header card (lives in the page header row) ────────────────
+
+interface BalanceHeaderCardProps {
+  balanceCents: number;
+  approximatePrivateHours: number;
+  onAdjust: () => void;
+  onAddLegacyHours: () => void;
+  onRefundLeftover: (() => void) | null;
+}
+
+function BalanceHeaderCard({
+  balanceCents,
+  approximatePrivateHours,
+  onAdjust,
+  onAddLegacyHours,
+  onRefundLeftover,
+}: BalanceHeaderCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onClick(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  return (
+    <div
+      ref={menuRef}
+      data-testid="family-balance-card"
+      className="relative w-full tablet:w-auto tablet:min-w-[320px] tablet:max-w-[360px] rounded-card border border-border bg-surface-raised p-5"
+    >
+      <p className="text-xs font-extrabold tracking-wider uppercase text-accent">
+        Balance
+      </p>
+      <p
+        className="mt-1 font-heading text-4xl text-heading tabular-nums"
+      >
+        {formatDollars(balanceCents)}
+      </p>
+      <p className="mt-1 text-sm text-text-secondary">
+        About {approximatePrivateHours}{" "}
+        {approximatePrivateHours === 1 ? "hr" : "hrs"} of private lessons
+      </p>
+      <div className="mt-4 flex gap-2">
+        <button
+          type="button"
+          onClick={onAdjust}
+          data-testid="adjust-balance-open"
+          className="flex-1 min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold text-sm"
+        >
+          Adjust balance
+        </button>
+        <button
+          type="button"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label="More balance actions"
+          data-testid="balance-more-menu"
+          className="w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full border border-border text-text hover:bg-surface-soft"
+        >
+          <MoreDotsIcon />
+        </button>
+      </div>
+      {menuOpen && (
+        <div
+          role="menu"
+          className="absolute right-4 top-[calc(100%-4px)] z-10 mt-2 w-[240px] rounded-card border border-border bg-surface-raised shadow-sm"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false);
+              onAddLegacyHours();
+            }}
+            data-testid="legacy-hours-open"
+            className="w-full text-left px-4 py-3 text-sm font-semibold text-text hover:bg-surface-soft rounded-t-card"
+          >
+            Add old-package hours
+          </button>
+          {onRefundLeftover !== null && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onRefundLeftover();
+              }}
+              data-testid="refund-leftover-open"
+              className="w-full text-left px-4 py-3 text-sm font-semibold text-text hover:bg-surface-soft rounded-b-card border-t border-border"
+            >
+              Refund leftover balance
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Inline SVGs ───────────────────────────────────────────────────────
+
+function BackArrowIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+function InlinePersonIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
+function InlineMailIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M3 7l9 6 9-6" />
+    </svg>
+  );
+}
+
+function InlinePhoneIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function MoreDotsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
   );
 }

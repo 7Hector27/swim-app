@@ -105,6 +105,9 @@ export default async function CoachFamilyDetailPage(props: {
             householdId={id}
             householdName={family.householdName}
             memberFullNames={family.memberFullNames}
+            ownerFullName={family.ownerFullName}
+            ownerEmail={family.ownerEmail}
+            ownerPhone={family.ownerPhone}
             activeSwimmerCount={family.activeSwimmerCount}
             swimmers={swimmersSection}
             initialBalance={balanceResult.data}

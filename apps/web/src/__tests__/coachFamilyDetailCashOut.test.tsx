@@ -102,6 +102,12 @@ describe("CoachFamilyDetailContent — Refund leftover balance", () => {
       },
     });
     renderDetail();
+    // The refund-leftover action lives inside the balance card's "more"
+    // menu now (matches the mock). Open the menu before the menu item
+    // mounts.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("balance-more-menu"));
+    });
     await act(async () => {
       fireEvent.click(screen.getByTestId("refund-leftover-open"));
     });
@@ -140,6 +146,12 @@ describe("CoachFamilyDetailContent — Refund leftover balance", () => {
       },
     });
     renderDetail();
+    // The refund-leftover action lives inside the balance card's "more"
+    // menu now (matches the mock). Open the menu before the menu item
+    // mounts.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("balance-more-menu"));
+    });
     await act(async () => {
       fireEvent.click(screen.getByTestId("refund-leftover-open"));
     });
