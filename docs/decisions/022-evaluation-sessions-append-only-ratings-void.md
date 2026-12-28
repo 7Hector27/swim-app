@@ -72,6 +72,17 @@ Voided ratings are:
 - Only the creating coach may void or undo a rating.
 - The undo window is 10 minutes from `created_at`; delete is rejected after that.
 
+## 2026-12 addendum: optional lesson link
+
+`evaluation_sessions.lesson_id` (and its sibling on `evaluation_drafts`) is **nullable** and **immutable once set**. Rationale:
+
+- An evaluation never requires a lesson — practice and meet sessions have no lesson by definition.
+- A lesson never requires an evaluation — the coach may skip a swimmer for a given lesson (`lesson_swimmers.eval_skipped_at`) or just not record one.
+- Once a session points at a lesson, the link is identity-level: the API doesn't rewrite it. We don't need a BEFORE-UPDATE trigger because, like every other `evaluation_sessions` identity column, the enforcement is at the API: `POST /swimmers/:id/sessions` is the only writer, and it never issues an UPDATE on `lesson_id`.
+- `ON DELETE SET NULL` so the coach-created-swimmer hard-delete path (ADR 038) doesn't fail when a dangling evaluation points at a lesson that's being removed. The evaluation history survives without the broken reference.
+- A partial index on `lesson_id IS NOT NULL` supports the dashboard's "evaluations to finish" lookup without bloating the index with the null-majority rows.
+- Validation on `POST /swimmers/:id/sessions`: when `lessonId` is supplied, the server checks (a) the lesson exists, (b) its status is not `canceled` or `declined`, (c) the swimmer is on the lesson via `lesson_swimmers`, and (d) the lesson has started (`starts_at <= now`). Any failure is a 400 — the client either corrects the link or submits without one. Invalid links from deep-linked dashboard rows are silently stripped by the client before POST.
+
 ---
 
 ## Alternatives considered

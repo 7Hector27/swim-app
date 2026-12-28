@@ -114,18 +114,33 @@ describe("CoachLessonRow — club name on schedule", () => {
 });
 
 describe("CoachLessonRow — Evaluate links", () => {
-  it("renders an Evaluate link for a private lesson", () => {
+  it("renders an Evaluate link for a private lesson that carries ?lessonId=<id>", () => {
+    // ADR 022 addendum: Evaluate from a lesson row deep-links the
+    // evaluate page with the lesson id so the saved session is linked.
     renderRow(privateItem);
     const link = screen.getByRole("link", { name: "Evaluate Morgan" });
-    expect(link).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
+    expect(link).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A_ID}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 
-  it("renders one Evaluate link per swimmer for a family lesson", () => {
+  it("renders a single Evaluate link for a family lesson, naming each swimmer in the aria-label", () => {
+    // Multi-swimmer evaluate still boils down to one button — a picker is a
+    // follow-up. The aria-label keeps every swimmer's name so a screen
+    // reader can still disambiguate.
     renderRow(familyItem);
-    const morganLink = screen.getByRole("link", { name: "Evaluate Morgan" });
-    const timmyLink = screen.getByRole("link", { name: "Evaluate Timmy" });
-    expect(morganLink).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
-    expect(timmyLink).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_B_ID}/evaluate`);
+    const links = screen.getAllByRole("link", { name: /Evaluate/ });
+    const evaluateLinks = links.filter((link) => link.textContent === "Evaluate");
+    expect(evaluateLinks).toHaveLength(1);
+    const [link] = evaluateLinks;
+    expect(link).toHaveAttribute("aria-label", "Evaluate Morgan and Timmy");
+    // Current behaviour is to link to the first swimmer when there's no picker.
+    // The lessonId deep-link follows the href so the eval lands linked.
+    expect(link).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A_ID}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 
   it("hides Evaluate links for a canceled lesson", () => {
@@ -146,8 +161,8 @@ describe("CoachLessonRow — Evaluate links", () => {
     expect(screen.queryByRole("link", { name: /Evaluate/ })).toBeNull();
   });
 
-  it("shows Evaluate links for approved, pending, completed, and no_show lessons", () => {
-    const statuses = ["approved", "pending", "completed", "no_show"] as const;
+  it("shows Evaluate links for approved, completed, and no_show lessons", () => {
+    const statuses = ["approved", "completed", "no_show"] as const;
     for (const status of statuses) {
       const { unmount } = render(
         <CoachLessonRow item={{ ...privateItem, lesson: { ...privateItem.lesson, status } }} />,
@@ -155,6 +170,15 @@ describe("CoachLessonRow — Evaluate links", () => {
       expect(screen.getByRole("link", { name: "Evaluate Morgan" })).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("hides Evaluate and shows Approve / Decline for a pending lesson", () => {
+    render(
+      <CoachLessonRow item={{ ...privateItem, lesson: { ...privateItem.lesson, status: "pending" } }} />,
+    );
+    expect(screen.queryByRole("link", { name: "Evaluate Morgan" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Decline/ })).toBeInTheDocument();
   });
 });
 

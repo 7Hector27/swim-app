@@ -180,15 +180,28 @@ export const CoachSwimmerClubSchema = SwimmerClubBaseSchema.extend({
 }).refine(isXorClub, xorClubOptions);
 export type CoachSwimmerClub = z.infer<typeof CoachSwimmerClubSchema>;
 
-// Most recent lesson for a swimmer on the coach roster. "Most recent" =
-// the lesson's starts_at is in the past and the lesson wasn't cancelled or
-// marked a no-show. Null when the swimmer has no such lesson yet. Powers
-// the "Last lesson" column on /dashboard's swimmer search.
+// Most recent lesson that actually happened. "Happened" = starts_at
+// in the past AND status IN ('approved','completed'); pending, declined,
+// expired, canceled, and no_show are all excluded. Null when the swimmer
+// has no such lesson yet. Powers the "Last lesson" column on
+// /dashboard's swimmer search and the "Last seen" cell on the
+// /coach/swimmers roster.
 export const CoachSwimmerLastLessonSchema = z.object({
   id: z.string().uuid(),
   startsAt: z.string().datetime({ offset: true }),
 });
 export type CoachSwimmerLastLesson = z.infer<typeof CoachSwimmerLastLessonSchema>;
+
+// Next upcoming lesson for a swimmer on the coach roster. "Upcoming" =
+// starts_at in the future and status IN ('pending','approved'). Null when
+// nothing is on the books. The roster "Next" cell reuses this shape.
+export const CoachSwimmerNextLessonSchema = z.object({
+  id: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+  status: z.enum(["pending", "approved"]),
+  poolName: z.string().nullable(),
+});
+export type CoachSwimmerNextLesson = z.infer<typeof CoachSwimmerNextLessonSchema>;
 
 export const CoachSwimmerSchema = z.object({
   id: z.string().uuid(),
@@ -203,6 +216,7 @@ export const CoachSwimmerSchema = z.object({
   currentLeagues: z.array(LeagueSchema),
   memberNames: z.array(z.string()),
   lastLesson: CoachSwimmerLastLessonSchema.nullable(),
+  nextLesson: CoachSwimmerNextLessonSchema.nullable(),
   // Disambiguation inputs for the coach-only swimmer picker on the meet
   // detail page. `householdName` is the owning household's name, used when
   // two active swimmers share the same first + last name. `birthMonthYear`
@@ -219,17 +233,6 @@ export const CoachSwimmerSchema = z.object({
 });
 
 export type CoachSwimmer = z.infer<typeof CoachSwimmerSchema>;
-
-// Next upcoming lesson for a swimmer on the coach detail page. "Upcoming" =
-// starts_at in the future and status IN ('pending','approved'). Null when
-// nothing is on the books. Powers the "Next lesson" glance tile.
-export const CoachSwimmerNextLessonSchema = z.object({
-  id: z.string().uuid(),
-  startsAt: z.string().datetime({ offset: true }),
-  status: z.enum(["pending", "approved"]),
-  poolName: z.string().nullable(),
-});
-export type CoachSwimmerNextLesson = z.infer<typeof CoachSwimmerNextLessonSchema>;
 
 export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   birthDate: z.string().date(),

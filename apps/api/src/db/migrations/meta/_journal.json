@@ -841,6 +841,13 @@
       "when": 1797994248212,
       "tag": "0119_round_blue_blade",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798486120547,
+      "tag": "0120_wandering_vulcan",
+      "breakpoints": true
     }
   ]
 }

@@ -900,6 +900,12 @@ export const lessonSwimmers = pgTable(
   {
     lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
     swimmerId: uuid("swimmer_id").notNull().references(() => swimmers.id, { onDelete: "restrict" }),
+    // Set when the coach has explicitly chosen not to evaluate this
+    // swimmer for this lesson (dashboard "Skip" action). Nullable,
+    // undo clears it. Independent of the lesson's own status — a lesson
+    // can be completed with one swimmer evaluated and the other
+    // skipped. See ADR 022's lesson-link note.
+    evalSkippedAt: timestamp("eval_skipped_at", { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.lessonId, table.swimmerId] }),
@@ -969,6 +975,14 @@ export const evaluationSessions = pgTable(
     breathingPattern: text("breathing_pattern"),
     sessionDate: date("session_date").notNull(),
     context: evaluationContextEnum("context").notNull(),
+    // Optional link to the lesson this evaluation was captured during.
+    // Null for evaluations done at practice or a meet. ADR 022 note:
+    // the link is nullable (an eval never requires a lesson) and, like
+    // every other identity column on this table, immutable once set —
+    // the API never rewrites it. ON DELETE SET NULL so a hard-deleted
+    // lesson (coach-created swimmer merge path, ADR 038) leaves the
+    // evaluation history intact.
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
     // Nullable: a coach can skip the priority when there is nothing new to say.
     // The parent UI falls back to the most recent non-null priority from any
     // session with at least one non-voided rating.
@@ -986,6 +1000,10 @@ export const evaluationSessions = pgTable(
     check("coaching_priority_not_blank", sql`${table.coachingPriority} IS NULL OR ${table.coachingPriority} <> ''`),
     check("screen_slug_valid", sql`${table.screenSlug} IN ('fundamentals','water-confidence','freestyle','backstroke','breaststroke','butterfly','starts','im-turns','racing')`),
     check("breathing_pattern_valid", sql`${table.breathingPattern} IS NULL OR ${table.breathingPattern} IN ('every_1','every_2','every_3','every_4','every_5','other')`),
+    // Supports the GET /coach/evaluations-to-finish "NOT EXISTS" lookup
+    // and the lesson-level "has this lesson been evaluated" query. Partial
+    // index on non-null rows keeps it small.
+    index("evaluation_sessions_lesson_id_idx").on(table.lessonId).where(sql`${table.lessonId} IS NOT NULL`),
   ],
 ).enableRLS();
 
@@ -1110,6 +1128,11 @@ export const evaluationDrafts = pgTable(
     context: evaluationContextEnum("context"),
     coachingPriority: text("coaching_priority"),
     breathingPattern: text("breathing_pattern"),
+    // In-progress link to the lesson this draft was started from.
+    // Survives save/reload so the coach can pause mid-eval and come
+    // back to it without losing the lesson link. ON DELETE SET NULL
+    // mirrors evaluation_sessions.
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
     payload: jsonb("payload").notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),

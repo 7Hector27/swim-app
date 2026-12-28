@@ -54,6 +54,7 @@ const SWIMMER: CoachSwimmer = {
   currentLeagues: [],
   clubs: [],
   lastLesson: null,
+  nextLesson: null,
   birthMonthYear: "2015-06",
   createdAt: "2024-01-01T00:00:00Z",
   updatedAt: "2024-01-01T00:00:00Z",

@@ -73,20 +73,26 @@ export default function CoachWeekLessonCard({ item }: Props) {
 
       {showEvaluate && (
         <div className="relative z-10 border-t border-border/70 px-2.5 py-1.5">
-          <EvaluateControl swimmers={lesson.swimmers} />
+          <EvaluateControl swimmers={lesson.swimmers} lessonId={lesson.id} />
         </div>
       )}
     </div>
   );
 }
 
-function EvaluateControl({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
+function EvaluateControl({
+  swimmers,
+  lessonId,
+}: {
+  swimmers: CoachLessonSwimmer[];
+  lessonId: string;
+}) {
   if (swimmers.length === 1) {
     const only = swimmers[0];
     if (!only) return null;
     return (
       <Link
-        href={`/coach/swimmers/${only.swimmerId}/evaluate`}
+        href={`/coach/swimmers/${only.swimmerId}/evaluate?lessonId=${lessonId}`}
         className="inline-flex items-center min-h-[28px] text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150"
       >
         Evaluate {only.firstName}
@@ -94,10 +100,16 @@ function EvaluateControl({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
     );
   }
 
-  return <EvaluateMenu swimmers={swimmers} />;
+  return <EvaluateMenu swimmers={swimmers} lessonId={lessonId} />;
 }
 
-function EvaluateMenu({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
+function EvaluateMenu({
+  swimmers,
+  lessonId,
+}: {
+  swimmers: CoachLessonSwimmer[];
+  lessonId: string;
+}) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -146,7 +158,7 @@ function EvaluateMenu({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
             <Link
               key={swimmer.swimmerId}
               role="menuitem"
-              href={`/coach/swimmers/${swimmer.swimmerId}/evaluate`}
+              href={`/coach/swimmers/${swimmer.swimmerId}/evaluate?lessonId=${lessonId}`}
               onClick={() => setOpen(false)}
               className="block px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-soft transition-colors duration-100 outline-none focus-visible:bg-surface-soft"
             >

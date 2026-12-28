@@ -199,6 +199,7 @@ describe("EvaluateContent — edit mode (ADR 032)", () => {
         context: "practice",
         coachingPriority: "Different priority",
         breathingPattern: "every_3",
+        lessonId: null,
         payload: {},
         createdAt: "2026-10-20T17:00:00.000Z",
         updatedAt: "2026-10-20T18:00:00.000Z",

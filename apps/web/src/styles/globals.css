@@ -93,6 +93,10 @@
   --color-pill-countdown-text: var(--color-pill-countdown-text);
   --color-pill-pending-background: var(--color-pill-pending-background);
   --color-pill-pending-text: var(--color-pill-pending-text);
+  --color-pending: var(--color-pending);
+  --color-pending-text: var(--color-pending-text);
+  --color-pending-soft: var(--color-pending-soft);
+  --color-pending-border: var(--color-pending-border);
   --font-heading: var(--font-fraunces);
   --font-body: var(--font-figtree);
   --radius-button: var(--radius-button);

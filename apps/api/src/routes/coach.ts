@@ -7,6 +7,7 @@ import { coachAvailabilityRouter } from "./coachAvailability";
 import { coachBatchesRouter } from "./coachBatches";
 import { coachBulkCancelRouter } from "./coachBulkCancel";
 import { coachCalendarRouter } from "./coachCalendar";
+import { coachEvaluationsToFinishRouter } from "./coachEvaluationsToFinish";
 import { coachHomePoolsRouter } from "./coachHomePools";
 import { coachHouseholdsRouter } from "./coachHouseholds";
 import { coachLessonsRouter } from "./coachLessons";
@@ -45,6 +46,11 @@ coachRouter.use(coachHouseholdsRouter);
 // Mount before coachLessonsRouter so the home-pool path doesn't collide
 // with the generic /coach/households/:id/... paths that lessons router owns.
 coachRouter.use(coachHomePoolsRouter);
+// coachEvaluationsToFinishRouter owns the dashboard "Evaluations to
+// finish" list + the skip / undo-skip actions on lesson_swimmers rows.
+// Mount before coachLessonsRouter so the /coach/lessons/:lessonId/
+// swimmers/:swimmerId/... skip paths match this router first.
+coachRouter.use(coachEvaluationsToFinishRouter);
 coachRouter.use(coachLessonsRouter);
 coachRouter.use(coachStatsRouter);
 coachRouter.use(coachCategoriesRouter);

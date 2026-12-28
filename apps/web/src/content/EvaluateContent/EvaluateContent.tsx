@@ -66,6 +66,11 @@ interface EvaluateContentProps {
   // hides its skill select when the list is empty, which keeps existing
   // tests that don't pass categories working.
   categories?: CategoriesResponse;
+  // Deep-link lesson id from ?lessonId=<uuid> (ADR 022 addendum). Carried
+  // through drafts + the POST session body. Stripped silently on save
+  // if the server rejects it (invalid lesson state), so a stale link
+  // never blocks the coach's work. Null for ad-hoc evals.
+  initialLessonId?: string | null;
 }
 
 export default function EvaluateContent({
@@ -76,6 +81,7 @@ export default function EvaluateContent({
   editSession,
   returnTo,
   categories,
+  initialLessonId,
 }: EvaluateContentProps) {
   const isEditMode = editSession !== undefined;
   const effectiveReturnTo = returnTo ?? `/coach/swimmers/${swimmer.id}`;
@@ -117,6 +123,9 @@ export default function EvaluateContent({
         coachingPriority: editSession.coachingPriority ?? "",
         breathingPattern: editSession.breathingPattern,
         skills,
+        // Edit mode never re-binds the lesson link (identity-level,
+        // ADR 022). Keep it null — PATCH flow doesn't send lessonId.
+        lessonId: null,
       };
     }
     if (resumeDraft) {
@@ -145,9 +154,13 @@ export default function EvaluateContent({
         coachingPriority: resumeDraft.coachingPriority ?? "",
         breathingPattern: resumeDraft.breathingPattern,
         skills,
+        lessonId: resumeDraft.lessonId ?? null,
       };
     }
-    return initialSessionDraft();
+    const fresh = initialSessionDraft();
+    // Fresh draft: carry the deep-link lesson id in from ?lessonId.
+    // Edit + resume-draft branches already handle their own cases.
+    return { ...fresh, lessonId: initialLessonId ?? null };
   });
 
   // In edit mode, map draft keys back to the live ratingIds for the PATCH
@@ -226,6 +239,7 @@ export default function EvaluateContent({
             skills = skillsStored.skills as Record<string, SkillDraft>;
           }
         }
+        const metaLessonId = (meta as { lessonId?: unknown }).lessonId;
         setDraft({
           screenSlug: storedScreenSlug,
           sessionDate: typeof sessionDate === "string" ? sessionDate : todayLA(),
@@ -238,6 +252,7 @@ export default function EvaluateContent({
               ? breathingPattern
               : null,
           skills,
+          lessonId: typeof metaLessonId === "string" ? metaLessonId : null,
         });
       }
     } catch {
@@ -462,6 +477,7 @@ export default function EvaluateContent({
         context: draft.context,
         coachingPriority: draft.coachingPriority,
         breathingPattern: draft.breathingPattern,
+        lessonId: draft.lessonId,
       }));
       if (draft.screenSlug) {
         localStorage.setItem(skillsKey(draft.screenSlug), JSON.stringify({ skills: draft.skills }));
@@ -642,6 +658,10 @@ export default function EvaluateContent({
       coachingPriority: draftToSave.coachingPriority || null,
       breathingPattern: draftToSave.breathingPattern,
       payload,
+      // Carry the deep-link lesson id through drafts so save-and-resume
+      // doesn't lose it (ADR 022 addendum). Null means "no link" — the
+      // server will set the column to null.
+      lessonId: draftToSave.lessonId,
     });
     if (result.status === "saved") {
       setServerDraftId(result.id);
@@ -704,6 +724,7 @@ export default function EvaluateContent({
       coachingPriority: bannerDraft.coachingPriority ?? "",
       breathingPattern: bannerDraft.breathingPattern,
       skills,
+      lessonId: bannerDraft.lessonId ?? null,
     });
     setServerDraftId(bannerDraft.id);
     setBannerDraft(null);
@@ -979,6 +1000,11 @@ export default function EvaluateContent({
         coachingPriority: trimmedPriority.length > 0 ? trimmedPriority : null,
         breathingPattern: draft.breathingPattern,
         ratings: ratingsArray,
+        // ADR 022 addendum: optional link back to the lesson this
+        // evaluation was captured during. Only send when we have one
+        // — omitting the key is equivalent to null on the server and
+        // keeps the payload clean in the ad-hoc case.
+        ...(draft.lessonId !== null && { lessonId: draft.lessonId }),
       });
 
   const searchResults = useMemo(() => {

@@ -152,7 +152,9 @@ describe("coach schedule past dates", () => {
     // The completed lesson's card links to /coach/lessons/[id].
     expect(html).toContain(`/coach/lessons/${PAST_LESSON_ID}`);
     // Real end state surfaces on the card (status is not inferred from "today").
-    expect(html.toLowerCase()).toContain("completed");
+    // Coach-side copy renders "Done" for a completed lesson (see
+    // LessonStatusBadge).
+    expect(html).toContain("Done");
   });
 
   it("day view: a past day renders the completed lesson and still links to its detail page", async () => {
@@ -167,7 +169,7 @@ describe("coach schedule past dates", () => {
     );
     expect(mockFetchSchedule).toHaveBeenCalledWith("tok", PAST_DAY);
     expect(html).toContain(`/coach/lessons/${PAST_LESSON_ID}`);
-    expect(html.toLowerCase()).toContain("completed");
+    expect(html).toContain("Done");
   });
 });
 

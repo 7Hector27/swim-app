@@ -17,16 +17,15 @@ const BOTTOM_NAV_TABS = [
   { label: "Home", href: "/dashboard" },
   { label: "Schedule", href: "/coach/schedule" },
   { label: "Swimmers", href: "/coach/swimmers" },
+  { label: "Families", href: "/coach/families" },
 ] as const;
 
-// Meets is now its own top-level destination with Times, Cuts and
-// Leaderboards living inside it as tabs. Direct nav to /coach/times,
-// /coach/standards or /leaderboard isn't surfaced here any more — the
-// first two redirect into the Meets tabs; /leaderboard is parent-facing.
+// Availability and Meets are the two top-level destinations that don't
+// fit in the bottom tab bar on phone; Account settings stays in here
+// because the mobile header has no avatar menu.
 const MORE_SHEET: readonly NavLink[] = [
-  { label: "Meets", href: "/coach/meets" },
-  { label: "Families", href: "/coach/families" },
   { label: "Availability", href: "/coach/availability" },
+  { label: "Meets", href: "/coach/meets" },
   { label: "Account settings", href: "/account" },
 ] as const;
 
@@ -180,6 +179,7 @@ const TAB_ICONS: Record<TabLabel, () => React.ReactElement> = {
   Home: HomeIcon,
   Schedule: ScheduleIcon,
   Swimmers: SwimmersIcon,
+  Families: FamiliesIcon,
 };
 
 // ── More sheet ────────────────────────────────────────────────────────────────
@@ -199,9 +199,8 @@ function MeetsIcon() {
 }
 
 const SHEET_ICONS: Record<string, () => React.ReactElement> = {
-  Meets: MeetsIcon,
-  Families: FamiliesIcon,
   Availability: AvailabilityIcon,
+  Meets: MeetsIcon,
   "Account settings": AccountIcon,
 };
 
@@ -358,8 +357,9 @@ export default function CoachNav() {
             <ThemeLogo variant="auto" onDark />
           </Link>
 
-          {/* Desktop center links — hidden on mobile */}
-          <nav className="hidden tablet:flex items-center gap-1" aria-label="Coach navigation">
+          {/* Desktop center links — hidden on mobile. Active tab gets
+              a 2px accent underline flush with the header bottom edge. */}
+          <nav className="hidden tablet:flex items-center gap-7" aria-label="Coach navigation">
             {desktop.map((link) => {
               const active = isCoachLinkActive(link.href, pathname);
               return (
@@ -367,9 +367,9 @@ export default function CoachNav() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex items-center justify-center h-11 px-4 text-sm font-semibold rounded-button transition-colors duration-150 ${
+                  className={`inline-flex items-center justify-center h-[var(--header-height)] text-sm font-semibold transition-colors duration-150 ${
                     active
-                      ? "text-accent-on-section"
+                      ? "text-text-on-section shadow-[inset_0_-2px_0_var(--color-accent-on-section)]"
                       : "text-text-secondary-on-section hover:text-text-on-section"
                   }`}
                 >

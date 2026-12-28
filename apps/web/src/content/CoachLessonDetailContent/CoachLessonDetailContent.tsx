@@ -165,14 +165,31 @@ export default function CoachLessonDetailContent({ lesson, notes, categories, to
                     const swimmerNotes = notes.data.filter(
                       (note) => note.swimmerId === swimmer.swimmerId,
                     );
+                    // Evaluate from the lesson detail page carries the
+                    // lessonId so the coach's eval is linked back to this
+                    // lesson. Only surfaced once the lesson has started
+                    // (and isn't canceled / declined) — otherwise the
+                    // server-side lessonId check would reject it.
+                    const showEvaluate =
+                      hasStarted && lesson.status !== "canceled" && lesson.status !== "declined";
                     return (
                       <div
                         key={swimmer.swimmerId}
                         className="rounded-card border border-border p-5 tablet:p-6 flex flex-col gap-3"
                       >
-                        <p className="text-sm font-semibold text-text">
-                          {swimmer.firstName} {swimmer.lastName}
-                        </p>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-sm font-semibold text-text">
+                            {swimmer.firstName} {swimmer.lastName}
+                          </p>
+                          {showEvaluate && (
+                            <Link
+                              href={`/coach/swimmers/${swimmer.swimmerId}/evaluate?lessonId=${lesson.id}`}
+                              className="text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
+                            >
+                              Evaluate {swimmer.firstName} &rarr;
+                            </Link>
+                          )}
+                        </div>
                         {swimmerNotes.length > 0 && (
                           <ul className="flex flex-col divide-y divide-border">
                             {swimmerNotes.map((note) => (

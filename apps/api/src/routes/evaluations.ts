@@ -5,6 +5,8 @@ import { db } from "../db/client";
 import {
   evaluationSessions,
   householdAuditLog,
+  lessons,
+  lessonSwimmers,
   ratingFaultTags,
   skillCategories,
   skillDependencies,
@@ -210,6 +212,51 @@ evaluationsRouter.post(
         ? null
         : body.coachingPriority;
 
+    // Optional lesson link (ADR 022 addendum). When supplied, the lesson
+    // must exist, not be canceled / declined, include this swimmer, and
+    // already have started. Any failure → 400 with a clear message so
+    // the client can either retry without the link or correct it. The
+    // dashboard client strips invalid links silently before POST, so a
+    // user shouldn't normally reach this path.
+    if (body.lessonId !== undefined) {
+      const lessonRow = await db
+        .select({
+          id: lessons.id,
+          status: lessons.status,
+          startsAt: lessons.startsAt,
+        })
+        .from(lessons)
+        .where(eq(lessons.id, body.lessonId))
+        .limit(1);
+      const lesson = lessonRow[0];
+      if (!lesson) {
+        res.status(400).json({ error: "Invalid lessonId: lesson not found" });
+        return;
+      }
+      if (lesson.status === "canceled" || lesson.status === "declined") {
+        res.status(400).json({ error: "Invalid lessonId: lesson was canceled or declined" });
+        return;
+      }
+      if (lesson.startsAt.getTime() > Date.now()) {
+        res.status(400).json({ error: "Invalid lessonId: lesson has not started yet" });
+        return;
+      }
+      const joinRow = await db
+        .select({ lessonId: lessonSwimmers.lessonId })
+        .from(lessonSwimmers)
+        .where(
+          and(
+            eq(lessonSwimmers.lessonId, body.lessonId),
+            eq(lessonSwimmers.swimmerId, swimmerId),
+          ),
+        )
+        .limit(1);
+      if (joinRow.length === 0) {
+        res.status(400).json({ error: "Invalid lessonId: swimmer is not on this lesson" });
+        return;
+      }
+    }
+
     // All validations passed — insert session + ratings in one transaction
     const result = await db.transaction(async (tx) => {
       const sessionRows = await tx
@@ -222,6 +269,7 @@ evaluationsRouter.post(
           sessionDate: body.sessionDate,
           context: body.context,
           coachingPriority: normalizedPriority,
+          ...(body.lessonId !== undefined && { lessonId: body.lessonId }),
         })
         .returning({ id: evaluationSessions.id });
 

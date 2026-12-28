@@ -30,6 +30,9 @@ interface CoachSwimmerResponse {
   id: string;
   firstName: string;
   lastLesson: { id: string; startsAt: string } | null;
+  nextLesson:
+    | { id: string; startsAt: string; status: "pending" | "approved"; poolName: string | null }
+    | null;
 }
 
 let owner: TestUser;
@@ -196,6 +199,46 @@ describe("GET /coach/swimmers — lastLesson", () => {
     expect(row.lastLesson?.id).toBe(earlierId);
   });
 
+  it("ignores a declined lesson even when it's the most recent", async () => {
+    const swimmerId = await seedSwimmer("Declined");
+    const earlierStart = new Date(PINNED_NOW.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const earlierId = await seedLesson({
+      startsAt: earlierStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+    // A more recent declined lesson — the slot was proposed but never
+    // confirmed, so it should NOT reset the last-seen clock.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() - 1 * 24 * 60 * 60 * 1000),
+      status: "declined",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.lastLesson?.id).toBe(earlierId);
+  });
+
+  it("ignores an expired lesson even when it's the most recent", async () => {
+    const swimmerId = await seedSwimmer("Expired");
+    const earlierStart = new Date(PINNED_NOW.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const earlierId = await seedLesson({
+      startsAt: earlierStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+    // A more recent expired lesson — request timed out without a
+    // response, so it never became a real coach-swimmer interaction.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() - 1 * 24 * 60 * 60 * 1000),
+      status: "expired",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.lastLesson?.id).toBe(earlierId);
+  });
+
   it("counts a shared lesson for every swimmer on it", async () => {
     const siblingA = await seedSwimmer("SiblingA");
     const siblingB = await seedSwimmer("SiblingB");
@@ -223,5 +266,73 @@ describe("GET /coach/swimmers — lastLesson", () => {
 
     const row = find(await fetchSwimmers(), swimmerId);
     expect(row.lastLesson).toBeNull();
+  });
+});
+
+describe("GET /coach/swimmers — nextLesson", () => {
+  it("picks the soonest upcoming approved lesson and ignores a later one", async () => {
+    const swimmerId = await seedSwimmer("NextApproved");
+    const soonerStart = new Date(PINNED_NOW.getTime() + 2 * 24 * 60 * 60 * 1000);
+    const soonerId = await seedLesson({
+      startsAt: soonerStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+    // Later upcoming lesson — must NOT win.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() + 7 * 24 * 60 * 60 * 1000),
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.nextLesson).not.toBeNull();
+    expect(row.nextLesson!.id).toBe(soonerId);
+    expect(row.nextLesson!.startsAt).toBe(soonerStart.toISOString());
+    expect(row.nextLesson!.status).toBe("approved");
+  });
+
+  it("includes a pending upcoming lesson", async () => {
+    const swimmerId = await seedSwimmer("NextPending");
+    const pendingId = await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() + 1 * 24 * 60 * 60 * 1000),
+      status: "pending",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.nextLesson?.id).toBe(pendingId);
+    expect(row.nextLesson?.status).toBe("pending");
+  });
+
+  it("ignores a declined or canceled upcoming lesson", async () => {
+    const swimmerId = await seedSwimmer("NextDeclined");
+    // Soonest upcoming slot is declined — must NOT be surfaced.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() + 1 * 24 * 60 * 60 * 1000),
+      status: "declined",
+      swimmerIds: [swimmerId],
+    });
+    const approvedStart = new Date(PINNED_NOW.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const approvedId = await seedLesson({
+      startsAt: approvedStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.nextLesson?.id).toBe(approvedId);
+  });
+
+  it("returns nextLesson=null when there is only a past lesson", async () => {
+    const swimmerId = await seedSwimmer("OnlyPast");
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() - 3 * 24 * 60 * 60 * 1000),
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.nextLesson).toBeNull();
   });
 });

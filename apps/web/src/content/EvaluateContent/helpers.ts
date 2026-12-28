@@ -317,6 +317,13 @@ export type SessionDraft = {
   coachingPriority: string;
   breathingPattern: "every_1" | "every_2" | "every_3" | "every_4" | "every_5" | "other" | null;
   skills: Record<string, SkillDraft>;
+  // Deep-link lesson id. Set when the coach lands on the evaluate
+  // page via ?lessonId=<id> from CoachLessonRow or the lesson detail
+  // page; null for ad-hoc evals started from the swimmer page or for
+  // edit mode (ADR 022 addendum — the link is immutable, so we never
+  // rebind on existing sessions). Stripped silently on save if the
+  // server rejects it.
+  lessonId: string | null;
 };
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
@@ -351,6 +358,7 @@ export function initialSessionDraft(): SessionDraft {
     coachingPriority: "",
     breathingPattern: null,
     skills: {},
+    lessonId: null,
   };
 }
 

@@ -52,6 +52,7 @@ const SAMPLE_SWIMMER: CoachSwimmer = {
   currentLeagues: [],
   memberNames: ["Jane Smith"],
   lastLesson: null,
+  nextLesson: null,
   householdName: "Smith household",
   birthMonthYear: "2014-01",
 };

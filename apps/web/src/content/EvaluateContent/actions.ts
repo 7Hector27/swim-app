@@ -61,6 +61,37 @@ export async function submitEvaluation(
 
   if (response.status === 401) redirect("/api/signout");
   const body: unknown = await response.json().catch(() => null);
+
+  // Silent lesson-link fallback (ADR 022 addendum). The server rejects
+  // the POST with a 400 when the deep-linked lesson is in a bad state
+  // (canceled, declined, swimmer not on it, not started yet). The
+  // coach's evaluation itself is still valid — strip the link and
+  // retry once, so a stale URL never costs the coach their work.
+  const isLessonError =
+    response.status === 400 &&
+    parsed.data.lessonId !== undefined &&
+    body !== null &&
+    typeof body === "object" &&
+    typeof (body as { error?: unknown }).error === "string" &&
+    ((body as { error: string }).error).toLowerCase().includes("lesson");
+  if (isLessonError) {
+    const { lessonId: _stripped, ...rest } = parsed.data;
+    const retry = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/swimmers/${swimmerId}/sessions`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(rest),
+      },
+    );
+    if (retry.status === 401) redirect("/api/signout");
+    const retryBody: unknown = await retry.json().catch(() => null);
+    return mapSubmitResponse(retry.status, retryBody);
+  }
+
   return mapSubmitResponse(response.status, body);
 }
 
