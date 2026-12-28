@@ -21,6 +21,7 @@ import {
   householdMembers,
   households,
   leagueRegistrations,
+  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -91,6 +92,60 @@ export function mapClub(club: SwimmerClubRow): CoachSwimmer["clubs"][number] {
     createdAt: toISO(club.createdAt),
     updatedAt: toISO(club.updatedAt),
   };
+}
+
+// Per-swimmer next upcoming lesson (starts_at in the future, status
+// pending or approved). LEFT JOIN on lesson_locations so a missing
+// location_id degrades to a null pool name rather than dropping the row.
+// One SQL round-trip via DISTINCT ON. Reuses the detail endpoint's
+// definition (gt(startsAt, now) and status IN ('pending','approved')).
+export async function fetchNextLessonsForSwimmers(
+  swimmerIds: string[],
+  now: Date,
+): Promise<
+  Map<
+    string,
+    { id: string; startsAt: Date; status: "pending" | "approved"; poolName: string | null }
+  >
+> {
+  const out = new Map<
+    string,
+    { id: string; startsAt: Date; status: "pending" | "approved"; poolName: string | null }
+  >();
+  if (swimmerIds.length === 0) return out;
+  const rows = await db.execute<{
+    swimmer_id: string;
+    lesson_id: string;
+    starts_at: Date;
+    status: "pending" | "approved";
+    pool_name: string | null;
+  }>(sql`
+    SELECT DISTINCT ON (${lessonSwimmers.swimmerId})
+      ${lessonSwimmers.swimmerId} AS swimmer_id,
+      ${lessons.id} AS lesson_id,
+      ${lessons.startsAt} AS starts_at,
+      ${lessons.status} AS status,
+      ${lessonLocations.name} AS pool_name
+    FROM ${lessonSwimmers}
+    INNER JOIN ${lessons} ON ${lessons.id} = ${lessonSwimmers.lessonId}
+    LEFT JOIN ${lessonLocations} ON ${lessonLocations.id} = ${lessons.locationId}
+    WHERE ${lessonSwimmers.swimmerId} IN (${sql.join(
+      swimmerIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+      AND ${lessons.startsAt} > ${now.toISOString()}::timestamptz
+      AND ${lessons.status} IN ('pending', 'approved')
+    ORDER BY ${lessonSwimmers.swimmerId}, ${lessons.startsAt} ASC
+  `);
+  for (const row of rows) {
+    out.set(row.swimmer_id, {
+      id: row.lesson_id,
+      startsAt: row.starts_at instanceof Date ? row.starts_at : new Date(row.starts_at),
+      status: row.status,
+      poolName: row.pool_name,
+    });
+  }
+  return out;
 }
 
 // Per-swimmer most recent lesson that has already started and wasn't
@@ -185,7 +240,15 @@ export async function loadCoachSwimmerList(
     ),
   ];
 
-  const [clubRows, regRows, memberRows, householdRows, lastLessonBySwimmer] = await Promise.all([
+  const now = nowUtc();
+  const [
+    clubRows,
+    regRows,
+    memberRows,
+    householdRows,
+    lastLessonBySwimmer,
+    nextLessonBySwimmer,
+  ] = await Promise.all([
     db
       .select({
         id: swimmerClubs.id,
@@ -216,7 +279,8 @@ export async function loadCoachSwimmerList(
           .select({ id: households.id, name: households.name })
           .from(households)
           .where(inArray(households.id, householdIds)),
-    fetchLastLessonsForSwimmers(swimmerIds, nowUtc()),
+    fetchLastLessonsForSwimmers(swimmerIds, now),
+    fetchNextLessonsForSwimmers(swimmerIds, now),
   ]);
 
   const householdNameById = new Map(householdRows.map((row) => [row.id, row.name]));
@@ -244,6 +308,7 @@ export async function loadCoachSwimmerList(
 
   return swimmerRows.map((swimmer) => {
     const last = lastLessonBySwimmer.get(swimmer.id);
+    const next = nextLessonBySwimmer.get(swimmer.id);
     // ADR 038: unlinked swimmers have no household, so memberNames is [] and
     // householdName is null. The roster UI reads the null to render the
     // "Unlinked" badge and "Not linked yet" family column.
@@ -263,6 +328,14 @@ export async function loadCoachSwimmerList(
       householdName: householdId === null ? null : householdNameById.get(householdId) ?? null,
       birthMonthYear: swimmer.birthMonthYear,
       lastLesson: last ? { id: last.id, startsAt: toISO(last.startsAt) } : null,
+      nextLesson: next
+        ? {
+            id: next.id,
+            startsAt: toISO(next.startsAt),
+            status: next.status,
+            poolName: next.poolName,
+          }
+        : null,
     };
   });
 }

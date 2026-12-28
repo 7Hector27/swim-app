@@ -268,7 +268,8 @@ describe("GET /coach/swimmers", () => {
       .mockReturnValueOnce(regsSelect())
       .mockReturnValueOnce(memberNamesSelect())
       .mockReturnValueOnce(householdsListSelect("Smith"));
-    mockDbExecute.mockResolvedValueOnce([]);
+    // Two execute() calls: fetchLastLessonsForSwimmers + fetchNextLessonsForSwimmers.
+    mockDbExecute.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
     const res = await request(app)
       .get("/coach/swimmers")
@@ -283,6 +284,7 @@ describe("GET /coach/swimmers", () => {
       clubs: [],
       memberNames: [],
       lastLesson: null,
+      nextLesson: null,
     });
   });
 
