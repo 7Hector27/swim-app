@@ -12,6 +12,15 @@
      (see the dashboard mocks). Distinct from `--color-card`, which is a
      dark section surface in both themes. */
   --color-surface-raised: #FFFFFF;
+  /* Coach families list surfaces. The list container sits BEHIND the
+     family rows; in light mode it matches `--color-surface-raised` so
+     rows separated by a hairline border read as one card. In dark mode
+     the container is a touch darker than the row tiles so each row
+     visibly lifts off the surface with a lighter top edge (no shadows,
+     per the dark families mock). Owned by the Families lane — add-only. */
+  --color-families-list-bg: #FFFFFF;
+  --color-families-row-bg: #FFFFFF;
+  --color-families-row-edge: #DDE3EC;
 
   /* Lines */
   --color-border: #DDE3EC;
@@ -161,6 +170,12 @@
   --color-surface-soft: #243868;
   --color-card: #1B2C50;
   --color-surface-raised: #1B2C50;
+  /* Dark families list: container reads slightly darker than the row
+     tile so each row lifts off with a lighter top edge. See the dark
+     mock (families-desktop-dark.html). */
+  --color-families-list-bg: #162448;
+  --color-families-row-bg: #1E3160;
+  --color-families-row-edge: #405A9C;
 
   --color-border: #2F4478;
   --color-divider-section: #2F4478;
