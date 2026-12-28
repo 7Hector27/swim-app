@@ -42,12 +42,26 @@
   }
 }
 
+/* Deep-link skill highlight — brief ring + background pulse on the target
+   skill after arriving from a progress-page link. Driven by a class added
+   by EvaluateContent for ~2s so a coach can locate the row after the smooth
+   scroll finishes. Fades out on class removal. */
+.deepLinkHighlight {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-card, 12px);
+  transition: outline-color 320ms var(--evaluate-ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .masteryBadge {
     transition: opacity 180ms ease;
     transform: none;
   }
   .sectionPanel {
+    transition: none;
+  }
+  .deepLinkHighlight {
     transition: none;
   }
   @starting-style {

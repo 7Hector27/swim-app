@@ -1,5 +1,5 @@
 import { vi, describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mockRouterRefresh = vi.fn();
 
@@ -7,8 +7,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRouterRefresh }),
 }));
 
+const mockCreateNoteAction = vi.fn();
+
 vi.mock("@/lib/actions/notes", () => ({
-  createNoteAction: vi.fn(),
+  createNoteAction: (...args: unknown[]) => mockCreateNoteAction(...args),
   updateNoteAction: vi.fn(),
   deleteNoteAction: vi.fn(),
 }));
@@ -66,6 +68,55 @@ const CATEGORIES_WITH_SKILL: import("@swim-app/shared").CategoriesResponse = [
   },
 ];
 
+// Mirrors the real catalog shape: the same visible name ("Breath timing")
+// lives on multiple screens, each with a different stroke.
+const CATEGORIES_WITH_DUPES: import("@swim-app/shared").CategoriesResponse = [
+  {
+    id: "cat-free",
+    slug: "freestyle",
+    name: "Freestyle",
+    sortOrder: 1,
+    skills: [
+      {
+        id: "dddddddd-0000-0000-0000-00000000f001",
+        slug: "breath-timing-free",
+        name: "Breath timing",
+        type: "rubric" as const,
+        unit: null,
+        stroke: "free" as const,
+        ratedPerSide: false,
+        notLegalAllowed: false,
+        parentSkillId: null,
+        sortOrder: 1,
+        faultTags: [],
+        descriptors: [],
+      },
+    ],
+  },
+  {
+    id: "cat-back",
+    slug: "backstroke",
+    name: "Backstroke",
+    sortOrder: 2,
+    skills: [
+      {
+        id: "dddddddd-0000-0000-0000-00000000b001",
+        slug: "breath-timing-back",
+        name: "Breath timing",
+        type: "rubric" as const,
+        unit: null,
+        stroke: "back" as const,
+        ratedPerSide: false,
+        notLegalAllowed: false,
+        parentSkillId: null,
+        sortOrder: 1,
+        faultTags: [],
+        descriptors: [],
+      },
+    ],
+  },
+];
+
 // ── AddNoteForm ───────────────────────────────────────────────────────────────
 
 describe("AddNoteForm", () => {
@@ -106,6 +157,48 @@ describe("AddNoteForm", () => {
     const selects = screen.getAllByRole("combobox");
     // Only the noteType select, no skill select
     expect(selects).toHaveLength(1);
+  });
+
+  it("disambiguates repeated skill names so no two options share a visible label", () => {
+    render(<AddNoteForm swimmerId={SWIMMER_ID} categories={CATEGORIES_WITH_DUPES} />);
+    const skillSelect = screen.getByRole("combobox", { name: /tie to skill/i });
+    const optionLabels = Array.from(
+      skillSelect.querySelectorAll<HTMLOptionElement>("option"),
+    )
+      .map((option) => option.textContent ?? "")
+      .filter((text) => text !== "" && text !== "No skill");
+    expect(new Set(optionLabels).size).toBe(optionLabels.length);
+    expect(optionLabels).toContain("Breath timing (Freestyle)");
+    expect(optionLabels).toContain("Breath timing (Backstroke)");
+  });
+
+  it("keeps the selected skill and note type after a successful save, clearing only the body", async () => {
+    mockCreateNoteAction.mockResolvedValue({ status: "success" });
+    render(<AddNoteForm swimmerId={SWIMMER_ID} categories={CATEGORIES_WITH_SKILL} />);
+
+    const noteTypeSelect = screen.getByRole("combobox", { name: "" }) as HTMLSelectElement;
+    const skillSelect = screen.getByRole("combobox", { name: /tie to skill/i }) as HTMLSelectElement;
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+
+    fireEvent.change(noteTypeSelect, { target: { value: "correction" } });
+    fireEvent.change(skillSelect, { target: { value: SKILL_ID } });
+    fireEvent.change(textarea, { target: { value: "First note" } });
+
+    expect(noteTypeSelect.value).toBe("correction");
+    expect(skillSelect.value).toBe(SKILL_ID);
+
+    const form = textarea.closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+
+    // Body cleared; note type + skill carry over so a second note on the
+    // same skill doesn't need a repick.
+    await waitFor(() => {
+      expect(screen.getByText(/note saved/i)).toBeInTheDocument();
+      expect(textarea.value).toBe("");
+    });
+    expect(noteTypeSelect.value).toBe("correction");
+    expect(skillSelect.value).toBe(SKILL_ID);
   });
 });
 

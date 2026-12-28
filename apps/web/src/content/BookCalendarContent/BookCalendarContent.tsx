@@ -1347,32 +1347,6 @@ export default function BookCalendarContent({
     window.location.href = "/account/balance?resume=book";
   }
 
-  // ADR 036 Phase 8 Part B Stop 3 piece 4: bottom-bar "Add funds" link
-  // stashes the parent's current picks so they can come back to the
-  // same picks after paying, then sends them to /account/balance. Same
-  // destination as the "Buy a package" path in the insufficient-funds
-  // modal.
-  function handleAddFundsFromBottomBar() {
-    if (bookingMode === "single") {
-      if (
-        locationId !== null &&
-        selectedStartsAt !== null &&
-        swimmerIds.length > 0
-      ) {
-        stashPendingBooking({
-          startsAt: selectedStartsAt,
-          durationMinutes,
-          locationId,
-          swimmerIds: [...swimmerIds],
-        });
-      }
-    } else {
-      const snapshot = buildBatchStashSnapshot();
-      if (snapshot !== null) stashPendingBooking(snapshot);
-    }
-    window.location.href = "/account/balance?resume=book";
-  }
-
   function handleBatchAddCredit() {
     if (addCreditUnit === null) return;
     const snapshot = buildBatchStashSnapshot();
@@ -1911,6 +1885,19 @@ export default function BookCalendarContent({
     const swimmerPrefix = swimmerNamesText.length > 0 ? swimmerNamesText : hasSwimmers ? pluralSwimmers : "";
     const priceLabel = `$${Math.floor(totalPriceCents / 100)}`;
 
+    // Pre-submit balance guard shared by all three modes. Keep the
+    // existing onConfirm (opens the shortfall modal for Single, the
+    // review sheet for batch/recurring — both of which are "the
+    // existing add-funds / insufficient-funds flow"), but relabel the
+    // primary button so the parent knows tapping it starts an add-funds
+    // flow rather than a booking. Server 422 stays as the backstop.
+    function shortfallLabel(base: string, hasAnyPick: boolean): string {
+      if (!hasAnyPick) return base;
+      if (balanceCents === null) return base;
+      if (totalPriceCents <= balanceCents) return base;
+      return "Add funds to book";
+    }
+
     if (bookingMode === "single") {
       const hasSelection = selectedStartsAt !== null && !tooSoon;
       const title = hasSelection
@@ -1935,7 +1922,7 @@ export default function BookCalendarContent({
       return {
         title,
         subtitle,
-        buttonLabel: "Confirm",
+        buttonLabel: shortfallLabel("Confirm", hasSelection),
         heading: `${swimmerPrefix.length > 0 ? swimmerPrefix : "Pick who's swimming"} \u00b7 ${durationMinutes} min`,
         subheading: poolName,
         blockLabel,
@@ -1960,7 +1947,10 @@ export default function BookCalendarContent({
       return {
         title,
         subtitle,
-        buttonLabel: count > 0 ? `Book ${count}` : "Book",
+        buttonLabel: shortfallLabel(
+          count > 0 ? `Book ${count}` : "Book",
+          count >= BATCH_LESSON_MIN && hasSwimmers,
+        ),
         heading: count > 0 ? `${count} lesson${count === 1 ? "" : "s"} \u00b7 ${durationMinutes} min` : "No dates yet",
         subheading: swimmerPrefix.length > 0 ? swimmerPrefix : "",
         blockLabel: count > 0 ? dateList : "",
@@ -2002,7 +1992,10 @@ export default function BookCalendarContent({
     return {
       title,
       subtitle: subtitleParts.join(" \u00b7 "),
-      buttonLabel: `Book ${total}`,
+      buttonLabel: shortfallLabel(
+        `Book ${total}`,
+        total >= BATCH_LESSON_MIN && hasSwimmers,
+      ),
       heading: `${weekdayLabel} \u00b7 ${timeLabel}`,
       subheading: swimmerPrefix.length > 0 ? `${swimmerPrefix} \u00b7 ${durationMinutes} min` : `${durationMinutes} min`,
       blockLabel: `${total} lesson${total === 1 ? "" : "s"}`,
@@ -2028,6 +2021,7 @@ export default function BookCalendarContent({
     pattern,
     effectiveRecurringPicks.length,
     totalPriceCents,
+    balanceCents,
     isBooking,
     isSubmitting,
     weekData?.needsApproval,
@@ -2416,7 +2410,6 @@ export default function BookCalendarContent({
           canConfirm={bookSummary.canConfirm}
           isConfirming={bookSummary.isConfirming}
           onConfirm={bookSummary.onConfirm}
-          onAddFunds={handleAddFundsFromBottomBar}
         />
       </div>
 
@@ -2432,7 +2425,6 @@ export default function BookCalendarContent({
           canConfirm={bookSummary.canConfirm}
           isConfirming={bookSummary.isConfirming}
           onConfirm={bookSummary.onConfirm}
-          onAddFunds={handleAddFundsFromBottomBar}
         />
       )}
 

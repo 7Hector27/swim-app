@@ -22,7 +22,6 @@ interface Props {
   canConfirm: boolean;
   isConfirming: boolean;
   onConfirm: () => void;
-  onAddFunds?: () => void;
 }
 
 export default function BookConfirmBar({
@@ -36,7 +35,6 @@ export default function BookConfirmBar({
   canConfirm,
   isConfirming,
   onConfirm,
-  onAddFunds,
 }: Props) {
   const slideIn = useFirstPickSlide(hasAnyPick);
   const showBalanceLine = balanceCents !== null && hasAnyPick;
@@ -82,25 +80,14 @@ export default function BookConfirmBar({
                 data-testid="confirm-bar-balance"
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
-                Balance {formatDollars(balanceCents ?? 0)},{" "}
                 {isShort ? (
                   <span className="font-semibold text-danger">
-                    short by {formatDollars(totalPriceCents - (balanceCents ?? 0))}
+                    Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book this lesson
                   </span>
                 ) : (
-                  <span>{formatDollars(balanceAfter ?? 0)} after</span>
-                )}
-                {isShort && onAddFunds !== undefined && (
                   <>
-                    {" \u00b7 "}
-                    <button
-                      type="button"
-                      onClick={onAddFunds}
-                      data-testid="confirm-bar-add-funds"
-                      className="underline font-semibold text-link"
-                    >
-                      Add funds
-                    </button>
+                    Balance {formatDollars(balanceCents ?? 0)},{" "}
+                    <span>{formatDollars(balanceAfter ?? 0)} after</span>
                   </>
                 )}
               </p>

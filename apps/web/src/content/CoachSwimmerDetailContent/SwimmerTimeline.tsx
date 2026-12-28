@@ -11,6 +11,7 @@ import type {
 
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { updateNoteAction, deleteNoteAction, type NoteActionState } from "@/lib/actions/notes";
+import { buildSkillGroups } from "@/lib/skillGroups";
 
 const NOTE_IDLE: NoteActionState = { status: "idle" };
 
@@ -45,16 +46,6 @@ function formatDate(iso: string): string {
     day: "numeric",
     year: "numeric",
   }).format(new Date(iso));
-}
-
-function buildSkillMap(categories: CategoriesResponse): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const cat of categories) {
-    for (const skill of cat.skills) {
-      map.set(skill.id, skill.name);
-    }
-  }
-  return map;
 }
 
 function matchesFilter(item: TimelineItem, filter: TimelineFilter): boolean {
@@ -92,9 +83,8 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
     if (state.status === "success") onSuccess();
   }, [state.status, onSuccess]);
 
-  const allSkills = categories.flatMap((cat) =>
-    cat.skills.map((skill) => ({ id: skill.id, name: skill.name })),
-  );
+  const { groups: skillGroups } = buildSkillGroups(categories);
+  const hasAnySkills = skillGroups.some((group) => group.skills.length > 0);
   const currentSkillId = item.tiedTo?.skillId ?? "";
 
   return (
@@ -111,7 +101,7 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
           ))}
         </select>
 
-        {allSkills.length > 0 && (
+        {hasAnySkills && (
           <select
             name="skillId"
             defaultValue={currentSkillId}
@@ -120,8 +110,12 @@ function EditRow({ item, swimmerId, categories, onCancel, onSuccess }: EditRowPr
             aria-label="Tie to skill (optional)"
           >
             <option value="">No skill</option>
-            {allSkills.map((skill) => (
-              <option key={skill.id} value={skill.id}>{skill.name}</option>
+            {skillGroups.map((group) => (
+              <optgroup key={group.categoryId} label={group.categoryName}>
+                {group.skills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>{skill.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         )}
@@ -221,15 +215,19 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
   const [editingId, setEditingId] = useState<string | null>(null);
   const onMutated = useRef(() => { router.refresh(); });
 
-  const skillMap = buildSkillMap(categories);
+  const { labels: skillMap, groups: skillGroups } = buildSkillGroups(categories);
 
-  const skillsInTimeline = Array.from(
-    new Map(
-      items
-        .filter((item) => item.tiedTo?.skillId !== undefined)
-        .map((item) => [item.tiedTo!.skillId!, skillMap.get(item.tiedTo!.skillId!) ?? item.tiedTo!.skillId!]),
-    ).entries(),
+  const skillIdsInTimeline = new Set(
+    items
+      .map((item) => item.tiedTo?.skillId)
+      .filter((skillId): skillId is string => skillId !== undefined),
   );
+  const skillGroupsInTimeline = skillGroups
+    .map((group) => ({
+      ...group,
+      skills: group.skills.filter((skill) => skillIdsInTimeline.has(skill.id)),
+    }))
+    .filter((group) => group.skills.length > 0);
 
   const filtered = items.filter((item) => {
     if (!matchesFilter(item, activeFilter)) return false;
@@ -264,7 +262,7 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
         </div>
       )}
 
-      {showFilters && skillsInTimeline.length > 0 && (
+      {showFilters && skillGroupsInTimeline.length > 0 && (
         <select
           value={skillFilter}
           onChange={(event) => setSkillFilter(event.target.value)}
@@ -272,8 +270,12 @@ export default function SwimmerTimeline({ swimmerId, items, categories }: Swimme
           aria-label="Filter by skill"
         >
           <option value="all">All skills</option>
-          {skillsInTimeline.map(([skillId, skillName]) => (
-            <option key={skillId} value={skillId}>{skillName}</option>
+          {skillGroupsInTimeline.map((group) => (
+            <optgroup key={group.categoryId} label={group.categoryName}>
+              {group.skills.map((skill) => (
+                <option key={skill.id} value={skill.id}>{skill.label}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
       )}

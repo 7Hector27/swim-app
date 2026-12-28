@@ -7,7 +7,12 @@ import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import EvaluateContent from "@/content/EvaluateContent";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachSwimmerDetail } from "@/lib/api/coachSwimmers";
-import { fetchScreens, fetchSession, fetchSwimmerSkills } from "@/lib/api/evaluations";
+import {
+  fetchScreens,
+  fetchSession,
+  fetchSkillCategories,
+  fetchSwimmerSkills,
+} from "@/lib/api/evaluations";
 import { publicEnv } from "@/lib/env";
 
 export const metadata: Metadata = {
@@ -27,10 +32,11 @@ export default async function EvaluatePage({ params, searchParams }: EvaluatePag
   ]);
   if (!auth) return <AccountInactiveScreen />;
 
-  const [swimmerResult, screensResult, skillsResult] = await Promise.all([
+  const [swimmerResult, screensResult, skillsResult, categoriesResult] = await Promise.all([
     fetchCoachSwimmerDetail(id, auth.accessToken),
     fetchScreens(auth.accessToken),
     fetchSwimmerSkills(id, auth.accessToken),
+    fetchSkillCategories(auth.accessToken),
   ]);
 
   if (!swimmerResult.ok) {
@@ -99,6 +105,7 @@ export default async function EvaluatePage({ params, searchParams }: EvaluatePag
       prevGrades={prevGrades}
       {...(resumeDraft !== undefined && { resumeDraft })}
       {...(editSession !== undefined && { editSession })}
+      {...(categoriesResult.ok && { categories: categoriesResult.categories })}
       returnTo={safeReturnTo}
     />
   );

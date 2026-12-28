@@ -14,6 +14,7 @@ const {
   mockFetchScreens,
   mockFetchSwimmerSkills,
   mockFetchSession,
+  mockFetchSkillCategories,
   mockFetchSwimmer,
   mockFetchSwimmers,
   mockFetchHousehold,
@@ -31,6 +32,7 @@ const {
   mockFetchScreens: vi.fn(),
   mockFetchSwimmerSkills: vi.fn(),
   mockFetchSession: vi.fn(),
+  mockFetchSkillCategories: vi.fn(),
   mockFetchSwimmer: vi.fn(),
   mockFetchSwimmers: vi.fn(),
   mockFetchHousehold: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock("@/lib/api/evaluations", () => ({
   fetchScreens: mockFetchScreens,
   fetchSwimmerSkills: mockFetchSwimmerSkills,
   fetchSession: mockFetchSession,
+  fetchSkillCategories: mockFetchSkillCategories,
   fetchSwimmerEvaluations: mockFetchSwimmerEvaluations,
 }));
 vi.mock("@/lib/api/swimmers", () => ({
@@ -96,6 +99,8 @@ beforeEach(() => {
   mockFetchScreens.mockReset();
   mockFetchSwimmerSkills.mockReset();
   mockFetchSession.mockReset();
+  mockFetchSkillCategories.mockReset();
+  mockFetchSkillCategories.mockResolvedValue({ ok: true, categories: [] });
   mockFetchSwimmer.mockReset();
   mockFetchHousehold.mockReset();
   mockFetchClubs.mockReset();

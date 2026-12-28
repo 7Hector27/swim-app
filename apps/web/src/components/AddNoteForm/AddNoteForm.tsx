@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CategoriesResponse, CoachNoteType } from "@swim-app/shared";
 
 import { createNoteAction, type NoteActionState } from "@/lib/actions/notes";
+import { buildSkillGroups } from "@/lib/skillGroups";
 
 interface AddNoteFormProps {
   swimmerId: string;
@@ -46,12 +47,13 @@ export default function AddNoteForm({
   const [skillId, setSkillId] = useState<string>("");
   const [body, setBody] = useState<string>("");
 
+  // Keep the type + skill selections after a successful save so a coach
+  // writing several notes about the same skill doesn't have to repick
+  // them. Only the body clears (and the controlled form state carries
+  // the picks forward; formRef.reset() would wipe the <select>s).
   useEffect(() => {
     if (state.status === "success") {
-      formRef.current?.reset();
       setBody("");
-      setNoteType("observation");
-      setSkillId("");
       router.refresh();
     }
   }, [state.status, router]);
@@ -62,9 +64,8 @@ export default function AddNoteForm({
     }
   }, [state]);
 
-  const allSkills = categories.flatMap((cat) =>
-    cat.skills.map((skill) => ({ id: skill.id, name: skill.name, category: cat.name })),
-  );
+  const skillGroups = useMemo(() => buildSkillGroups(categories).groups, [categories]);
+  const hasAnySkills = skillGroups.some((group) => group.skills.length > 0);
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
@@ -76,7 +77,7 @@ export default function AddNoteForm({
         <select
           name="noteType"
           value={noteType}
-          onChange={(e) => setNoteType(e.target.value)}
+          onChange={(event) => setNoteType(event.target.value)}
           disabled={isPending}
           className={selectClass}
         >
@@ -85,18 +86,22 @@ export default function AddNoteForm({
           ))}
         </select>
 
-        {allSkills.length > 0 && (
+        {hasAnySkills && (
           <select
             name="skillId"
             value={skillId}
-            onChange={(e) => setSkillId(e.target.value)}
+            onChange={(event) => setSkillId(event.target.value)}
             disabled={isPending}
             className={selectClass}
             aria-label="Tie to skill (optional)"
           >
             <option value="">No skill</option>
-            {allSkills.map((skill) => (
-              <option key={skill.id} value={skill.id}>{skill.name}</option>
+            {skillGroups.map((group) => (
+              <optgroup key={group.categoryId} label={group.categoryName}>
+                {group.skills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>{skill.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         )}
