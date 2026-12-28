@@ -2,7 +2,12 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import { lessonTypeLabel, type CoachLessonDetail, type CoachNoteResponse } from "@swim-app/shared";
+import {
+  lessonTypeLabel,
+  type CategoriesResponse,
+  type CoachLessonDetail,
+  type CoachNoteResponse,
+} from "@swim-app/shared";
 
 import AddNoteForm from "@/components/AddNoteForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -26,6 +31,10 @@ type NotesSectionResult =
 interface Props {
   lesson: CoachLessonDetail;
   notes: NotesSectionResult;
+  // Skill catalog for the per-swimmer "Add note" form. Pass the coach
+  // categories response so the form's skill select disambiguates
+  // repeated names the same way the swimmer timeline does.
+  categories?: CategoriesResponse;
   // ADR 036 Phase 8 Part B Stop 3 piece 12 (animation audit #3):
   // the approve / decline / no-show server actions redirect back to
   // the lesson detail page with ?action=<kind>. The page normalizes
@@ -36,7 +45,7 @@ interface Props {
   toastAction?: ActionToastKind;
 }
 
-export default function CoachLessonDetailContent({ lesson, notes, toastAction }: Props) {
+export default function CoachLessonDetailContent({ lesson, notes, categories, toastAction }: Props) {
   const cancelDialogRef = useRef<HTMLDialogElement>(null);
   const declineDialogRef = useRef<HTMLDialogElement>(null);
   const noShowDialogRef = useRef<HTMLDialogElement>(null);
@@ -177,6 +186,7 @@ export default function CoachLessonDetailContent({ lesson, notes, toastAction }:
                           swimmerId={swimmer.swimmerId}
                           lessonId={lesson.id}
                           label="Note"
+                          {...(categories !== undefined && { categories })}
                         />
                       </div>
                     );

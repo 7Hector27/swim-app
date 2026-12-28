@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  CategoriesResponse,
   CoachSwimmerDetail,
   EvaluationDraft,
   GetSessionResponse,
@@ -61,6 +62,10 @@ interface EvaluateContentProps {
   // so existing unit tests don't have to pass it. Falls back to the swimmer
   // page.
   returnTo?: string;
+  // Skill catalog for the end-of-page AddNoteForm. Optional — the form
+  // hides its skill select when the list is empty, which keeps existing
+  // tests that don't pass categories working.
+  categories?: CategoriesResponse;
 }
 
 export default function EvaluateContent({
@@ -70,6 +75,7 @@ export default function EvaluateContent({
   resumeDraft,
   editSession,
   returnTo,
+  categories,
 }: EvaluateContentProps) {
   const isEditMode = editSession !== undefined;
   const effectiveReturnTo = returnTo ?? `/coach/swimmers/${swimmer.id}`;
@@ -1096,6 +1102,7 @@ export default function EvaluateContent({
               <AddNoteForm
                 swimmerId={swimmer.id}
                 sessionId={state.sessionId}
+                {...(categories !== undefined && { categories })}
               />
             </section>
 

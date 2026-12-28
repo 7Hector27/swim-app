@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import type {
   CategoriesResponse,
   CoachNoteType,
-  Stroke,
   TimelineItem,
   TimelineResponse,
 } from "@swim-app/shared";
 
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { updateNoteAction, deleteNoteAction, type NoteActionState } from "@/lib/actions/notes";
+import { buildSkillGroups } from "@/lib/skillGroups";
 
 const NOTE_IDLE: NoteActionState = { status: "idle" };
 
@@ -46,55 +46,6 @@ function formatDate(iso: string): string {
     day: "numeric",
     year: "numeric",
   }).format(new Date(iso));
-}
-
-// Per-stroke skills share names across the catalog (e.g. "Breath timing"
-// appears in Freestyle, Backstroke, Breaststroke). A flat list of options
-// shows the same label two or three times with no context, so disambiguate
-// any repeated name with the stroke in parentheses. The labels map powers
-// the inline timeline chip too, so an edited entry reads the same there.
-const STROKE_LABELS: Record<Stroke, string> = {
-  free: "Freestyle",
-  back: "Backstroke",
-  breast: "Breaststroke",
-  fly: "Butterfly",
-};
-
-interface SkillOption {
-  id: string;
-  label: string;
-}
-
-interface SkillGroup {
-  categoryId: string;
-  categoryName: string;
-  skills: SkillOption[];
-}
-
-function buildSkillGroups(categories: CategoriesResponse): {
-  labels: Map<string, string>;
-  groups: SkillGroup[];
-} {
-  const nameCounts = new Map<string, number>();
-  for (const cat of categories) {
-    for (const skill of cat.skills) {
-      nameCounts.set(skill.name, (nameCounts.get(skill.name) ?? 0) + 1);
-    }
-  }
-  const labels = new Map<string, string>();
-  const groups: SkillGroup[] = categories.map((cat) => ({
-    categoryId: cat.id,
-    categoryName: cat.name,
-    skills: cat.skills.map((skill) => {
-      const needsStroke = (nameCounts.get(skill.name) ?? 0) > 1 && skill.stroke !== null;
-      const label = needsStroke
-        ? `${skill.name} (${STROKE_LABELS[skill.stroke as Stroke]})`
-        : skill.name;
-      labels.set(skill.id, label);
-      return { id: skill.id, label };
-    }),
-  }));
-  return { labels, groups };
 }
 
 function matchesFilter(item: TimelineItem, filter: TimelineFilter): boolean {
