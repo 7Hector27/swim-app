@@ -48,6 +48,7 @@ import {
   bookingBatches,
   clubs,
   coachNotes,
+  evaluationSessions,
   householdAuditLog,
   householdBalanceLedger,
   householdMembers,
@@ -65,6 +66,7 @@ import type { BatchEmailLesson, BatchEmailPayload } from "../services/emails/bat
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { mapConfigRow, mapSeasonRow, mapOverrideRow } from "../lib/availabilityMappers";
+import { effectiveHours } from "../lib/effectiveHours";
 import { computeCoachBookingWarnings } from "../lib/coachBookingWarnings";
 import { nowUtc as getNowUtc } from "../lib/clock";
 import { buildCalendarTokenForLessons } from "../lib/calendarToken";
@@ -86,7 +88,6 @@ import {
   refundLessonsForStatusChange,
   SYSTEM_ACTOR_ID,
 } from "../services/balance";
-import { computeAvailableSlots, mergeSlotWindows } from "../lib/slots";
 import {
   fetchPoolClosures,
   fetchPoolClosuresYearly,
@@ -96,6 +97,51 @@ import {
 import { z } from "zod";
 
 export const coachLessonsRouter = Router();
+
+// ── latest-focus loader ───────────────────────────────────────────────────────
+
+interface LatestFocusRow {
+  swimmerId: string;
+  coachingPriority: string;
+  sessionDate: string;
+}
+
+// Latest non-null `coaching_priority` per swimmer, keyed to the given set.
+// DISTINCT ON picks the most recent session (newest session_date, newer edit
+// wins on same-day ties, newer createdAt as the final tiebreak).
+async function fetchLatestFocus(swimmerIds: string[]): Promise<LatestFocusRow[]> {
+  if (swimmerIds.length === 0) return [];
+  const rows = await db.execute<{
+    swimmer_id: string;
+    coaching_priority: string;
+    session_date: string;
+  }>(sql`
+    SELECT DISTINCT ON (${evaluationSessions.swimmerId})
+      ${evaluationSessions.swimmerId} AS swimmer_id,
+      ${evaluationSessions.coachingPriority} AS coaching_priority,
+      to_char(${evaluationSessions.sessionDate}, 'YYYY-MM-DD') AS session_date
+    FROM ${evaluationSessions}
+    WHERE ${evaluationSessions.swimmerId} IN (${sql.join(
+      swimmerIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+      AND ${evaluationSessions.coachingPriority} IS NOT NULL
+    ORDER BY
+      ${evaluationSessions.swimmerId},
+      ${evaluationSessions.sessionDate} DESC,
+      ${evaluationSessions.editedAt} DESC NULLS LAST,
+      ${evaluationSessions.createdAt} DESC
+  `);
+  const out: LatestFocusRow[] = [];
+  for (const row of rows) {
+    out.push({
+      swimmerId: row.swimmer_id,
+      coachingPriority: row.coaching_priority,
+      sessionDate: row.session_date,
+    });
+  }
+  return out;
+}
 
 // ── GET /coach/schedule ───────────────────────────────────────────────────────
 
@@ -196,32 +242,21 @@ coachLessonsRouter.get(
       }
     }
 
-    // 3. Load config + buffers + blocked times + closures + existing lessons + seasons + overrides for slot computation.
-    const [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows, closureRows, yearlyClosureRows] =
+    const allSwimmerIds = Array.from(
+      new Set(rawSwimmerRows.map((row) => row.swimmerId)),
+    );
+
+    // 3. Load config + drive-time buffers + closures + last-focus.
+    // Config powers the drive-time buffer math; drive-time rows feed the
+    // travel buffer; closures feed the Pool-closed badge; lastFocus is the
+    // per-swimmer most recent non-null coaching_priority attached to each
+    // CoachLessonSwimmer entry.
+    const [configRows, bufferRows, closureRows, lastFocusRows] =
       await Promise.all([
         db.select().from(availabilityConfig).limit(1),
         db.select().from(poolDriveTimes),
-        db.select().from(blockedTimes),
-        db
-          .select({
-            startsAt: lessons.startsAt,
-            durationMinutes: lessons.durationMinutes,
-            locationId: lessons.locationId,
-          })
-          .from(lessons)
-          .where(
-            and(
-              inArray(lessons.status, ["pending", "approved"]),
-              sql`date_trunc('day', ${lessons.startsAt} AT TIME ZONE 'America/Los_Angeles') = ${date}::date`,
-            ),
-          )
-          // Live pending/approved lessons always have locationId populated —
-          // narrow per ADR 034.
-          .then((rows) => rows.map(requireLiveLocationId)),
-        db.select().from(availabilitySeasons),
-        db.select().from(availabilityOverrides),
         fetchPoolClosures(),
-        fetchPoolClosuresYearly(),
+        allSwimmerIds.length > 0 ? fetchLatestFocus(allSwimmerIds) : Promise.resolve([]),
       ]);
 
     // Availability config is required for drive-time buffer math. Matches
@@ -232,6 +267,18 @@ coachLessonsRouter.get(
       return;
     }
     const driveTimeBufferMinutes = configRows[0].driveTimeBufferMinutes;
+
+    const focusBySwimmer = new Map(
+      lastFocusRows.map((row) => [row.swimmerId, row] as const),
+    );
+    for (const [, list] of swimmersByLesson) {
+      for (const swimmer of list) {
+        const focus = focusBySwimmer.get(swimmer.swimmerId);
+        swimmer.lastFocus = focus
+          ? { coachingPriority: focus.coachingPriority, sessionDate: focus.sessionDate }
+          : null;
+      }
+    }
 
     // 4. Build schedule items.
     const items: CoachScheduleItem[] = [];
@@ -342,85 +389,10 @@ coachLessonsRouter.get(
       }
     }
 
-    // 5. Compute open slots across all named pools.
-    const config = configRows[0];
-    if (config) {
-      const namedPoolRows = await db
-        .select({ id: lessonLocations.id })
-        .from(lessonLocations)
-        .where(
-          and(
-            sql`${lessonLocations.householdId} IS NULL`,
-            eq(lessonLocations.isActive, true),
-          ),
-        );
-
-      const seasons = seasonRows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        startDate: row.startDate,
-        endDate: row.endDate,
-        teachesDays: row.teachesDays,
-        weekdayStartTime: row.weekdayStartTime,
-        weekdayEndTime: row.weekdayEndTime,
-        weekendStartTime: row.weekendStartTime,
-        weekendEndTime: row.weekendEndTime,
-        startsAtDst: row.startsAtDst,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      }));
-      const overrides = overrideRows.map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        startDate: row.startDate,
-        endDate: row.endDate,
-        startTime: row.startTime,
-        endTime: row.endTime,
-        note: row.note,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      }));
-
-      const allSlots: Array<{ startsAt: Date; endsAt: Date }> = [];
-      for (const pool of namedPoolRows) {
-        const poolSlots = computeAvailableSlots({
-          date,
-          durationMinutes: 30,
-          locationId: pool.id,
-          existingLessons: existingLessonRows.map((row) => ({
-            startsAt: row.startsAt,
-            durationMinutes: row.durationMinutes,
-            locationId: row.locationId,
-          })),
-          blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
-          poolClosures: selectClosuresForLocation(closureRows, pool.id),
-          yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, pool.id),
-          driveTimes: bufferRows.map((row) => ({
-            fromLocationId: row.fromLocationId,
-            toLocationId: row.toLocationId,
-            minutes: row.minutes,
-            source: row.source,
-          })),
-          config: mapConfigRow(config),
-          seasons,
-          overrides,
-          gcalBusyTimes: [],
-          nowUtc: getNowUtc(),
-        });
-        allSlots.push(...poolSlots);
-      }
-
-      const merged = mergeSlotWindows(allSlots);
-      for (const window of merged) {
-        items.push({
-          type: "open_slot",
-          startsAt: window.startsAt.toISOString(),
-          endsAt: window.endsAt.toISOString(),
-        });
-      }
-    }
-
-    // 6. Sort all items by start time numerically.
+    // 5. Sort all items by start time numerically. The schedule UI pulls
+    // per-day teaching windows from /coach/availability-preview — the
+    // schedule endpoint stays item-shaped so the dashboard can keep
+    // reading it as a flat array.
     items.sort((itemA, itemB) => {
       const getStart = (item: CoachScheduleItem) =>
         new Date(item.type === "lesson" ? item.lesson.startsAt : item.startsAt).getTime();
@@ -538,7 +510,43 @@ coachLessonsRouter.get(
     // Pool closures covering any day in this week; filtered per lesson by
     // (locationId, laDate) inside the loop below. Fetched outside the loop
     // so the N lessons share the single pre-sorted set.
-    const closureRows = await fetchPoolClosures();
+    //
+    // Season/override/config power the per-day `teachingWindows` the UI
+    // reads for Not-available shading and for computing open-block gaps
+    // (effectiveHours resolves overrides → seasons → defaults).
+    //
+    // `lastFocusRows` is the per-swimmer latest-non-null coaching_priority
+    // across every swimmer appearing on this week. One DISTINCT ON scan
+    // keyed to the week's swimmer set; attached to each CoachLessonSwimmer
+    // below. Skipped when the week has no swimmers so an empty IN () never
+    // hits the planner.
+    const allSwimmerIds = Array.from(
+      new Set(rawSwimmerRows.map((row) => row.swimmerId)),
+    );
+    const [closureRows, seasonRows, overrideRows, configRows, lastFocusRows] =
+      await Promise.all([
+        fetchPoolClosures(),
+        db.select().from(availabilitySeasons),
+        db.select().from(availabilityOverrides),
+        db.select().from(availabilityConfig).limit(1),
+        allSwimmerIds.length > 0 ? fetchLatestFocus(allSwimmerIds) : Promise.resolve([]),
+      ]);
+    const seasons = seasonRows.map(mapSeasonRow);
+    const overrides = overrideRows.map(mapOverrideRow);
+    const defaults = configRows[0] ? mapConfigRow(configRows[0]) : null;
+    const focusBySwimmer = new Map(
+      lastFocusRows.map((row) => [row.swimmerId, row] as const),
+    );
+
+    // Attach lastFocus onto each swimmer entry we already deduplicated above.
+    for (const [, list] of swimmersByLesson) {
+      for (const swimmer of list) {
+        const focus = focusBySwimmer.get(swimmer.swimmerId);
+        swimmer.lastFocus = focus
+          ? { coachingPriority: focus.coachingPriority, sessionDate: focus.sessionDate }
+          : null;
+      }
+    }
 
     // 3. Group lessons by LA calendar date.
     const itemsByDate = new Map<string, CoachScheduleLessonItem[]>();
@@ -623,6 +631,7 @@ coachLessonsRouter.get(
       days: dateStrings.map((dateStr) => ({
         date: dateStr,
         items: itemsByDate.get(dateStr) ?? [],
+        teachingWindows: effectiveHours(dateStr, seasons, overrides, defaults),
       })),
     };
 
