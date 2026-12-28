@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
+import type { LessonLocation } from "@swim-app/shared";
 import { notFound, redirect } from "next/navigation";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import CoachRescheduleContent from "@/content/CoachRescheduleContent";
 import { requireAuth } from "@/lib/requireAuth";
+import { fetchCoachLocations } from "@/lib/api/coachBooking";
 import {
-  fetchCoachLesson,
-  fetchLocations,
-  fetchParentPoolClosures,
-  fetchParentPoolClosuresYearly,
-} from "@/lib/api/lessons";
+  fetchPoolClosures,
+  fetchPoolClosuresYearly,
+} from "@/lib/api/coachAvailability";
+import { fetchCoachFamilyHomePools } from "@/lib/api/coachHouseholds";
+import { fetchCoachLesson } from "@/lib/api/lessons";
 
 export const metadata: Metadata = {
   title: "Reschedule · Axiom Aquatics",
@@ -24,11 +26,16 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
   if (!auth) return <AccountInactiveScreen />;
   if (auth.profile.role !== "coach") redirect("/dashboard");
 
-  const [lessonResult, locationsResult, oneOffResult, yearlyResult] = await Promise.all([
+  // The coach-side reschedule picker needs the same shape as the parent
+  // (shared pools + this family's home pools) but has to assemble it from
+  // coach endpoints since GET /locations and GET /pool-closures are gated
+  // by requireParent. Shared pools come from /coach/locations; the home
+  // pools come from the household-scoped endpoint once the lesson is known.
+  const [lessonResult, sharedPoolsResult, oneOffResult, yearlyResult] = await Promise.all([
     fetchCoachLesson(auth.accessToken, id),
-    fetchLocations(auth.accessToken),
-    fetchParentPoolClosures(auth.accessToken),
-    fetchParentPoolClosuresYearly(auth.accessToken),
+    fetchCoachLocations(auth.accessToken),
+    fetchPoolClosures(auth.accessToken),
+    fetchPoolClosuresYearly(auth.accessToken),
   ]);
 
   if (!lessonResult.ok) {
@@ -47,9 +54,43 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
 
   // Write page — the reschedule form needs the pools list. Throw so the route
   // error boundary renders instead of a form that can't submit.
-  if (!locationsResult.ok) {
-    throw new Error(`Failed to load locations (${locationsResult.reason})`);
+  if (!sharedPoolsResult.ok) {
+    throw new Error(`Failed to load locations (${sharedPoolsResult.reason})`);
   }
+
+  const householdId = lessonResult.lesson.householdId;
+  const homePoolsResult = householdId
+    ? await fetchCoachFamilyHomePools(auth.accessToken, householdId)
+    : null;
+  if (homePoolsResult !== null && "kind" in homePoolsResult && homePoolsResult.kind === "not_found") {
+    notFound();
+  }
+  if (homePoolsResult !== null && "ok" in homePoolsResult && !homePoolsResult.ok) {
+    throw new Error(`Failed to load home pools (${homePoolsResult.reason})`);
+  }
+
+  const homePools: LessonLocation[] =
+    homePoolsResult !== null && "ok" in homePoolsResult && homePoolsResult.ok
+      ? homePoolsResult.data
+          .filter((pool) => pool.isActive && pool.approvalStatus === "approved")
+          .map((pool) => ({
+            id: pool.id,
+            name: pool.name,
+            address: pool.address,
+            city: pool.city,
+            state: pool.state,
+            zip: pool.zip,
+            isHomePool: pool.isHomePool,
+            isActive: pool.isActive,
+            priority: pool.priority,
+            isDefaultHomePool: pool.isDefaultHomePool,
+            approvalStatus: pool.approvalStatus,
+            approvalReason: pool.approvalReason,
+            driveTimeFailedAt: pool.driveTimeFailedAt,
+          }))
+      : [];
+
+  const locations: LessonLocation[] = [...sharedPoolsResult.data, ...homePools];
 
   if (lessonResult.lesson.status !== "pending" && lessonResult.lesson.status !== "approved") {
     redirect(`/coach/lessons/${id}`);
@@ -58,7 +99,7 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
   return (
     <CoachRescheduleContent
       lesson={lessonResult.lesson}
-      locations={locationsResult.data}
+      locations={locations}
       oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
       yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
     />
