@@ -180,11 +180,12 @@ export const CoachSwimmerClubSchema = SwimmerClubBaseSchema.extend({
 }).refine(isXorClub, xorClubOptions);
 export type CoachSwimmerClub = z.infer<typeof CoachSwimmerClubSchema>;
 
-// Most recent lesson for a swimmer on the coach roster. "Most recent" =
-// the lesson's starts_at is in the past and the lesson wasn't cancelled or
-// marked a no-show. Null when the swimmer has no such lesson yet. Powers
-// the "Last lesson" column on /dashboard's swimmer search and the
-// "Last seen" cell on the /coach/swimmers roster.
+// Most recent lesson that actually happened. "Happened" = starts_at
+// in the past AND status IN ('approved','completed'); pending, declined,
+// expired, canceled, and no_show are all excluded. Null when the swimmer
+// has no such lesson yet. Powers the "Last lesson" column on
+// /dashboard's swimmer search and the "Last seen" cell on the
+// /coach/swimmers roster.
 export const CoachSwimmerLastLessonSchema = z.object({
   id: z.string().uuid(),
   startsAt: z.string().datetime({ offset: true }),

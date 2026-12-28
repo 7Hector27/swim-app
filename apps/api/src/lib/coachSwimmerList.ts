@@ -148,8 +148,11 @@ export async function fetchNextLessonsForSwimmers(
   return out;
 }
 
-// Per-swimmer most recent lesson that has already started and wasn't
-// cancelled or marked a no-show. One SQL round-trip via DISTINCT ON.
+// Per-swimmer most recent lesson that actually happened: starts_at in
+// the past AND status IN ('approved', 'completed'). Pending, declined,
+// expired, canceled, and no_show are all excluded — they represent
+// slots that were on the calendar but never a real coach-swimmer
+// interaction.
 //
 // Why `no_show` is excluded here while the dashboard's `/coach/stats`
 // counts it: "last lesson" is the last actual coach-swimmer interaction,
@@ -179,7 +182,7 @@ export async function fetchLastLessonsForSwimmers(
       sql`, `,
     )})
       AND ${lessons.startsAt} <= ${now.toISOString()}::timestamptz
-      AND ${lessons.status} NOT IN ('canceled', 'no_show')
+      AND ${lessons.status} IN ('approved', 'completed')
     ORDER BY ${lessonSwimmers.swimmerId}, ${lessons.startsAt} DESC
   `);
   for (const row of rows) {

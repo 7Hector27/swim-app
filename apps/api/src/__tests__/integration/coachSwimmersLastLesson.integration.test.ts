@@ -199,6 +199,46 @@ describe("GET /coach/swimmers — lastLesson", () => {
     expect(row.lastLesson?.id).toBe(earlierId);
   });
 
+  it("ignores a declined lesson even when it's the most recent", async () => {
+    const swimmerId = await seedSwimmer("Declined");
+    const earlierStart = new Date(PINNED_NOW.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const earlierId = await seedLesson({
+      startsAt: earlierStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+    // A more recent declined lesson — the slot was proposed but never
+    // confirmed, so it should NOT reset the last-seen clock.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() - 1 * 24 * 60 * 60 * 1000),
+      status: "declined",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.lastLesson?.id).toBe(earlierId);
+  });
+
+  it("ignores an expired lesson even when it's the most recent", async () => {
+    const swimmerId = await seedSwimmer("Expired");
+    const earlierStart = new Date(PINNED_NOW.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const earlierId = await seedLesson({
+      startsAt: earlierStart,
+      status: "approved",
+      swimmerIds: [swimmerId],
+    });
+    // A more recent expired lesson — request timed out without a
+    // response, so it never became a real coach-swimmer interaction.
+    await seedLesson({
+      startsAt: new Date(PINNED_NOW.getTime() - 1 * 24 * 60 * 60 * 1000),
+      status: "expired",
+      swimmerIds: [swimmerId],
+    });
+
+    const row = find(await fetchSwimmers(), swimmerId);
+    expect(row.lastLesson?.id).toBe(earlierId);
+  });
+
   it("counts a shared lesson for every swimmer on it", async () => {
     const siblingA = await seedSwimmer("SiblingA");
     const siblingB = await seedSwimmer("SiblingB");
