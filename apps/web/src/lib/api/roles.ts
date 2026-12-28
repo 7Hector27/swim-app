@@ -41,4 +41,5 @@ export const COACH_ONLY_FETCHERS: readonly string[] = [
   "fetchSkillCategories",
   "fetchScreens",
   "fetchSwimmerSkills",
+  "fetchCoachEvaluationsToFinish",
 ];

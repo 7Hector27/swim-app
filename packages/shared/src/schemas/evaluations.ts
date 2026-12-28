@@ -212,6 +212,11 @@ export const CreateSessionBodySchema = z.object({
   coachingPriority: z.string().min(1).nullable(),
   breathingPattern: BreathingPatternSchema.nullable(),
   ratings: z.array(RatingInputSchema).min(1),
+  // Optional link to the lesson this evaluation was captured during.
+  // The server validates the lesson exists, isn't canceled/declined,
+  // includes this swimmer, and has already started — otherwise 400.
+  // Null / omitted → a lesson-free evaluation (practice, meet, ad-hoc).
+  lessonId: z.string().uuid().optional(),
 });
 export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>;
 
@@ -436,6 +441,11 @@ export const SaveDraftBodySchema = z.object({
   coachingPriority: z.string().nullable(),
   breathingPattern: BreathingPatternSchema.nullable(),
   payload: z.record(z.string(), DraftSkillPayloadSchema),
+  // Mirrors CreateSessionBody.lessonId: the draft persists the link
+  // so the coach can save-and-come-back mid-eval without losing it.
+  // Validation on finalize (POST sessions) is the authoritative check;
+  // drafts accept any UUID and the server simply records it.
+  lessonId: z.string().uuid().nullable().optional(),
 });
 export type SaveDraftBody = z.infer<typeof SaveDraftBodySchema>;
 
@@ -448,6 +458,7 @@ export const EvaluationDraftSchema = z.object({
   coachingPriority: z.string().nullable(),
   breathingPattern: BreathingPatternSchema.nullable(),
   payload: z.record(z.string(), DraftSkillPayloadSchema),
+  lessonId: z.string().uuid().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -457,6 +468,35 @@ export const DraftsListResponseSchema = z.object({
   drafts: z.array(EvaluationDraftSchema),
 });
 export type DraftsListResponse = z.infer<typeof DraftsListResponseSchema>;
+
+// ── Coach "Evaluations to finish" dashboard list ───────────────────────────
+//
+// One entry per (lesson, swimmer) where the lesson happened recently (last
+// 14 LA days), isn't canceled / declined / a no-show, has no evaluation
+// session linked for that swimmer, and hasn't been explicitly skipped.
+// Powers the Waiting-on-you card's Evaluations section. Oldest-first.
+
+export const EvaluationToFinishSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerId: z.string().uuid(),
+  swimmerFirstName: z.string(),
+  swimmerLastName: z.string(),
+  startsAt: z.string().datetime({ offset: true }),
+  durationMinutes: z.number().int(),
+  poolName: z.string().nullable(),
+});
+export type EvaluationToFinish = z.infer<typeof EvaluationToFinishSchema>;
+
+export const EvaluationsToFinishResponseSchema = z.object({
+  items: z.array(EvaluationToFinishSchema),
+});
+export type EvaluationsToFinishResponse = z.infer<typeof EvaluationsToFinishResponseSchema>;
+
+export const SkipEvalParamsSchema = z.object({
+  lessonId: z.string().uuid(),
+  swimmerId: z.string().uuid(),
+});
+export type SkipEvalParams = z.infer<typeof SkipEvalParamsSchema>;
 
 // ── Golf score trends schemas ──────────────────────────────────────────────
 

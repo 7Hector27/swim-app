@@ -5,6 +5,8 @@ import { db } from "../db/client";
 import {
   evaluationDrafts,
   evaluationSessions,
+  lessons,
+  lessonSwimmers,
   ratingFaultTags,
   skillRatings,
   skills,
@@ -52,6 +54,7 @@ function serializeDraft(row: {
   context: "drill" | "practice" | "race" | null;
   coachingPriority: string | null;
   breathingPattern: string | null;
+  lessonId: string | null;
   payload: unknown;
   createdAt: Date;
   updatedAt: Date;
@@ -64,6 +67,7 @@ function serializeDraft(row: {
     context: row.context,
     coachingPriority: row.coachingPriority,
     breathingPattern: row.breathingPattern,
+    lessonId: row.lessonId,
     payload: row.payload ?? {},
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -93,6 +97,11 @@ coachDraftsRouter.put(
       return;
     }
 
+    // body.lessonId is "set this link" when a string, "clear it" when
+    // null, and "leave it as-is" when undefined. The server never
+    // validates the lesson here — invalid links are stripped by the
+    // client and only enforced on finalize/POST sessions.
+    const lessonIdForUpsert = body.lessonId ?? null;
     const rows = await db
       .insert(evaluationDrafts)
       .values({
@@ -103,6 +112,7 @@ coachDraftsRouter.put(
         ...(body.context !== null && { context: body.context }),
         ...(body.coachingPriority !== null && { coachingPriority: body.coachingPriority }),
         ...(body.breathingPattern !== null && { breathingPattern: body.breathingPattern }),
+        ...(lessonIdForUpsert !== null && { lessonId: lessonIdForUpsert }),
         payload: body.payload,
       })
       .onConflictDoUpdate({
@@ -112,6 +122,7 @@ coachDraftsRouter.put(
           context: body.context,
           coachingPriority: body.coachingPriority,
           breathingPattern: body.breathingPattern,
+          lessonId: lessonIdForUpsert,
           payload: body.payload,
           updatedAt: new Date(),
         },
@@ -125,6 +136,7 @@ coachDraftsRouter.put(
         context: evaluationDrafts.context,
         coachingPriority: evaluationDrafts.coachingPriority,
         breathingPattern: evaluationDrafts.breathingPattern,
+        lessonId: evaluationDrafts.lessonId,
         payload: evaluationDrafts.payload,
         createdAt: evaluationDrafts.createdAt,
         updatedAt: evaluationDrafts.updatedAt,
@@ -160,6 +172,7 @@ coachDraftsRouter.get(
         context: evaluationDrafts.context,
         coachingPriority: evaluationDrafts.coachingPriority,
         breathingPattern: evaluationDrafts.breathingPattern,
+        lessonId: evaluationDrafts.lessonId,
         payload: evaluationDrafts.payload,
         createdAt: evaluationDrafts.createdAt,
         updatedAt: evaluationDrafts.updatedAt,
@@ -198,6 +211,7 @@ draftsRouter.get(
         context: evaluationDrafts.context,
         coachingPriority: evaluationDrafts.coachingPriority,
         breathingPattern: evaluationDrafts.breathingPattern,
+        lessonId: evaluationDrafts.lessonId,
         payload: evaluationDrafts.payload,
         createdAt: evaluationDrafts.createdAt,
         updatedAt: evaluationDrafts.updatedAt,
@@ -267,6 +281,7 @@ draftsRouter.post(
         context: evaluationDrafts.context,
         coachingPriority: evaluationDrafts.coachingPriority,
         breathingPattern: evaluationDrafts.breathingPattern,
+        lessonId: evaluationDrafts.lessonId,
         payload: evaluationDrafts.payload,
       })
       .from(evaluationDrafts)
@@ -473,6 +488,46 @@ draftsRouter.post(
 
     const ratedAt = new Date();
 
+    // Finalize carries the draft's lesson link (if any) through to the
+    // session. Same validation rules as POST /sessions apply — we
+    // re-check here because the lesson state can change between save
+    // and finalize (canceled, swimmer removed from lesson, etc.). An
+    // invalid lesson at finalize time silently drops the link rather
+    // than blocking the session — the coach has already done the work.
+    let finalLessonId: string | null = null;
+    if (draft.lessonId !== null) {
+      const lessonRow = await db
+        .select({
+          id: lessons.id,
+          status: lessons.status,
+          startsAt: lessons.startsAt,
+        })
+        .from(lessons)
+        .where(eq(lessons.id, draft.lessonId))
+        .limit(1);
+      const lesson = lessonRow[0];
+      if (
+        lesson &&
+        lesson.status !== "canceled" &&
+        lesson.status !== "declined" &&
+        lesson.startsAt.getTime() <= Date.now()
+      ) {
+        const joinRow = await db
+          .select({ lessonId: lessonSwimmers.lessonId })
+          .from(lessonSwimmers)
+          .where(
+            and(
+              eq(lessonSwimmers.lessonId, draft.lessonId),
+              eq(lessonSwimmers.swimmerId, draft.swimmerId),
+            ),
+          )
+          .limit(1);
+        if (joinRow.length > 0) {
+          finalLessonId = draft.lessonId;
+        }
+      }
+    }
+
     const result = await db.transaction(async (tx) => {
       const sessionRows = await tx
         .insert(evaluationSessions)
@@ -484,6 +539,7 @@ draftsRouter.post(
           sessionDate: draft.sessionDate!,
           context: draft.context!,
           coachingPriority: draft.coachingPriority!,
+          ...(finalLessonId !== null && { lessonId: finalLessonId }),
         })
         .returning({ id: evaluationSessions.id });
 

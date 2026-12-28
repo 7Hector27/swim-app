@@ -88,6 +88,7 @@ const storedDraft = {
   context: "practice" as const,
   coachingPriority: "Work on kick",
   breathingPattern: null,
+  lessonId: null,
   payload: {},
   createdAt: now,
   updatedAt: now,
