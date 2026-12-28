@@ -1480,8 +1480,7 @@ describe("EvaluateContent — deep link ?skill=<slug>", () => {
     });
   });
 
-  it("does not touch an in-progress draft when the deep-linked skill belongs to a different screen", async () => {
-    // Draft is in progress on freestyle. Click a backstroke-only skill link.
+  it("shows a choice when the deep-linked skill belongs to a different screen; Continue keeps the draft", async () => {
     localStorage.setItem(metaKey(SWIMMER_ID), JSON.stringify({
       screenSlug: SCREEN_A_SLUG,
       sessionDate: "2026-10-14",
@@ -1494,12 +1493,46 @@ describe("EvaluateContent — deep link ?skill=<slug>", () => {
 
     render(<EvaluateContent swimmer={SWIMMER_DETAIL} screens={TEST_SCREENS} prevGrades={{}} />);
 
+    const continueButton = await screen.findByRole("button", { name: /continue freestyle/i });
+    expect(continueButton).toBeInTheDocument();
+    fireEvent.click(continueButton);
+
     // Priority stays — draft wasn't blown away.
     await waitFor(() => {
       expect(screen.getByPlaceholderText(/main focus/i)).toHaveValue("Keep this");
     });
-    // Screen stayed on freestyle.
     const select = screen.getByRole("combobox") as HTMLSelectElement;
     expect(select.value).toBe(SCREEN_A_SLUG);
+  });
+
+  it("switches screens and discards the stored draft when the coach chooses Start on the conflict modal", async () => {
+    localStorage.setItem(metaKey(SWIMMER_ID), JSON.stringify({
+      screenSlug: SCREEN_A_SLUG,
+      sessionDate: "2026-10-14",
+      context: "practice",
+      coachingPriority: "Keep this",
+      breathingPattern: "every_3",
+    }));
+    localStorage.setItem(skillsKey(SWIMMER_ID, SCREEN_A_SLUG), JSON.stringify({ skills: {} }));
+    setSearch("?skill=back-kick");
+
+    render(<EvaluateContent swimmer={SWIMMER_DETAIL} screens={TEST_SCREENS} prevGrades={{}} />);
+
+    const startButton = await screen.findByRole("button", { name: /start backstroke/i });
+    fireEvent.click(startButton);
+
+    await waitFor(() => {
+      const select = screen.getByRole("combobox") as HTMLSelectElement;
+      expect(select.value).toBe(SCREEN_B_SLUG);
+    });
+    // Discarded the stored freestyle draft (the save-draft effect may have
+    // written a fresh backstroke meta row by now; only the old-screen
+    // skills key is a reliable "stored draft was discarded" signal).
+    expect(localStorage.getItem(skillsKey(SWIMMER_ID, SCREEN_A_SLUG))).toBeNull();
+    // Coaching priority from the discarded draft should be gone.
+    expect(screen.getByPlaceholderText(/main focus/i)).toHaveValue("");
+    await waitFor(() => {
+      expect(scrollSpy).toHaveBeenCalled();
+    });
   });
 });

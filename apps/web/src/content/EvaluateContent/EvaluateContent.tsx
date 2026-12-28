@@ -240,9 +240,15 @@ export default function EvaluateContent({
   }, [swimmer.id, metaKey, skillsKey, resumeDraft, isEditMode]);
 
   // Deep link: ?skill=<slug> on arrival from the progress page's "What to work
-  // on next" list. Scrolls to the matching skill and opens its section tab.
-  // Picks a screen when none is set yet; never clobbers an in-progress draft
-  // on a different screen (silent fallback — the coach can switch manually).
+  // on next" list. Scrolls to the target skill, opens its section tab, and
+  // flashes a visible ring (+ keyboard focus) so the coach can spot the row
+  // after the smooth scroll settles.
+  //
+  // When the restored draft is on a different screen than the target skill,
+  // the earlier silent-fallback path would honor the draft and drop the deep
+  // link on the floor. Now that case surfaces a choice modal so the coach can
+  // pick: continue the in-progress evaluation, or discard it and jump to the
+  // target screen.
   //
   // Declared BEFORE the save-to-localStorage effect so it reads the pristine
   // stored value before `save` overwrites it with the initial empty draft on
@@ -253,8 +259,49 @@ export default function EvaluateContent({
       ? new URLSearchParams(window.location.search).get("skill")
       : null,
   );
+  const pendingHighlightSlugRef = useRef<string | null>(null);
+  const [deepLinkConflict, setDeepLinkConflict] = useState<{
+    slug: string;
+    targetScreenSlug: string;
+    targetScreenName: string;
+    targetSkillName: string;
+    storedScreenName: string;
+  } | null>(null);
+
+  function highlightSkill(skillId: string): void {
+    requestAnimationFrame(() => {
+      const element = document.getElementById(`skill-${skillId}`);
+      if (!element) return;
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.classList.add(evaluateStyles.deepLinkHighlight!);
+      if (!element.hasAttribute("tabindex")) {
+        element.setAttribute("tabindex", "-1");
+      }
+      try {
+        (element as HTMLElement).focus({ preventScroll: true });
+      } catch {
+        // ignore
+      }
+      window.setTimeout(() => {
+        element.classList.remove(evaluateStyles.deepLinkHighlight!);
+      }, 2000);
+    });
+  }
+
+  function focusDeepLinkOnCurrentScreen(slug: string, screen: ScreensResponse[number]): void {
+    const screenSlug = asScreenSlug(screen.screenSlug);
+    const sections = screenSlug !== null ? SCREEN_SECTIONS[screenSlug] : [];
+    const sectionMatch = sections.find((section) => section.slugs.includes(slug));
+    if (sectionMatch) {
+      setOpenSections((prev) => ({ ...prev, [sectionMatch.name]: true }));
+    }
+    const match = screen.skills.find((skill) => skill.slug === slug);
+    if (match) highlightSkill(match.id);
+  }
+
   useEffect(() => {
     if (deepLinkConsumedRef.current) return;
+    if (deepLinkConflict !== null) return;
     const slug = deepLinkSlugRef.current;
     if (slug === null) {
       deepLinkConsumedRef.current = true;
@@ -263,70 +310,128 @@ export default function EvaluateContent({
     const currentScreen = screens.find((screen) => screen.screenSlug === draft.screenSlug);
     const currentSkill = currentScreen?.skills.find((skill) => skill.slug === slug) ?? null;
     if (currentSkill !== null && currentScreen !== undefined) {
-      const screenSlug = asScreenSlug(currentScreen.screenSlug);
-      const sections = screenSlug !== null ? SCREEN_SECTIONS[screenSlug] : [];
-      const sectionMatch = sections.find((section) => section.slugs.includes(slug));
-      if (sectionMatch) {
-        setOpenSections((prev) => ({ ...prev, [sectionMatch.name]: true }));
-      }
-      const skillId = currentSkill.id;
-      requestAnimationFrame(() => {
-        document
-          .getElementById(`skill-${skillId}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
+      focusDeepLinkOnCurrentScreen(slug, currentScreen);
       deepLinkConsumedRef.current = true;
       deepLinkSlugRef.current = null;
       return;
     }
-    if (draft.screenSlug === "") {
-      // The restore effect fires on the same commit as this one and updates
-      // draft asynchronously, so draft.screenSlug can still read "" even
-      // when a stored draft exists. Peek at localStorage directly.
-      //
-      //   - stored screen already contains the target: wait (don't mark
-      //     consumed). When restore flushes, the effect re-runs with
-      //     currentScreen set and the top branch does the scroll.
-      //   - stored screen is set to something else: honor the in-progress
-      //     draft, don't switch screens, don't scroll.
-      //   - nothing stored: pick the first screen containing the target.
-      let storedScreenSlug: string | null = null;
-      try {
-        const metaRaw = localStorage.getItem(metaKey);
-        if (metaRaw) {
-          const meta = JSON.parse(metaRaw) as { screenSlug?: string };
-          storedScreenSlug = typeof meta.screenSlug === "string" ? meta.screenSlug : null;
-        }
-      } catch {
-        // ignore
-      }
-      if (storedScreenSlug && storedScreenSlug !== "") {
-        const storedScreen = screens.find((screen) => screen.screenSlug === storedScreenSlug);
-        const storedHasSlug = storedScreen?.skills.some((skill) => skill.slug === slug) ?? false;
-        if (storedHasSlug) {
-          // Wait for restore to flush; the effect re-runs with the new
-          // draft.screenSlug and the top branch takes over.
-          return;
-        }
-        deepLinkConsumedRef.current = true;
-        deepLinkSlugRef.current = null;
-        return;
-      }
-      const matching = screens.find((screen) =>
-        screen.skills.some((skill) => skill.slug === slug),
-      );
-      if (matching) {
-        handleScreenChange(matching.screenSlug);
-      } else {
-        deepLinkConsumedRef.current = true;
-        deepLinkSlugRef.current = null;
-      }
+
+    const targetScreen = screens.find((screen) =>
+      screen.skills.some((skill) => skill.slug === slug),
+    );
+    if (targetScreen === undefined) {
+      // Slug isn't in the catalog — nothing to jump to.
+      deepLinkConsumedRef.current = true;
+      deepLinkSlugRef.current = null;
       return;
     }
+    const targetSkill = targetScreen.skills.find((skill) => skill.slug === slug)!;
+
+    // Current draft is on another screen — surface the choice modal rather
+    // than silently honoring the in-progress draft.
+    if (currentScreen !== undefined && draft.screenSlug !== "") {
+      setDeepLinkConflict({
+        slug,
+        targetScreenSlug: targetScreen.screenSlug,
+        targetScreenName: targetScreen.name,
+        targetSkillName: targetSkill.name,
+        storedScreenName: currentScreen.name,
+      });
+      return;
+    }
+
+    // Draft.screenSlug is "" at this point. Peek at localStorage directly
+    // — the restore effect fires on the same commit and may not have
+    // updated draft yet.
+    let storedScreenSlug: string | null = null;
+    try {
+      const metaRaw = localStorage.getItem(metaKey);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw) as { screenSlug?: string };
+        storedScreenSlug = typeof meta.screenSlug === "string" ? meta.screenSlug : null;
+      }
+    } catch {
+      // ignore
+    }
+    if (storedScreenSlug && storedScreenSlug !== "") {
+      const storedScreen = screens.find((screen) => screen.screenSlug === storedScreenSlug);
+      const storedHasSlug = storedScreen?.skills.some((skill) => skill.slug === slug) ?? false;
+      if (storedHasSlug) {
+        // Wait for restore to flush; the effect re-runs with the new
+        // draft.screenSlug and the top branch takes over.
+        return;
+      }
+      if (storedScreen !== undefined) {
+        setDeepLinkConflict({
+          slug,
+          targetScreenSlug: targetScreen.screenSlug,
+          targetScreenName: targetScreen.name,
+          targetSkillName: targetSkill.name,
+          storedScreenName: storedScreen.name,
+        });
+        return;
+      }
+    }
+
+    // No stored draft to conflict with — switch to the target screen and
+    // let the next effect pass handle the scroll + highlight.
+    pendingHighlightSlugRef.current = slug;
+    handleScreenChange(targetScreen.screenSlug);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screens, draft.screenSlug, deepLinkConflict]);
+
+  // After a handleScreenChange triggered by the deep link, the target
+  // screen's skill list is available on the next render. Pick up the
+  // pending slug and run the scroll + highlight.
+  useEffect(() => {
+    const pendingSlug = pendingHighlightSlugRef.current;
+    if (pendingSlug === null) return;
+    const currentScreen = screens.find((screen) => screen.screenSlug === draft.screenSlug);
+    const match = currentScreen?.skills.find((skill) => skill.slug === pendingSlug);
+    if (match && currentScreen !== undefined) {
+      focusDeepLinkOnCurrentScreen(pendingSlug, currentScreen);
+      pendingHighlightSlugRef.current = null;
+      deepLinkConsumedRef.current = true;
+      deepLinkSlugRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.screenSlug, screens]);
+
+  function handleDeepLinkContinue(): void {
     deepLinkConsumedRef.current = true;
     deepLinkSlugRef.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screens, draft.screenSlug]);
+    setDeepLinkConflict(null);
+  }
+
+  async function handleDeepLinkSwitch(): Promise<void> {
+    if (!deepLinkConflict) return;
+    const { slug, targetScreenSlug } = deepLinkConflict;
+    // Discard the other screen's draft so the switch is a clean start
+    // on the target. Clear localStorage first; drop the resumed server
+    // draft too so a reload doesn't resurrect it.
+    try {
+      const metaRaw = localStorage.getItem(metaKey);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw) as { screenSlug?: string };
+        const storedSlug = typeof meta.screenSlug === "string" ? meta.screenSlug : null;
+        if (storedSlug) localStorage.removeItem(skillsKey(storedSlug));
+      }
+      localStorage.removeItem(metaKey);
+    } catch {
+      // ignore
+    }
+    if (serverDraftId !== null) {
+      await deleteDraft(serverDraftId);
+      setServerDraftId(null);
+    }
+    pendingHighlightSlugRef.current = slug;
+    setDeepLinkConflict(null);
+    // Reset the whole draft to its initial shape before switching so
+    // coaching priority / breathing pattern from the abandoned screen
+    // don't bleed into the new one.
+    setDraft({ ...initialSessionDraft(), screenSlug: targetScreenSlug });
+    setOpenSections({});
+  }
 
   // Persist draft to localStorage on every change. Suppressed in edit mode
   // — ADR 032 says edit mode never writes draft state locally.
@@ -1098,6 +1203,35 @@ export default function EvaluateContent({
               data-testid="evaluate-stale-banner"
             >
               This evaluation was edited elsewhere. Review and save again.
+            </div>
+          )}
+
+          {deepLinkConflict !== null && (
+            <div
+              role="alertdialog"
+              aria-labelledby="deep-link-conflict-title"
+              className="flex flex-col gap-3 p-3 rounded border border-border text-sm text-text"
+              data-testid="evaluate-deep-link-conflict"
+            >
+              <p id="deep-link-conflict-title">
+                You have an unsaved {deepLinkConflict.storedScreenName} evaluation. Continue it, or start {deepLinkConflict.targetScreenName} at {deepLinkConflict.targetSkillName}?
+              </p>
+              <div className="flex gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleDeepLinkContinue}
+                  className="font-semibold underline text-link min-h-[44px] px-1"
+                >
+                  Continue {deepLinkConflict.storedScreenName}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleDeepLinkSwitch(); }}
+                  className="underline text-text-secondary min-h-[44px] px-1"
+                >
+                  Start {deepLinkConflict.targetScreenName}
+                </button>
+              </div>
             </div>
           )}
 
