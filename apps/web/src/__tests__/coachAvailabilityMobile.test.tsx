@@ -21,7 +21,6 @@ vi.mock("@/lib/api/coachAvailability", () => ({
   createSeason: vi.fn(),
   patchSeason: vi.fn(),
   deleteSeason: vi.fn(),
-  copyNextYear: vi.fn(),
   createOverride: vi.fn(),
   patchOverride: vi.fn(),
   deleteOverride: vi.fn(),

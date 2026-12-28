@@ -28,7 +28,6 @@ const mockCreateSeason = vi.fn();
 const mockPatchSeason = vi.fn();
 const mockDeleteSeason = vi.fn();
 const mockFetchSeasonDeleteImpact = vi.fn();
-const mockCopyNextYear = vi.fn();
 const mockCreateOverride = vi.fn();
 const mockPatchOverride = vi.fn();
 const mockDeleteOverride = vi.fn();
@@ -42,7 +41,6 @@ vi.mock("@/content/CoachAvailabilityContent/actions", () => ({
   deleteSeasonAction: (...args: unknown[]) => mockDeleteSeason(...args),
   fetchSeasonDeleteImpactAction: (...args: unknown[]) =>
     mockFetchSeasonDeleteImpact(...args),
-  copyNextYearAction: (...args: unknown[]) => mockCopyNextYear(...args),
   createOverrideAction: (...args: unknown[]) => mockCreateOverride(...args),
   patchOverrideAction: (...args: unknown[]) => mockPatchOverride(...args),
   deleteOverrideAction: (...args: unknown[]) => mockDeleteOverride(...args),

@@ -31,6 +31,14 @@ interface Row {
   computedAt: string | null;
 }
 
+interface Group {
+  fromId: string;
+  fromName: string;
+  rows: Row[];
+  manualCount: number;
+  lastComputedAt: string | null;
+}
+
 type ToastKind = "info" | "warning";
 interface Toast {
   message: string;
@@ -64,6 +72,11 @@ export default function DriveTimesSection({
   const [recalcPending, setRecalcPending] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [override, setOverride] = useState<OverrideState | null>(null);
+  // Which "From <pool>" groups are expanded. Collapsed by default. Keyed
+  // by pool id so the state survives roster changes for unaffected pools.
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
+    () => new Set<string>(),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -101,8 +114,6 @@ export default function DriveTimesSection({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Prefer the roster fetch (shared + home); fall back to the parent's
-  // shared-only list while the fetch is in flight or if it failed.
   const activePools = useMemo(() => {
     const source = rosterPools ?? pools;
     return source.filter(
@@ -118,14 +129,17 @@ export default function DriveTimesSection({
     return map;
   }, [driveTimes]);
 
-  const rows: Row[] = useMemo(() => {
-    const out: Row[] = [];
+  const groups: Group[] = useMemo(() => {
+    const out: Group[] = [];
     for (const fromPool of activePools) {
+      const rows: Row[] = [];
+      let manualCount = 0;
+      let newestComputedAt: string | null = null;
       for (const toPool of activePools) {
         if (fromPool.id === toPool.id) continue;
         const stored = driveTimesByPair.get(keyFor(fromPool.id, toPool.id));
         if (stored) {
-          out.push({
+          rows.push({
             fromId: fromPool.id,
             toId: toPool.id,
             fromName: fromPool.name,
@@ -134,8 +148,16 @@ export default function DriveTimesSection({
             source: stored.source,
             computedAt: stored.computedAt,
           });
+          if (stored.source === "manual") manualCount += 1;
+          if (
+            stored.source === "google" &&
+            stored.computedAt !== null &&
+            (newestComputedAt === null || stored.computedAt > newestComputedAt)
+          ) {
+            newestComputedAt = stored.computedAt;
+          }
         } else {
-          out.push({
+          rows.push({
             fromId: fromPool.id,
             toId: toPool.id,
             fromName: fromPool.name,
@@ -146,18 +168,46 @@ export default function DriveTimesSection({
           });
         }
       }
+      rows.sort((a, b) => a.toName.localeCompare(b.toName));
+      out.push({
+        fromId: fromPool.id,
+        fromName: fromPool.name,
+        rows,
+        manualCount,
+        lastComputedAt: newestComputedAt,
+      });
     }
-    out.sort((a, b) => {
-      if (a.fromName !== b.fromName) return a.fromName.localeCompare(b.fromName);
-      return a.toName.localeCompare(b.toName);
-    });
+    out.sort((a, b) => a.fromName.localeCompare(b.fromName));
     return out;
   }, [activePools, driveTimesByPair]);
+
+  const legendDate = useMemo(() => {
+    let newest: string | null = null;
+    for (const row of driveTimes) {
+      if (
+        row.source === "google" &&
+        row.computedAt !== null &&
+        (newest === null || row.computedAt > newest)
+      ) {
+        newest = row.computedAt;
+      }
+    }
+    return newest === null ? null : formatComputedAt(newest);
+  }, [driveTimes]);
 
   const failedPools = useMemo(
     () => activePools.filter((pool) => pool.driveTimeFailedAt !== null),
     [activePools],
   );
+
+  function toggleGroup(fromId: string) {
+    setExpandedGroups((previous) => {
+      const next = new Set(previous);
+      if (next.has(fromId)) next.delete(fromId);
+      else next.add(fromId);
+      return next;
+    });
+  }
 
   async function handleRecalculate() {
     setRecalcPending(true);
@@ -165,9 +215,6 @@ export default function DriveTimesSection({
     try {
       const result = await recalculateDriveTimesAction();
       if (!result.ok) {
-        // Surface Google's actual error (status + message) when the
-        // backend passed it through so the coach has something
-        // actionable instead of a generic failure.
         const detail = result.detail ?? "";
         const trimmed = detail.length > 240 ? `${detail.slice(0, 240)}…` : detail;
         setToast({
@@ -193,9 +240,6 @@ export default function DriveTimesSection({
   }
 
   async function resetToGoogle(row: Row) {
-    // Per-row shortcut for "clear this manual override so the next
-    // recalculate fills it from Google". No prompt — the Override
-    // dialog's "Clear override" button is the long-form path.
     const result = await deleteManualDriveTimeAction(row.fromId, row.toId);
     if (!result.ok) {
       setToast({
@@ -204,14 +248,15 @@ export default function DriveTimesSection({
       });
       return;
     }
-    setDriveTimes((prev) =>
-      prev.filter(
+    setDriveTimes((previous) =>
+      previous.filter(
         (stored) =>
           !(stored.fromLocationId === row.fromId && stored.toLocationId === row.toId),
       ),
     );
     setToast({
-      message: "Override cleared. Click Recalculate drive times to pull from Google.",
+      message:
+        "Override cleared. Recalculate drive times to pull the latest from Google.",
       kind: "info",
     });
   }
@@ -264,8 +309,8 @@ export default function DriveTimesSection({
       });
       return;
     }
-    setDriveTimes((prev) => {
-      const next = prev.filter(
+    setDriveTimes((previous) => {
+      const next = previous.filter(
         (row) =>
           !(row.fromLocationId === override.fromId && row.toLocationId === override.toId),
       );
@@ -288,8 +333,8 @@ export default function DriveTimesSection({
       });
       return;
     }
-    setDriveTimes((prev) =>
-      prev.filter(
+    setDriveTimes((previous) =>
+      previous.filter(
         (row) =>
           !(row.fromLocationId === override.fromId && row.toLocationId === override.toId),
       ),
@@ -301,42 +346,52 @@ export default function DriveTimesSection({
   return (
     <section
       aria-labelledby="drive-times-heading"
-      className="rounded-card border border-border bg-background p-5 flex flex-col gap-4"
+      className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
     >
-      <header className="flex flex-col gap-2 tablet:flex-row tablet:items-start tablet:justify-between">
-        <div className="flex flex-col gap-1">
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
+        <div className="flex flex-col gap-1 min-w-0">
           <h2
             id="drive-times-heading"
-            className="text-base font-heading font-semibold text-heading"
+            className="text-xl font-heading font-semibold text-heading"
             style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
           >
             Drive times
           </h2>
           <p className="text-xs text-text-secondary">
-            Google drive times between every pair of active pools. Manual
-            overrides win over Google. Pairs with no row fall back to{" "}
-            {DEFAULT_MINUTES} minutes.
+            Minutes between pools, from Google. Change any you know are off.
           </p>
         </div>
         <button
           type="button"
           onClick={handleRecalculate}
           disabled={recalcPending || activePools.length < 2}
-          className="inline-flex items-center justify-center h-11 px-5 rounded-button border-2 border-button-outline text-button-outline font-bold text-sm transition-opacity duration-150 hover:opacity-80 active:scale-[0.98] disabled:opacity-40 disabled:cursor-default self-start"
+          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 disabled:opacity-40 disabled:cursor-default"
         >
-          {recalcPending ? "Recalculating…" : "Recalculate drive times"}
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+            <path d="M20 5v6h-6" />
+          </svg>
+          {recalcPending ? "Recalculating…" : "Recalculate"}
         </button>
-      </header>
-
-      <div className="border-t border-border" />
+      </div>
 
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`rounded-card border px-4 py-3 text-sm ${
+          className={`rounded-card border px-4 py-3 text-sm mt-3 ${
             toast.kind === "warning"
-              ? "border-danger text-danger bg-background"
+              ? "border-danger text-danger bg-surface-raised"
               : "border-border text-text bg-surface-soft"
           }`}
         >
@@ -345,7 +400,7 @@ export default function DriveTimesSection({
       )}
 
       {failedPools.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 mt-3">
           <p className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
             Drive times unavailable
           </p>
@@ -367,126 +422,138 @@ export default function DriveTimesSection({
       )}
 
       {loading ? (
-        <p className="text-sm text-text-secondary">Loading drive times…</p>
+        <p className="text-sm text-text-secondary mt-3">Loading drive times…</p>
       ) : loadError !== null ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger mt-3">
           {loadError}
         </p>
       ) : activePools.length < 2 ? (
-        <p className="text-sm text-text-secondary">
+        <p className="text-sm text-text-secondary mt-3">
           Add at least two pools to see drive times.
         </p>
       ) : (
-        <>
-          {/* Desktop: table */}
-          <div className="hidden tablet:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">
-                  <th className="py-2 pr-3">From</th>
-                  <th className="py-2 pr-3">To</th>
-                  <th className="py-2 pr-3 text-right">Minutes</th>
-                  <th className="py-2 pr-3">Source</th>
-                  <th className="py-2 pr-3">Computed</th>
-                  <th className="py-2 pr-0 text-right"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={`${row.fromId}-${row.toId}`}
-                    className="border-b border-border last:border-0"
-                  >
-                    <td className="py-2 pr-3 text-text">{row.fromName}</td>
-                    <td className="py-2 pr-3 text-text">{row.toName}</td>
-                    <td className="py-2 pr-3 text-right text-text tabular-nums">
-                      {row.minutes}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <SourceBadge source={row.source} />
-                    </td>
-                    <td className="py-2 pr-3 text-text-secondary text-xs">
-                      {formatComputedAt(row.computedAt)}
-                    </td>
-                    <td className="py-2 pr-0 text-right">
-                      <div className="flex items-center gap-3 justify-end">
-                        <button
-                          type="button"
-                          onClick={() => openOverride(row)}
-                          className="text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150"
-                        >
-                          {row.source === "manual" ? "Edit" : "Override"}
-                        </button>
-                        {row.source === "manual" && (
-                          <button
-                            type="button"
-                            onClick={() => resetToGoogle(row)}
-                            className="text-xs font-semibold text-text-secondary hover:text-text transition-colors duration-150"
-                          >
-                            Reset to Google
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Phone: cards */}
-          <ul className="flex flex-col gap-2 tablet:hidden">
-            {rows.map((row) => (
+        <ul className="mt-2" aria-label="Drive times grouped by origin pool">
+          {groups.map((group) => {
+            const isExpanded = expandedGroups.has(group.fromId);
+            return (
               <li
-                key={`${row.fromId}-${row.toId}`}
-                className="rounded-card border border-border bg-surface-soft p-3 flex flex-col gap-2"
+                key={group.fromId}
+                className={`border-t border-border ${isExpanded ? "pb-2.5" : ""}`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-text truncate">
-                      {row.fromName} → {row.toName}
-                    </p>
-                    <p className="text-xs text-text-secondary">
-                      {formatComputedAt(row.computedAt)}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-semibold text-text tabular-nums">
-                      {row.minutes} min
-                    </p>
-                    <SourceBadge source={row.source} />
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => openOverride(row)}
-                    className="text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150"
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.fromId)}
+                  aria-expanded={isExpanded}
+                  aria-controls={`drive-group-${group.fromId}`}
+                  className="w-full py-3 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="text-sm font-extrabold text-heading">
+                    From {group.fromName}
+                    <span className="font-semibold text-xs text-text-secondary ml-2">
+                      {group.rows.length === 1
+                        ? "1 pool"
+                        : `${group.rows.length} pools`}
+                      {group.manualCount > 0
+                        ? ` · ${group.manualCount} set by you`
+                        : ""}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`text-text-secondary inline-flex transition-transform duration-150 ${isExpanded ? "rotate-90" : ""}`}
                   >
-                    {row.source === "manual" ? "Edit override" : "Override"}
-                  </button>
-                  {row.source === "manual" && (
-                    <button
-                      type="button"
-                      onClick={() => resetToGoogle(row)}
-                      className="text-xs font-semibold text-text-secondary hover:text-text transition-colors duration-150"
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     >
-                      Reset to Google
-                    </button>
-                  )}
-                </div>
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </span>
+                </button>
+
+                {isExpanded && (
+                  <ul
+                    id={`drive-group-${group.fromId}`}
+                    className="flex flex-col"
+                  >
+                    {group.rows.map((row) => (
+                      <li
+                        key={row.toId}
+                        className="grid grid-cols-[1fr_auto] gap-x-3 tablet:grid-cols-[1fr_96px_120px_120px] tablet:items-center gap-y-1 py-2 pl-4 border-t border-dashed border-border"
+                      >
+                        <span className="text-sm text-text">
+                          to {row.toName}
+                        </span>
+                        <span className="inline-flex items-center justify-self-end tablet:justify-self-start gap-1.5">
+                          <MinutesBadge
+                            minutes={row.minutes}
+                            isManual={row.source === "manual"}
+                          />
+                          <span className="text-xs text-text-secondary">min</span>
+                        </span>
+                        <span
+                          className={`text-xs tablet:col-start-3 ${
+                            row.source === "manual"
+                              ? "font-bold text-accent"
+                              : "text-text-secondary"
+                          }`}
+                        >
+                          {row.source === "manual" ? "Set by you" : "Google"}
+                        </span>
+                        <div className="tablet:col-start-4 tablet:text-right col-span-2 tablet:col-span-1">
+                          {row.source === "manual" ? (
+                            <button
+                              type="button"
+                              onClick={() => resetToGoogle(row)}
+                              className="text-xs font-bold text-text-secondary hover:text-text transition-colors duration-150"
+                            >
+                              Reset to Google
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openOverride(row)}
+                              className="text-xs font-bold text-accent hover:opacity-80 transition-opacity duration-150"
+                            >
+                              Change
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
-            ))}
-          </ul>
-        </>
+            );
+          })}
+        </ul>
+      )}
+
+      {!loading && activePools.length >= 2 && (
+        <div className="flex flex-wrap gap-4 mt-3 text-xs text-text-secondary">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-4 h-3 rounded bg-surface-soft" />
+            From Google{legendDate ? ` · updated ${legendDate}` : ""}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-4 h-3 rounded border-[1.5px] border-accent bg-surface-raised" />
+            Set by you
+          </span>
+        </div>
       )}
 
       {override && (
         <OverrideDialog
           state={override}
           onInput={(value) =>
-            setOverride((prev) =>
-              prev === null ? prev : { ...prev, input: value, errorMessage: null },
+            setOverride((previous) =>
+              previous === null ? previous : { ...previous, input: value, errorMessage: null },
             )
           }
           onSubmit={submitOverride}
@@ -498,30 +565,39 @@ export default function DriveTimesSection({
   );
 }
 
-function SourceBadge({ source }: { source: "google" | "manual" | "default" }) {
-  const label =
-    source === "google" ? "Google" : source === "manual" ? "Manual" : "Default";
-  const classes =
-    source === "manual"
-      ? "border-accent text-accent"
-      : source === "google"
-        ? "border-border text-text-secondary"
-        : "border-border text-text-secondary opacity-80";
+function MinutesBadge({
+  minutes,
+  isManual,
+}: {
+  minutes: number;
+  isManual: boolean;
+}) {
+  // Accent-outlined when set by you, soft gray otherwise. Tabular-nums
+  // keeps "9" and "13" aligned under each other in the grouped list.
+  if (isManual) {
+    return (
+      <span
+        className="inline-flex items-center justify-center min-w-[44px] h-8 px-2 rounded-lg text-sm font-bold tabular-nums border-[1.5px] border-accent text-accent bg-surface-raised"
+        data-testid="drive-time-minutes-manual"
+      >
+        {minutes}
+      </span>
+    );
+  }
   return (
     <span
-      className={`inline-flex items-center justify-center text-xs font-bold uppercase tracking-wider rounded-full px-2 py-0.5 border ${classes}`}
+      className="inline-flex items-center justify-center min-w-[44px] h-8 px-2 rounded-lg text-sm font-bold tabular-nums text-heading bg-surface-soft"
+      data-testid="drive-time-minutes-google"
     >
-      {label}
+      {minutes}
     </span>
   );
 }
 
-function formatComputedAt(iso: string | null): string {
-  if (iso === null) return "Default";
+function formatComputedAt(iso: string): string {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
-    year: "numeric",
     timeZone: "America/Los_Angeles",
   }).format(new Date(iso));
 }
@@ -549,15 +625,15 @@ function OverrideDialog({
       aria-modal="true"
       aria-labelledby="drive-time-override-title"
     >
-      <div className="w-full max-w-[480px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
+      <div className="w-full max-w-[480px] bg-surface-raised rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
         <h2
           id="drive-time-override-title"
           className="font-heading text-xl text-heading"
         >
-          Override drive time
+          Change drive time
         </h2>
         <p className="text-sm text-text-secondary">
-          {state.fromName} → {state.toName}
+          From {state.fromName} to {state.toName}
         </p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-secondary">
@@ -572,10 +648,10 @@ function OverrideDialog({
             value={state.input}
             onChange={(event) => onInput(event.target.value)}
             disabled={state.submitting}
-            className="h-11 w-28 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
+            className="h-11 w-28 rounded-xl border border-border bg-surface-raised px-3 text-base text-heading focus:outline-none focus:border-text disabled:opacity-60"
           />
           <span className="text-xs text-text-secondary">
-            Whole minutes from 0 to 60. Overrides win over Google.
+            Whole minutes from 0 to 60. What you set wins over Google.
           </span>
         </label>
         {state.errorMessage !== null && (
@@ -608,7 +684,7 @@ function OverrideDialog({
             disabled={state.submitting}
             className="min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold disabled:opacity-60"
           >
-            {state.submitting ? "Saving…" : "Save override"}
+            {state.submitting ? "Saving…" : "Save"}
           </button>
         </div>
       </div>

@@ -49,7 +49,6 @@ vi.mock("@/content/CoachAvailabilityContent/actions", () => ({
     mockDeleteSeason("token", ...args.map((arg) => arg)),
   fetchSeasonDeleteImpactAction: (id: string) =>
     mockFetchSeasonDeleteImpact("token", id),
-  copyNextYearAction: vi.fn(),
   createOverrideAction: vi.fn(),
   patchOverrideAction: vi.fn(),
   deleteOverrideAction: vi.fn(),

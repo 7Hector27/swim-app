@@ -3,7 +3,6 @@ import {
   AvailabilityOverrideSchema,
   AvailabilityPreviewResponseSchema,
   BlockedTimeSchema,
-  CopyNextYearResponseSchema,
   DriveTimeSchema,
   LessonLocationSchema,
   OverrideDeleteResponseSchema,
@@ -24,7 +23,6 @@ import {
   type AvailabilityOverride,
   type AvailabilityPreviewResponse,
   type BlockedTime,
-  type CopyNextYearResponse,
   type CreateLocationBody,
   type CreateOverrideBody,
   type CreatePoolClosureBody,
@@ -220,24 +218,6 @@ export async function fetchSeasonDeleteImpact(
     if (!response.ok) return { ok: false, ...(await parseError(response)) };
     const data: unknown = await response.json();
     const parsed = SeasonDeleteResponseSchema.safeParse(data);
-    if (!parsed.success) return { ok: false, status: 500 };
-    return { ok: true, data: parsed.data };
-  } catch {
-    return { ok: false, status: 0 };
-  }
-}
-
-export async function copyNextYear(
-  accessToken: string,
-): Promise<ApiResult<CopyNextYearResponse>> {
-  try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/coach/seasons/copy-next-year`,
-      { method: "POST", headers: authHeaders(accessToken) },
-    );
-    if (!response.ok) return { ok: false, ...(await parseError(response)) };
-    const data: unknown = await response.json();
-    const parsed = CopyNextYearResponseSchema.safeParse(data);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

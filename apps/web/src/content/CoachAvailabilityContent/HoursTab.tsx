@@ -170,14 +170,6 @@ export default function HoursTab({
     () => seasons.find((season) => season.isCurrent) ?? null,
     [seasons],
   );
-  const firstSeasonDate = useMemo(() => {
-    const future = seasons.filter((season) => season.startDate >= today);
-    if (future.length === 0) return null;
-    const sorted = [...future].sort((a, b) =>
-      a.startDate.localeCompare(b.startDate),
-    );
-    return sorted[0]!.startDate;
-  }, [seasons, today]);
   const { nextYearLabel, cycleLabel } = useMemo(() => {
     if (seasons.length === 0) {
       const nextYear = new Date().getUTCFullYear() + 1;
@@ -528,7 +520,6 @@ export default function HoursTab({
       <div className="flex flex-col gap-5">
         <DefaultHoursCard
           config={config}
-          firstSeasonDate={firstSeasonDate}
           hasActiveSeason={currentSeason !== null}
           onEdit={() => setDefaultHoursModalOpen(true)}
         />

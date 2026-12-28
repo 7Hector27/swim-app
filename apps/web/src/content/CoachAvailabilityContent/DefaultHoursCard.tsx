@@ -11,21 +11,15 @@ import styles from "./CoachAvailabilityContent.module.css";
 
 interface Props {
   config: AvailabilityConfig;
-  // The caller still passes this so a future hint variant can use it. The
-  // current card leans on "In effect" + the "Used whenever no season is
-  // active." subhead to say the same thing without a second date string.
-  firstSeasonDate: string | null;
   hasActiveSeason: boolean;
   onEdit: () => void;
 }
 
 export default function DefaultHoursCard({
   config,
-  firstSeasonDate: _ignored,
   hasActiveSeason,
   onEdit,
 }: Props) {
-  void _ignored;
   const daysLabel = formatDayGroupShort(config.defaultTeachesDays);
   const hoursLabel = formatHourRange(
     config.defaultStartTime,
