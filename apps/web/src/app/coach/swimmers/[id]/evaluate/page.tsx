@@ -98,6 +98,15 @@ export default async function EvaluatePage({ params, searchParams }: EvaluatePag
       ? returnToParam
       : `/coach/swimmers/${id}`;
 
+  // ?lessonId=<uuid> deep-link from CoachLessonRow / lesson detail.
+  // Only accept strict UUID shape; anything else silently drops to
+  // null so a bad URL doesn't make the server reject every save.
+  const lessonIdParam = resolvedParams["lessonId"];
+  const initialLessonId =
+    lessonIdParam && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lessonIdParam)
+      ? lessonIdParam
+      : null;
+
   return (
     <EvaluateContent
       swimmer={swimmerResult.swimmer}
@@ -107,6 +116,7 @@ export default async function EvaluatePage({ params, searchParams }: EvaluatePag
       {...(editSession !== undefined && { editSession })}
       {...(categoriesResult.ok && { categories: categoriesResult.categories })}
       returnTo={safeReturnTo}
+      initialLessonId={initialLessonId}
     />
   );
 }

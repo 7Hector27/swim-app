@@ -114,10 +114,15 @@ describe("CoachLessonRow — club name on schedule", () => {
 });
 
 describe("CoachLessonRow — Evaluate links", () => {
-  it("renders an Evaluate link for a private lesson", () => {
+  it("renders an Evaluate link for a private lesson that carries ?lessonId=<id>", () => {
+    // ADR 022 addendum: Evaluate from a lesson row deep-links the
+    // evaluate page with the lesson id so the saved session is linked.
     renderRow(privateItem);
     const link = screen.getByRole("link", { name: "Evaluate Morgan" });
-    expect(link).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
+    expect(link).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A_ID}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 
   it("renders a single Evaluate link for a family lesson, naming each swimmer in the aria-label", () => {
@@ -131,7 +136,11 @@ describe("CoachLessonRow — Evaluate links", () => {
     const [link] = evaluateLinks;
     expect(link).toHaveAttribute("aria-label", "Evaluate Morgan and Timmy");
     // Current behaviour is to link to the first swimmer when there's no picker.
-    expect(link).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
+    // The lessonId deep-link follows the href so the eval lands linked.
+    expect(link).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A_ID}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 
   it("hides Evaluate links for a canceled lesson", () => {

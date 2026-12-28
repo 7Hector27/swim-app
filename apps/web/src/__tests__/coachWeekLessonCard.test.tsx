@@ -148,10 +148,14 @@ describe("CoachWeekLessonCard — Evaluate control", () => {
     expect(screen.queryByRole("button", { name: /^Evaluate$/ })).toBeNull();
   });
 
-  it("shows a direct Evaluate link for a single-swimmer started lesson", () => {
+  it("shows a direct Evaluate link that deep-links the lesson id", () => {
+    // ADR 022 addendum: Evaluate from the week card carries lessonId.
     render(<CoachWeekLessonCard item={makeItem()} />);
     const evaluateLink = screen.getByRole("link", { name: "Evaluate Mia" });
-    expect(evaluateLink).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A}/evaluate`);
+    expect(evaluateLink).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 
   it("renders an Evaluate menu button for a started lesson with multiple swimmers", () => {
@@ -187,8 +191,14 @@ describe("CoachWeekLessonCard — Evaluate control", () => {
 
     const miaItem = within(menu).getByRole("menuitem", { name: "Evaluate Mia" });
     const theoItem = within(menu).getByRole("menuitem", { name: "Evaluate Theo" });
-    expect(miaItem).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A}/evaluate`);
-    expect(theoItem).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_B}/evaluate`);
+    expect(miaItem).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_A}/evaluate?lessonId=${LESSON_ID}`,
+    );
+    expect(theoItem).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_B}/evaluate?lessonId=${LESSON_ID}`,
+    );
   });
 });
 

@@ -369,7 +369,7 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
                 // is a follow-up (see Part 2 report). The aria-label
                 // keeps the name so screen readers still disambiguate.
                 <Link
-                  href={`/coach/swimmers/${swimmers[0].swimmerId}/evaluate`}
+                  href={`/coach/swimmers/${swimmers[0].swimmerId}/evaluate?lessonId=${lesson.id}`}
                   aria-label={`Evaluate ${swimmers.map((swimmer) => swimmer.firstName).join(" and ")}`}
                   className="inline-flex h-11 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))] px-4 text-sm font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]"
                 >
