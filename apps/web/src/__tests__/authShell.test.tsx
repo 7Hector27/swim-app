@@ -35,6 +35,19 @@ describe("AuthShell", () => {
     expect(water).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("marks the card ring span as aria-hidden", () => {
+    const { container } = render(
+      <AuthShell {...BASE_PROPS}>
+        <div>content</div>
+      </AuthShell>,
+    );
+    // The card ring is the only <span aria-hidden="true"> on the page: the
+    // water layers and droplets inside AuthHeroWater inherit aria-hidden
+    // from the wrapper and don't set it themselves.
+    const hiddenSpans = container.querySelectorAll('span[aria-hidden="true"]');
+    expect(hiddenSpans).toHaveLength(1);
+  });
+
   it("server renders title, subtitle, and children (works without JS)", () => {
     const html = renderToStaticMarkup(
       <AuthShell {...BASE_PROPS}>

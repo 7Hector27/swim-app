@@ -334,7 +334,7 @@
   .drop,
   .cardRing {
     animation: none !important;
-    opacity: 0 !important;
+    display: none !important;
   }
 
   .title,

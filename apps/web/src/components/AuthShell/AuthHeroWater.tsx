@@ -16,6 +16,7 @@ const WAVE_L4 =
   "M0 40 C 360 6, 360 6, 720 40 S 1080 74, 1440 40 C 1800 6, 1800 6, 2160 40 S 2520 74, 2880 40";
 
 interface DropSpec {
+  id: string;
   dx: string;
   dy: string;
   width: string;
@@ -24,14 +25,14 @@ interface DropSpec {
 }
 
 const DROPLETS: DropSpec[] = [
-  { dx: "-60px", dy: "-120px", width: "7px", height: "10px", delay: "0.36s" },
-  { dx: "-90px", dy: "-95px", width: "6px", height: "9px", delay: "0.37s" },
-  { dx: "-40px", dy: "-140px", width: "8px", height: "11px", delay: "0.38s" },
-  { dx: "50px", dy: "-130px", width: "7px", height: "10px", delay: "0.39s" },
-  { dx: "95px", dy: "-100px", width: "6px", height: "9px", delay: "0.40s" },
-  { dx: "65px", dy: "-115px", width: "7px", height: "10px", delay: "0.41s" },
-  { dx: "-30px", dy: "-70px", width: "5px", height: "8px", delay: "0.42s" },
-  { dx: "35px", dy: "-75px", width: "5px", height: "8px", delay: "0.43s" },
+  { id: "l1", dx: "-60px", dy: "-120px", width: "7px", height: "10px", delay: "0.36s" },
+  { id: "l2", dx: "-90px", dy: "-95px", width: "6px", height: "9px", delay: "0.37s" },
+  { id: "l3", dx: "-40px", dy: "-140px", width: "8px", height: "11px", delay: "0.38s" },
+  { id: "r1", dx: "50px", dy: "-130px", width: "7px", height: "10px", delay: "0.39s" },
+  { id: "r2", dx: "95px", dy: "-100px", width: "6px", height: "9px", delay: "0.40s" },
+  { id: "r3", dx: "65px", dy: "-115px", width: "7px", height: "10px", delay: "0.41s" },
+  { id: "l4", dx: "-30px", dy: "-70px", width: "5px", height: "8px", delay: "0.42s" },
+  { id: "r4", dx: "35px", dy: "-75px", width: "5px", height: "8px", delay: "0.43s" },
 ];
 
 export default function AuthHeroWater() {
@@ -157,7 +158,7 @@ export default function AuthHeroWater() {
         <span className={styles["ring"]} style={{ animationDelay: "0.64s" }} />
         {DROPLETS.map((drop) => (
           <span
-            key={drop.delay}
+            key={drop.id}
             className={styles["drop"]}
             style={
               {
