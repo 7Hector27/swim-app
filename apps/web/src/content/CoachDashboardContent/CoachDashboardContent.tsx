@@ -32,6 +32,15 @@ function mondayOfWeek(dateStr: string): string {
   return utc.toISOString().slice(0, 10);
 }
 
+// Advance an LA calendar date ("YYYY-MM-DD") by N days without crossing
+// through a Date object's local timezone (which would shift relative to
+// UTC on DST days).
+function addDaysISO(dateStr: string, days: number): string {
+  const [year, month, day] = dateStr.split("-").map(Number) as [number, number, number];
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  return utc.toISOString().slice(0, 10);
+}
+
 function buildDirectionsHref(item: CoachScheduleLessonItem): string | null {
   const streetParts = [
     item.locationAddress,
@@ -97,32 +106,59 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
   const waitingCount = pendingLessons.length + pendingPools.length;
   const todaysLessonCount = scheduleItems.filter((item) => item.type === "lesson").length;
 
-  // "Next lesson" = next approved lesson starting at or after now today.
-  // We only surface it when the API call succeeded and a lesson exists;
-  // otherwise the hero omits the right-side card entirely.
+  // "Next lesson" = next approved lesson starting at or after now in the
+  // next 7 days. Today uses the LA day's schedule; days 2-7 use the
+  // week schedule. The hero's card hides only when no approved lesson
+  // exists in the whole window.
   const nowMs = now.getTime();
+  const todayKey = today;
+  const weekItems = weekScheduleResult.ok ? weekScheduleResult.data.days.flatMap((day) => day.items) : [];
+  const nextWeekItems = weekItems
+    .filter((item) => item.lesson.status === "approved")
+    .filter((item) => item.lesson.startsAt.slice(0, 10) !== todayKey)
+    .sort((a, b) => a.lesson.startsAt.localeCompare(b.lesson.startsAt));
   const todaysApproved = scheduleItems
     .flatMap((item) => (item.type === "lesson" ? [item] : []))
     .filter((item) => item.lesson.status === "approved")
     .sort((a, b) => a.lesson.startsAt.localeCompare(b.lesson.startsAt));
-  const nextLessonItem =
+  const todaysNext =
     todaysApproved.find((item) => Date.parse(item.lesson.startsAt) >= nowMs) ?? null;
+  const nextLessonItem = todaysNext ?? nextWeekItems[0] ?? null;
+
+  // "Tomorrow at 4:00 PM" / "Fri at 4:00 PM" prefix when the next
+  // lesson isn't today. Null for today-of so the card reads as just
+  // "4:00 PM" with the "starts in …" pill carrying the recency cue.
+  const nextLessonDayPrefix =
+    nextLessonItem === null
+      ? null
+      : (() => {
+          const laDate = nextLessonItem.lesson.startsAt.slice(0, 10);
+          if (laDate === todayKey) return null;
+          if (laDate === addDaysISO(todayKey, 1)) return "Tomorrow";
+          return new Intl.DateTimeFormat("en-US", {
+            timeZone: "America/Los_Angeles",
+            weekday: "short",
+          }).format(new Date(nextLessonItem.lesson.startsAt));
+        })();
 
   const greeting = `${greetingFor(now)}, Jason.`;
   const eyebrow = dateEyebrow(now);
 
-  const waitingText =
-    waitingCount === 0
-      ? `Nothing waiting on you. ${todaysLessonCount} ${todaysLessonCount === 1 ? "lesson" : "lessons"} today.`
-      : null;
-  const meta = waitingText ?? (
-    <>
-      <strong className="text-text-on-section">
-        {waitingCount} {waitingCount === 1 ? "thing" : "things"} waiting on you
-      </strong>{" "}
-      and {todaysLessonCount} {todaysLessonCount === 1 ? "lesson" : "lessons"} today.
-    </>
-  );
+  const todaysLessonsPhrase =
+    todaysLessonCount === 0
+      ? "No lessons today."
+      : `${todaysLessonCount} ${todaysLessonCount === 1 ? "lesson" : "lessons"} today.`;
+  const meta =
+    waitingCount === 0 ? (
+      `Nothing waiting on you. ${todaysLessonsPhrase}`
+    ) : (
+      <>
+        <strong className="text-text-on-section">
+          {waitingCount} {waitingCount === 1 ? "thing" : "things"} waiting on you
+        </strong>{" "}
+        and {todaysLessonsPhrase.charAt(0).toLowerCase() + todaysLessonsPhrase.slice(1)}
+      </>
+    );
 
   const action = (
     <a
@@ -143,6 +179,7 @@ export default async function CoachDashboardContent({ accessToken }: Props) {
             poolName={nextLessonItem.locationName}
             city={nextLessonItem.locationCity}
             directionsHref={buildDirectionsHref(nextLessonItem)}
+            dayPrefix={nextLessonDayPrefix}
             nowIso={now.toISOString()}
           />
         )

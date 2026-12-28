@@ -83,7 +83,7 @@ export default function ThisWeekCard({ initialResult, todayDate, weekStartDate }
 
   if (!initialResult.ok) {
     return (
-      <section className="rounded-card border border-border p-5" data-testid="this-week-card">
+      <section className="rounded-card border border-border bg-surface-raised p-5" data-testid="this-week-card">
         <div className="flex items-center justify-between">
           <h2 className="font-heading text-[1.375rem] leading-tight text-heading">This week</h2>
         </div>
@@ -95,7 +95,7 @@ export default function ThisWeekCard({ initialResult, todayDate, weekStartDate }
   }
 
   return (
-    <section className="rounded-card border border-border p-5 tablet:p-6" data-testid="this-week-card">
+    <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6" data-testid="this-week-card">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-heading text-[1.375rem] leading-tight text-heading">This week</h2>
         <span className="text-sm text-text-secondary">
@@ -111,7 +111,7 @@ export default function ThisWeekCard({ initialResult, todayDate, weekStartDate }
             ? "bg-accent"
             : isPastEmpty
               ? "bg-surface-soft"
-              : "bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-card))]";
+              : "bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]";
           const letterClass = isToday ? "text-accent" : "text-text-secondary";
           return (
             <div key={slot.date} className="flex flex-1 flex-col items-center gap-1.5">

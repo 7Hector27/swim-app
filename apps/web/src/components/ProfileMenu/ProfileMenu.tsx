@@ -56,10 +56,29 @@ interface ProfileMenuProps {
 }
 
 export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
-  const { role } = useSession();
+  const { role, userName } = useSession();
   const baseItems = role === "coach" ? COACH_MENU_ITEMS : PARENT_MENU_ITEMS;
   const menuItems = baseItems.filter((item) => hasAnyBoard || item.href !== "/leaderboard");
   const [isOpen, setIsOpen] = useState(false);
+
+  // Coach trigger reads as "Coach <firstName>" with an initials chip —
+  // the dash4 mock pattern. Parent trigger stays "My account" so the
+  // generic menu reads the same across public/private surfaces. If the
+  // session's name is missing, fall back to the generic label so the
+  // trigger is still identifiable.
+  const coachDisplay = (() => {
+    if (role !== "coach") return null;
+    if (userName === null || userName.trim() === "") return null;
+    const firstName = userName.trim().split(/\s+/)[0] ?? userName.trim();
+    const initials = userName
+      .trim()
+      .split(/\s+/)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join("")
+      .slice(0, 2);
+    return { label: `Coach ${firstName}`, initials };
+  })();
+  const triggerAriaLabel = coachDisplay ? `Account menu for ${coachDisplay.label}` : "My account";
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
@@ -137,18 +156,48 @@ export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
       {/* Mounted outside the dropdown so the form stays connected when the menu closes */}
       <form id="logout-form" action={logout} className="hidden" />
 
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((open) => !open)}
-        onKeyDown={handleTriggerKeyDown}
-        className="inline-flex items-center gap-1.5 rounded-button bg-card text-text-on-section font-semibold text-sm px-4 h-11 select-none transition-opacity duration-150 hover:opacity-80 active:scale-[0.97]"
-      >
-        My account
-        <ChevronDown open={isOpen} />
-      </button>
+      {coachDisplay ? (
+        // Coach-side avatar chip: initials circle on the section tone +
+        // display name + chevron, joined to the nav by a left divider.
+        // Matches dash4-desktop-light.html (section 3 of the header).
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          aria-label={triggerAriaLabel}
+          onClick={() => setIsOpen((open) => !open)}
+          onKeyDown={handleTriggerKeyDown}
+          className="inline-flex items-center gap-2.5 border-l border-divider-section pl-4 h-11 select-none text-text-on-section transition-opacity duration-150 hover:opacity-80 active:scale-[0.98]"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full text-[13px] font-extrabold text-text-on-section"
+            style={{
+              background: "color-mix(in srgb, var(--color-accent-on-section) 25%, var(--color-section))",
+            }}
+          >
+            {coachDisplay.initials}
+          </span>
+          <span className="text-sm font-bold">{coachDisplay.label}</span>
+          <span className="text-text-secondary-on-section">
+            <ChevronDown open={isOpen} />
+          </span>
+        </button>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((open) => !open)}
+          onKeyDown={handleTriggerKeyDown}
+          className="inline-flex items-center gap-1.5 rounded-button bg-card text-text-on-section font-semibold text-sm px-4 h-11 select-none transition-opacity duration-150 hover:opacity-80 active:scale-[0.97]"
+        >
+          My account
+          <ChevronDown open={isOpen} />
+        </button>
+      )}
 
       {isOpen && (
         <div

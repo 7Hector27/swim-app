@@ -198,13 +198,14 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
   const declineFormId = `decline-${lesson.id}`;
 
   // Pending rows get the dashed amber frame; up-next gets a soft accent
-  // frame. Default rows have no outer frame — their parent container
-  // (dashboard Today card, schedule day card) provides the top-border
-  // separation between rows.
+  // frame. Both repaint on top of the surrounding Today / schedule card,
+  // so they base on --color-surface-raised. Default rows have no outer
+  // frame — the parent container provides the top-border separation
+  // between rows.
   const rowFrame = isPending
-    ? "rounded-card border-[1.5px] border-dashed border-[color-mix(in_srgb,#F59E0B_60%,var(--color-background))] bg-[color-mix(in_srgb,#F59E0B_6%,var(--color-background))] my-1.5"
+    ? "rounded-card border-[1.5px] border-dashed border-pending-border bg-pending-soft my-1.5"
     : isUpNext
-      ? "rounded-card border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-background))] bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-background))] my-1.5"
+      ? "rounded-card border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-surface-raised))] bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-surface-raised))] my-1.5"
       : "border-t border-border";
 
   const timeToneClass =
@@ -362,17 +363,19 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
             </>
           ) : (
             <>
-              {showEvaluate &&
-                swimmers.map((swimmer) => (
-                  <Link
-                    key={swimmer.swimmerId}
-                    href={`/coach/swimmers/${swimmer.swimmerId}/evaluate`}
-                    aria-label={`Evaluate ${swimmer.firstName}`}
-                    className="inline-flex h-11 min-w-0 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-card))] px-4 text-sm font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-card))]"
-                  >
-                    Evaluate {swimmer.firstName}
-                  </Link>
-                ))}
+              {showEvaluate && swimmers[0] !== undefined && (
+                // One Evaluate button per lesson. Links to the first
+                // swimmer today — a picker for multi-swimmer lessons
+                // is a follow-up (see Part 2 report). The aria-label
+                // keeps the name so screen readers still disambiguate.
+                <Link
+                  href={`/coach/swimmers/${swimmers[0].swimmerId}/evaluate`}
+                  aria-label={`Evaluate ${swimmers.map((swimmer) => swimmer.firstName).join(" and ")}`}
+                  className="inline-flex h-11 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))] px-4 text-sm font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]"
+                >
+                  Evaluate
+                </Link>
+              )}
               {directionsHref !== null && (
                 <a
                   href={directionsHref}

@@ -128,7 +128,7 @@ export default function TodayCard({ initialItems, today, initialResult }: Props)
   }, [visible, nowMs, viewDate, today]);
 
   return (
-    <section className="rounded-card border border-border p-5 tablet:p-6" data-testid="today-card">
+    <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6" data-testid="today-card">
       <header className="mb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <button

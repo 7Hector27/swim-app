@@ -102,12 +102,17 @@ describe("CoachDashboardContent — hub never throws on data failures", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the all-caught-up state when every fetch is empty", async () => {
+  it("hides the Waiting on you card entirely when every fetch is empty", async () => {
+    // The hero's "Nothing waiting on you" line covers the empty state,
+    // so the card hides. A failure path still renders the card (see
+    // the two preceding tests) so the inline errors can be seen.
     await renderDashboard();
 
-    expect(screen.getByTestId("waiting-on-you-caught-up")).toBeInTheDocument();
+    expect(screen.queryByTestId("waiting-on-you")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/No booking requests, pool requests or evaluations waiting\./i),
-    ).toBeInTheDocument();
+      screen.queryByText(/No booking requests, pool requests or evaluations waiting\./i),
+    ).not.toBeInTheDocument();
+    // Hero line still surfaces the empty state.
+    expect(screen.getByText(/Nothing waiting on you\./i)).toBeInTheDocument();
   });
 });

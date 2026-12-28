@@ -81,6 +81,19 @@
   --color-pill-pending-background: #FDEBC4;
   --color-pill-pending-text: #B45309;
 
+  /* Coach-side "pending / needs approval" palette. Powers the amber
+     attention bubbles on the coach dashboard: booking-request icon
+     tiles, "Needs approval" chips, the dashed row frame, and the
+     time-ago labels. Distinct from the --color-pill-pending-* tokens
+     above, which drive the parent-side "Waiting for Jason" pill on
+     /account/pools. Light: ~16% amber mix on white (soft), dark brown
+     text (6.6:1 AA on soft). Dark: dim amber bg with bright yellow text
+     for readability on the navy raised surface. */
+  --color-pending: #F59E0B;
+  --color-pending-text: #92400E;
+  --color-pending-soft: #FDF0D8;
+  --color-pending-border: #ECB964;
+
   /* Lane accents — bright hues designed to read on dark section surfaces
      (goals lanes, FAQ age bands). Same value in both themes since the
      surface stays dark in both. */
@@ -205,6 +218,15 @@
      still reads as "in review" against the navy card (≈7.3:1). */
   --color-pill-pending-background: #3A2E12;
   --color-pill-pending-text: #FBBF24;
+
+  /* Coach-side pending palette, dark. Soft amber-on-navy for the row
+     fill + chips (≈16% amber on #1B2C50), bright yellow text (≥7:1 on
+     the soft bg), and a dimmer border for the dashed frame so it reads
+     distinct from the navy card border without glowing. */
+  --color-pending: #F59E0B;
+  --color-pending-text: #FCD34D;
+  --color-pending-soft: #3E3E45;
+  --color-pending-border: #A66937;
 
   /* Grade cells, dark values. Contrast matched to the darker surfaces
      the cells sit on (navy section + dark card). See the README table

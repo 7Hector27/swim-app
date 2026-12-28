@@ -142,20 +142,6 @@ function CheckIcon() {
   );
 }
 
-function CaughtUpTile() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M5 12.5l4.5 4.5L19 7.5"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 // ── Card ─────────────────────────────────────────────────────────────────────
 
 export default function WaitingOnYouCard({
@@ -221,36 +207,15 @@ export default function WaitingOnYouCard({
     exitTimersRef.current.set(`p-${poolId}`, timer);
   }
 
-  // Either fetch failing surfaces the error inline; the other section
-  // still renders so the coach can act on what we did load.
+  // Nothing to show: the hero's "Nothing waiting on you" line covers
+  // the empty state, so the card hides entirely. A failed fetch still
+  // renders the card so the inline error can be seen.
   const anyFailure = !bookingsResult.ok || !poolsResult.ok;
-
-  if (total === 0 && !anyFailure) {
-    return (
-      <div className="rounded-card border border-border p-5" data-testid="waiting-on-you-caught-up">
-        <div className="flex items-center gap-3.5">
-          <span
-            aria-hidden="true"
-            className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-success/10 text-success"
-          >
-            <CaughtUpTile />
-          </span>
-          <div>
-            <h2 className="font-heading text-[1.375rem] leading-tight text-heading">
-              You&rsquo;re all caught up.
-            </h2>
-            <p className="mt-0.5 text-sm text-text-secondary">
-              No booking requests, pool requests or evaluations waiting.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (total === 0 && !anyFailure) return null;
 
   return (
     <section
-      className="rounded-card border border-border p-5 tablet:p-6"
+      className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
       data-testid="waiting-on-you"
     >
       <header className="flex items-center justify-between gap-3">
@@ -259,7 +224,7 @@ export default function WaitingOnYouCard({
             Waiting on you
           </h2>
           {total > 0 && (
-            <span className="inline-flex items-center rounded-full bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] px-2.5 py-1 text-xs font-extrabold text-[#92400E] dark:text-[#FCD34D]">
+            <span className="inline-flex items-center rounded-full bg-pending-soft px-2.5 py-1 text-xs font-extrabold text-pending-text">
               {total}
             </span>
           )}
@@ -382,14 +347,14 @@ function BookingRequestRow({
       <div className="flex min-w-0 flex-1 gap-3">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] text-[#92400E] dark:text-[#FCD34D]"
+          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-pending-soft text-pending-text"
         >
           <CalendarIcon />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-base font-extrabold text-heading">{swimmerLabel}</span>
-            <span className="text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">{ago}</span>
+            <span className="text-xs font-bold text-pending-text">{ago}</span>
           </div>
           <p className="mt-1 flex items-center gap-2 text-sm text-text">
             <span className="inline-flex flex-none text-text-secondary">
@@ -525,7 +490,7 @@ function PoolRequestRow({
       <div className="flex min-w-0 flex-1 gap-3">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] text-[#92400E] dark:text-[#FCD34D]"
+          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-pending-soft text-pending-text"
         >
           <PinIcon />
         </span>
@@ -537,7 +502,7 @@ function PoolRequestRow({
             >
               {item.poolName}
             </Link>
-            <span className="text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">{ago}</span>
+            <span className="text-xs font-bold text-pending-text">{ago}</span>
           </div>
           {addressLabel.length > 0 && (
             <p className="mt-1 flex items-center gap-2 text-sm text-text">

@@ -96,9 +96,18 @@ describe("ProfileMenu — coach", () => {
   it("shows Dashboard + Account settings for a coach", () => {
     mockSession.role = "coach";
     render(<ProfileMenu />);
-    fireEvent.click(screen.getByRole("button", { name: /my account/i }));
+    fireEvent.click(screen.getByRole("button", { name: /account menu for coach jane/i }));
     expect(screen.getByRole("menuitem", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Account settings" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Household" })).not.toBeInTheDocument();
+  });
+
+  it("renders the coach trigger as initials + 'Coach <first name>'", () => {
+    mockSession.role = "coach";
+    render(<ProfileMenu />);
+    const trigger = screen.getByRole("button", { name: /account menu for coach jane/i });
+    // Initials chip is decorative (aria-hidden) but its text node lives in the DOM.
+    expect(trigger).toHaveTextContent("JD");
+    expect(trigger).toHaveTextContent("Coach Jane");
   });
 });

@@ -85,7 +85,7 @@ export default function FindSwimmerCard({ initialResult }: Props) {
 
   if (!initialResult.ok) {
     return (
-      <section className="rounded-card border border-border p-5" data-testid="find-swimmer-card">
+      <section className="rounded-card border border-border bg-surface-raised p-5" data-testid="find-swimmer-card">
         <h2 className="font-heading text-[1.375rem] leading-tight text-heading">Find a swimmer</h2>
         <div className="mt-3">
           <InlineError message="Couldn't load the roster." reloadOnRetry />
@@ -95,7 +95,7 @@ export default function FindSwimmerCard({ initialResult }: Props) {
   }
 
   return (
-    <section className="rounded-card border border-border p-5 tablet:p-6" data-testid="find-swimmer-card">
+    <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6" data-testid="find-swimmer-card">
       <h2 className="font-heading text-[1.375rem] leading-tight text-heading">Find a swimmer</h2>
       <label className="mt-3.5 flex h-[46px] items-center gap-2.5 rounded-button border border-border bg-background px-4 text-sm text-text-secondary focus-within:border-text-secondary">
         <span className="inline-flex flex-none text-text-secondary">

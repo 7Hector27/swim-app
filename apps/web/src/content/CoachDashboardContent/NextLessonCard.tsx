@@ -11,6 +11,10 @@ interface Props {
   poolName: string;
   city: string | null;
   directionsHref: string | null;
+  // "Tomorrow" / "Fri" / etc. when the next lesson isn't today; null
+  // when it is (the clock time alone implies "today"). Rendered inline
+  // with the time.
+  dayPrefix: string | null;
   // Server-provided "now" to drive the countdown on first paint.
   // Switched to a client Date.now() after mount so the label updates
   // each minute.
@@ -45,6 +49,7 @@ export default function NextLessonCard({
   poolName,
   city,
   directionsHref,
+  dayPrefix,
   nowIso,
 }: Props) {
   const initialNowMs = Date.parse(nowIso);
@@ -58,11 +63,12 @@ export default function NextLessonCard({
 
   const countdown = startsInLabel(startsAt, nowMs);
   const clockTime = formatClockTime(startsAt);
+  const timeLine = dayPrefix === null ? clockTime : `${dayPrefix} at ${clockTime}`;
   const locationLine = city ? `${poolName} · ${city}` : poolName;
 
   return (
     <div
-      className="rounded-card border p-5"
+      className="rounded-card border p-5 tablet:min-w-[360px]"
       style={{
         background: "color-mix(in srgb, var(--color-accent-on-section) 14%, var(--color-section))",
         borderColor:
@@ -75,14 +81,12 @@ export default function NextLessonCard({
         </span>
         <span className="text-sm font-bold text-text-secondary-on-section">{countdown}</span>
       </div>
-      <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
-        <span className="font-heading text-[1.75rem] leading-none tabular-nums text-text-on-section">
-          {clockTime}
-        </span>
-        <span className="text-sm text-text-secondary-on-section">
-          {swimmerNames} · {durationMinutes} min
-        </span>
+      <div className="mt-2 font-heading text-[1.75rem] leading-none tabular-nums text-text-on-section">
+        {timeLine}
       </div>
+      <p className="mt-1.5 text-sm text-text-secondary-on-section">
+        {swimmerNames} · {durationMinutes} min
+      </p>
       <p className="mt-1 text-sm text-text-secondary-on-section">{locationLine}</p>
       {directionsHref !== null && (
         <div className="mt-3.5">

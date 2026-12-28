@@ -120,12 +120,18 @@ describe("CoachLessonRow — Evaluate links", () => {
     expect(link).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
   });
 
-  it("renders one Evaluate link per swimmer for a family lesson", () => {
+  it("renders a single Evaluate link for a family lesson, naming each swimmer in the aria-label", () => {
+    // Multi-swimmer evaluate still boils down to one button — a picker is a
+    // follow-up. The aria-label keeps every swimmer's name so a screen
+    // reader can still disambiguate.
     renderRow(familyItem);
-    const morganLink = screen.getByRole("link", { name: "Evaluate Morgan" });
-    const timmyLink = screen.getByRole("link", { name: "Evaluate Timmy" });
-    expect(morganLink).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
-    expect(timmyLink).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_B_ID}/evaluate`);
+    const links = screen.getAllByRole("link", { name: /Evaluate/ });
+    const evaluateLinks = links.filter((link) => link.textContent === "Evaluate");
+    expect(evaluateLinks).toHaveLength(1);
+    const [link] = evaluateLinks;
+    expect(link).toHaveAttribute("aria-label", "Evaluate Morgan and Timmy");
+    // Current behaviour is to link to the first swimmer when there's no picker.
+    expect(link).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_A_ID}/evaluate`);
   });
 
   it("hides Evaluate links for a canceled lesson", () => {
