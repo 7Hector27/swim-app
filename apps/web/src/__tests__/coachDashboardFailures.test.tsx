@@ -1,65 +1,65 @@
-// The coach dashboard never throws on a data load. A roster outage must
-// not hide today's schedule or booking requests — each card renders its
-// own InlineError when its fetch failed.
+// The coach dashboard never throws on a data load. A roster outage or
+// a schedule outage must not hide the other cards — each surface
+// renders its own InlineError when its fetch failed.
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/dashboard",
+}));
 
 vi.mock("@swim-app/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@swim-app/shared")>();
   return { ...actual, todayLA: vi.fn().mockReturnValue("2026-06-01") };
 });
 
-const { mockFetchCoachStats } = vi.hoisted(() => ({
-  mockFetchCoachStats: vi.fn(),
+const {
+  mockFetchCoachSwimmers,
+  mockFetchCoachSchedule,
+  mockFetchCoachWeekSchedule,
+  mockCoachGetPendingLessons,
+  mockFetchCoachPendingHomePools,
+} = vi.hoisted(() => ({
+  mockFetchCoachSwimmers: vi.fn(),
+  mockFetchCoachSchedule: vi.fn(),
+  mockFetchCoachWeekSchedule: vi.fn(),
+  mockCoachGetPendingLessons: vi.fn(),
+  mockFetchCoachPendingHomePools: vi.fn(),
 }));
 
 vi.mock("@/lib/api/lessons", () => ({
-  fetchCoachSchedule: vi.fn().mockResolvedValue({ ok: true, data: [] }),
-  coachGetPendingLessons: vi.fn().mockResolvedValue({ ok: true, data: [] }),
-  fetchCoachStats: mockFetchCoachStats,
-}));
-
-const { mockFetchCoachSwimmers } = vi.hoisted(() => ({
-  mockFetchCoachSwimmers: vi.fn(),
+  fetchCoachSchedule: mockFetchCoachSchedule,
+  coachGetPendingLessons: mockCoachGetPendingLessons,
+  fetchCoachWeekSchedule: mockFetchCoachWeekSchedule,
 }));
 vi.mock("@/lib/api/coachSwimmers", () => ({
   fetchCoachSwimmers: mockFetchCoachSwimmers,
 }));
-
 vi.mock("@/lib/api/coachHouseholds", () => ({
-  fetchCoachPendingHomePools: vi
-    .fn()
-    .mockResolvedValue({ ok: true, data: { items: [] } }),
+  fetchCoachPendingHomePools: mockFetchCoachPendingHomePools,
 }));
 
-vi.mock("@/content/CoachDashboardContent/TodayScheduleCard", () => ({
-  default: () => <div data-testid="today-schedule-card" />,
-}));
-
-vi.mock("@/content/CoachDashboardContent/BookingRequestsCard", () => ({
-  default: () => <div data-testid="booking-requests-card" />,
-}));
-
-vi.mock("@/content/CoachDashboardContent/PoolRequestsCard", () => ({
-  default: () => null,
-}));
-
-vi.mock("@/content/CoachDashboardContent/SwimmersTable", () => ({
-  default: () => <div data-testid="swimmers-table" />,
+vi.mock("@/content/CoachDashboardContent/NextLessonCard", () => ({
+  default: () => <div data-testid="next-lesson-card" />,
 }));
 
 import CoachDashboardContent from "../content/CoachDashboardContent/CoachDashboardContent";
 
 beforeEach(() => {
   mockFetchCoachSwimmers.mockReset();
-  mockFetchCoachStats.mockReset();
-  // Default to a healthy stats fetch. Tests that need the failure
-  // branch override via mockResolvedValueOnce.
-  mockFetchCoachStats.mockResolvedValue({
-    ok: true,
-    data: { lessonsToday: 0, pendingRequests: 0, activeSwimmers: 0, lessonsThisWeek: 0 },
-  });
+  mockFetchCoachSchedule.mockReset();
+  mockFetchCoachWeekSchedule.mockReset();
+  mockCoachGetPendingLessons.mockReset();
+  mockFetchCoachPendingHomePools.mockReset();
+
+  // Healthy defaults; individual tests override via mockResolvedValueOnce.
+  mockFetchCoachSwimmers.mockResolvedValue({ ok: true, data: [] });
+  mockFetchCoachSchedule.mockResolvedValue({ ok: true, data: [] });
+  mockFetchCoachWeekSchedule.mockResolvedValue({ ok: true, data: { days: [] } });
+  mockCoachGetPendingLessons.mockResolvedValue({ ok: true, data: [] });
+  mockFetchCoachPendingHomePools.mockResolvedValue({ ok: true, data: { items: [] } });
 });
 
 async function renderDashboard() {
@@ -67,64 +67,47 @@ async function renderDashboard() {
   render(node as React.ReactElement);
 }
 
-describe("CoachDashboardContent — hub never throws on roster failure", () => {
-  it("renders TodayScheduleCard and BookingRequestsCard when swimmers failed to load", async () => {
-    mockFetchCoachSwimmers.mockResolvedValue({ ok: false, reason: "server" });
+describe("CoachDashboardContent — hub never throws on data failures", () => {
+  it("renders the Today and ThisWeek cards when the roster failed to load", async () => {
+    mockFetchCoachSwimmers.mockResolvedValueOnce({ ok: false, reason: "server" });
 
     await renderDashboard();
 
-    // Other cards must still render — a roster outage can't black out the
-    // schedule or booking requests.
-    expect(screen.getByTestId("today-schedule-card")).toBeInTheDocument();
-    expect(screen.getByTestId("booking-requests-card")).toBeInTheDocument();
-    // Roster slot shows the error, not the table.
+    expect(screen.getByTestId("today-card")).toBeInTheDocument();
+    expect(screen.getByTestId("this-week-card")).toBeInTheDocument();
+    // Find-a-swimmer surfaces its own inline error.
+    expect(screen.getByTestId("find-swimmer-card")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load the roster/i);
+  });
+
+  it("shows the booking-requests inline error when pending lessons failed to load", async () => {
+    mockCoachGetPendingLessons.mockResolvedValueOnce({ ok: false, reason: "server" });
+
+    await renderDashboard();
+
     expect(
-      screen.getByTestId("coach-dashboard-swimmers-error"),
+      screen.getByTestId("waiting-on-you-bookings-error"),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("swimmers-table")).toBeNull();
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(/couldn't load the roster/i);
+    // Other surfaces still mount.
+    expect(screen.getByTestId("today-card")).toBeInTheDocument();
   });
 
-  it("renders the table on the happy path (no error)", async () => {
-    mockFetchCoachSwimmers.mockResolvedValue({ ok: true, data: [] });
+  it("shows the pool-requests inline error when pending pools failed to load", async () => {
+    mockFetchCoachPendingHomePools.mockResolvedValueOnce({ ok: false, reason: "server" });
 
     await renderDashboard();
 
-    expect(screen.getByTestId("swimmers-table")).toBeInTheDocument();
     expect(
-      screen.queryByTestId("coach-dashboard-swimmers-error"),
-    ).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-});
-
-describe("CoachDashboardContent — stats failure surfaces an inline error", () => {
-  it("renders the stats InlineError and keeps the other cards when fetchCoachStats fails", async () => {
-    // A 5xx from /coach/stats must not hide the schedule, requests, or
-    // roster. The cards still render; the stats row becomes a dedicated
-    // "Couldn't load dashboard stats." error that can be retried without
-    // reloading the whole page.
-    mockFetchCoachSwimmers.mockResolvedValue({ ok: true, data: [] });
-    mockFetchCoachStats.mockResolvedValueOnce({ ok: false, reason: "server" });
-
-    await renderDashboard();
-
-    const statsError = screen.getByTestId("coach-dashboard-stats-error");
-    expect(statsError).toBeInTheDocument();
-    expect(statsError).toHaveTextContent(/couldn't load dashboard stats/i);
-
-    // Other surfaces are unaffected.
-    expect(screen.getByTestId("today-schedule-card")).toBeInTheDocument();
-    expect(screen.getByTestId("booking-requests-card")).toBeInTheDocument();
-    expect(screen.getByTestId("swimmers-table")).toBeInTheDocument();
+      screen.getByTestId("waiting-on-you-pools-error"),
+    ).toBeInTheDocument();
   });
 
-  it("does not render the stats error on the happy path", async () => {
-    mockFetchCoachSwimmers.mockResolvedValue({ ok: true, data: [] });
-
+  it("renders the all-caught-up state when every fetch is empty", async () => {
     await renderDashboard();
 
-    expect(screen.queryByTestId("coach-dashboard-stats-error")).toBeNull();
+    expect(screen.getByTestId("waiting-on-you-caught-up")).toBeInTheDocument();
+    expect(
+      screen.getByText(/No booking requests, pool requests or evaluations waiting\./i),
+    ).toBeInTheDocument();
   });
 });

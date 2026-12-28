@@ -198,12 +198,14 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
   const declineFormId = `decline-${lesson.id}`;
 
   // Pending rows get the dashed amber frame; up-next gets a soft accent
-  // frame; everything else sits on a plain card border.
+  // frame. Default rows have no outer frame — their parent container
+  // (dashboard Today card, schedule day card) provides the top-border
+  // separation between rows.
   const rowFrame = isPending
-    ? "rounded-card border-[1.5px] border-dashed border-[color-mix(in_srgb,#F59E0B_60%,var(--color-border))] bg-[color-mix(in_srgb,#F59E0B_6%,var(--color-card))]"
+    ? "rounded-card border-[1.5px] border-dashed border-[color-mix(in_srgb,#F59E0B_60%,var(--color-background))] bg-[color-mix(in_srgb,#F59E0B_6%,var(--color-background))] my-1.5"
     : isUpNext
-      ? "rounded-card border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-card))] bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-card))]"
-      : "rounded-card border border-border bg-card";
+      ? "rounded-card border-[1.5px] border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-background))] bg-[color-mix(in_srgb,var(--color-accent)_7%,var(--color-background))] my-1.5"
+      : "border-t border-border";
 
   const timeToneClass =
     isUpNext || (isPending && !isCanceled) || lesson.status === "approved"
@@ -255,7 +257,7 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
                 {swimmers.slice(0, 3).map((swimmer) => (
                   <span
                     key={swimmer.swimmerId}
-                    className="flex h-9 w-9 flex-none items-center justify-center rounded-full border-2 border-card bg-surface-soft text-sm font-extrabold text-text"
+                    className="flex h-9 w-9 flex-none items-center justify-center rounded-full border-2 border-background bg-surface-soft text-sm font-extrabold text-text"
                   >
                     {initial(swimmer.firstName)}
                   </span>

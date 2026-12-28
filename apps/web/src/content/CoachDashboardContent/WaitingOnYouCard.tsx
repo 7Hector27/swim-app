@@ -1,0 +1,638 @@
+"use client";
+
+import Link from "next/link";
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import type { CoachPendingHomePool, LessonResponse } from "@swim-app/shared";
+
+import InlineError from "@/components/InlineError";
+import {
+  approveLessonAction,
+  declineLessonAction,
+  type CoachLessonActionState,
+} from "@/components/CoachLessonRow/actions";
+import {
+  approvePoolRequestAction,
+  rejectPoolRequestAction,
+} from "./poolRequestsActions";
+import { formatBookingWhen, timeAgo } from "./helpers";
+
+type BookingResult = { ok: true; data: LessonResponse[] } | { ok: false };
+type PoolResult = { ok: true; data: CoachPendingHomePool[] } | { ok: false };
+
+interface Props {
+  initialBookings: LessonResponse[];
+  initialPools: CoachPendingHomePool[];
+  // Booking-request rows need a "household" (parent) display name for
+  // the Requested-by line; the coach API ships pending lessons with
+  // swimmer last-initial labels only, so the server maps batchId /
+  // householdId → a display name once and hands it down as a plain
+  // string map here.
+  householdNames: Record<string, string>;
+  bookingsResult: BookingResult;
+  poolsResult: PoolResult;
+  // Server-provided "now" so time-ago labels stay stable between the
+  // server render and the first client render.
+  nowIso: string;
+}
+
+const ROW_EXIT_MS = 220;
+
+// Shared icons — simple strokes, inherit currentColor from their
+// parents. The warm-amber icon tile around them lives on the rows.
+function CalendarIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M3 10h18M8 3v4M16 3v4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="9.5" r="2.5" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function PinSmall() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="10" r="2.5" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function CalendarSmall() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PersonSmall() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M5 20a7 7 0 0 1 14 0"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function TruckSmall() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 17h14M6 17l1.5-5h9L18 17M7.5 12l1-3h7l1 3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="17" r="1.6" stroke="currentColor" strokeWidth="2" />
+      <circle cx="16" cy="17" r="1.6" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CaughtUpTile() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+// ── Card ─────────────────────────────────────────────────────────────────────
+
+export default function WaitingOnYouCard({
+  initialBookings,
+  initialPools,
+  householdNames,
+  bookingsResult,
+  poolsResult,
+  nowIso,
+}: Props) {
+  const [bookings, setBookings] = useState(initialBookings);
+  const [pools, setPools] = useState(initialPools);
+  const [exitingBookingIds, setExitingBookingIds] = useState<Set<string>>(() => new Set());
+  const [exitingPoolIds, setExitingPoolIds] = useState<Set<string>>(() => new Set());
+  const exitTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    const timers = exitTimersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
+
+  const nowMs = Date.parse(nowIso);
+
+  const sortedBookings = useMemo(
+    () => [...bookings].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [bookings],
+  );
+  const sortedPools = useMemo(
+    () => [...pools].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [pools],
+  );
+
+  const total = sortedBookings.length + sortedPools.length;
+
+  function exitBooking(id: string) {
+    setExitingBookingIds((prev) => new Set(prev).add(id));
+    const timer = setTimeout(() => {
+      exitTimersRef.current.delete(`b-${id}`);
+      setBookings((prev) => prev.filter((booking) => booking.id !== id));
+      setExitingBookingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, ROW_EXIT_MS);
+    exitTimersRef.current.set(`b-${id}`, timer);
+  }
+
+  function exitPool(poolId: string) {
+    setExitingPoolIds((prev) => new Set(prev).add(poolId));
+    const timer = setTimeout(() => {
+      exitTimersRef.current.delete(`p-${poolId}`);
+      setPools((prev) => prev.filter((pool) => pool.poolId !== poolId));
+      setExitingPoolIds((prev) => {
+        const next = new Set(prev);
+        next.delete(poolId);
+        return next;
+      });
+    }, ROW_EXIT_MS);
+    exitTimersRef.current.set(`p-${poolId}`, timer);
+  }
+
+  // Either fetch failing surfaces the error inline; the other section
+  // still renders so the coach can act on what we did load.
+  const anyFailure = !bookingsResult.ok || !poolsResult.ok;
+
+  if (total === 0 && !anyFailure) {
+    return (
+      <div className="rounded-card border border-border p-5" data-testid="waiting-on-you-caught-up">
+        <div className="flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-success/10 text-success"
+          >
+            <CaughtUpTile />
+          </span>
+          <div>
+            <h2 className="font-heading text-[1.375rem] leading-tight text-heading">
+              You&rsquo;re all caught up.
+            </h2>
+            <p className="mt-0.5 text-sm text-text-secondary">
+              No booking requests, pool requests or evaluations waiting.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <section
+      className="rounded-card border border-border p-5 tablet:p-6"
+      data-testid="waiting-on-you"
+    >
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className="font-heading text-[1.5rem] leading-tight text-heading">
+            Waiting on you
+          </h2>
+          {total > 0 && (
+            <span className="inline-flex items-center rounded-full bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] px-2.5 py-1 text-xs font-extrabold text-[#92400E] dark:text-[#FCD34D]">
+              {total}
+            </span>
+          )}
+        </div>
+        <span className="text-sm text-text-secondary">Oldest first</span>
+      </header>
+
+      {!bookingsResult.ok && (
+        <div className="mt-4" data-testid="waiting-on-you-bookings-error">
+          <InlineError message="Couldn't load booking requests." reloadOnRetry />
+        </div>
+      )}
+
+      {bookingsResult.ok && sortedBookings.length > 0 && (
+        <>
+          <SectionLabel label="Booking requests" count={sortedBookings.length} />
+          {sortedBookings.map((lesson) => (
+            <BookingRequestRow
+              key={lesson.id}
+              lesson={lesson}
+              requesterName={householdNames[lesson.id] ?? "Household"}
+              exiting={exitingBookingIds.has(lesson.id)}
+              onDone={exitBooking}
+              nowMs={nowMs}
+            />
+          ))}
+        </>
+      )}
+
+      {!poolsResult.ok && (
+        <div className="mt-4" data-testid="waiting-on-you-pools-error">
+          <InlineError message="Couldn't load pool requests." reloadOnRetry />
+        </div>
+      )}
+
+      {poolsResult.ok && sortedPools.length > 0 && (
+        <>
+          <SectionLabel label="Pool requests" count={sortedPools.length} />
+          {sortedPools.map((pool) => (
+            <PoolRequestRow
+              key={pool.poolId}
+              item={pool}
+              exiting={exitingPoolIds.has(pool.poolId)}
+              onDone={exitPool}
+              nowMs={nowMs}
+            />
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+function SectionLabel({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="mt-5 flex items-center gap-2.5">
+      <span className="text-xs font-extrabold uppercase tracking-[0.1em] text-text-secondary">
+        {label}
+      </span>
+      <span className="inline-flex items-center rounded-full bg-surface-soft px-2.5 py-1 text-xs font-extrabold text-text-secondary">
+        {count}
+      </span>
+    </div>
+  );
+}
+
+// ── Booking request row ──────────────────────────────────────────────────────
+
+function BookingRequestRow({
+  lesson,
+  requesterName,
+  exiting,
+  onDone,
+  nowMs,
+}: {
+  lesson: LessonResponse;
+  requesterName: string;
+  exiting: boolean;
+  onDone: (id: string) => void;
+  nowMs: number;
+}) {
+  const boundApprove = approveLessonAction.bind(null, lesson.id);
+  const [approveState, approveFormAction, isApproving] = useActionState<
+    CoachLessonActionState,
+    FormData
+  >(boundApprove, { status: "idle" });
+  const boundDecline = declineLessonAction.bind(null, lesson.id);
+  const [declineState, declineFormAction, isDeclining] = useActionState<
+    CoachLessonActionState,
+    FormData
+  >(boundDecline, { status: "idle" });
+
+  useEffect(() => {
+    if (approveState.status === "success" || declineState.status === "success") {
+      onDone(lesson.id);
+    }
+  }, [approveState.status, declineState.status, lesson.id, onDone]);
+
+  const swimmerLabel = lesson.swimmers
+    .map((swimmer) => `${swimmer.firstName} ${swimmer.lastName}`)
+    .join(" & ");
+
+  const whenLine = formatBookingWhen(lesson.startsAt, lesson.durationMinutes);
+  const ago = timeAgo(lesson.createdAt, nowMs);
+
+  const errorMessage =
+    approveState.status === "error"
+      ? approveState.message
+      : declineState.status === "error"
+        ? declineState.message
+        : null;
+
+  return (
+    <div
+      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 tablet:flex-row tablet:items-start tablet:gap-4"
+      data-exiting={exiting || undefined}
+      inert={exiting || undefined}
+      style={exiting ? { opacity: 0 } : undefined}
+    >
+      <div className="flex min-w-0 flex-1 gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] text-[#92400E] dark:text-[#FCD34D]"
+        >
+          <CalendarIcon />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-base font-extrabold text-heading">{swimmerLabel}</span>
+            <span className="text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">{ago}</span>
+          </div>
+          <p className="mt-1 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <CalendarSmall />
+            </span>
+            <span className="min-w-0 truncate">{whenLine}</span>
+          </p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <PinSmall />
+            </span>
+            <span className="min-w-0 truncate">Requested pool</span>
+          </p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <PersonSmall />
+            </span>
+            <span className="min-w-0 truncate">Requested by {requesterName}</span>
+          </p>
+          {errorMessage !== null && (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="flex gap-2 tablet:flex-shrink-0 tablet:self-center">
+        <form action={approveFormAction} className="tablet:w-auto flex-1">
+          <button
+            type="submit"
+            disabled={isApproving || isDeclining || exiting}
+            className="inline-flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-button bg-button-primary-background px-4 text-sm font-extrabold text-button-primary-text transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 tablet:w-auto"
+          >
+            <CheckIcon />
+            {isApproving ? "Approving\u2026" : "Approve"}
+          </button>
+        </form>
+        <form action={declineFormAction} className="tablet:w-auto flex-1">
+          <button
+            type="submit"
+            disabled={isApproving || isDeclining || exiting}
+            className="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-button border-[1.5px] border-border px-4 text-sm font-bold text-heading transition-colors duration-150 hover:border-text-secondary disabled:opacity-60 tablet:w-auto"
+          >
+            {isDeclining ? "Declining\u2026" : "Decline"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ── Pool request row ─────────────────────────────────────────────────────────
+
+function PoolRequestRow({
+  item,
+  exiting,
+  onDone,
+  nowMs,
+}: {
+  item: CoachPendingHomePool;
+  exiting: boolean;
+  onDone: (poolId: string) => void;
+  nowMs: number;
+}) {
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const reasonInputRef = useRef<HTMLTextAreaElement>(null);
+  const reasonFieldId = useId();
+  const inFlightRef = useRef(false);
+
+  const driveLabel =
+    item.driveMinutes !== null && item.defaultSharedPoolName !== null
+      ? `${item.driveMinutes} min from ${item.defaultSharedPoolName}`
+      : "Drive time unavailable";
+  const addressLabel = [item.address, item.city]
+    .filter((part) => part && part.length > 0)
+    .join(", ");
+  const ago = timeAgo(item.createdAt, nowMs);
+
+  function handleApprove() {
+    if (inFlightRef.current || exiting) return;
+    inFlightRef.current = true;
+    setError(null);
+    startTransition(async () => {
+      const result = await approvePoolRequestAction(item.householdId, item.poolId);
+      if (result.kind !== "ok") {
+        inFlightRef.current = false;
+        setError(result.message);
+        return;
+      }
+      onDone(item.poolId);
+    });
+  }
+
+  function openReject() {
+    setError(null);
+    setRejectOpen(true);
+    setTimeout(() => reasonInputRef.current?.focus(), 0);
+  }
+
+  function cancelReject() {
+    setRejectOpen(false);
+    setReason("");
+    setError(null);
+  }
+
+  function handleReject() {
+    if (inFlightRef.current || exiting) return;
+    inFlightRef.current = true;
+    const trimmed = reason.trim();
+    setError(null);
+    startTransition(async () => {
+      const payload = trimmed.length > 0 ? { reason: trimmed } : {};
+      const result = await rejectPoolRequestAction(item.householdId, item.poolId, payload);
+      if (result.kind !== "ok") {
+        inFlightRef.current = false;
+        setError(result.message);
+        return;
+      }
+      onDone(item.poolId);
+    });
+  }
+
+  return (
+    <div
+      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 tablet:flex-row tablet:items-start tablet:gap-4"
+      data-exiting={exiting || undefined}
+      inert={exiting || undefined}
+      style={exiting ? { opacity: 0 } : undefined}
+    >
+      <div className="flex min-w-0 flex-1 gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[color-mix(in_srgb,#F59E0B_16%,var(--color-card))] text-[#92400E] dark:text-[#FCD34D]"
+        >
+          <PinIcon />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <Link
+              href={`/coach/families/${item.householdId}`}
+              className="text-base font-extrabold text-heading transition-colors duration-150 hover:text-link"
+            >
+              {item.poolName}
+            </Link>
+            <span className="text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">{ago}</span>
+          </div>
+          {addressLabel.length > 0 && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-text">
+              <span className="inline-flex flex-none text-text-secondary">
+                <PinSmall />
+              </span>
+              <span className="min-w-0 truncate">{addressLabel}</span>
+            </p>
+          )}
+          <p className="mt-1 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <TruckSmall />
+            </span>
+            <span className="min-w-0 truncate">{driveLabel}</span>
+          </p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-text">
+            <span className="inline-flex flex-none text-text-secondary">
+              <PersonSmall />
+            </span>
+            <span className="min-w-0 truncate">
+              Added by the {item.householdName} household
+            </span>
+          </p>
+          {error !== null && (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          {rejectOpen && (
+            <div className="mt-3 flex flex-col gap-2">
+              <label htmlFor={reasonFieldId} className="text-xs font-bold text-text">
+                Note to the family (optional)
+              </label>
+              <textarea
+                id={reasonFieldId}
+                ref={reasonInputRef}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={3}
+                maxLength={500}
+                disabled={isPending}
+                data-testid={`pool-request-reject-reason-${item.poolId}`}
+                className="rounded-card border border-border bg-background px-3 py-2 text-sm text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-focus-ring)] disabled:opacity-50"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex gap-2 tablet:flex-shrink-0 tablet:self-center">
+        {!rejectOpen ? (
+          <>
+            <button
+              type="button"
+              onClick={handleApprove}
+              disabled={isPending || exiting}
+              data-testid={`pool-request-approve-${item.poolId}`}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-button bg-button-primary-background px-4 text-sm font-extrabold text-button-primary-text transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 tablet:flex-none"
+            >
+              <CheckIcon />
+              {isPending ? "Approving\u2026" : "Approve"}
+            </button>
+            <button
+              type="button"
+              onClick={openReject}
+              disabled={isPending || exiting}
+              data-testid={`pool-request-reject-open-${item.poolId}`}
+              className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-button border-[1.5px] border-border px-4 text-sm font-bold text-heading transition-colors duration-150 hover:border-text-secondary disabled:opacity-60 tablet:flex-none"
+            >
+              Reject
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={handleReject}
+              disabled={isPending || exiting}
+              data-testid={`pool-request-reject-confirm-${item.poolId}`}
+              className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-button bg-danger px-4 text-sm font-extrabold text-button-primary-text transition-opacity duration-150 hover:opacity-90 disabled:opacity-60 tablet:flex-none"
+            >
+              {isPending ? "Rejecting\u2026" : "Reject"}
+            </button>
+            <button
+              type="button"
+              onClick={cancelReject}
+              disabled={isPending || exiting}
+              data-testid={`pool-request-reject-cancel-${item.poolId}`}
+              className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-button border-[1.5px] border-border px-4 text-sm font-bold text-heading transition-colors duration-150 hover:border-text-secondary disabled:opacity-60 tablet:flex-none"
+            >
+              Cancel
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
