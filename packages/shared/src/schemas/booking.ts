@@ -1271,13 +1271,20 @@ export const CoachBatchLessonSchema = z.object({
   locationId: z.string().uuid(),
   locationName: z.string(),
   swimmers: z.array(LessonSwimmerSchema),
+  // Outstanding charge in positive cents. Null when the lesson is free or
+  // its charge was already refunded.
+  chargeAmountCents: z.number().int().nonnegative().nullable(),
 });
 export type CoachBatchLesson = z.infer<typeof CoachBatchLessonSchema>;
 
 export const CoachBatchDetailSchema = z.object({
   id: z.string().uuid(),
   mode: z.enum(["manual", "weekly"]),
+  householdId: z.string().uuid(),
   householdName: z.string().nullable(),
+  // Longest-standing owner whose profile is still active.
+  ownerFullName: z.string().nullable(),
+  balanceCents: z.number().int(),
   // Full name of the household member who submitted the batch, snapshotted
   // from profiles.full_name at read time (not frozen — a later rename
   // propagates).
@@ -1286,6 +1293,12 @@ export const CoachBatchDetailSchema = z.object({
   // Ordered by startsAt ascending. Cancelled/no-show lessons are included
   // (the UI shows them with their status).
   lessons: z.array(CoachBatchLessonSchema),
+  // What DELETE /coach/batches/:id/remaining would cancel right now, judged
+  // by the server clock: upcoming lessons that are pending or approved.
+  cancelRemaining: z.object({
+    lessonCount: z.number().int().nonnegative(),
+    refundCents: z.number().int().nonnegative(),
+  }),
 });
 export type CoachBatchDetail = z.infer<typeof CoachBatchDetailSchema>;
 
@@ -1769,6 +1782,17 @@ export const CoachBatchApproveResponseSchema = z.object({
   approvedCount: z.number().int().nonnegative(),
 });
 export type CoachBatchApproveResponse = z.infer<typeof CoachBatchApproveResponseSchema>;
+
+// PATCH /coach/batches/:id/decline-pending declines every pending lesson in
+// the batch, refunds each charge, and sends the family one email.
+export const CoachBatchDeclineResponseSchema = z.object({
+  batchId: z.string().uuid(),
+  declinedLessonIds: z.array(z.string().uuid()),
+  declinedCount: z.number().int().nonnegative(),
+  totalRefundAmountCents: z.number().int().nonnegative(),
+  newBalanceCents: z.number().int(),
+});
+export type CoachBatchDeclineResponse = z.infer<typeof CoachBatchDeclineResponseSchema>;
 
 // ── Parent cancel-remaining (ADR 030 phase 3) ─────────────────────────────
 //

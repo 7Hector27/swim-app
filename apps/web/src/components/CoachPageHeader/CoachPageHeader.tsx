@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import WaveDivider from "@/components/WaveDivider";
 
 interface Props {
+  backLink?: ReactNode;
   eyebrow?: string;
   title: string;
   meta?: ReactNode;
@@ -11,13 +12,14 @@ interface Props {
 }
 
 // Shared navy hero used by every coach page. The section sits on
-// --color-section, carries an uppercase eyebrow, a Fraunces title, an
-// optional meta line underneath, an optional action slot aligned to the
-// bottom of the left column, and an optional right-side card slot
+// --color-section, carries an optional back link, an uppercase eyebrow, a
+// Fraunces title, an optional meta line underneath, an optional action
+// slot aligned to the bottom of the left column, and an optional right-side card slot
 // (sized by the caller). A WaveDivider at the bottom carries the curve
 // into the page --color-background. Two faint accent lines ride behind
 // the content for the water aesthetic.
 export default function CoachPageHeader({
+  backLink,
   eyebrow,
   title,
   meta,
@@ -50,6 +52,7 @@ export default function CoachPageHeader({
         </svg>
 
         <div className="relative mx-auto max-w-content px-page pt-6 pb-10 tablet:pt-10 tablet:pb-14 desktop:pt-11 desktop:pb-16">
+          {backLink !== undefined && <div className="-mt-3 mb-1">{backLink}</div>}
           <div className="flex flex-col gap-5 tablet:flex-row tablet:items-end tablet:justify-between tablet:gap-8">
             <div className="min-w-0 flex-1">
               {eyebrow !== undefined && (

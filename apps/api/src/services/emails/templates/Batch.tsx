@@ -1,21 +1,21 @@
 // Shared React Email template for the three batch events (batch_booked,
-// batch_approved, batch_canceled). Subject + header copy branch on event;
-// the body renders two or three per-lesson sublists depending on the
-// snapshotted status of each lesson. See ADR 030.
+// batch_approved, batch_canceled) plus the declined variant. Subject +
+// header copy branch on event; the body renders per-lesson sublists
+// depending on the snapshotted status of each lesson. See ADR 030.
 
 import { Heading, Row, Section, Text } from "@react-email/components";
 import { LESSON_TIME_ZONE } from "../format";
-import type { BatchEmailEvent, BatchEmailLesson, BatchEmailPayload } from "../batchTypes";
+import type { BatchEmailKind, BatchEmailLesson, BatchEmailPayload } from "../batchTypes";
 import EmailLayout from "./shared/EmailLayout";
 import CtaButton from "./shared/CtaButton";
 import { emailTheme } from "./shared/theme";
-import { coachDisplay, formatSwimmerList, swimmerBeVerb } from "./shared/copyHelpers";
+import { coachDisplay, formatSwimmerList, refundSentence, swimmerBeVerb } from "./shared/copyHelpers";
 
 const LESSON_TIME_ZONE_LABEL =
   LESSON_TIME_ZONE === "America/Los_Angeles" ? "Pacific Time" : LESSON_TIME_ZONE;
 
 interface BatchTemplateProps {
-  event: BatchEmailEvent;
+  event: BatchEmailKind;
   payload: BatchEmailPayload;
   siteUrl: string;
   replyToEmail?: string | null;
@@ -46,6 +46,10 @@ export default function Batch({
   const approvedLessons = visibleLessons.filter((l) => l.status === "approved");
   const pendingLessons = visibleLessons.filter((l) => l.status === "pending");
   const canceledLessons = visibleLessons.filter((l) => l.status === "canceled");
+  const declinedLessons = visibleLessons.filter((lesson) => lesson.status === "declined");
+  const refundLine = payload.declined
+    ? refundSentence(payload.declined.refundAmountCents, payload.declined.newBalanceCents)
+    : null;
 
   const { heading, intro, previewText, deepLinkPath } = buildCopy(event, {
     coach,
@@ -55,6 +59,7 @@ export default function Batch({
     approvedCount: approvedLessons.length,
     pendingCount: pendingLessons.length,
     canceledCount: canceledLessons.length,
+    declinedCount: declinedLessons.length,
   });
 
   const deepLink = `${siteUrl.replace(/\/+$/, "")}${deepLinkPath}`;
@@ -88,6 +93,11 @@ export default function Batch({
         />
       )}
 
+      {declinedLessons.length > 0 && (
+        <LessonList label="Not booked" lessons={declinedLessons} payload={payload} />
+      )}
+      {refundLine !== null && <Text style={bodyStyle}>{refundLine}</Text>}
+
       {changedLessonIds.length > 0 && (
         <Text style={noteStyle}>
           Note: {changedLessonIds.length}{" "}
@@ -113,7 +123,7 @@ interface CtaInput {
   deepLink: string;
   calendarToken: string | null;
   confirmedCount: number;
-  event: BatchEmailEvent;
+  event: BatchEmailKind;
 }
 
 // The primary CTA is "Add all to calendar" whenever we have at least one
@@ -122,6 +132,9 @@ interface CtaInput {
 // shape — nothing to add there.
 function renderCtas(input: CtaInput) {
   const { siteUrl, deepLink, calendarToken, confirmedCount, event } = input;
+  if (event === "batch_declined") {
+    return <CtaButton href={deepLink} label="Browse open slots" />;
+  }
   if (event === "batch_canceled" || calendarToken === null || confirmedCount === 0) {
     return <CtaButton href={deepLink} label="View your lessons" />;
   }
@@ -208,13 +221,23 @@ interface CopyInput {
   approvedCount: number;
   pendingCount: number;
   canceledCount: number;
+  declinedCount: number;
 }
 
 function buildCopy(
-  event: BatchEmailEvent,
+  event: BatchEmailKind,
   input: CopyInput,
 ): { heading: string; intro: string; previewText: string; deepLinkPath: string } {
-  const { coach, swimmers, swimmerBe, payload, approvedCount, pendingCount, canceledCount } = input;
+  const {
+    coach,
+    swimmers,
+    swimmerBe,
+    payload,
+    approvedCount,
+    pendingCount,
+    canceledCount,
+    declinedCount,
+  } = input;
   const poolName = payload.location.name;
   const modeWord = payload.mode === "weekly" ? "weekly " : "";
   const total = approvedCount + pendingCount + canceledCount;
@@ -268,6 +291,20 @@ function buildCopy(
         approvedCount === 1 ? "lesson" : "lessons"
       } at ${poolName}.`,
       deepLinkPath: "/dashboard",
+    };
+  }
+  if (event === "batch_declined") {
+    const requestWord = declinedCount === 1 ? "request" : "requests";
+    const reason = payload.declined?.reason;
+    return {
+      heading: `Your lesson ${requestWord} at ${poolName} ${
+        declinedCount === 1 ? "was" : "were"
+      } not booked.`,
+      intro: `${coach} was not able to confirm ${declinedCount} ${requestWord} for ${swimmers}${
+        reason ? `: ${reason}` : ""
+      }. You are welcome to try another slot.`,
+      previewText: `${coach} was not able to confirm ${declinedCount} lesson ${requestWord}.`,
+      deepLinkPath: "/dashboard/book",
     };
   }
   // batch_canceled
