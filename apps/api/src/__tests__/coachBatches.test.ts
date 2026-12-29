@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, afterEach, beforeEach } from "vitest";
 import request from "supertest";
 import pino from "pino";
 import { asc } from "drizzle-orm";
@@ -20,9 +20,15 @@ const now = new Date("2026-11-01T00:00:00.000Z");
 const {
   mockGetUser,
   mockDbSelect,
+  mockGetHouseholdBalance,
+  mockGetLessonCharge,
+  mockCancelRemaining,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
+  mockGetHouseholdBalance: vi.fn(),
+  mockGetLessonCharge: vi.fn(),
+  mockCancelRemaining: vi.fn(),
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -39,7 +45,29 @@ vi.mock("../db/client", () => ({
   },
 }));
 
+vi.mock("../services/balance", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/balance")>()),
+  getHouseholdBalance: mockGetHouseholdBalance,
+  getLessonOutstandingChargeCents: mockGetLessonCharge,
+}));
+
+vi.mock("../lib/coachBatchCancel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/coachBatchCancel")>()),
+  cancelRemainingBatchLessons: mockCancelRemaining,
+}));
+
+vi.mock("../services/googleCalendarSync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/googleCalendarSync")>()),
+  syncLessonToGoogle: vi.fn(),
+}));
+
+vi.mock("../services/emails/sender", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/emails/sender")>()),
+  sendLessonEmailOutboxRow: vi.fn(),
+}));
+
 import { createApp } from "../app";
+import { __setClockForTests } from "../lib/clock";
 
 const logger = pino({ level: "silent" });
 const app = createApp(logger);
@@ -198,6 +226,13 @@ function swimmerJoinSelect(rows: unknown[]) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  __setClockForTests(now);
+  mockGetHouseholdBalance.mockResolvedValue(43000);
+  mockGetLessonCharge.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  __setClockForTests(null);
 });
 
 describe("GET /coach/batches/:id", () => {
@@ -213,6 +248,7 @@ describe("GET /coach/batches/:id", () => {
       .mockReturnValueOnce(requireUserSelect(coachProfile))
       .mockReturnValueOnce(batchHeadSelect([batchHeadRow]))
       .mockReturnValueOnce(lessonsMock.builder)
+      .mockReturnValueOnce(householdFallbackSelect([{ fullName: "Alice Smith" }]).builder)
       .mockReturnValueOnce(swimmerJoinSelect(swimmerRows));
 
     const res = await request(app)
@@ -223,6 +259,9 @@ describe("GET /coach/batches/:id", () => {
     expect(res.body.id).toBe(BATCH_ID);
     expect(res.body.householdName).toBe("Smith");
     expect(res.body.createdByName).toBe("Alice Smith");
+    expect(res.body.householdId).toBe(HOUSEHOLD_ID);
+    expect(res.body.ownerFullName).toBe("Alice Smith");
+    expect(res.body.balanceCents).toBe(43000);
     expect(res.body.lessons).toHaveLength(3);
     // Each row has at least one swimmer attached.
     for (const lesson of res.body.lessons) {
@@ -248,6 +287,7 @@ describe("GET /coach/batches/:id", () => {
       .mockReturnValueOnce(batchHeadSelect([nullNameBatchRow]))
       .mockReturnValueOnce(fallbackMock.builder)
       .mockReturnValueOnce(lessonsSelect(lessonRowsSorted).builder)
+      .mockReturnValueOnce(householdFallbackSelect([]).builder)
       .mockReturnValueOnce(swimmerJoinSelect(swimmerRows));
 
     const res = await request(app)
@@ -266,6 +306,31 @@ describe("GET /coach/batches/:id", () => {
     expect(callArgs).toHaveLength(3);
     expect(callArgs[1]).toEqual(asc(householdMembers.joinedAt));
     expect(callArgs[2]).toEqual(asc(householdMembers.profileId));
+  });
+
+  it("counts only upcoming pending or approved lessons toward cancelRemaining", async () => {
+    // LESSON_A (Nov 3) is approved but already past, LESSON_B is approved and
+    // upcoming, LESSON_C is an upcoming no_show.
+    __setClockForTests(new Date("2026-11-05T00:00:00.000Z"));
+    const rows = lessonRowsSorted.map((row) =>
+      row.id === LESSON_B ? { ...row, status: "approved" as const } : row,
+    );
+    authAs(coachProfile);
+    mockGetLessonCharge.mockResolvedValue(6000);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(batchHeadSelect([batchHeadRow]))
+      .mockReturnValueOnce(lessonsSelect(rows).builder)
+      .mockReturnValueOnce(householdFallbackSelect([]).builder)
+      .mockReturnValueOnce(swimmerJoinSelect(swimmerRows));
+
+    const res = await request(app)
+      .get(`/coach/batches/${BATCH_ID}`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.cancelRemaining).toEqual({ lessonCount: 1, refundCents: 6000 });
+    expect(mockGetLessonCharge).toHaveBeenCalledWith(LESSON_B, HOUSEHOLD_ID);
   });
 
   it("returns 404 for an unknown batch id", async () => {
@@ -312,5 +377,58 @@ describe("GET /coach/batches/:id", () => {
       .set("Authorization", "Bearer token");
 
     expect(res.status).toBe(422);
+  });
+});
+
+describe("DELETE /coach/batches/:id/remaining", () => {
+  function cancelRemaining() {
+    return request(app)
+      .delete(`/coach/batches/${BATCH_ID}/remaining`)
+      .set("Authorization", "Bearer token");
+  }
+
+  it("cancels as the signed-in coach and returns the refund", async () => {
+    authAs(coachProfile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
+    mockCancelRemaining.mockResolvedValue({
+      kind: "canceled",
+      canceledLessonIds: [LESSON_A, LESSON_B],
+      outboxId: "outbox",
+      totalRefundAmountCents: 12000,
+      newBalanceCents: 55000,
+    });
+
+    const res = await cancelRemaining();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      batchId: BATCH_ID,
+      canceledLessonIds: [LESSON_A, LESSON_B],
+      canceledCount: 2,
+      totalRefundAmountCents: 12000,
+      newBalanceCents: 55000,
+    });
+    expect(mockCancelRemaining).toHaveBeenCalledWith({
+      batchId: BATCH_ID,
+      coachProfileId: COACH_PROFILE_ID,
+      nowUtc: now,
+    });
+  });
+
+  it.each([
+    ["not_found", 404],
+    ["none", 409],
+  ])("maps %s to %i", async (kind, status) => {
+    authAs(coachProfile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
+    mockCancelRemaining.mockResolvedValue({ kind });
+    expect((await cancelRemaining()).status).toBe(status);
+  });
+
+  it.each([parentProfile, viewerProfile])("returns 403 for a $role", async (profile) => {
+    authAs(profile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(profile));
+    expect((await cancelRemaining()).status).toBe(403);
+    expect(mockCancelRemaining).not.toHaveBeenCalled();
   });
 });
