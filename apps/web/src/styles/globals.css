@@ -199,4 +199,23 @@ details[open]::details-content {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
+
+  /* Tailwind v4 removed the default pointer cursor on buttons. Restore
+     it site-wide for every interactive element, and show
+     cursor: not-allowed on disabled ones. */
+  button,
+  [role="button"],
+  summary,
+  label[for],
+  select,
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled,
+  a[href][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
