@@ -325,6 +325,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   too_far: "You can only book lessons up to 10 weeks in advance.",
   slot_unavailable: "That time isn't available anymore. Pick another one.",
   pool_closed: "This pool is closed on that date. Pick another day or pool.",
+  home_pool_not_approved: "Coach Jason hasn't approved this pool yet. Pick another pool.",
 };
 
 interface InsufficientBalanceBody {

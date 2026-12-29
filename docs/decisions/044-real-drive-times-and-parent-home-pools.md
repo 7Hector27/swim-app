@@ -126,3 +126,5 @@ Sections 3 and 5 let a parent-added pool go live by itself when it was within `m
 `max_family_pool_drive_minutes` now applies to address edits only: a pool the coach already approved stays approved when its new address is within the limit. Editing a pending or rejected pool always lands as `pending`, so an edit can't skip the coach's decision.
 
 Older `parent_pool_added` notifications can still carry `status: 'auto_approved'`; new ones are always `pending`.
+
+Section 3 said pending and rejected pools are not bookable, but the booking routes only checked that the pool was active. Parent bookings, batches, and moves to a different pool now return 422 `home_pool_not_approved` for them, and the booking and reschedule pages don't offer them. A lesson already at such a pool can still change time there. Coach bookings are not limited.
