@@ -135,9 +135,19 @@ function makePastDayItems(): CoachScheduleItem[] {
 beforeEach(() => {
   vi.clearAllMocks();
   mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
-  mockFetchWeekSchedule.mockResolvedValue({ ok: false, reason: "server" });
-  // Day view calls preview with 1 day; week view with 7. We return an
-  // empty-windows week either way so the shape is interchangeable.
+  // Both day and week views now fetch the week schedule — the day-view
+  // 7-tile strip reads per-day counts from it. Default to an empty
+  // response; individual tests override for the past-week case.
+  mockFetchWeekSchedule.mockResolvedValue({
+    ok: true,
+    data: {
+      days: Array.from({ length: 7 }, (_, index) => ({
+        date: addDaysIso(PAST_DAY, index),
+        items: [],
+        teachingWindows: [],
+      })),
+    },
+  });
   mockFetchAvailabilityPreview.mockResolvedValue({
     ok: true,
     data: {

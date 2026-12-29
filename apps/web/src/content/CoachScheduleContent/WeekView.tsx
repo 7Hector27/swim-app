@@ -30,20 +30,25 @@ const DEFAULT_GRID_START = 14 * 60;
 const DEFAULT_GRID_END = 20 * 60;
 
 export default function WeekView({ weekDays, today, showCanceled }: Props) {
-  const { gridStart, gridEnd } = resolveGridRange(weekDays);
+  const { gridStart, gridEnd } = resolveGridRange(weekDays, showCanceled);
   const gridHeightPx = (gridEnd - gridStart) * PX_PER_MINUTE;
   const hourLabels = Array.from(
     { length: Math.floor((gridEnd - gridStart) / 60) + 1 },
     (_, index) => gridStart + index * 60,
   );
+  const legendState = computeLegendState(weekDays, showCanceled);
 
   return (
     <>
       {/* Desktop grid */}
       <div className="hidden tablet:block">
-        <div className="overflow-hidden rounded-card border border-border bg-surface-raised">
+        {/* The outer card draws its own rounded border; the inner grid is
+            overflow-visible so the last hour label ("8 PM") and the top
+            of the column header labels ("MON 28") aren't clipped by the
+            rounded corners. */}
+        <div className="rounded-card border border-border bg-surface-raised">
           <div className="grid" style={{ gridTemplateColumns: "60px repeat(7, 1fr)" }}>
-            <div className="border-b border-border" style={{ height: 69 }} />
+            <div className="border-b border-border" style={{ height: 80 }} />
             {weekDays.map((day) => (
               <DayColumnHeader key={`head-${day.date}`} day={day} today={today} />
             ))}
@@ -61,7 +66,7 @@ export default function WeekView({ weekDays, today, showCanceled }: Props) {
             ))}
           </div>
         </div>
-        <Legend />
+        <Legend state={legendState} />
       </div>
 
       {/* Phone agenda */}
@@ -93,20 +98,26 @@ function DayColumnHeader({
   const barWidth = hasHours ? Math.min(100, (booked / teaching) * 100) : 0;
   const weekday = weekdayShort(day.date);
   const dayNum = Number(day.date.slice(8, 10));
+  // A day off with a lesson still booked (the coach held an off-hours
+  // session) reads as "0.5 hrs · Off" instead of the raw "Off" — the
+  // booked count is the honest truth even when the window is empty.
+  const subLabel = hasHours
+    ? `${formatHours(booked)} of ${formatHours(teaching)} hrs`
+    : booked > 0
+      ? `${formatHours(booked)} hrs · Off`
+      : "Off";
   return (
     <div
       className={`border-l border-border text-center ${isToday ? "bg-accent/5" : ""}`}
     >
-      <div className="px-2 py-2.5">
+      <div className="px-2 pt-3 pb-2.5">
         <div className={`text-xs font-extrabold tracking-wide ${isToday ? "text-accent" : "text-text-secondary"}`}>
           {weekday}{" "}
           <span style={{ fontFamily: "var(--font-heading)" }} className="text-base">
             {dayNum}
           </span>
         </div>
-        <div className="mt-0.5 text-xs text-text-secondary">
-          {hasHours ? `${formatHours(booked)} of ${formatHours(teaching)} hrs` : "Off"}
-        </div>
+        <div className="mt-0.5 text-xs text-text-secondary">{subLabel}</div>
         {hasHours && (
           <div className="mx-auto mt-1.5 h-1 w-[70%] overflow-hidden rounded-full bg-surface-soft">
             <div className="h-full bg-accent" style={{ width: `${barWidth}%` }} />
@@ -126,10 +137,16 @@ function TimeAxis({
   hourLabels: number[];
   gridHeightPx: number;
 }) {
+  // The last hour label (gridEnd) lives at exactly gridHeightPx-from-top;
+  // shifting it up by its own text height keeps the glyphs inside the
+  // rounded card. The first label sits just below the top edge for the
+  // same reason.
+  const labelHeight = 14;
   return (
     <div className="relative" style={{ height: gridHeightPx }}>
       {hourLabels.map((minutes) => {
-        const top = (minutes - gridStart) * PX_PER_MINUTE - 8;
+        const nominal = (minutes - gridStart) * PX_PER_MINUTE - 8;
+        const top = Math.max(2, Math.min(nominal, gridHeightPx - labelHeight));
         return (
           <div
             key={minutes}
@@ -178,8 +195,6 @@ function DayColumn({
     end: Math.min(gridStart + gridHeightPx / PX_PER_MINUTE, hhmmToMinutes(window.end)),
   }));
 
-  const isOff = day.teachingWindows.length === 0;
-
   return (
     <div
       className="relative border-l border-border"
@@ -195,7 +210,10 @@ function DayColumn({
       ))}
 
       {/* Teaching window background — paint over the shaded "unavailable"
-          surface so empty time inside the window shows as the card color. */}
+          surface so empty time inside the window shows as the card color.
+          A day off has no available ranges, so the whole column stays
+          shaded — the shading alone communicates "not available", no
+          text overlay needed. */}
       {availableRanges.map((range, index) => (
         <div
           key={`avail-${index}`}
@@ -206,15 +224,6 @@ function DayColumn({
           }}
         />
       ))}
-
-      {isOff && (
-        <div
-          className="absolute inset-x-0 text-center text-xs text-text-secondary/60"
-          style={{ top: gridHeightPx / 2 - 6 }}
-        >
-          Not available
-        </div>
-      )}
 
       {/* Open blocks */}
       {openBlocks.map((block) => (
@@ -304,6 +313,11 @@ function DayAgenda({
   const isOff = day.teachingWindows.length === 0;
   const booked = bookedMinutes(day.items.map((item) => item.lesson));
   const teaching = teachingMinutes(day.teachingWindows);
+  const subLabel = isOff
+    ? booked > 0
+      ? `${formatHours(booked)} hrs booked · Day off`
+      : "Day off"
+    : `${formatHours(booked)} of ${formatHours(teaching)} hrs booked`;
 
   // Agenda rows chronological: interleave lessons and open blocks.
   type Row =
@@ -318,6 +332,11 @@ function DayAgenda({
   }
   rows.sort((a, b) => a.sortKey - b.sortKey);
 
+  // Only paint the "nothing happening" placeholder when the day is off
+  // AND has no lessons; an off day with a lesson still renders the
+  // lesson tile normally.
+  const showEmptyPlaceholder = isOff && rows.length === 0;
+
   return (
     <section aria-labelledby={`agenda-${day.date}`}>
       <header className="mb-2 flex items-center justify-between">
@@ -328,16 +347,12 @@ function DayAgenda({
         >
           {longDayHeader(day.date)}{isToday ? " · TODAY" : ""}
         </Link>
-        <span className="text-xs text-text-secondary">
-          {isOff
-            ? "Not available"
-            : `${formatHours(booked)} of ${formatHours(teaching)} hrs booked`}
-        </span>
+        <span className="text-xs text-text-secondary">{subLabel}</span>
       </header>
       <div className="flex flex-col gap-2">
-        {isOff && (
+        {showEmptyPlaceholder && (
           <p className="rounded-card bg-surface-soft px-3 py-2.5 text-sm text-text-secondary/60">
-            Not available
+            Day off
           </p>
         )}
         {rows.map((row) =>
@@ -408,7 +423,7 @@ function AgendaOpen({ block, date }: { block: OpenBlock; date: string }) {
   );
 }
 
-function Legend() {
+function Legend({ state }: { state: LegendState }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-text-secondary">
       <LegendItem
@@ -416,23 +431,23 @@ function Legend() {
         swatchStyle={{ boxShadow: "inset 3px 0 0 var(--color-accent)" }}
         label="Lesson"
       />
-      <LegendItem
-        swatchClass=""
-        swatchStyle={{ border: "1.5px dashed var(--color-pending-border)" }}
-        label="Request"
-      />
-      <LegendItem
-        swatchClass=""
-        swatchStyle={{
-          border:
-            "1.5px dashed color-mix(in srgb, var(--color-accent) 35%, var(--color-border))",
-        }}
-        label="Open time"
-      />
-      <LegendItem
-        swatchClass="bg-surface-soft border border-border"
-        label="Not available"
-      />
+      {state.showRequest && (
+        <LegendItem
+          swatchClass=""
+          swatchStyle={{ border: "1.5px dashed var(--color-pending-border)" }}
+          label="Request"
+        />
+      )}
+      {state.showOpenTime && (
+        <LegendItem
+          swatchClass=""
+          swatchStyle={{
+            border:
+              "1.5px dashed color-mix(in srgb, var(--color-accent) 35%, var(--color-border))",
+          }}
+          label="Open time"
+        />
+      )}
     </div>
   );
 }
@@ -459,11 +474,13 @@ function LegendItem({
 }
 
 // Decide the vertical range of the grid. Expands if any day's teaching
-// window extends past the default 2 PM–8 PM frame.
-function resolveGridRange(weekDays: CoachWeekScheduleDay[]): {
-  gridStart: number;
-  gridEnd: number;
-} {
+// window or scheduled lesson (even one outside teaching hours — a day the
+// coach held a session on his day off, for example) extends past the
+// default 2 PM–8 PM frame.
+function resolveGridRange(
+  weekDays: CoachWeekScheduleDay[],
+  showCanceled: boolean,
+): { gridStart: number; gridEnd: number } {
   let start = DEFAULT_GRID_START;
   let end = DEFAULT_GRID_END;
   for (const day of weekDays) {
@@ -471,11 +488,59 @@ function resolveGridRange(weekDays: CoachWeekScheduleDay[]): {
       start = Math.min(start, hhmmToMinutes(window.start));
       end = Math.max(end, hhmmToMinutes(window.end));
     }
+    for (const item of day.items) {
+      if (
+        !showCanceled &&
+        (item.lesson.status === "canceled" || item.lesson.status === "declined")
+      ) {
+        continue;
+      }
+      const startMinutes = isoToLaMinutes(item.lesson.startsAt);
+      const endMinutes = startMinutes + item.lesson.durationMinutes;
+      start = Math.min(start, startMinutes);
+      end = Math.max(end, endMinutes);
+    }
   }
   // Snap outward to the nearest hour so the hour-label axis stays clean.
   start = Math.floor(start / 60) * 60;
   end = Math.ceil(end / 60) * 60;
   return { gridStart: start, gridEnd: end };
+}
+
+// Which legend swatches to render. We only list what's actually on the
+// week's grid: Lesson is always there (the grid exists for lessons);
+// Request appears when any day has a pending booking; Open time appears
+// when any day has an open block.
+interface LegendState {
+  showRequest: boolean;
+  showOpenTime: boolean;
+}
+
+function computeLegendState(
+  weekDays: CoachWeekScheduleDay[],
+  showCanceled: boolean,
+): LegendState {
+  let showRequest = false;
+  let showOpenTime = false;
+  for (const day of weekDays) {
+    if (!showRequest && day.items.some((item) => item.lesson.status === "pending")) {
+      showRequest = true;
+    }
+    if (!showOpenTime) {
+      const openBlocks = computeOpenBlocks(
+        day.teachingWindows,
+        day.items.map((item) => ({
+          startsAt: item.lesson.startsAt,
+          durationMinutes: item.lesson.durationMinutes,
+          status: item.lesson.status,
+        })),
+      );
+      if (openBlocks.length > 0) showOpenTime = true;
+    }
+    if (showRequest && showOpenTime) break;
+  }
+  void showCanceled;
+  return { showRequest, showOpenTime };
 }
 
 function weekdayShort(dateStr: string): string {

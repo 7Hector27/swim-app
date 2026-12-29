@@ -8,11 +8,7 @@ import type {
 } from "@swim-app/shared";
 import { fetchCoachSchedule, fetchCoachWeekSchedule } from "@/lib/api/lessons";
 import { fetchAvailabilityPreview } from "@/lib/api/coachAvailability";
-import {
-  addDays,
-  mondayOf,
-  weekDates,
-} from "@/lib/calendarDate";
+import { addDays, mondayOf } from "@/lib/calendarDate";
 import CoachPageHeader from "@/components/CoachPageHeader";
 import CoachLessonRow from "@/components/CoachLessonRow";
 import CoachScheduleControls from "./CoachScheduleControls";
@@ -42,51 +38,36 @@ export default async function CoachScheduleContent({
 }: Props) {
   const weekMonday = view === "week" ? date : mondayOf(date);
 
-  // For the day view we need the lesson items + that day's teaching windows.
-  // For the week view we need every day's lessons + windows. In both cases
-  // the teaching windows come from /coach/availability-preview since the
-  // schedule endpoint stays item-shaped (the dashboard reads it that way).
-  const [dayResult, weekResult, dayPreview, weekPreview] = await Promise.all([
+  // Both views fetch the week schedule so the day view's 7-day strip can
+  // show real per-day lesson counts (otherwise every strip tile reads
+  // "None"). Week preview gives per-day teaching windows for both views.
+  // Day-view skips the single-day schedule fetch when the day-strip's
+  // week pull already covers the selected day.
+  const [dayResult, weekResult, weekPreview] = await Promise.all([
     view === "day" ? fetchCoachSchedule(accessToken, date) : Promise.resolve(null),
-    view === "week" ? fetchCoachWeekSchedule(accessToken, weekMonday) : Promise.resolve(null),
-    view === "day"
-      ? fetchAvailabilityPreview(accessToken, date, 1)
-      : Promise.resolve(null),
-    view === "week"
-      ? fetchAvailabilityPreview(accessToken, weekMonday, 7)
-      : Promise.resolve(null),
+    fetchCoachWeekSchedule(accessToken, weekMonday),
+    fetchAvailabilityPreview(accessToken, weekMonday, 7),
   ]);
 
   if (view === "day" && dayResult !== null && !dayResult.ok) {
     throw new Error(`Failed to load schedule (${dayResult.reason})`);
   }
-  if (view === "week" && weekResult !== null && !weekResult.ok) {
+  if (!weekResult.ok) {
     throw new Error(`Failed to load schedule (${weekResult.reason})`);
   }
 
   const dayItems: CoachScheduleItem[] =
     dayResult !== null && dayResult.ok ? dayResult.data : [];
   const dayLessons: CoachScheduleLessonItem[] = pickLessonItems(dayItems);
-  const dayTeachingWindows: TeachingWindow[] =
-    dayPreview !== null && dayPreview.ok
-      ? dayPreview.data.days[0]?.windows ?? []
-      : [];
 
-  const weekDays: CoachWeekScheduleDay[] =
-    weekResult !== null && weekResult.ok
-      ? weekResult.data.days
-      : weekDates(weekMonday).map((d) => ({
-          date: d,
-          items: [],
-          teachingWindows: [],
-        }));
+  const weekDays: CoachWeekScheduleDay[] = weekResult.data.days;
 
-  // Union teaching windows from the schedule-week response and the preview.
-  // The schedule endpoint already carries them per day, but when the preview
-  // fetch fires we trust it as the source of truth (it's what the
-  // Availability lane edits against).
+  // Preview windows (post-overrides) are the source of truth the
+  // Availability lane edits against; overlay them onto the week-schedule
+  // response. When the preview fetch failed, fall back to whatever the
+  // schedule endpoint reported.
   const previewByDate = new Map<string, AvailabilityPreviewDay>();
-  if (weekPreview !== null && weekPreview.ok) {
+  if (weekPreview.ok) {
     for (const previewDay of weekPreview.data.days) {
       previewByDate.set(previewDay.date, previewDay);
     }
@@ -97,6 +78,9 @@ export default async function CoachScheduleContent({
       ? { ...day, teachingWindows: preview.windows }
       : day;
   });
+
+  const dayTeachingWindows: TeachingWindow[] =
+    weekDaysWithWindows.find((day) => day.date === date)?.teachingWindows ?? [];
 
   // Header meta. Day view counts the day's items; week view sums across
   // the whole range.
@@ -118,10 +102,17 @@ export default async function CoachScheduleContent({
         eyebrow={eyebrow}
         title="Schedule"
         meta={view === "day" ? dayMeta : weekMeta}
-        action={<HeaderActions view={view} date={date} weekMonday={weekMonday} today={today} />}
+        rightSlot={
+          <HeaderActions
+            view={view}
+            date={date}
+            weekMonday={weekMonday}
+            today={today}
+          />
+        }
       />
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page -mt-14 pb-20 tablet:-mt-24 tablet:pb-32 desktop:-mt-28 flex flex-col gap-4">
+        <div className="relative z-[2] mx-auto max-w-content px-page -mt-14 pb-20 tablet:-mt-24 tablet:pb-32 desktop:-mt-28 flex flex-col gap-4">
           <CoachScheduleControls
             date={date}
             view={view}
@@ -173,7 +164,7 @@ function HeaderActions({
   const bulkAnchor =
     view === "day" ? date : today <= weekMonday ? weekMonday : today;
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap gap-3 tablet:justify-end">
       <Link
         href="/coach/book"
         className="inline-flex items-center gap-2 h-12 px-5 rounded-button bg-accent-on-section text-section text-sm font-extrabold transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 active:scale-[0.97]"
@@ -237,7 +228,7 @@ function buildDayMeta(
     parts.push(canceledCount === 1 ? "1 canceled" : `${canceledCount} canceled`);
   }
   if (teachingWindows.length === 0) {
-    parts.push("Not available");
+    parts.push("Day off");
   }
   return <MetaLine parts={parts} />;
 }

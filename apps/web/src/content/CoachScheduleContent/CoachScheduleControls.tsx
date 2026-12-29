@@ -246,18 +246,34 @@ function DatePickerInput({
   value: string;
   onChange: (next: string) => void;
 }) {
+  // A clean calendar-icon button with an invisible native <input type="date">
+  // layered on top so clicks still open the OS picker. The native input's
+  // own chrome ("MM/DD/YYYY" placeholder, trailing calendar glyph, etc.)
+  // is hidden via opacity-0 — only its click target remains.
   return (
-    <input
-      type="date"
-      value={value}
-      aria-label="Jump to date"
-      onChange={(event) => {
-        const next = event.target.value;
-        if (!next) return;
-        onChange(next);
-      }}
-      className="h-10 w-10 cursor-pointer rounded-full border border-border bg-surface-raised text-text accent-accent focus:outline focus:outline-2 focus:outline-focus-ring"
-    />
+    <span className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-raised text-heading hover:bg-surface-soft transition-colors duration-100">
+      <CalendarIcon />
+      <input
+        type="date"
+        value={value}
+        aria-label="Jump to date"
+        onChange={(event) => {
+          const next = event.target.value;
+          if (!next) return;
+          onChange(next);
+        }}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-full opacity-0"
+      />
+    </span>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

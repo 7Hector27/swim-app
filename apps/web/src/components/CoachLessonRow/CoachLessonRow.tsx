@@ -442,22 +442,20 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
   );
 }
 
-// Last Focus box. Shows each swimmer's most recent non-null coaching_priority
-// from evaluation_sessions plus that session's date. Family lessons render
-// one line per swimmer with the first name as a label; solo lessons render
-// just the priority. Swimmers with no evaluations are skipped. The whole
-// block is suppressed when no one on the lesson has any focus yet.
+// Last Focus box. Renders one row per swimmer: either the most recent
+// coaching priority (plus the session date header) or a muted "No focus
+// set yet" placeholder when that swimmer has never had a session with a
+// non-null priority. The box only hides entirely when the lesson has no
+// swimmers (anonymized family rows); otherwise it always paints so the
+// coach knows the lane exists and which swimmers are owed a focus.
 function LastFocusBox({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
-  const withFocus = swimmers.filter(
-    (swimmer): swimmer is CoachLessonSwimmer & { lastFocus: NonNullable<CoachLessonSwimmer["lastFocus"]> } =>
-      swimmer.lastFocus != null,
-  );
-  if (withFocus.length === 0) return null;
+  if (swimmers.length === 0) return null;
 
-  const mostRecentDate = withFocus
-    .map((swimmer) => swimmer.lastFocus.sessionDate)
-    .sort()
-    .at(-1)!;
+  const focusDates = swimmers
+    .map((swimmer) => swimmer.lastFocus?.sessionDate)
+    .filter((date): date is string => date != null)
+    .sort();
+  const mostRecentDate = focusDates.at(-1);
   const showPerSwimmerLabels = swimmers.length > 1;
 
   return (
@@ -466,19 +464,29 @@ function LastFocusBox({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
         <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-accent">
           Last focus
         </span>
-        <span className="text-xs text-text-secondary">{formatFocusDate(mostRecentDate)}</span>
+        {mostRecentDate !== undefined && (
+          <span className="text-xs text-text-secondary">
+            {formatFocusDate(mostRecentDate)}
+          </span>
+        )}
       </div>
       <div className="mt-1.5 flex flex-col gap-1.5">
-        {withFocus.map((swimmer) => (
+        {swimmers.map((swimmer) => (
           <div key={swimmer.swimmerId} className="flex items-baseline gap-2">
             {showPerSwimmerLabels && (
               <span className="w-12 flex-none text-xs font-extrabold text-text-secondary">
                 {swimmer.firstName}
               </span>
             )}
-            <span className="text-sm font-semibold text-heading">
-              {swimmer.lastFocus.coachingPriority}
-            </span>
+            {swimmer.lastFocus ? (
+              <span className="text-sm font-semibold text-heading">
+                {swimmer.lastFocus.coachingPriority}
+              </span>
+            ) : (
+              <span className="text-sm italic text-text-secondary/70">
+                No focus set yet
+              </span>
+            )}
           </div>
         ))}
       </div>

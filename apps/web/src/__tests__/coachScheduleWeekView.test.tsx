@@ -36,8 +36,15 @@ import type { CoachWeekScheduleResponse } from "@swim-app/shared";
 const MONDAY = "2026-10-19";
 const TODAY = "2026-10-20";
 
+interface LessonSpec {
+  id: string;
+  startsAt: string;
+  durationMinutes?: 30 | 45 | 60;
+  status?: "approved" | "pending" | "canceled" | "declined" | "completed" | "no_show";
+}
+
 function makeWeekResponse(
-  lessonsByDate: Record<string, string[]> = {},
+  lessonsByDate: Record<string, LessonSpec[] | string[]> = {},
 ): CoachWeekScheduleResponse {
   const dates = [
     "2026-10-19",
@@ -48,39 +55,54 @@ function makeWeekResponse(
     "2026-10-24",
     "2026-10-25",
   ];
+  function toSpec(value: LessonSpec | string, date: string): LessonSpec {
+    if (typeof value === "string") {
+      return { id: value, startsAt: `${date}T23:00:00.000Z` };
+    }
+    return value;
+  }
   return {
     days: dates.map((date) => ({
       date,
-      items: (lessonsByDate[date] ?? []).map((id) => ({
-        type: "lesson" as const,
-        lesson: {
-          id,
+      items: (lessonsByDate[date] ?? []).map((raw) => {
+        const spec = toSpec(raw, date);
+        return {
+          type: "lesson" as const,
+          lesson: {
+            id: spec.id,
+            householdId: "hh-1",
+            locationId: "loc-1",
+            startsAt: spec.startsAt,
+            durationMinutes: (spec.durationMinutes ?? 30) as 30 | 45 | 60,
+            type: "private" as const,
+            status: (spec.status ?? "approved") as
+              | "approved"
+              | "pending"
+              | "canceled"
+              | "declined"
+              | "completed"
+              | "no_show",
+            swimmers: [{ swimmerId: "sw-1", firstName: "Mia", lastName: "K", clubName: "Wave" }],
+            expiresAt: null,
+            approvedAt: null,
+            declinedAt: null,
+            declineReason: null,
+            movedAt: null,
+            previousStartsAt: null,
+            createdAt: `${date}T00:00:00.000Z`,
+          },
+          locationName: "Egret Park",
+          isHomePool: false,
+          locationAddress: "1 Egret Way",
+          locationCity: "Riverside",
+          locationState: "CA",
+          locationZip: "92501",
           householdId: "hh-1",
-          locationId: "loc-1",
-          startsAt: `${date}T23:00:00.000Z`,
-          durationMinutes: 30 as const,
-          type: "private" as const,
-          status: "approved" as const,
-          swimmers: [{ swimmerId: "sw-1", firstName: "Mia", lastName: "K", clubName: "Wave" }],
-          expiresAt: null,
-          approvedAt: null,
-          declinedAt: null,
-          declineReason: null,
-          movedAt: null,
-          previousStartsAt: null,
-          createdAt: `${date}T00:00:00.000Z`,
-        },
-        locationName: "Egret Park",
-        isHomePool: false,
-        locationAddress: "1 Egret Way",
-        locationCity: "Riverside",
-        locationState: "CA",
-        locationZip: "92501",
-        householdId: "hh-1",
-      })),
-      // Empty teaching windows → "Not available" shading + agenda state.
-      // Individual tests that care about open blocks pass their own
-      // response with populated windows.
+        };
+      }),
+      // Empty teaching windows → grey shading on the column + "Day off"
+      // in the per-day header. Individual tests that care about open
+      // blocks or teaching ranges pass their own windows.
       teachingWindows: [],
     })),
   };
@@ -155,10 +177,14 @@ describe("CoachScheduleContent — week view", () => {
     expect(html).toContain("lesson-xyz");
   });
 
-  it("shows a 'Not available' state on days with no teaching windows", async () => {
+  it("renders 'Day off' header copy on days with no teaching windows (no 'Not available' text overlay)", async () => {
     mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
     const html = await renderContent(MONDAY, "week");
-    expect(html).toContain("Not available");
+    // Column headers + phone agenda copy. "Not available" is no longer
+    // used anywhere on the week grid — the grey shading alone communicates
+    // the day-off state.
+    expect(html).toContain("Day off");
+    expect(html).not.toContain("Not available");
   });
 
   it("phone-agenda day header for each day links to the day view", async () => {
@@ -227,10 +253,11 @@ describe("CoachScheduleContent — day view", () => {
     expect(pillMatches.length).toBe(0);
   });
 
-  it("shows the 'Not available this day.' empty state when there are no items and no teaching windows", async () => {
+  it("shows the 'Day off.' empty state when there are no items and no teaching windows", async () => {
     mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
     const html = await renderContent(TODAY, "day");
-    expect(html).toContain("Not available this day.");
+    expect(html).toContain("Day off");
   });
 
   it("calls fetchCoachSchedule with the access token and date", async () => {
@@ -239,20 +266,186 @@ describe("CoachScheduleContent — day view", () => {
     expect(mockFetchSchedule).toHaveBeenCalledWith("tok", TODAY);
   });
 
-  it("calls fetchCoachWeekSchedule with the access token and monday in week view", async () => {
+  it("fetches the week schedule in both views so the day strip + per-day counts have real data", async () => {
+    // Fix for the "day strip shows None everywhere" bug: the day view
+    // now fetches the week too so the 7-tile strip shows real counts.
+    mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
     mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    await renderContent(TODAY, "day");
+    expect(mockFetchWeekSchedule).toHaveBeenCalledWith("tok", MONDAY);
+
+    mockFetchWeekSchedule.mockClear();
     await renderContent(MONDAY, "week");
     expect(mockFetchWeekSchedule).toHaveBeenCalledWith("tok", MONDAY);
   });
 
-  it("calls fetchAvailabilityPreview with the LA date + 1 day for day view, and with the monday + 7 days for week view", async () => {
+  it("calls fetchAvailabilityPreview with the week Monday + 7 days in both views", async () => {
     mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+
     await renderContent(TODAY, "day");
-    expect(mockFetchAvailabilityPreview).toHaveBeenCalledWith("tok", TODAY, 1);
+    expect(mockFetchAvailabilityPreview).toHaveBeenCalledWith("tok", MONDAY, 7);
 
     mockFetchAvailabilityPreview.mockClear();
-    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
     await renderContent(MONDAY, "week");
     expect(mockFetchAvailabilityPreview).toHaveBeenCalledWith("tok", MONDAY, 7);
+  });
+});
+
+// Fix 2: day strip reads real lesson counts from the week-schedule
+// response, including the "Off" vs "None" distinction (coach not
+// teaching vs available-but-empty).
+describe("CoachScheduleContent — day view strip counts (fix 2)", () => {
+  it("renders per-day lesson counts for days that have lessons", async () => {
+    mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-20": ["a", "b", "c"],
+        "2026-10-21": ["d"],
+      }),
+    });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22",
+          "2026-10-23",
+          "2026-10-24",
+          "2026-10-25",
+        ].map((date) => ({
+          date,
+          state: "open" as const,
+          windows: [{ start: "15:00", end: "19:00" }],
+        })),
+      },
+    });
+    const html = await renderContent(TODAY, "day");
+    expect(html).toContain("3 lessons");
+    expect(html).toContain("1 lesson");
+  });
+
+  it("renders 'Off' on tiles whose day has no teaching windows", async () => {
+    mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    // Only the middle three days teach; the rest are off.
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          { date: "2026-10-19", state: "closed" as const, windows: [] },
+          { date: "2026-10-20", state: "open" as const, windows: [{ start: "15:00", end: "19:00" }] },
+          { date: "2026-10-21", state: "open" as const, windows: [{ start: "15:00", end: "19:00" }] },
+          { date: "2026-10-22", state: "open" as const, windows: [{ start: "15:00", end: "19:00" }] },
+          { date: "2026-10-23", state: "closed" as const, windows: [] },
+          { date: "2026-10-24", state: "closed" as const, windows: [] },
+          { date: "2026-10-25", state: "closed" as const, windows: [] },
+        ],
+      },
+    });
+    const html = await renderContent(TODAY, "day");
+    expect(html).toMatch(/>Off</);
+  });
+});
+
+// Fix 3: the week grid stretches to cover lessons that start before the
+// default 2 PM anchor. A 10 AM lesson that lives outside the teaching
+// window must still appear in the grid.
+describe("CoachScheduleContent — off-hours lessons (fix 3)", () => {
+  it("includes a 10 AM lesson id in the desktop grid markup even when the day has no teaching window", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        // 10:00 AM PDT → 17:00 UTC.
+        "2026-10-19": [{ id: "off-hours-lesson", startsAt: "2026-10-19T17:00:00.000Z" }],
+      }),
+    });
+    const html = await renderContent(MONDAY, "week");
+    // The stub for CoachLessonRow prints data-lesson="<id>"; the
+    // CoachWeekLessonCard component (used by the week grid) prints the
+    // id in its aria-label on the open-lesson link. Either reaches the
+    // output when the grid range is expanded to cover 10 AM.
+    expect(html).toContain("off-hours-lesson");
+  });
+});
+
+// Fix 5: day-off meta line and date-picker icon button.
+describe("CoachScheduleContent — day meta + date picker (fix 5)", () => {
+  it("reads 'Day off' in the day card header when the day has no teaching window and no lessons", async () => {
+    mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    const html = await renderContent(TODAY, "day");
+    expect(html).toContain("Day off");
+    expect(html).not.toContain("0 of 0 hrs booked");
+  });
+
+  it("renders the date picker as a labeled icon button with no stray input text", async () => {
+    mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    const html = await renderContent(TODAY, "day");
+    // The native <input type="date"> is hidden with opacity-0 so the
+    // visible UI is the icon. The aria-label stays on the input for AT.
+    expect(html).toContain('aria-label="Jump to date"');
+    // The input element itself exists, is a date type, and its class
+    // list includes opacity-0 — attribute order isn't guaranteed by
+    // renderToStaticMarkup, so match the whole opening tag.
+    const inputMatch = html.match(/<input\b[^>]*type="date"[^>]*>/);
+    expect(inputMatch).not.toBeNull();
+    expect(inputMatch?.[0] ?? "").toContain("opacity-0");
+  });
+});
+
+// Fix 7: the week legend only lists what's actually on screen.
+describe("CoachScheduleContent — week legend (fix 7)", () => {
+  it("shows only the Lesson swatch when the week has no requests and no open blocks", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({ "2026-10-20": ["lesson-1"] }),
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).toContain("Lesson");
+    expect(html).not.toContain(">Request<");
+    expect(html).not.toContain(">Open time<");
+    expect(html).not.toContain("Not available");
+  });
+
+  it("adds the Request entry only when some day has a pending lesson", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-20": [{ id: "pending-1", startsAt: "2026-10-20T23:00:00.000Z", status: "pending" }],
+      }),
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).toContain(">Request<");
+    expect(html).not.toContain(">Open time<");
+  });
+
+  it("adds the Open time entry only when some day has an open block (teaching window minus lessons)", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22",
+          "2026-10-23",
+          "2026-10-24",
+          "2026-10-25",
+        ].map((date) => ({
+          date,
+          state: "open" as const,
+          windows: [{ start: "15:00", end: "19:00" }],
+        })),
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).toContain(">Open time<");
+    expect(html).not.toContain(">Request<");
   });
 });

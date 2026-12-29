@@ -308,8 +308,55 @@ describe("CoachLessonRow — Last Focus (new)", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides the box when no swimmer has a priority", () => {
-    renderRow(privateItem);
-    expect(screen.queryByText(/Last focus/i)).toBeNull();
+  it("shows 'No focus set yet' when the only swimmer on a solo lesson has no priority set", () => {
+    // Fix 4: solo lessons used to hide the whole box when the single
+    // swimmer had no priority. The box now always paints so the coach
+    // sees which swimmers are owed a focus.
+    const withNoFocus: CoachScheduleLessonItem = {
+      ...privateItem,
+      lesson: {
+        ...privateItem.lesson,
+        swimmers: [
+          {
+            swimmerId: SWIMMER_A_ID,
+            firstName: "Morgan",
+            lastName: "Lee",
+            clubName: null,
+            lastFocus: null,
+          },
+        ],
+      },
+    };
+    renderRow(withNoFocus);
+    expect(screen.getByText(/Last focus/i)).toBeInTheDocument();
+    expect(screen.getByText("No focus set yet")).toBeInTheDocument();
+  });
+
+  it("renders 'No focus set yet' lines for swimmers without a priority on a family lesson", () => {
+    // Family lesson: one swimmer has a priority, the other doesn't.
+    // The one without still gets a labeled row with the placeholder so
+    // the coach knows that swimmer is owed a focus.
+    const familyMixed: CoachScheduleLessonItem = {
+      ...familyItem,
+      lesson: {
+        ...familyItem.lesson,
+        swimmers: [
+          {
+            ...familyItem.lesson.swimmers[0]!,
+            lastFocus: {
+              coachingPriority: "Kick wider",
+              sessionDate: "2026-06-01",
+            },
+          },
+          {
+            ...familyItem.lesson.swimmers[1]!,
+            lastFocus: null,
+          },
+        ],
+      },
+    };
+    renderRow(familyMixed);
+    expect(screen.getByText("Kick wider")).toBeInTheDocument();
+    expect(screen.getByText("No focus set yet")).toBeInTheDocument();
   });
 });

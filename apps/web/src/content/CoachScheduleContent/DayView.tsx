@@ -61,18 +61,23 @@ export default function DayView({
   const totalTeaching = teachingMinutes(teachingWindows);
   const openTotal = Math.max(0, totalTeaching - booked);
 
-  // Day-view strip pulls counts from the week-schedule response. Missing
-  // days (requests landed on days the window doesn't carry) fall back to 0.
+  // Day-view strip reads from the week-schedule response the parent now
+  // fetches regardless of view. Each tile shows the pending+approved
+  // lesson count, "Off" when the day has no teaching windows, or "None"
+  // when the coach is available but nothing is booked.
   const stripDates = [0, 1, 2, 3, 4, 5, 6].map((offset) =>
     addDays(addDays(date, -dayOffsetFromMonday(date)), offset),
   );
-  const lessonCountsByDate = new Map<string, number>();
+  const stripInfoByDate = new Map<string, { count: number; isOff: boolean }>();
   for (const day of weekDays) {
     const count = day.items.filter(
       (item) =>
         item.lesson.status === "pending" || item.lesson.status === "approved",
     ).length;
-    lessonCountsByDate.set(day.date, count);
+    stripInfoByDate.set(day.date, {
+      count,
+      isOff: day.teachingWindows.length === 0,
+    });
   }
 
   // Interleave open-time rows between lessons chronologically. Each row
@@ -87,7 +92,7 @@ export default function DayView({
       <DayStrip
         stripDates={stripDates}
         date={date}
-        lessonCountsByDate={lessonCountsByDate}
+        stripInfoByDate={stripInfoByDate}
       />
 
       <section className="rounded-card border border-border bg-surface-raised p-5 tablet:px-6 tablet:py-5">
@@ -96,14 +101,13 @@ export default function DayView({
             {formatDayHeading(date, today)}
           </h2>
           <span className="text-sm text-text-secondary">
-            {formatHours(booked)} of {formatHours(totalTeaching)} hrs booked ·{" "}
-            {formatHours(openTotal)} hrs open
+            {buildDayCardMeta({ booked, totalTeaching, openTotal, teachingWindows })}
           </span>
         </header>
 
         {timeline.length === 0 && teachingWindows.length === 0 && (
           <p className="py-6 text-center text-sm text-text-secondary">
-            Not available this day.
+            Day off.
           </p>
         )}
         {timeline.length === 0 && teachingWindows.length > 0 && (
@@ -145,6 +149,29 @@ export default function DayView({
   );
 }
 
+// Day-card meta line. Three shapes:
+//   "<booked> of <teaching> hrs booked · <open> hrs open" — normal teaching day
+//   "Day off" — teaching window empty, nothing booked
+//   "<booked> hrs booked · Day off" — teaching window empty but lessons exist
+//     (coach held a session outside his usual hours)
+function buildDayCardMeta({
+  booked,
+  totalTeaching,
+  openTotal,
+  teachingWindows,
+}: {
+  booked: number;
+  totalTeaching: number;
+  openTotal: number;
+  teachingWindows: TeachingWindow[];
+}): string {
+  if (teachingWindows.length === 0) {
+    if (booked === 0) return "Day off";
+    return `${formatHours(booked)} hrs booked · Day off`;
+  }
+  return `${formatHours(booked)} of ${formatHours(totalTeaching)} hrs booked · ${formatHours(openTotal)} hrs open`;
+}
+
 function OpenTimeRow({ block, date }: { block: OpenBlock; date: string }) {
   const startIso = laIsoForMinute(date, block.startMinutes);
   const bookHref = `/coach/book?date=${date}&start=${encodeURIComponent(startIso)}`;
@@ -174,32 +201,44 @@ function OpenTimeRow({ block, date }: { block: OpenBlock; date: string }) {
 function DayStrip({
   stripDates,
   date,
-  lessonCountsByDate,
+  stripInfoByDate,
 }: {
   stripDates: string[];
   date: string;
-  lessonCountsByDate: Map<string, number>;
+  stripInfoByDate: Map<string, { count: number; isOff: boolean }>;
 }) {
+  // Extra top padding avoids the weekday labels getting clipped by the
+  // wave-divider overlap on desktop (the schedule page pulls the content
+  // wrapper up by the hero wave's height).
   return (
-    <div className="flex gap-2">
+    <div className="flex gap-2 pt-1">
       {stripDates.map((stripDate) => {
         const isSelected = stripDate === date;
-        const count = lessonCountsByDate.get(stripDate) ?? 0;
+        const info = stripInfoByDate.get(stripDate) ?? { count: 0, isOff: false };
         const [weekday, dayNum] = parseStripLabel(stripDate);
+        const subLabel = info.count > 0
+          ? info.count === 1
+            ? "1 lesson"
+            : `${info.count} lessons`
+          : info.isOff
+            ? "Off"
+            : "None";
         return (
           <Link
             key={stripDate}
             href={`?view=day&date=${stripDate}`}
             aria-current={isSelected ? "date" : undefined}
-            className={`flex flex-1 flex-col items-center gap-1 rounded-[14px] px-2 py-2.5 text-center transition-colors duration-150 ${
+            className={`flex flex-1 flex-col items-center gap-1 rounded-[14px] px-2 py-3 text-center transition-colors duration-150 ${
               isSelected
                 ? "bg-section text-text-on-section"
-                : count > 0
+                : info.count > 0
                   ? "border-[1.5px] border-accent text-heading hover:bg-accent/5"
                   : "border border-border text-heading hover:bg-surface-soft"
             }`}
           >
-            <span className="text-xs font-extrabold text-text-secondary">
+            <span
+              className={`text-xs font-extrabold ${isSelected ? "text-text-secondary-on-section" : "text-text-secondary"}`}
+            >
               {weekday}
             </span>
             <span
@@ -212,12 +251,12 @@ function DayStrip({
               className={`text-[11px] font-bold ${
                 isSelected
                   ? "text-text-secondary-on-section"
-                  : count > 0
+                  : info.count > 0
                     ? "text-accent"
                     : "text-text-secondary/60"
               }`}
             >
-              {count === 0 ? "None" : count === 1 ? "1 lesson" : `${count} lessons`}
+              {subLabel}
             </span>
           </Link>
         );
