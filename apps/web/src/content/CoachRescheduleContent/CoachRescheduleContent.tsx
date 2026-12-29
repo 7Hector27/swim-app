@@ -90,7 +90,7 @@ export default function CoachRescheduleContent({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // Limits the server says a custom time breaks. Null until it says so.
   const [warnings, setWarnings] = useState<CoachBookingWarnings | null>(null);
-  const [acknowledged, setAcknowledged] = useState<CoachBookingWarnings>(emptyWarnings);
+  const [acknowledged, setAcknowledged] = useState<CoachBookingWarnings>(emptyWarnings());
   // Bumped when the server turns a time down, so open times reload.
   const [refreshToken, setRefreshToken] = useState(0);
   const [isMoving, startMove] = useTransition();

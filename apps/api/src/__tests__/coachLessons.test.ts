@@ -48,6 +48,7 @@ const {
   mockRefundLessonCharge,
   mockRefundLessonsForStatusChange,
   mockGetLessonOutstandingChargeCents,
+  mockLoadHouseholdPricing,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
@@ -73,6 +74,16 @@ const {
     .fn()
     .mockResolvedValue({ refunded: false, reason: "no_charge" }),
   mockRefundLessonsForStatusChange: vi.fn().mockResolvedValue(new Map()),
+  // Keeps the coach-lesson detail smoke test from mocking the households +
+  // swimmers queries the real loader runs; integration tests cover the
+  // real derivation.
+  mockLoadHouseholdPricing: vi.fn().mockResolvedValue({
+    usualGroupSize: null,
+    alwaysChargeOneKidRate: null,
+    allowFourKidLessons: null,
+    activeSwimmerCount: 1,
+    effectiveUsualGroupSize: 1,
+  }),
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -151,6 +162,11 @@ vi.mock("../services/balance", () => ({
   refundLessonsForStatusChange: mockRefundLessonsForStatusChange,
   getLessonOutstandingChargeCents: mockGetLessonOutstandingChargeCents,
   SYSTEM_ACTOR_ID: "00000000-0000-0000-0000-000000000000",
+}));
+
+vi.mock("../lib/householdPricing", () => ({
+  loadHouseholdPricing: mockLoadHouseholdPricing,
+  HouseholdNotFoundError: class HouseholdNotFoundError extends Error {},
 }));
 
 import { createApp } from "../app";
@@ -290,10 +306,20 @@ beforeEach(() => {
     reason: "no_charge",
   });
   mockRefundLessonsForStatusChange.mockResolvedValue(new Map());
+  mockGetLessonOutstandingChargeCents.mockResolvedValue(null);
   // db.execute defaults to an empty row set so routes with raw-SQL helpers
   // (e.g. fetchLatestFocus on the coach schedule) don't crash on an
   // undefined return after resetAllMocks wipes the hoisted default.
   mockDbExecute.mockResolvedValue([]);
+  // Re-seed the coach detail pricing mock the same way — resetAllMocks
+  // wipes the hoisted mockResolvedValue defaults.
+  mockLoadHouseholdPricing.mockResolvedValue({
+    usualGroupSize: null,
+    alwaysChargeOneKidRate: null,
+    allowFourKidLessons: null,
+    activeSwimmerCount: 1,
+    effectiveUsualGroupSize: 1,
+  });
 });
 
 // ── GET /coach/lessons ────────────────────────────────────────────────────────
@@ -902,6 +928,7 @@ describe("GET /coach/lessons/:id", () => {
     declineReason: null as string | null,
     movedAt: null as Date | null,
     previousStartsAt: null as Date | null,
+    requestedBy: PARENT_PROFILE_ID as string | null,
     createdAt: now,
     // ADR 034 anonymization markers — null on live rows.
     anonymizedAt: null as Date | null,
@@ -959,12 +986,76 @@ describe("GET /coach/lessons/:id", () => {
     expect(res.status).toBe(403);
   });
 
-  // The positive-path cases (coach gets a hydrated body + home-pool
-  // address + scrubbed-member fallback) all run against a real DB in
-  // coachLessons.integration.test.ts + coachLessonDetailFields.integration.test.ts.
-  // Unit-mocking the eight-query fan-out the detail handler now runs
-  // (per-swimmer last lesson/eval/totals, lastFocus, pricing, balance,
-  // owner, booked-by) would re-encode the drizzle chain here and break
-  // on every refactor for the wrong reason — the integration tests give
-  // a stronger guarantee against the real database.
+  // One 200-shape smoke test lives here so a stray compile error in the
+  // response assembly surfaces in `pnpm test` without running the full
+  // integration suite. The real fan-out (per-swimmer last lesson/eval/
+  // totals, lastFocus, pricing, balance, owner, booked-by) is covered
+  // end-to-end by coachLessons.integration.test.ts +
+  // coachLessonDetailFields.integration.test.ts — those stay the strong
+  // guarantee. Here we take an empty-swimmer lesson so the per-swimmer
+  // helpers short-circuit before any db.execute call.
+  it("returns 200 with the detail shape for an empty-swimmer lesson", async () => {
+    authAsCoach();
+
+    // 1. base lesson row (left join on lessonLocations)
+    const lessonLimit = vi.fn().mockResolvedValue([_lessonDetailRow]);
+    const lessonWhere = vi.fn().mockReturnValue({ limit: lessonLimit });
+    const lessonLeftJoin = vi.fn().mockReturnValue({ where: lessonWhere });
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ leftJoin: lessonLeftJoin }) });
+
+    // 2. rawSwimmerRows: empty → fan-out helpers return early without any
+    //    db.execute call.
+    const swimWhere = vi.fn().mockResolvedValue([]);
+    const leftJoin2 = vi.fn().mockReturnValue({ where: swimWhere });
+    const leftJoin1 = vi.fn().mockReturnValue({ leftJoin: leftJoin2 });
+    const swimInnerJoin = vi.fn().mockReturnValue({ leftJoin: leftJoin1 });
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: swimInnerJoin }) });
+
+    // 3. ownerRows: innerJoin + where + orderBy + limit → one owner row
+    //    with contact info the Family card renders.
+    const ownerLimit = vi.fn().mockResolvedValue([
+      { fullName: "Owner Name", phone: "555-0100", email: "owner@example.com" },
+    ]);
+    const ownerOrderBy = vi.fn().mockReturnValue({ limit: ownerLimit });
+    const ownerWhere = vi.fn().mockReturnValue({ orderBy: ownerOrderBy });
+    const ownerInnerJoin = vi.fn().mockReturnValue({ where: ownerWhere });
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: ownerInnerJoin }) });
+
+    // 4. bookedByRow: fires because requestedBy is non-null on the base row.
+    //    select + where + limit.
+    const bookedByLimit = vi.fn().mockResolvedValue([{ fullName: "Parent A" }]);
+    const bookedByWhere = vi.fn().mockReturnValue({ limit: bookedByLimit });
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: bookedByWhere }) });
+
+    // 5. memberRows for the household name fallback.
+    const memberLimit = vi.fn().mockResolvedValue([{ fullName: "Smith Family" }]);
+    const memberOrderBy = vi.fn().mockReturnValue({ limit: memberLimit });
+    const memberWhere = vi.fn().mockReturnValue({ orderBy: memberOrderBy });
+    const memberInnerJoin = vi.fn().mockReturnValue({ where: memberWhere });
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: memberInnerJoin }) });
+
+    const res = await request(app)
+      .get(`/coach/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id: LESSON_ID,
+      householdId: HOUSEHOLD_ID,
+      householdName: "Smith Family",
+      locationId: LOCATION_ID,
+      status: "pending",
+      swimmers: [],
+    });
+    expect(res.body.family).toMatchObject({
+      householdId: HOUSEHOLD_ID,
+      ownerFullName: "Owner Name",
+      ownerEmail: "owner@example.com",
+      ownerPhone: "555-0100",
+    });
+    expect(res.body.booking).toMatchObject({
+      bookedByName: "Parent A",
+      chargedCents: null,
+    });
+  });
 });

@@ -603,7 +603,7 @@ function BookingCard({ booking }: { booking: CoachLessonDetailBooking }) {
       <h2 className="font-heading text-2xl text-heading">Booking</h2>
       <dl className="mt-3 flex flex-col gap-2">
         <BookingRow label="Booked by">
-          {booking.bookedByName ?? "—"}
+          {booking.bookedByName ?? "Unknown"}
         </BookingRow>
         <BookingRow label="Booked on">
           {formatShortWeekdayDateFromDate(booking.bookedOnDate)}

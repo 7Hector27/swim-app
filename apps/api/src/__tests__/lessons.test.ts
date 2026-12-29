@@ -1755,6 +1755,7 @@ describe("PATCH /lessons/:id", () => {
       { startsAt: new Date(tooSoonStartsAt), endsAt: new Date(new Date(tooSoonStartsAt).getTime() + 1800000) },
     ]);
 
+    const auditValues = vi.fn().mockResolvedValue(undefined);
     mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) => {
       const tx = {
         execute: vi.fn().mockResolvedValue(undefined),
@@ -1763,7 +1764,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })   // travelBufferOverrides
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }), // lessons (excluding self)
         update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([updatedRow]) }) }) }),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: auditValues }),
       };
       return callback(tx);
     });
@@ -1779,6 +1780,70 @@ describe("PATCH /lessons/:id", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.movedAt).not.toBeNull();
+    // Standard coach reschedule writes lesson_rescheduled_by_coach in the
+    // same tx as the update, so the household audit trail covers every
+    // coach-initiated move, not only the override path.
+    expect(auditValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "lesson_rescheduled_by_coach",
+        actorId: coachProfile.id,
+        payload: expect.objectContaining({
+          lessonId: LESSON_ID,
+          startsAt: tooSoonStartsAt,
+          previousStartsAt: baseLessonRow.startsAt.toISOString(),
+        }),
+      }),
+    );
+  });
+
+  it("parent reschedule writes no coach-initiated audit entry", async () => {
+    // Parent reschedule path should not touch the coach audit rows.
+    const laterStartsAt = nextLessonDay(ANCHOR_NOW, 48).toISOString();
+    const updatedRow = {
+      ...baseLessonRow,
+      startsAt: new Date(laterStartsAt),
+      movedAt: null as Date | null,
+      previousStartsAt: null as Date | null,
+    };
+
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+
+    mockComputeSlots.mockReturnValueOnce([
+      { startsAt: new Date(laterStartsAt), endsAt: new Date(new Date(laterStartsAt).getTime() + 1800000) },
+    ]);
+
+    const auditValues = vi.fn().mockResolvedValue(undefined);
+    mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) => {
+      const tx = {
+        execute: vi.fn().mockResolvedValue(undefined),
+        select: vi.fn()
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
+        update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([updatedRow]) }) }) }),
+        insert: vi.fn().mockReturnValue({ values: auditValues }),
+      };
+      return callback(tx);
+    });
+
+    mockDbSelect
+      .mockReturnValueOnce(limitSelect([updatedRow]))
+      .mockReturnValueOnce(swimmerResponseSelectForLesson());
+
+    const res = await request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ startsAt: laterStartsAt });
+
+    expect(res.status).toBe(200);
+    expect(auditValues).not.toHaveBeenCalled();
   });
 });
 

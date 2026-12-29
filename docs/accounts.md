@@ -110,7 +110,7 @@ The following fields remain coach-only:
 Coaches access swimmer data through dedicated `/coach/swimmers` routes protected by `requireCoach` middleware. These routes:
 
 - Return all active (non-archived) swimmers, not filtered by household membership
-- Include household member contact info (fullName + phone only) on the detail route — never birth dates, emails, or notes
+- Include household member contact info (fullName, phone, and the owner's email) on the detail routes — never birth dates or notes. The owner's email surfaces on `/coach/lessons/:id` so Jason can reach the family that booked.
 - Allow setting `isPublic` to `false` on any swimmer; setting it to `true` is always a household-owner-only action
 - Never expose `publicConsentBy` or `publicConsentAt` fields to the response
 - The roster list (`GET /coach/swimmers`) includes `memberNames` (full names of household members) per swimmer — no contact details. This is intentional: the coach needs to know which family a swimmer belongs to.

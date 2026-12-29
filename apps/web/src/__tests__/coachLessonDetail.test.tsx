@@ -182,6 +182,17 @@ describe("CoachLessonDetailContent — free lesson copy", () => {
   });
 });
 
+describe("CoachLessonDetailContent — Booking card", () => {
+  it("falls back to Unknown when bookedByName is null (scrubbed profile)", () => {
+    const scrubbed: CoachLessonDetail = {
+      ...baseLesson,
+      booking: { ...baseLesson.booking!, bookedByName: null },
+    };
+    render(<CoachLessonDetailContent lesson={scrubbed} />);
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+  });
+});
+
 describe("CoachLessonDetailContent — Where card", () => {
   it("renders HOME POOL tag plus the address when live", () => {
     render(<CoachLessonDetailContent lesson={baseLesson} />);

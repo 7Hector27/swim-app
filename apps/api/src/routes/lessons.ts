@@ -2343,6 +2343,24 @@ lessonsRouter.patch(
             override: acceptedOverride,
           },
         });
+      } else if (isCoach) {
+        // Coach reschedule inside the normal rules. Logged so the household
+        // audit trail covers every coach-initiated move, not only the ones
+        // that needed an override.
+        await tx.insert(householdAuditLog).values({
+          householdId: existingLesson.householdId,
+          actorId: profileId,
+          action: "lesson_rescheduled_by_coach",
+          payload: {
+            lessonId: id,
+            previousStartsAt: existingLesson.startsAt.toISOString(),
+            previousLocationId: existingLesson.locationId,
+            previousDurationMinutes: existingLesson.durationMinutes,
+            startsAt: newStartsAt.toISOString(),
+            locationId: newLocationId,
+            durationMinutes: newDurationMinutes,
+          },
+        });
       }
 
       // Parent booking email outbox (ADR 028). The approved→pending

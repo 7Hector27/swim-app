@@ -1652,6 +1652,7 @@ coachLessonsRouter.get(
         declineReason: lessons.declineReason,
         movedAt: lessons.movedAt,
         previousStartsAt: lessons.previousStartsAt,
+        requestedBy: lessons.requestedBy,
         createdAt: lessons.createdAt,
         anonymizedAt: lessons.anonymizedAt,
         locationSnapshot: lessons.locationSnapshot,
@@ -1713,16 +1714,10 @@ coachLessonsRouter.get(
     // detail assembly.
     const liveLesson = requireLiveLessonFields(lessonRow);
 
-    // Fetch the requester + base row first; the booked-by display name
-    // comes from this profile (scrubbed → null).
-    const requesterRow = await db
-      .select({
-        requestedBy: lessons.requestedBy,
-      })
-      .from(lessons)
-      .where(eq(lessons.id, id))
-      .limit(1);
-    const requestedById = requesterRow[0]?.requestedBy ?? null;
+    // The booked-by display name comes from this profile (scrubbed → null).
+    // Taken from the base lesson row above, so the detail assembly stays
+    // one fan-out instead of two.
+    const requestedById = lessonRow.requestedBy;
 
     const [rawSwimmerRows, chargeAmountCents] = await Promise.all([
       db

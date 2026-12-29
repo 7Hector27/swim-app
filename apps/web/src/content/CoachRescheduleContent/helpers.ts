@@ -57,7 +57,8 @@ export function isTimeRejected(code: string | undefined): boolean {
     code === "slot_unavailable" ||
     code === "not_a_lesson_day" ||
     code === "pool_closed" ||
-    code === "start_in_past"
+    code === "start_in_past" ||
+    code === "occupied"
   );
 }
 
