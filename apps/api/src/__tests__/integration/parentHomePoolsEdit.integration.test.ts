@@ -36,6 +36,7 @@ import {
   availabilityConfig,
   coachNotifications,
   householdAuditLog,
+  lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
   lessons,
@@ -161,6 +162,10 @@ afterEach(async () => {
   await adminDb()
     .delete(coachNotifications)
     .where(eq(coachNotifications.category, "parent_pool_added"));
+  // Rejecting a pool queues an email to the family.
+  await adminDb()
+    .delete(lessonEmailOutbox)
+    .where(inArray(lessonEmailOutbox.householdId, [familyA.householdId, familyB.householdId]));
   await adminDb()
     .delete(householdAuditLog)
     .where(
@@ -171,6 +176,7 @@ afterEach(async () => {
           "parent_home_pool_updated",
           "parent_home_pool_hidden",
           "parent_home_pool_deleted",
+          "parent_home_pool_rejected",
         ]),
       ),
     );
@@ -493,6 +499,18 @@ describe("Asking for an unapproved pool as the default", () => {
     const res = await editPool(newPoolId, { isDefault: true });
     expect(res.status).toBe(200);
     expect(await defaultPoolIds()).toEqual([newPoolId]);
+  });
+
+  it("keeps the approved default when the coach rejects the new pool", async () => {
+    const currentId = await seedDefault("approved");
+    const newPoolId = (await addNewPool()).body.pool.id as string;
+    const res = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${newPoolId}/reject`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body.approvalStatus).toBe("rejected");
+    expect(await defaultPoolIds()).toEqual([currentId]);
   });
 
   it("replaces a default that isn't approved either", async () => {
