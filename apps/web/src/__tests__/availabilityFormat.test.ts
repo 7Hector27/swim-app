@@ -110,11 +110,10 @@ describe("addDaysIso", () => {
   });
 });
 
-// A season is Current only when today falls inside [startDate, endDate].
-// The server's findActiveSeasonId only compares startDate and leaves an
-// already-ended season flagged until the next starts, so withIsCurrent has
-// to recompute. These cases pin down the exact boundary behavior the hero
-// meta and the Seasons card read from.
+// withIsCurrent is a thin wrapper over @swim-app/shared's findActiveSeasonId
+// (which has its own boundary tests). These cases cover the wrapper's
+// contract: isCurrent is set on exactly the row matching the shared
+// helper's result and cleared on every other row.
 describe("withIsCurrent", () => {
   it("flags the season that straddles today as Current", () => {
     const seasons = [

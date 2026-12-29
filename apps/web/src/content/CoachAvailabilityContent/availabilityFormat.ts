@@ -1,4 +1,5 @@
 import type { AvailabilitySeason, SeasonWithIsCurrent } from "@swim-app/shared";
+import { findActiveSeasonId } from "@swim-app/shared";
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const WEEKDAY_SET = new Set([1, 2, 3, 4, 5]);
@@ -125,20 +126,20 @@ export function seasonHasDifferentWeekendStart(season: AvailabilitySeason): bool
   );
 }
 
-// Marks any season whose [startDate, endDate] range contains today as
-// isCurrent, clearing the flag on the rest. The server's own isCurrent
-// (via `findActiveSeasonId` in @swim-app/shared) only compares startDate
-// and leaves an already-ended season flagged until the next one starts,
-// which is wrong for the new UI. We recompute client-side on initial
-// render and after every mutation so the hero meta and the Seasons card
-// agree on what "current" means.
+// Thin convenience wrapper over the shared findActiveSeasonId so the
+// web layer doesn't have to re-import it every place it wants to map a
+// list of seasons onto SeasonWithIsCurrent. The actual Current rule
+// (startDate <= today <= endDate, latest-start tie-break) lives in
+// @swim-app/shared/src/lib/findActiveSeasonId.ts — one source of truth
+// shared with the API's /coach/seasons responses.
 export function withIsCurrent(
   seasons: readonly AvailabilitySeason[],
   today: string,
 ): SeasonWithIsCurrent[] {
+  const activeId = findActiveSeasonId(seasons, today);
   return seasons.map((season) => ({
     ...season,
-    isCurrent: season.startDate <= today && today <= season.endDate,
+    isCurrent: season.id === activeId,
   }));
 }
 

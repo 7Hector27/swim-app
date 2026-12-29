@@ -169,10 +169,11 @@ export default function CoachAvailabilityContent({
     return count;
   }, [initialLocations, initialPoolClosures, initialYearlyClosures, today]);
 
-  // The server flags isCurrent via findActiveSeasonId, which only looks at
-  // startDate; an ended season stays flagged until the next one starts.
-  // Recompute with a real range check so the hero meta's "X in effect"
-  // line matches the new UI's definition of Current.
+  // Recompute isCurrent on the client so the hero meta reflects today's
+  // local date. The server populates isCurrent against its own todayLA
+  // when the page was built, but the content may still be cached when
+  // the coach opens it hours later — withIsCurrent re-derives from
+  // startDate/endDate using the same shared rule the API uses.
   const seasonsForMeta = useMemo(
     () => withIsCurrent(initialSeasons, today),
     [initialSeasons, today],

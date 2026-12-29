@@ -126,10 +126,9 @@ export default function HoursTab({
   today,
   openAddTimeOffNonce = 0,
 }: Props) {
-  // The server flags isCurrent on startDate only (see @swim-app/shared's
-  // findActiveSeasonId), so an already-ended season stays current until
-  // the next one starts. Recompute on mount with the real range check and
-  // keep our own copy in state; mutations re-run withIsCurrent too.
+  // Recompute isCurrent on mount so the Seasons card tracks today's
+  // local date even if the server's response was cached. Mutations
+  // re-run withIsCurrent too so the hero + card agree after an edit.
   const [seasons, setSeasons] = useState(() =>
     withIsCurrent(initialSeasons, today),
   );
