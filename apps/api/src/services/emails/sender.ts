@@ -24,7 +24,12 @@ import { __resetEnvCacheForTests, getEnv } from "../../lib/env";
 import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { logger as rootLogger } from "../../logger";
 import { buildBatchIcs, type BatchIcsFilteredLesson, type BatchIcsMethod } from "./batchIcs";
-import type { BatchEmailEvent, BatchEmailPayload } from "./batchTypes";
+import {
+  batchEmailKind,
+  type BatchEmailEvent,
+  type BatchEmailKind,
+  type BatchEmailPayload,
+} from "./batchTypes";
 import {
   buildBulkCancelIcs,
   cancelledLessonToIcsFiltered,
@@ -721,24 +726,29 @@ type BatchSupersedeReason =
   | "all_lessons_terminal_or_past"
   | "zero_eligible_after_filter";
 
-async function evaluateBatchSupersede(
-  row: ClaimedBatchRow,
+export async function evaluateBatchSupersede(
+  row: Pick<ClaimedBatchRow, "batchId" | "event" | "payload" | "createdAt">,
   liveLessons: Map<string, { status: string; startsAt: Date; calendarSequence: number }>,
 ): Promise<BatchSupersedeReason | null> {
   // Newer-already-sent check for the same batch_id. Any newer sent batch
-  // row supersedes this one (noise-prevention).
-  const newerSent = await db
-    .select({ id: lessonEmailOutbox.id })
-    .from(lessonEmailOutbox)
-    .where(
-      and(
-        eq(lessonEmailOutbox.batchId, row.batchId),
-        isNotNull(lessonEmailOutbox.sentAt),
-        gt(lessonEmailOutbox.createdAt, row.createdAt),
-      ),
-    )
-    .limit(1);
-  if (newerSent[0]) return "newer_sent_batch_row";
+  // row supersedes this one (noise-prevention). Decline rows sit outside
+  // this: they cover only the declined requests, so they neither replace
+  // nor are replaced by news about the batch's other lessons.
+  if (!row.payload.declined) {
+    const newerSent = await db
+      .select({ id: lessonEmailOutbox.id })
+      .from(lessonEmailOutbox)
+      .where(
+        and(
+          eq(lessonEmailOutbox.batchId, row.batchId),
+          isNotNull(lessonEmailOutbox.sentAt),
+          gt(lessonEmailOutbox.createdAt, row.createdAt),
+          sql`${lessonEmailOutbox.payload} -> 'declined' IS NULL`,
+        ),
+      )
+      .limit(1);
+    if (newerSent[0]) return "newer_sent_batch_row";
+  }
 
   // "All terminal or past" check — only for non-CANCEL rows. CANCEL rows
   // are allowed to send past start time (same ADR 028 exemption).
@@ -774,8 +784,8 @@ interface SendTimeFilterResult {
   changedLessonIds: string[];
 }
 
-function applySendTimeFilter(
-  row: ClaimedBatchRow,
+export function applySendTimeFilter(
+  row: Pick<ClaimedBatchRow, "event" | "payload">,
   liveLessons: Map<string, { status: string; startsAt: Date; calendarSequence: number }>,
   nowMs: number,
 ): SendTimeFilterResult {
@@ -798,7 +808,8 @@ function applySendTimeFilter(
       continue;
     }
     if (row.event === "batch_canceled") {
-      if (live.status !== "canceled") {
+      const closedStatus = row.payload.declined ? "declined" : "canceled";
+      if (live.status !== closedStatus) {
         changedLessonIds.push(lesson.lessonId);
         continue;
       }
@@ -907,8 +918,9 @@ async function sendBatchInner(outboxId: string): Promise<void> {
   const coachFirstName = (await getActiveCoachProfile())?.firstName ?? null;
   const siteUrl = getEnv().siteUrl;
   const replyToEmail = getEnv().email?.replyTo ?? null;
+  const kind = batchEmailKind(claimed.event, claimed.payload);
   const element = Batch({
-    event: claimed.event,
+    event: kind,
     payload: claimed.payload,
     siteUrl,
     replyToEmail,
@@ -919,7 +931,7 @@ async function sendBatchInner(outboxId: string): Promise<void> {
     renderReactEmail(element),
     renderReactEmail(element, { plainText: true }),
   ]);
-  const subject = buildBatchSubject(claimed.event, claimed.payload, filter.kept.length);
+  const subject = buildBatchSubject(kind, claimed.payload, filter.kept.length);
 
   const method: BatchIcsMethod | null =
     claimed.event === "batch_canceled" ? "CANCEL" : "REQUEST";
@@ -983,8 +995,8 @@ async function sendBatchInner(outboxId: string): Promise<void> {
   );
 }
 
-function buildBatchSubject(
-  event: BatchEmailEvent,
+export function buildBatchSubject(
+  event: BatchEmailKind,
   payload: BatchEmailPayload,
   keptCount: number,
 ): string {
@@ -1016,6 +1028,10 @@ function buildBatchSubject(
   }
   if (event === "batch_approved") {
     return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"} at ${poolName}`;
+  }
+  if (event === "batch_declined") {
+    const declinedCount = payload.lessons.length;
+    return `${declinedCount} lesson ${declinedCount === 1 ? "request" : "requests"} at ${poolName} not booked`;
   }
   // batch_canceled
   const count = canceledCount || keptCount;

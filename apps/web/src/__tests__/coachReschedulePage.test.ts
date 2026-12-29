@@ -80,7 +80,13 @@ function makeCoachLesson(args: MakeCoachLessonArgs) {
         swimmerId: "55555555-5555-5555-5555-555555555555",
         firstName: "Alex",
         lastName: "Smith",
+        age: 8,
         clubName: null,
+        lastLesson: null,
+        lastEval: null,
+        totalCount: 0,
+        firstLessonAt: null,
+        lastFocus: null,
       },
     ],
     expiresAt: null,
@@ -91,6 +97,20 @@ function makeCoachLesson(args: MakeCoachLessonArgs) {
     previousStartsAt: null,
     createdAt: "2026-11-01T00:00:00.000Z",
     anonymizedAt: null,
+    family: {
+      householdId: HOUSEHOLD_ID,
+      householdName: "Smith",
+      ownerFullName: "Pat Smith",
+      ownerEmail: null,
+      ownerPhone: null,
+      balanceCents: 0,
+      approximatePrivateHours: 0,
+    },
+    booking: {
+      bookedByName: "Pat Smith",
+      bookedOnDate: "2026-11-01",
+      chargedCents: null,
+    },
   };
 }
 

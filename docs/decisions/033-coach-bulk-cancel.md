@@ -84,6 +84,12 @@ Both artifacts write before the lesson updates inside the same transaction, so t
 
 **Response.** 200 with `{ bulkCancellationId, canceledLessonCount, declinedLessonCount, affectedHouseholdCount, blockApplied: boolean }`. No "list of lessons" — the preview endpoint owns that shape.
 
+### Amendment (2026-12-29): block scope for a time window
+
+When a time window is set, the coach picks what the block covers. `blockScope: "window"` (the default, and the behavior when omitted) writes one `blocked_times` row per LA day for just that window. `blockScope: "whole_day"` still cancels only the window's lessons, but writes the same whole-day artifact as an all-day bulk cancel. Window blocks stay in `blocked_times` because an `availability_overrides` row holds a single start and end, so it can't represent a day with a hole in the middle.
+
+The preview also returns `refundCents` per lesson. The per-family totals are the sum of those.
+
 ## Alternatives considered
 
 - **Keep the per-lesson cancel path and loop it client-side.** Rejected. Each loop iteration opens its own transaction, so a partial failure leaves half the day cancelled and half still on the schedule, and each iteration enqueues a separate email per lesson per family. Both constraints at the top of this ADR fail.

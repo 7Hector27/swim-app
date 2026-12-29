@@ -1,878 +1,340 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition, useActionState, useEffect, useRef } from "react";
+import { useActionState, useCallback, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import {
-  closureCoversDate,
-  priceForLesson,
-  resolveDefaultPool,
-  todayLA,
-  yearlyClosureCoversDate,
-} from "@swim-app/shared";
+import { unstable_rethrow } from "next/navigation";
 import type {
+  CoachBookingWarnings,
   CoachLessonDetail,
+  LessonDurationMinutes,
   LessonLocation,
   PoolClosure,
   PoolClosureYearly,
-  WeekAvailabilityResponse,
-  MonthAvailabilityResponse,
 } from "@swim-app/shared";
 
-import { formatDollars } from "@/lib/formatDollars";
-
-import {
-  fetchRangeAction,
-  fetchMonthRangeAction,
-  findFirstAvailableDayAction,
-} from "@/content/BookCalendarContent/actions";
-import {
-  getMondayOfWeek,
-  addDaysToDateStr,
-  formatSlotTime,
-  formatSlotRangeWithDate,
-  getSlotHHMM,
-  formatDayLabel,
-  maxBookableDateLA,
-} from "@/content/BookCalendarContent/helpers";
-import WeekNav, { type WeekNavDot } from "@/content/BookCalendarContent/WeekNav";
-import { useWeekPrefetch } from "@/content/BookCalendarContent/useWeekPrefetch";
-import MonthGrid from "@/content/BookCalendarContent/MonthGrid";
-import PhoneDayStrip from "@/content/BookCalendarContent/PhoneDayStrip";
+import CoachPageHeader from "@/components/CoachPageHeader";
+import CoachTimePicker from "@/components/CoachTimePicker";
+import { laDateOfIso } from "@/components/CoachTimePicker/helpers";
+import type { FetchWeek } from "@/components/CoachTimePicker/useWeekAvailability";
 import ConfirmDialog from "@/components/ConfirmDialog";
-
-import RescheduleLegend from "@/content/RescheduleContent/RescheduleLegend";
-import RescheduleWeekGrid from "@/content/RescheduleContent/RescheduleWeekGrid";
-import ReschedulePhoneTimeList from "@/content/RescheduleContent/ReschedulePhoneTimeList";
-import RescheduleBottomBar from "@/content/RescheduleContent/RescheduleBottomBar";
+import { fetchRangeAction } from "@/content/BookCalendarContent/actions";
+import BookingCard from "@/content/CoachBookLessonContent/BookingCard";
+import { fetchCoachWeekLessonsAction } from "@/content/CoachBookLessonContent/actions";
 import {
-  coachRescheduleLessonAction,
+  activeWarningKeys,
+  closedPoolIds,
+  defaultPoolFor,
+  emptyWarnings,
+  swimmerFullName,
+  warningCopy,
+} from "@/content/CoachBookLessonContent/helpers";
+import MoveCard from "./MoveCard";
+import PoolAndLength from "./PoolAndLength";
+import {
   coachCancelLessonAction,
+  coachRescheduleLessonAction,
   type CoachRescheduleState,
 } from "./actions";
+import {
+  formatDateAtTime,
+  isTimeRejected,
+  joinNames,
+  moveErrorCopy,
+  priceChangeCents,
+  priceChangeLabel,
+} from "./helpers";
 
 interface Props {
   lesson: CoachLessonDetail;
+  // Active pools this lesson can use: the family's home pools, then shared
+  // pools in priority order.
   locations: LessonLocation[];
-  // Shared-pool closures for the resolver: keep the lesson's pool unless
-  // it's hidden or closed on the new date, then preselect that date's
-  // default.
   oneOffClosures?: PoolClosure[];
   yearlyClosures?: PoolClosureYearly[];
+  bookingMaxAdvanceWeeks: number;
+  bookingMinAdvanceHours: number;
+  // LA date, YYYY-MM-DD. Set on the server so both renders agree.
+  today: string;
 }
 
-type CalendarView = "week" | "month";
-
-type FetchSpec =
-  | { mode: "week"; monday: string; key: number }
-  | { mode: "month"; monthStr: string; key: number };
-
-function getMonthStr(dateStr: string): string {
-  return dateStr.slice(0, 7);
+interface TimePick {
+  startsAt: string;
+  isCustom: boolean;
 }
 
-function formatMonthLabel(dateStr: string): string {
-  const date = new Date(`${dateStr}T12:00:00`);
-  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
-}
-
-function getLessonDateLA(startsAt: string): string {
-  return new Intl.DateTimeFormat("sv", { timeZone: "America/Los_Angeles" }).format(
-    new Date(startsAt),
-  );
-}
-
-function formatLessonTimeRange(startsAt: string, durationMinutes: number): string {
-  const start = new Date(startsAt);
-  const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
-  const fmt = (date: Date) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/Los_Angeles",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }).format(date);
-  return `${fmt(start)} to ${fmt(end)}`;
-}
-
-function formatLessonDateFull(startsAt: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date(startsAt));
-}
-
-function getDowAbbr(dateStr: string): string {
-  const dow = new Date(`${dateStr}T12:00:00`).getDay();
-  return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][dow] ?? "";
-}
-
-function getDayNumber(dateStr: string): number {
-  return new Date(`${dateStr}T12:00:00`).getDate();
-}
-
-const VIEW_TOGGLE_BASE =
-  "min-h-[36px] px-4 rounded-full border text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none";
-const VIEW_TOGGLE_ACTIVE = "bg-heading text-background border-heading";
-const VIEW_TOGGLE_INACTIVE = "border-border text-text hover:bg-surface-soft";
+// Stable references for the closure defaults.
+const NO_CLOSURES: PoolClosure[] = [];
+const NO_YEARLY_CLOSURES: PoolClosureYearly[] = [];
+const CANCEL_FORM_ID = "coach-reschedule-cancel-form";
 
 export default function CoachRescheduleContent({
   lesson,
   locations,
-  oneOffClosures = [],
-  yearlyClosures = [],
+  oneOffClosures = NO_CLOSURES,
+  yearlyClosures = NO_YEARLY_CLOSURES,
+  bookingMaxAdvanceWeeks,
+  bookingMinAdvanceHours,
+  today,
 }: Props) {
-  // Anonymized lessons (ADR 034) are terminal history — their identity
-  // columns are null and they can't be rescheduled. The server page should
-  // never render this component for one, so fall back to the current
-  // lesson's (possibly null) locationId by coercing to an empty string in
-  // the state initializer below. A stray render path hitting an anonymized
-  // lesson is bounded: the reschedule UI won't successfully preview or
-  // submit against an empty locationId.
-  const initialLocationId: string = lesson.locationId ?? "";
-  const today = todayLA();
-  const lessonDateLA = getLessonDateLA(lesson.startsAt);
-  const lessonStartHHMM = getSlotHHMM(lesson.startsAt);
+  // Written the way the picker writes times, so the two compare as strings.
+  const currentStartsAt = new Date(lesson.startsAt).toISOString();
+  const lessonDate = laDateOfIso(currentStartsAt);
+  const lessonHref = `/coach/lessons/${lesson.id}`;
 
-  const [calendarView, setCalendarView] = useState<CalendarView>("week");
-  const [currentDate, setCurrentDate] = useState<string>(lessonDateLA);
-  const [locationId, setLocationId] = useState<string>(initialLocationId);
-  const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(lesson.durationMinutes);
-  const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null);
-  const [weekData, setWeekData] = useState<WeekAvailabilityResponse | null>(null);
-  const [monthData, setMonthData] = useState<MonthAvailabilityResponse | null>(null);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [selectedPhoneDay, setSelectedPhoneDay] = useState<string | null>(lessonDateLA);
-  const [changePoolOpen, setChangePoolOpen] = useState(false);
-
-  const [fetchSpec, setFetchSpec] = useState<FetchSpec>({
-    mode: "week",
-    monday: getMondayOfWeek(lessonDateLA),
-    key: 0,
-  });
-
-  const [isFetching, startFetching] = useTransition();
-
-  const [rescheduleState, rescheduleFormAction, isRescheduling] = useActionState<
-    CoachRescheduleState,
-    FormData
-  >(coachRescheduleLessonAction, { status: "idle" });
-
+  const [chosenPoolId, setChosenPoolId] = useState<string | null>(null);
+  const [durationMinutes, setDurationMinutes] = useState<LessonDurationMinutes>(
+    lesson.durationMinutes,
+  );
+  const [viewedDate, setViewedDate] = useState(lessonDate > today ? lessonDate : today);
+  const [pick, setPick] = useState<TimePick | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Limits the server says a custom time breaks. Null until it says so.
+  const [warnings, setWarnings] = useState<CoachBookingWarnings | null>(null);
+  const [acknowledged, setAcknowledged] = useState<CoachBookingWarnings>(emptyWarnings());
+  // Bumped when the server turns a time down, so open times reload.
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [isMoving, startMove] = useTransition();
   const [cancelState, cancelFormAction, isCanceling] = useActionState<
     CoachRescheduleState,
     FormData
   >(coachCancelLessonAction, { status: "idle" });
-
-  const confirmDialogRef = useRef<HTMLDialogElement>(null);
   const cancelDialogRef = useRef<HTMLDialogElement>(null);
 
-  const mondayStr = getMondayOfWeek(currentDate);
-  const monthStr = getMonthStr(currentDate);
+  // Keep the lesson's pool unless it's hidden or closed on the dates on
+  // screen. Then follow that date's default until the coach picks one.
+  const closures = { oneOff: oneOffClosures, yearly: yearlyClosures };
+  const closedIds = closedPoolIds(closures, viewedDate);
+  const canKeepPool =
+    lesson.locationId !== null &&
+    !closedIds.has(lesson.locationId) &&
+    locations.some((location) => location.id === lesson.locationId);
+  const locationId =
+    chosenPoolId ??
+    (canKeepPool ? lesson.locationId : defaultPoolFor(locations, closures, viewedDate));
+  const poolName =
+    locations.find((location) => location.id === locationId)?.name ?? lesson.locationName;
 
-  // Keep the lesson's pool unless hidden (not in the active list) or closed
-  // on the viewed date; then jump to that date's resolver default. Matches
-  // the parent reschedule behavior so the two surfaces agree on policy.
-  // Home pools pass through so a family's default home pool (ADR 040) can
-  // win over the shared top-priority pool.
-  const resolvablePools = useMemo(
-    () =>
-      locations.map((location) => ({
-        id: location.id,
-        isActive: location.isActive,
-        isHomePool: location.isHomePool,
-        isDefaultHomePool: location.isDefaultHomePool,
-        priority: location.priority,
-      })),
-    [locations],
-  );
-  const currentPoolClosed = useMemo(() => {
-    for (const closure of oneOffClosures) {
-      if (closure.locationId !== locationId) continue;
-      if (closureCoversDate(closure, currentDate)) return true;
-    }
-    for (const closure of yearlyClosures) {
-      if (closure.locationId !== locationId) continue;
-      if (yearlyClosureCoversDate(closure, currentDate)) return true;
-    }
-    return false;
-  }, [oneOffClosures, yearlyClosures, locationId, currentDate]);
-  const currentPoolHidden = useMemo(
-    () => !locations.some((loc) => loc.id === locationId),
-    [locations, locationId],
+  const swimmerNames = lesson.swimmers.map(swimmerFullName);
+  const priceLabel = priceChangeLabel(
+    priceChangeCents({
+      chargeAmountCents: lesson.chargeAmountCents,
+      currentMinutes: lesson.durationMinutes,
+      newMinutes: durationMinutes,
+    }),
   );
 
-  useEffect(() => {
-    if (!currentPoolClosed && !currentPoolHidden) return;
-    const next = resolveDefaultPool({
-      pools: resolvablePools,
-      oneOffClosures,
-      yearlyClosures,
-      forDateLA: currentDate,
-    });
-    if (next === null) return;
-    if (next === locationId) return;
-    setLocationId(next);
-  }, [
-    currentPoolClosed,
-    currentPoolHidden,
-    currentDate,
-    locationId,
-    resolvablePools,
-    oneOffClosures,
-    yearlyClosures,
-  ]);
-  const todayMondayStr = useMemo(() => getMondayOfWeek(today), [today]);
-  const bookingMaxAdvanceWeeks =
-    weekData?.bookingMaxAdvanceWeeks ?? monthData?.bookingMaxAdvanceWeeks ?? 10;
-  const maxAdvanceDateLA = useMemo(
-    () => maxBookableDateLA(bookingMaxAdvanceWeeks, Date.now()),
-    [bookingMaxAdvanceWeeks],
-  );
-  const nextMondayStr = addDaysToDateStr(mondayStr, 7);
-  const prevMondayStr = addDaysToDateStr(mondayStr, -7);
-  const disableNextWeek = nextMondayStr > maxAdvanceDateLA;
-  const disablePrevWeek = prevMondayStr < todayMondayStr;
-
-  const weekMondays = useMemo(() => {
-    const list: string[] = [];
-    let monday = todayMondayStr;
-    while (monday <= maxAdvanceDateLA) {
-      list.push(monday);
-      monday = addDaysToDateStr(monday, 7);
-    }
-    return list;
-  }, [todayMondayStr, maxAdvanceDateLA]);
-
-  const weekPrefetch = useWeekPrefetch({
-    windowStart: todayMondayStr,
-    windowEnd: maxAdvanceDateLA,
-    fetchWeek: useCallback(
-      (monday: string) =>
-        fetchRangeAction({
-          view: "week",
-          date: monday,
-          durationMinutes,
-          locationId,
-          excludeLessonId: lesson.id,
-          coachBypassNotice: true,
-        }),
-      [durationMinutes, locationId, lesson.id],
-    ),
-  });
-
-  const currentLesson = {
-    date: lessonDateLA,
-    startHHMM: lessonStartHHMM,
-    durationMinutes: lesson.durationMinutes,
-  };
-
-  useEffect(() => {
-    setFetchError(null);
-    if (calendarView === "week" && fetchSpec.mode === "week") {
-      const cached = weekPrefetch.readFromCache(fetchSpec.monday);
-      if (cached !== null) setWeekData(cached);
-    }
-    const fetchEpoch = weekPrefetch.beginFetch();
-    startFetching(async () => {
-      if (calendarView === "month") {
-        const result = await fetchMonthRangeAction({
-          date: currentDate,
-          durationMinutes,
-          locationId,
-          excludeLessonId: lesson.id,
-          coachBypassNotice: true,
-        });
-        if (result !== null) {
-          setMonthData(result);
-        } else {
-          setFetchError("Could not load availability. Try again.");
-        }
-        return;
-      }
-
-      if (fetchSpec.mode === "week") {
-        const result = await fetchRangeAction({
-          view: "week",
-          date: fetchSpec.monday,
-          durationMinutes,
-          locationId,
-          excludeLessonId: lesson.id,
-          coachBypassNotice: true,
-        });
-        if (result !== null) {
-          setWeekData(result);
-          weekPrefetch.onWeekFetched(fetchSpec.monday, result, fetchEpoch);
-        } else {
-          setFetchError("Could not load availability. Try again.");
-        }
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchSpec, locationId, durationMinutes, calendarView]);
-
-  const weekDots = useMemo<WeekNavDot[]>(() => {
-    return weekMondays.map((weekMonday) => {
-      const hasOpenValue = weekPrefetch.hasOpenByMonday.get(weekMonday);
-      return {
-        mondayStr: weekMonday,
-        ...(hasOpenValue !== undefined && { hasOpen: hasOpenValue }),
-      };
-    });
-  }, [weekMondays, weekPrefetch.hasOpenByMonday]);
-
-  function jumpToMonday(monday: string) {
-    if (monday === mondayStr) return;
-    setCurrentDate(monday);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({ mode: "week", monday, key: prev.key + 1 }));
-  }
-
-  function prevWeek() {
-    const newMonday = addDaysToDateStr(mondayStr, -7);
-    setCurrentDate(newMonday);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
-  }
-
-  function nextWeek() {
-    const newMonday = addDaysToDateStr(mondayStr, 7);
-    setCurrentDate(newMonday);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
-  }
-
-  function prevMonth() {
-    const base = new Date(`${monthStr}-01T12:00:00`);
-    base.setMonth(base.getMonth() - 1);
-    const newDate = base.toISOString().slice(0, 10);
-    setCurrentDate(newDate);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({
-      mode: "month",
-      monthStr: getMonthStr(newDate),
-      key: prev.key + 1,
-    }));
-  }
-
-  function nextMonth() {
-    const base = new Date(`${monthStr}-01T12:00:00`);
-    base.setMonth(base.getMonth() + 1);
-    const newDate = base.toISOString().slice(0, 10);
-    setCurrentDate(newDate);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({
-      mode: "month",
-      monthStr: getMonthStr(newDate),
-      key: prev.key + 1,
-    }));
-  }
-
-  function goToday() {
-    const newMonday = getMondayOfWeek(today);
-    setCurrentDate(today);
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
-  }
-
-  function handleSlotClick(slot: { startsAt: string; state: string }) {
-    if (slot.state === "available") {
-      setSelectedStartsAt(slot.startsAt);
-    }
-  }
-
-  function handleMonthDayClick(date: string) {
-    setCurrentDate(date);
-    setCalendarView("week");
-    setSelectedStartsAt(null);
-    setFetchSpec((prev) => ({
-      mode: "week",
-      monday: getMondayOfWeek(date),
-      key: prev.key + 1,
-    }));
-  }
-
-  function handleLocationChange(id: string) {
-    weekPrefetch.reset();
-    setLocationId(id);
-    setSelectedStartsAt(null);
-    startFetching(async () => {
-      const result = await findFirstAvailableDayAction({
-        fromDate: today,
-        durationMinutes,
-        locationId: id,
+  const fetchWeek = useCallback<FetchWeek>(
+    (args) =>
+      fetchRangeAction({
+        view: "week",
+        ...args,
         excludeLessonId: lesson.id,
-      });
-      if (result !== null && result.firstAvailableDate !== null) {
-        const newDate = result.firstAvailableDate;
-        setCurrentDate(newDate);
-        setSelectedPhoneDay(newDate);
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(newDate),
-          key: prev.key + 1,
-        }));
-      } else if (result !== null) {
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(today),
-          key: prev.key + 1,
-        }));
+        coachBypassNotice: true,
+      }),
+    [lesson.id],
+  );
+
+  // The lesson being moved can't overlap itself. No two active lessons share
+  // a start time, so the start is enough to find it.
+  const fetchWeekLessons = useCallback(
+    async (monday: string) => {
+      const weekLessons = await fetchCoachWeekLessonsAction(monday);
+      const currentMs = Date.parse(currentStartsAt);
+      return weekLessons.filter(
+        (weekLesson) => Date.parse(weekLesson.startsAtUtc) !== currentMs,
+      );
+    },
+    [currentStartsAt],
+  );
+
+  // Warnings and errors are about one exact time, pool, and length.
+  function clearFeedback() {
+    setErrorMessage(null);
+    setWarnings(null);
+    setAcknowledged(emptyWarnings());
+  }
+
+  // An open time for one pool or length may not be open for another.
+  function dropOpenPick() {
+    clearFeedback();
+    if (pick !== null && !pick.isCustom) setPick(null);
+  }
+
+  function handlePoolChange(nextLocationId: string) {
+    dropOpenPick();
+    setChosenPoolId(nextLocationId);
+  }
+
+  function handleLengthChange(nextLength: LessonDurationMinutes) {
+    dropOpenPick();
+    setDurationMinutes(nextLength);
+  }
+
+  function handlePick(startsAt: string, isCustom: boolean) {
+    clearFeedback();
+    // Lock the pool in, so browsing to another week can't swap it.
+    setChosenPoolId(locationId);
+    setPick({ startsAt, isCustom });
+  }
+
+  function handleMove() {
+    if (pick === null || locationId === null) return;
+    const formData = new FormData();
+    formData.set("lessonId", lesson.id);
+    formData.set("newStartsAt", pick.startsAt);
+    formData.set("durationMinutes", String(durationMinutes));
+    formData.set("locationId", locationId);
+    if (pick.isCustom) {
+      formData.set("acknowledgedWarnings", JSON.stringify(acknowledged));
+    }
+    setErrorMessage(null);
+    startMove(async () => {
+      try {
+        const result = await coachRescheduleLessonAction({ status: "idle" }, formData);
+        if (result.status === "warnings") {
+          setWarnings(result.warnings);
+          setAcknowledged(emptyWarnings());
+          return;
+        }
+        if (result.status !== "error") return;
+        setErrorMessage(
+          moveErrorCopy({ code: result.code, message: result.message, isCustom: pick.isCustom }),
+        );
+        if (isTimeRejected(result.code)) {
+          setPick(null);
+          setWarnings(null);
+          setRefreshToken((token) => token + 1);
+        }
+      } catch (error) {
+        // A successful move redirects, and redirects travel as errors.
+        unstable_rethrow(error);
+        setErrorMessage("Couldn't reach the server. Check the lesson before you try again.");
       }
     });
   }
-
-  function handleDurationChange(duration: 30 | 45 | 60) {
-    weekPrefetch.reset();
-    setDurationMinutes(duration);
-    setSelectedStartsAt(null);
-    startFetching(async () => {
-      const result = await findFirstAvailableDayAction({
-        fromDate: today,
-        durationMinutes: duration,
-        locationId,
-        excludeLessonId: lesson.id,
-      });
-      if (result !== null && result.firstAvailableDate !== null) {
-        const newDate = result.firstAvailableDate;
-        setCurrentDate(newDate);
-        setSelectedPhoneDay(newDate);
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(newDate),
-          key: prev.key + 1,
-        }));
-      } else if (result !== null) {
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(today),
-          key: prev.key + 1,
-        }));
-      }
-    });
-  }
-
-  function handleConfirm() {
-    if (!selectedStartsAt) return;
-    confirmDialogRef.current?.showModal();
-  }
-
-  const selectedPhoneDayData =
-    weekData?.days.find((day) => day.date === selectedPhoneDay) ?? null;
-
-  const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
-  const lessonDateFull = formatLessonDateFull(lesson.startsAt);
-  const lessonTimeRange = formatLessonTimeRange(lesson.startsAt, lesson.durationMinutes);
-  const currentLocationName =
-    locations.find((loc) => loc.id === locationId)?.name ?? lesson.locationName;
-
-  const cancelDescription = `${lessonDateFull} at ${formatSlotTime(lesson.startsAt)} at ${lesson.locationName}. This can't be undone.`;
-  const rescheduleDescription = selectedStartsAt
-    ? `Move to ${formatSlotRangeWithDate(selectedStartsAt, durationMinutes)} at ${currentLocationName}.`
-    : "";
 
   return (
-    <div className="flex flex-col gap-5 pb-32">
-      {/* Title */}
-      <div>
-        <h1 className="font-heading text-3xl tablet:text-4xl text-heading">
-          Reschedule lesson
-        </h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Pick a new time. The min-advance window does not apply.
-        </p>
-      </div>
-
-      {/* Current appointment card */}
-      <div className="rounded-card border border-border p-4 tablet:p-5 flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex-shrink-0 w-11 h-11 rounded-[10px] border-2 border-dashed border-accent flex flex-col items-center justify-center">
-            <span className="text-xs font-bold uppercase text-accent tracking-wide">
-              {getDowAbbr(lessonDateLA)}
-            </span>
-            <span className="text-base font-bold text-accent leading-none">
-              {getDayNumber(lessonDateLA)}
-            </span>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary mb-0.5">
-              Current appointment
-            </p>
-            <p className="text-sm font-semibold text-heading">
-              {lessonDateFull} · {lessonTimeRange}
-            </p>
-            <p className="text-xs text-text-secondary mt-0.5">
-              {lesson.locationName} · {lesson.durationMinutes} min · {swimmerNames}
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2 flex-shrink-0">
+    <div className="flex flex-1 flex-col bg-background">
+      <CoachPageHeader
+        backLink={
           <Link
-            href={`/coach/lessons/${lesson.id}`}
-            className="inline-flex items-center justify-center rounded-button border border-border text-text font-semibold text-sm px-4 h-10 transition-colors duration-150 hover:bg-surface-soft"
+            href={lessonHref}
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-accent-on-section transition-colors duration-150 hover:text-text-on-section"
           >
-            Keep this time
+            <BackIcon />
+            Lesson
           </Link>
-          <button
-            type="button"
-            onClick={() => cancelDialogRef.current?.showModal()}
-            className="inline-flex items-center justify-center rounded-button border border-danger text-danger font-semibold text-sm px-4 h-10 transition-opacity hover:opacity-80"
-          >
-            Cancel appointment
-          </button>
-        </div>
-      </div>
-
-      {/* View toggle row */}
-      <div className="flex items-center gap-4 flex-wrap">
-        <div className="flex gap-1 ml-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setCalendarView("week");
-              setFetchSpec((prev) => ({
-                mode: "week",
-                monday: getMondayOfWeek(currentDate),
-                key: prev.key + 1,
-              }));
-            }}
-            className={`${VIEW_TOGGLE_BASE} ${calendarView === "week" ? VIEW_TOGGLE_ACTIVE : VIEW_TOGGLE_INACTIVE}`}
-          >
-            Week
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCalendarView("month");
-              setFetchSpec((prev) => ({
-                mode: "month",
-                monthStr: getMonthStr(currentDate),
-                key: prev.key + 1,
-              }));
-            }}
-            className={`${VIEW_TOGGLE_BASE} ${calendarView === "month" ? VIEW_TOGGLE_ACTIVE : VIEW_TOGGLE_INACTIVE}`}
-          >
-            Month
-          </button>
-        </div>
-      </div>
-
-      {/* Nav row */}
-      {calendarView === "week" ? (
-        <WeekNav
-          mondayStr={mondayStr}
-          onPrev={prevWeek}
-          onNext={nextWeek}
-          onToday={goToday}
-          todayStr={today}
-          disablePrev={disablePrevWeek}
-          disableNext={disableNextWeek}
-          dots={{ weeks: weekDots, onJump: jumpToMonday }}
-        />
-      ) : (
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={prevMonth}
-            aria-label="Previous month"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text hover:bg-surface-soft transition-colors duration-150"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            onClick={nextMonth}
-            aria-label="Next month"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-button border border-border text-text hover:bg-surface-soft transition-colors duration-150"
-          >
-            ›
-          </button>
-          <span className="text-sm font-semibold text-heading flex-1 text-center tablet:text-left">
-            {formatMonthLabel(currentDate)}
-          </span>
-          <button
-            type="button"
-            onClick={goToday}
-            className="min-h-[44px] px-4 rounded-button border border-border text-sm text-text hover:bg-surface-soft transition-colors duration-150"
-          >
-            Today
-          </button>
-        </div>
-      )}
-
-      {calendarView === "week" && <RescheduleLegend />}
-
-      {isFetching && (
-        <div className="flex items-center gap-3 text-text-secondary py-8 justify-center">
-          <svg
-            className="animate-spin"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-          </svg>
-          <span className="text-sm">Loading availability…</span>
-        </div>
-      )}
-
-      {!isFetching && fetchError !== null && (
-        <div className="rounded-card border border-border p-6 flex flex-col items-center gap-4">
-          {calendarView === "week" && (
-            <div className="hidden tablet:grid grid-cols-7 gap-1 w-full">
-              {Array.from({ length: 7 }, (_, index) => (
-                <div key={index} className="text-center text-xs text-text-secondary py-2">
-                  {formatDayLabel(addDaysToDateStr(mondayStr, index))}
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="text-sm text-text-secondary">{fetchError}</p>
-          <button
-            type="button"
-            onClick={() => setFetchSpec((spec) => ({ ...spec, key: spec.key + 1 }))}
-            className="min-h-[44px] px-5 rounded-button border-2 border-button-outline text-button-outline text-sm font-semibold transition-opacity hover:opacity-70 active:scale-[0.97]"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Month view */}
-      {calendarView === "month" && !isFetching && monthData !== null && (
-        <MonthGrid
-          monthStr={monthStr}
-          days={monthData.days.map((day) => ({
-            date: day.date,
-            dayState: day.dayState,
-            openCount: day.openCount,
-            totalCount: day.totalCount,
-          }))}
-          todayStr={today}
-          onDayClick={handleMonthDayClick}
-        />
-      )}
-
-      {/* Week view */}
-      {calendarView === "week" && !isFetching && weekData !== null && (
-        <>
-          <div className="hidden tablet:block">
-            <RescheduleWeekGrid
-              days={weekData.days}
-              durationMinutes={durationMinutes}
-              selectedStartsAt={selectedStartsAt}
-              todayStr={today}
-              currentLesson={currentLesson}
-              onSlotClick={handleSlotClick}
-            />
+        }
+        title="Reschedule lesson"
+        meta={
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+            <span>{swimmerNames.join(", ")}</span>
+            <span aria-hidden="true">·</span>
+            <span>Now {formatDateAtTime(currentStartsAt)}</span>
           </div>
+        }
+      />
 
-          <div className="tablet:hidden flex flex-col gap-4">
-            <PhoneDayStrip
-              days={weekData.days}
-              selectedDayDate={selectedPhoneDay}
-              todayStr={today}
-              onDaySelect={setSelectedPhoneDay}
-            />
-            <ReschedulePhoneTimeList
-              day={selectedPhoneDayData}
-              durationMinutes={durationMinutes}
-              selectedStartsAt={selectedStartsAt}
-              onSlotClick={handleSlotClick}
-              currentLesson={currentLesson}
-            />
-          </div>
-        </>
-      )}
-
-      {/* Change pool or length collapsible */}
-      <div className="rounded-card border border-border overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setChangePoolOpen((open) => !open)}
-          className="w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-text hover:bg-surface-soft transition-colors duration-150"
-          aria-expanded={changePoolOpen}
-        >
-          <span>Change pool or length</span>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className={`transition-transform duration-150 ${changePoolOpen ? "rotate-180" : ""}`}
-          >
-            <path
-              d="M4 6l4 4 4-4"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-
-        {changePoolOpen && (
-          <div className="px-4 pb-4 flex flex-col gap-4 border-t border-border pt-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="reschedule-location" className="text-sm font-semibold text-text">
-                Pool
-              </label>
-              <select
-                id="reschedule-location"
-                value={locationId}
-                onChange={(event) => handleLocationChange(event.target.value)}
-                className="h-11 rounded-[8px] border border-border bg-background text-text px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              >
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                    {loc.isHomePool ? " (Home pool)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="reschedule-duration" className="text-sm font-semibold text-text">
-                Length
-              </label>
-              <select
-                id="reschedule-duration"
-                value={durationMinutes}
-                onChange={(event) =>
-                  handleDurationChange(Number(event.target.value) as 30 | 45 | 60)
-                }
-                className="h-11 rounded-[8px] border border-border bg-background text-text px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              >
-                <option value={30}>30 min</option>
-                <option value={45}>45 min</option>
-                <option value={60}>60 min</option>
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {rescheduleState.status === "error" && (
-        <p role="alert" className="text-sm text-danger text-center">
-          {rescheduleState.message}
-        </p>
-      )}
-
-      {/* Hidden forms */}
-      <form
-        id="coach-reschedule-confirm-form"
-        action={rescheduleFormAction}
-        aria-hidden="true"
-        className="sr-only"
+      <main
+        id="main-content"
+        className="relative z-[2] mx-auto -mt-14 w-full max-w-content flex-1 px-page pb-tab-safe tablet:-mt-24 tablet:pb-20 desktop:-mt-28"
       >
-        <input type="hidden" name="lessonId" value={lesson.id} />
-        <input type="hidden" name="newStartsAt" value={selectedStartsAt ?? ""} />
-        <input type="hidden" name="durationMinutes" value={durationMinutes} />
-        <input type="hidden" name="locationId" value={locationId} />
-      </form>
+        <div className="flex flex-col gap-3.5 pb-8 tablet:gap-5 tablet:pb-0 desktop:flex-row desktop:items-start">
+          <BookingCard labelledBy="new-time-heading" className="min-w-0 desktop:flex-1">
+            <h2 id="new-time-heading" className="text-[1.375rem] text-heading">
+              Pick a new time
+            </h2>
+            <p className="mb-3 mt-2 text-sm text-text-secondary">
+              Open times for {joinNames(lesson.swimmers.map((swimmer) => swimmer.firstName))}. The{" "}
+              {bookingMinAdvanceHours}-hour booking notice doesn&apos;t apply to you.
+            </p>
+            <PoolAndLength
+              locations={locations}
+              locationId={locationId}
+              poolName={poolName}
+              closedPoolIds={closedIds}
+              durationMinutes={durationMinutes}
+              onPoolChange={handlePoolChange}
+              onLengthChange={handleLengthChange}
+            />
+            <div className="mt-4">
+              <CoachTimePicker
+                locationId={locationId}
+                durationMinutes={durationMinutes}
+                today={today}
+                picks={pick === null ? [] : [pick.startsAt]}
+                currentStartsAt={currentStartsAt}
+                hasDateJump
+                bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
+                refreshToken={refreshToken}
+                fetchWeek={fetchWeek}
+                fetchWeekLessons={fetchWeekLessons}
+                onPick={handlePick}
+                onViewedDateChange={setViewedDate}
+              />
+            </div>
+          </BookingCard>
 
-      <form
-        id="coach-reschedule-cancel-form"
-        action={cancelFormAction}
-        aria-hidden="true"
-        className="sr-only"
-      >
+          <MoveCard
+            lessonHref={lessonHref}
+            fromStartsAt={currentStartsAt}
+            toStartsAt={pick?.startsAt ?? null}
+            swimmerNames={swimmerNames}
+            poolName={poolName}
+            durationMinutes={durationMinutes}
+            priceLabel={priceLabel}
+            warnings={
+              warnings === null
+                ? null
+                : {
+                    keys: activeWarningKeys(warnings),
+                    copy: warningCopy(bookingMaxAdvanceWeeks),
+                    acknowledged,
+                    onToggle: (key) =>
+                      setAcknowledged((current) => ({ ...current, [key]: !current[key] })),
+                  }
+            }
+            errorMessage={errorMessage}
+            isMoving={isMoving}
+            onMove={handleMove}
+            onOpenCancel={() => cancelDialogRef.current?.showModal()}
+          />
+        </div>
+      </main>
+
+      <form id={CANCEL_FORM_ID} action={cancelFormAction}>
         <input type="hidden" name="lessonId" value={lesson.id} />
       </form>
-
-      {/* Confirm reschedule dialog */}
-      <ConfirmDialog
-        dialogRef={confirmDialogRef}
-        title="Confirm reschedule?"
-        description={rescheduleDescription}
-        formId="coach-reschedule-confirm-form"
-        confirmLabel="Reschedule"
-        isPending={isRescheduling}
-        {...(rescheduleState.status === "error" ? { errorMessage: rescheduleState.message } : {})}
-        onCancel={() => confirmDialogRef.current?.close()}
-      >
-        <CoachReschedulePriceDiff
-          lesson={lesson}
-          newDurationMinutes={durationMinutes}
-          testid="coach-reschedule-price-diff"
-        />
-      </ConfirmDialog>
-
-      {/* Cancel appointment dialog */}
       <ConfirmDialog
         dialogRef={cancelDialogRef}
         title="Cancel this lesson?"
-        description={cancelDescription}
-        formId="coach-reschedule-cancel-form"
+        description={`${formatDateAtTime(currentStartsAt)} at ${lesson.locationName}. This can't be undone.`}
+        formId={CANCEL_FORM_ID}
         confirmLabel="Cancel lesson"
         confirmDanger
         cancelLabel="Keep it"
         isPending={isCanceling}
-        {...(cancelState.status === "error" ? { errorMessage: cancelState.message } : {})}
+        {...(cancelState.status === "error" && { errorMessage: cancelState.message })}
         onCancel={() => cancelDialogRef.current?.close()}
-      />
-
-      {/* Sticky bottom bar */}
-      <RescheduleBottomBar
-        oldStartsAt={lesson.startsAt}
-        newStartsAt={selectedStartsAt}
-        durationMinutes={durationMinutes}
-        needsApproval={false}
-        onConfirm={handleConfirm}
-        isConfirming={isRescheduling}
       />
     </div>
   );
 }
 
-// ADR 036 Phase 8 Part B Stop 3 piece 4: price-diff preview for the
-// coach reschedule confirmation. Mirrors the parent-side line (same
-// shared pricing lookup for the new charge) but phrases the diff
-// relative to the family's balance so the coach sees the impact on
-// the household they're moving the lesson for.
-function CoachReschedulePriceDiff({
-  lesson,
-  newDurationMinutes,
-  testid,
-}: {
-  lesson: CoachLessonDetail;
-  newDurationMinutes: 30 | 45 | 60;
-  testid: string;
-}) {
-  if (newDurationMinutes === lesson.durationMinutes) return null;
-  if (
-    typeof lesson.chargeAmountCents !== "number" ||
-    lesson.chargeAmountCents <= 0
-  ) {
-    return null;
-  }
-  const swimmerCount = Math.max(1, Math.min(4, lesson.swimmers.length)) as 1 | 2 | 3 | 4;
-  const newChargeCents = priceForLesson(newDurationMinutes, swimmerCount);
-  const deltaCents = newChargeCents - lesson.chargeAmountCents;
-  if (deltaCents === 0) return null;
+function BackIcon() {
   return (
-    <p className="text-sm text-text leading-relaxed" data-testid={testid}>
-      {deltaCents > 0 ? (
-        <>
-          <span className="font-semibold">{formatDollars(deltaCents)}</span> more
-          will come from the family&apos;s balance.
-        </>
-      ) : (
-        <>
-          <span className="font-semibold">{formatDollars(-deltaCents)}</span> will
-          go back to the family&apos;s balance.
-        </>
-      )}
-    </p>
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
   );
 }

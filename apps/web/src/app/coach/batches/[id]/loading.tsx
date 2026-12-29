@@ -1,20 +1,17 @@
+import CoachPageHeader from "@/components/CoachPageHeader";
 import Skeleton from "@/components/Skeleton";
 
 export default function Loading() {
   return (
     <div className="flex flex-col flex-1 bg-background">
+      <CoachPageHeader title="Lessons" meta="Loading…" />
       <main className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-20 tablet:pt-14 tablet:pb-32">
-          <Skeleton className="h-4 w-32 mb-6" />
-          <Skeleton className="h-10 w-64 mb-2" />
-          <Skeleton className="h-4 w-24 mb-8" />
-          <div className="flex flex-col gap-6 desktop:max-w-[720px]">
-            <Skeleton className="h-48 rounded-card" />
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 4 }).map((_unused, index) => (
-                <Skeleton key={index} className="h-20 rounded-card" />
-              ))}
-            </div>
+        <div className="relative z-[2] mx-auto -mt-14 flex max-w-content flex-col gap-3.5 px-page pb-20 tablet:-mt-24 tablet:gap-5 tablet:pb-32 desktop:-mt-28 desktop:flex-row desktop:items-start">
+          <div className="min-w-0 desktop:flex-1">
+            <Skeleton className="h-72 rounded-card" />
+          </div>
+          <div className="desktop:w-[360px] desktop:flex-shrink-0">
+            <Skeleton className="h-64 rounded-card" />
           </div>
         </div>
       </main>

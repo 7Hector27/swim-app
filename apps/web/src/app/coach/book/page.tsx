@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { resolveDefaultPool, todayLA } from "@swim-app/shared";
+import { todayLA } from "@swim-app/shared";
 
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachHouseholds, fetchCoachLocations } from "@/lib/api/coachBooking";
@@ -9,7 +9,7 @@ import {
   fetchPoolClosuresYearly,
 } from "@/lib/api/coachAvailability";
 import CoachBookLessonContent from "@/content/CoachBookLessonContent";
-import { computeInitialSwimmerIds } from "@/content/CoachBookLessonContent/helpers";
+import { computeInitialSwimmerIds, withoutArchivedSwimmers } from "@/content/CoachBookLessonContent/helpers";
 
 // Fallback used when the config fetch fails. Matches the current prod
 // default; the UI only uses the number to render warning copy, so a stale
@@ -74,49 +74,30 @@ export default async function CoachBookPage({ searchParams }: Props) {
     ? availabilityConfigResult.data.bookingMaxAdvanceWeeks
     : DEFAULT_BOOKING_MAX_ADVANCE_WEEKS;
 
-  const initialHousehold = prefilled?.[0] ?? null;
+  const initialHousehold = prefilled?.map(withoutArchivedSwimmers)[0] ?? null;
   const initialSwimmerIds = computeInitialSwimmerIds(initialHousehold, params.swimmer);
 
   // /coach/locations returns every named pool (including deactivated ones).
-  // Drop inactive pools here, and keep them in priority order so the
-  // booking picker leads with the top-priority shared pool (migration
-  // 0109). Date-aware default selection runs in the picker itself.
+  // Drop inactive pools here, and keep them in priority order so the Pool
+  // chips lead with the top-priority shared pool (migration 0109). The When
+  // step picks the date-aware default itself.
   const namedPools = coachLocationsResult.data
     .filter((pool) => pool.isActive)
-    .sort((a, b) => a.priority - b.priority);
-  // Server-side first-pass default: run resolveDefaultPool against today so
-  // the picker opens on a pool that isn't closed on today's date. The picker
-  // can re-resolve when the coach changes the week if closure data is
-  // threaded down to the client. On no survivor (every shared pool closed),
-  // fall back to the top-priority pool; the slot engine will still reject
-  // bookings on closed days.
+    .sort((first, second) => first.priority - second.priority);
   const closureData =
     poolClosuresResult.ok && yearlyClosuresResult.ok
       ? { oneOff: poolClosuresResult.data, yearly: yearlyClosuresResult.data }
       : { oneOff: [], yearly: [] };
-  const resolvedDefault = resolveDefaultPool({
-    pools: namedPools,
-    oneOffClosures: closureData.oneOff,
-    yearlyClosures: closureData.yearly,
-    forDateLA: todayLA(),
-  });
-  const defaultLocationId = resolvedDefault ?? namedPools[0]?.id ?? null;
 
   return (
-    <div className="flex flex-col flex-1 bg-background">
-      <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-8 pb-tab-safe tablet:pt-12 tablet:pb-32">
-          <CoachBookLessonContent
-            initialHousehold={initialHousehold}
-            initialSwimmerIds={initialSwimmerIds}
-            namedPools={namedPools}
-            defaultLocationId={defaultLocationId}
-            oneOffClosures={closureData.oneOff}
-            yearlyClosures={closureData.yearly}
-            bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
-          />
-        </div>
-      </main>
-    </div>
+    <CoachBookLessonContent
+      initialHousehold={initialHousehold}
+      initialSwimmerIds={initialSwimmerIds}
+      namedPools={namedPools}
+      oneOffClosures={closureData.oneOff}
+      yearlyClosures={closureData.yearly}
+      bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
+      today={todayLA()}
+    />
   );
 }

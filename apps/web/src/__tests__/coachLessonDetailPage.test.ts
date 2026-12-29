@@ -6,7 +6,7 @@
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
-const { mockNotFound, mockRedirect, mockRequireAuth, mockFetchCoachLesson, mockFetchLessonNotes } =
+const { mockNotFound, mockRedirect, mockRequireAuth, mockFetchCoachLesson } =
   vi.hoisted(() => ({
     mockNotFound: vi.fn(() => {
       throw new Error("NEXT_NOT_FOUND");
@@ -16,7 +16,6 @@ const { mockNotFound, mockRedirect, mockRequireAuth, mockFetchCoachLesson, mockF
     }),
     mockRequireAuth: vi.fn(),
     mockFetchCoachLesson: vi.fn(),
-    mockFetchLessonNotes: vi.fn(),
   }));
 
 vi.mock("next/navigation", () => ({
@@ -26,7 +25,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/requireAuth", () => ({ requireAuth: mockRequireAuth }));
 vi.mock("@/lib/api/lessons", () => ({
   fetchCoachLesson: mockFetchCoachLesson,
-  fetchLessonNotes: mockFetchLessonNotes,
 }));
 vi.mock("@/components/AccountInactiveScreen", () => ({
   default: () => null,
@@ -44,7 +42,6 @@ beforeEach(() => {
   mockRedirect.mockClear();
   mockRequireAuth.mockReset();
   mockFetchCoachLesson.mockReset();
-  mockFetchLessonNotes.mockReset();
   mockRequireAuth.mockResolvedValue({
     profile: {
       id: "coach-1",
@@ -55,7 +52,6 @@ beforeEach(() => {
     },
     accessToken: "token-xyz",
   });
-  mockFetchLessonNotes.mockResolvedValue([]);
 });
 
 describe("coach/lessons/[id]/page — primary fetch error routing", () => {
@@ -67,8 +63,6 @@ describe("coach/lessons/[id]/page — primary fetch error routing", () => {
     ).rejects.toThrow(/NEXT_NOT_FOUND/);
 
     expect(mockNotFound).toHaveBeenCalledTimes(1);
-    // notFound must short-circuit before fetchLessonNotes is called.
-    expect(mockFetchLessonNotes).not.toHaveBeenCalled();
   });
 
   it("throws (so the route error boundary renders) when the lesson fetch returns 500", async () => {
@@ -105,6 +99,6 @@ describe("coach/lessons/[id]/page — primary fetch error routing", () => {
     ).resolves.toBeDefined();
 
     expect(mockNotFound).not.toHaveBeenCalled();
-    expect(mockFetchLessonNotes).toHaveBeenCalledWith("token-xyz", LESSON_ID);
+    expect(mockFetchCoachLesson).toHaveBeenCalledWith("token-xyz", LESSON_ID);
   });
 });

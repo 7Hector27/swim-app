@@ -16,7 +16,12 @@ import type { LessonEmailLocation } from "./types";
 
 export type BatchEmailEvent = "batch_booked" | "batch_approved" | "batch_canceled";
 
-export type BatchLessonStatus = "pending" | "approved" | "canceled";
+// What the email is about. A coach declining a whole batch is stored as a
+// batch_canceled row whose payload carries `declined`: the outbox event CHECK
+// has no batch decline value.
+export type BatchEmailKind = BatchEmailEvent | "batch_declined";
+
+export type BatchLessonStatus = "pending" | "approved" | "canceled" | "declined";
 
 export interface BatchEmailLesson {
   lessonId: string;
@@ -77,4 +82,15 @@ export interface BatchEmailPayload {
   // 24 h after the last of them. Null when no lesson is confirmed (every
   // lesson is still pending Jason). See lib/calendarToken.ts.
   calendarToken?: string | null;
+  // Set only when the coach declined the batch's requests. Refund fields are
+  // null when nothing was refunded.
+  declined?: {
+    reason: string | null;
+    refundAmountCents: number | null;
+    newBalanceCents: number | null;
+  };
+}
+
+export function batchEmailKind(event: BatchEmailEvent, payload: BatchEmailPayload): BatchEmailKind {
+  return event === "batch_canceled" && payload.declined ? "batch_declined" : event;
 }

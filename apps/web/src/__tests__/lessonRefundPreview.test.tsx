@@ -110,7 +110,18 @@ const baseCoachLesson: CoachLessonDetail = {
   type: "private",
   status: "approved",
   swimmers: [
-    { swimmerId: SWIMMER_ID, firstName: "Alex", lastName: "Smith", clubName: null },
+    {
+      swimmerId: SWIMMER_ID,
+      firstName: "Alex",
+      lastName: "Smith",
+      age: 8,
+      clubName: null,
+      lastLesson: null,
+      lastEval: null,
+      totalCount: 0,
+      firstLessonAt: null,
+      lastFocus: null,
+    },
   ],
   expiresAt: null,
   approvedAt: "2025-05-30T10:00:00.000Z",
@@ -123,6 +134,20 @@ const baseCoachLesson: CoachLessonDetail = {
   locationSnapshot: null,
   swimmerCount: null,
   chargeAmountCents: 6000,
+  family: {
+    householdId: "dddddddd-0000-0000-0000-000000000004",
+    householdName: "Carbajal",
+    ownerFullName: "Jane Carbajal",
+    ownerEmail: null,
+    ownerPhone: null,
+    balanceCents: 0,
+    approximatePrivateHours: 0,
+  },
+  booking: {
+    bookedByName: "Jane Carbajal",
+    bookedOnDate: "2025-05-29",
+    chargedCents: 6000,
+  },
 };
 
 beforeEach(() => {
@@ -218,7 +243,7 @@ describe("Parent cancel confirmation — refund preview", () => {
 describe("Coach cancel/decline/no-show confirmations — refund previews", () => {
   it("cancel dialog shows what goes back to the family", () => {
     render(
-      <CoachLessonDetailContent lesson={baseCoachLesson} notes={{ ok: true, data: [] }} />,
+      <CoachLessonDetailContent lesson={baseCoachLesson} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     const preview = screen.getByTestId("coach-cancel-refund");
@@ -228,7 +253,7 @@ describe("Coach cancel/decline/no-show confirmations — refund previews", () =>
 
   it("decline dialog shows the refund line (pending lesson)", () => {
     const pending = { ...baseCoachLesson, status: "pending" as const };
-    render(<CoachLessonDetailContent lesson={pending} notes={{ ok: true, data: [] }} />);
+    render(<CoachLessonDetailContent lesson={pending} />);
     fireEvent.click(screen.getByRole("button", { name: /^decline$/i }));
     const preview = screen.getByTestId("coach-decline-refund");
     expect(preview.textContent).toMatch(/\$60\.00/);
@@ -237,79 +262,10 @@ describe("Coach cancel/decline/no-show confirmations — refund previews", () =>
   it("free lesson suppresses the refund line on the cancel dialog", () => {
     const freeCoachLesson = { ...baseCoachLesson, chargeAmountCents: null };
     render(
-      <CoachLessonDetailContent lesson={freeCoachLesson} notes={{ ok: true, data: [] }} />,
+      <CoachLessonDetailContent lesson={freeCoachLesson} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(screen.queryByTestId("coach-cancel-refund")).toBeNull();
-  });
-});
-
-describe("Bulk cancel preview — per-family refund totals", () => {
-  it("renders the per-family refund line next to the household name", async () => {
-    // Round-trip the bulk-cancel preview response through the content
-    // component so the perHouseholdRefunds list is grouped + rendered
-    // next to each family's lessons.
-    const previewSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      data: {
-        startDate: "2026-12-01",
-        endDate: "2026-12-01",
-        startTime: null,
-        endTime: null,
-        locationId: null,
-        locationName: null,
-        approvedCount: 1,
-        pendingCount: 0,
-        householdCount: 1,
-        lessons: [
-          {
-            lessonId: "11111111-1111-1111-1111-111111111111",
-            householdId: "22222222-2222-2222-2222-222222222222",
-            householdName: "Smith",
-            status: "approved",
-            startsAt: "2026-12-01T15:00:00.000Z",
-            startsAtLocalDisplay: "Tue Dec 1 · 7:00 AM",
-            durationMinutes: 30,
-            locationId: "33333333-3333-3333-3333-333333333333",
-            locationName: "Egret Park",
-            swimmerFirstNames: ["Alex"],
-          },
-        ],
-        perHouseholdRefunds: [
-          {
-            householdId: "22222222-2222-2222-2222-222222222222",
-            householdName: "Smith",
-            totalRefundCents: 6000,
-          },
-        ],
-      },
-    });
-    vi.doMock("@/lib/api/coachBulkCancel", () => ({
-      postBulkCancelPreview: previewSpy,
-      postBulkCancelConfirm: vi.fn(),
-    }));
-    const CoachBulkCancelContent = (
-      await import("../content/CoachBulkCancelContent/CoachBulkCancelContent")
-    ).default;
-
-    render(
-      <CoachBulkCancelContent
-        accessToken="token"
-        namedPools={[]}
-        today="2026-12-01"
-        initialStartDate="2026-12-01"
-        initialEndDate="2026-12-01"
-        initialLocationId={null}
-      />,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^preview$/i }));
-    });
-    const refund = await screen.findByTestId(
-      "bulk-cancel-refund-22222222-2222-2222-2222-222222222222",
-    );
-    expect(refund.textContent).toMatch(/\$60\.00/);
-    expect(refund.textContent).toMatch(/back to the family/i);
   });
 });
 

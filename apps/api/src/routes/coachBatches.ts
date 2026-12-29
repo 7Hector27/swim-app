@@ -1,11 +1,14 @@
 import { Router } from "express";
-import { asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type {
+  BatchCancelRemainingResponse,
+  CoachBatchDeclineResponse,
   CoachBatchDetail,
   CoachBatchLesson,
   CoachBatchPreviewBody,
   CoachBatchPreviewResponse,
   CoachBatchSubmitBody,
+  DeclineLessonBody,
   LessonDurationMinutes,
   LessonSwimmer,
   ResolvableClosure,
@@ -15,6 +18,7 @@ import type {
 import {
   CoachBatchPreviewBodySchema,
   CoachBatchSubmitBodySchema,
+  DeclineLessonBodySchema,
   closureCoversDate,
   resolveDefaultPool,
   yearlyClosureCoversDate,
@@ -46,9 +50,15 @@ import {
 } from "../lib/availabilityQueries";
 import { getDateInLA } from "../lib/slots";
 import { nowUtc as getNowUtc } from "../lib/clock";
+import {
+  cancelRemainingBatchLessons,
+  declinePendingBatchLessons,
+  isCancelableLesson,
+} from "../lib/coachBatchClose";
+import { getHouseholdBalance, getLessonOutstandingChargeCents } from "../services/balance";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
-import { queueCoachNotificationSend } from "../lib/lessonApproval";
+import { notifyLessonDeclined, queueCoachNotificationSend } from "../lib/lessonApproval";
 
 export const coachBatchesRouter = Router();
 
@@ -120,6 +130,32 @@ coachBatchesRouter.get(
       .where(eq(lessons.batchId, id))
       .orderBy(asc(lessons.startsAt));
 
+    // Batches are capped at 20 lessons (ADR 030), so one ledger read per
+    // lesson is fine. Scoped to the batch's household.
+    const [ownerRows, balanceCents, chargeEntries] = await Promise.all([
+      db
+        .select({ fullName: profiles.fullName })
+        .from(householdMembers)
+        .innerJoin(profiles, eq(householdMembers.profileId, profiles.id))
+        .where(
+          and(
+            eq(householdMembers.householdId, batchRow.householdId),
+            eq(householdMembers.role, "owner"),
+            isNull(profiles.disabledAt),
+          ),
+        )
+        .orderBy(asc(householdMembers.joinedAt), asc(householdMembers.profileId))
+        .limit(1),
+      getHouseholdBalance(batchRow.householdId),
+      Promise.all(
+        lessonRows.map(
+          async (row) =>
+            [row.id, await getLessonOutstandingChargeCents(row.id, batchRow.householdId)] as const,
+        ),
+      ),
+    ]);
+    const chargeByLesson = new Map(chargeEntries);
+
     const swimmersByLesson = new Map<string, LessonSwimmer[]>();
     if (lessonRows.length > 0) {
       const swimmerRows = await db
@@ -159,17 +195,123 @@ coachBatchesRouter.get(
       locationId: row.locationId,
       locationName: row.locationName,
       swimmers: swimmersByLesson.get(row.id) ?? [],
+      chargeAmountCents: chargeByLesson.get(row.id) ?? null,
     }));
+
+    const nowUtc = getNowUtc();
+    const cancelableLessons = lessonRows.filter((row) => isCancelableLesson(row, nowUtc));
 
     const body: CoachBatchDetail = {
       id: batchRow.id,
       mode: batchRow.mode as "manual" | "weekly",
+      householdId: batchRow.householdId,
       householdName,
+      ownerFullName: ownerRows[0]?.fullName ?? null,
+      balanceCents,
       createdByName: batchRow.createdByName ?? null,
       createdAt: batchRow.createdAt.toISOString(),
       lessons: batchLessons,
+      cancelRemaining: {
+        lessonCount: cancelableLessons.length,
+        refundCents: cancelableLessons.reduce(
+          (total, row) => total + (chargeByLesson.get(row.id) ?? 0),
+          0,
+        ),
+      },
     };
 
+    res.json(body);
+  }),
+);
+
+// ── DELETE /coach/batches/:id/remaining ──────────────────────────────────────
+// Coach twin of the parent DELETE /lessons/batch/:batchId/remaining: cancels
+// every upcoming pending or approved lesson in the batch, refunds each charge,
+// and sends the family one batch_canceled email.
+
+coachBatchesRouter.delete(
+  "/batches/:id/remaining",
+  validate({ params: BatchIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+
+    const result = await cancelRemainingBatchLessons({
+      batchId: id,
+      coachProfileId: req.profile.id,
+      nowUtc: getNowUtc(),
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Batch not found" });
+      return;
+    }
+    if (result.kind === "none") {
+      res.status(409).json({ error: "no_remaining_lessons" });
+      return;
+    }
+
+    for (const lessonId of result.lessonIds) {
+      queueMicrotask(() => {
+        void syncLessonToGoogle(lessonId);
+      });
+    }
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(result.outboxId);
+    });
+
+    const body: BatchCancelRemainingResponse = {
+      batchId: id,
+      canceledLessonIds: result.lessonIds,
+      canceledCount: result.lessonIds.length,
+      totalRefundAmountCents: result.totalRefundAmountCents,
+      newBalanceCents: result.newBalanceCents,
+    };
+    res.json(body);
+  }),
+);
+
+// ── PATCH /coach/batches/:id/decline-pending ─────────────────────────────────
+// Declines every pending lesson in the batch, refunds each charge, and sends
+// the family one email. The single-lesson decline emails per lesson.
+
+coachBatchesRouter.patch(
+  "/batches/:id/decline-pending",
+  validate({ params: BatchIdParamsSchema, body: DeclineLessonBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const { reason } = req.body as DeclineLessonBody;
+
+    const result = await declinePendingBatchLessons(
+      { batchId: id, coachProfileId: req.profile.id, nowUtc: getNowUtc() },
+      reason ?? null,
+    );
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Batch not found" });
+      return;
+    }
+    if (result.kind === "none") {
+      res.status(409).json({ error: "no_pending_lessons" });
+      return;
+    }
+
+    for (const lessonId of result.lessonIds) {
+      notifyLessonDeclined(lessonId);
+      queueMicrotask(() => {
+        void syncLessonToGoogle(lessonId);
+      });
+    }
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(result.outboxId);
+    });
+
+    const body: CoachBatchDeclineResponse = {
+      batchId: id,
+      declinedLessonIds: result.lessonIds,
+      declinedCount: result.lessonIds.length,
+      totalRefundAmountCents: result.totalRefundAmountCents,
+      newBalanceCents: result.newBalanceCents,
+    };
     res.json(body);
   }),
 );

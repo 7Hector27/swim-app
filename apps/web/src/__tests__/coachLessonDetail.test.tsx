@@ -1,9 +1,6 @@
 import { vi, describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-vi.mock("@/components/AddNoteForm", () => ({
-  default: () => <form data-testid="add-note-form" />,
-}));
 vi.mock("@/components/ConfirmDialog", () => ({
   default: () => <div data-testid="confirm-dialog" />,
 }));
@@ -19,119 +16,203 @@ vi.mock("../content/CoachLessonDetailContent/actions", () => ({
 }));
 
 import CoachLessonDetailContent from "../content/CoachLessonDetailContent/CoachLessonDetailContent";
-import type { CoachLessonDetail, CoachNoteResponse } from "@swim-app/shared";
+import type {
+  CoachLessonDetail,
+  CoachLessonDetailSwimmer,
+} from "@swim-app/shared";
 
 const LESSON_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 const SWIMMER_ID = "bbbbbbbb-0000-0000-0000-000000000002";
-const COACH_ID = "cccccccc-0000-0000-0000-000000000003";
+const HOUSEHOLD_ID = "dddddddd-0000-0000-0000-000000000004";
+const LOCATION_ID = "eeeeeeee-0000-0000-0000-000000000005";
 
-const lesson: CoachLessonDetail = {
+const baseSwimmer: CoachLessonDetailSwimmer = {
+  swimmerId: SWIMMER_ID,
+  firstName: "Timmy",
+  lastName: "Carbajal",
+  age: 6,
+  clubName: "Seal Beach Swim Club",
+  lastLesson: {
+    startsAt: "2026-12-23T22:00:00.000Z",
+    poolName: "Swallows Park",
+  },
+  lastEval: {
+    sessionDate: "2026-12-26",
+    overallLevel: 3,
+  },
+  totalCount: 14,
+  firstLessonAt: "2026-10-05",
+  lastFocus: {
+    coachingPriority: "Streamline off the wall, hold 3 seconds",
+    sessionDate: "2026-12-26",
+  },
+};
+
+const baseLesson: CoachLessonDetail = {
   id: LESSON_ID,
-  householdId: "dddddddd-0000-0000-0000-000000000004",
-  householdName: "Smith Family",
-  locationId: "eeeeeeee-0000-0000-0000-000000000005",
-  locationName: "Egret Park",
-  locationAddress: "45 Ovation",
+  householdId: HOUSEHOLD_ID,
+  householdName: "Hector Carbajal",
+  locationId: LOCATION_ID,
+  locationName: "Carbajal Home Pool",
+  locationAddress: "15333 Culver Dr Ste 800",
   locationCity: "Irvine",
   locationState: "CA",
-  locationZip: "92620",
-  isHomePool: false,
-  startsAt: "2099-06-01T17:00:00.000Z",
+  locationZip: "92604",
+  isHomePool: true,
+  startsAt: "2099-12-29T20:00:00.000Z",
   durationMinutes: 30,
   type: "private",
   status: "approved",
-  swimmers: [
-    { swimmerId: SWIMMER_ID, firstName: "Morgan", lastName: "Lee", clubName: null },
-  ],
+  swimmers: [baseSwimmer],
   expiresAt: null,
-  approvedAt: "2099-05-30T10:00:00.000Z",
+  approvedAt: "2099-12-28T10:00:00.000Z",
   declinedAt: null,
   declineReason: null,
   movedAt: null,
   previousStartsAt: null,
-  createdAt: "2099-05-29T10:00:00.000Z",
+  createdAt: "2099-12-28T10:00:00.000Z",
+  anonymizedAt: null,
+  locationSnapshot: null,
+  swimmerCount: null,
+  chargeAmountCents: 6000,
+  family: {
+    householdId: HOUSEHOLD_ID,
+    householdName: "Carbajal family",
+    ownerFullName: "Hector Carbajal",
+    ownerEmail: "hector@example.com",
+    ownerPhone: "(949) 555-0142",
+    balanceCents: 61000,
+    approximatePrivateHours: 3.5,
+  },
+  booking: {
+    bookedByName: "Hector Carbajal",
+    bookedOnDate: "2099-12-28",
+    chargedCents: 6000,
+  },
 };
 
-const note: CoachNoteResponse = {
-  id: "ffffffff-0000-0000-0000-000000000001",
-  swimmerId: SWIMMER_ID,
-  sessionId: null,
-  lessonId: LESSON_ID,
-  body: "Great kick today",
-  createdBy: COACH_ID,
-  createdAt: "2099-06-01T18:00:00.000Z",
-  updatedAt: "2099-06-01T18:00:00.000Z",
-};
-
-const olderNote: CoachNoteResponse = {
-  ...note,
-  id: "ffffffff-0000-0000-0000-000000000002",
-  body: "Needs work on breathing",
-  createdAt: "2099-05-31T18:00:00.000Z",
-  updatedAt: "2099-05-31T18:00:00.000Z",
-};
-
-describe("CoachLessonDetailContent — existing notes", () => {
-  it("shows existing note body above the add form", () => {
-    render(<CoachLessonDetailContent lesson={lesson} notes={{ ok: true, data: [note] }} />);
-    expect(screen.getByText("Great kick today")).toBeInTheDocument();
-    expect(screen.getByTestId("add-note-form")).toBeInTheDocument();
+describe("CoachLessonDetailContent — swimmer stats", () => {
+  it("shows last lesson, last eval level, and lifetime counts", () => {
+    render(<CoachLessonDetailContent lesson={baseLesson} />);
+    expect(screen.getByText(/swallows park/i)).toBeInTheDocument();
+    expect(screen.getByText(/level 3 overall/i)).toBeInTheDocument();
+    expect(screen.getByText(/14 so far/i)).toBeInTheDocument();
+    expect(screen.getByText(/since oct 2026/i)).toBeInTheDocument();
   });
 
-  it("lists multiple notes newest first", () => {
-    render(<CoachLessonDetailContent lesson={lesson} notes={{ ok: true, data: [note, olderNote] }} />);
-    const items = screen.getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("Great kick today");
-    expect(items[1]).toHaveTextContent("Needs work on breathing");
+  it("shows the Last focus coaching priority", () => {
+    render(<CoachLessonDetailContent lesson={baseLesson} />);
+    expect(
+      screen.getByText(/streamline off the wall, hold 3 seconds/i),
+    ).toBeInTheDocument();
   });
 
-  it("shows no note list when notes array is empty", () => {
-    render(<CoachLessonDetailContent lesson={lesson} notes={{ ok: true, data: [] }} />);
-    expect(screen.queryByRole("list")).toBeNull();
-    expect(screen.getByTestId("add-note-form")).toBeInTheDocument();
-  });
-
-  it("only shows notes for the matching swimmer, not other swimmers", () => {
-    const otherSwimmerId = "99999999-0000-0000-0000-000000000099";
-    const noteForOtherSwimmer: CoachNoteResponse = {
-      ...note,
-      id: "ffffffff-0000-0000-0000-000000000003",
-      swimmerId: otherSwimmerId,
-      body: "Should not appear",
+  it("falls back to First lesson when the swimmer has no prior lesson", () => {
+    const first: CoachLessonDetail = {
+      ...baseLesson,
+      swimmers: [{ ...baseSwimmer, lastLesson: null, totalCount: 0, firstLessonAt: null }],
     };
-    render(<CoachLessonDetailContent lesson={lesson} notes={{ ok: true, data: [note, noteForOtherSwimmer] }} />);
-    expect(screen.getByText("Great kick today")).toBeInTheDocument();
-    expect(screen.queryByText("Should not appear")).toBeNull();
+    render(<CoachLessonDetailContent lesson={first} />);
+    expect(screen.getByText(/first lesson/i)).toBeInTheDocument();
+  });
+
+  it("shows No evals yet when the swimmer has never been evaluated", () => {
+    const noEval: CoachLessonDetail = {
+      ...baseLesson,
+      swimmers: [{ ...baseSwimmer, lastEval: null }],
+    };
+    render(<CoachLessonDetailContent lesson={noEval} />);
+    expect(screen.getByText(/no evals yet/i)).toBeInTheDocument();
+  });
+
+  it("shows No focus set yet when the swimmer has no last focus", () => {
+    const noFocus: CoachLessonDetail = {
+      ...baseLesson,
+      swimmers: [{ ...baseSwimmer, lastFocus: null }],
+    };
+    render(<CoachLessonDetailContent lesson={noFocus} />);
+    expect(screen.getByText(/no focus set yet/i)).toBeInTheDocument();
   });
 });
 
-describe("CoachLessonDetailContent — stub home pool", () => {
-  it("renders the pool name but no Address row when the home pool is a deleted stub", () => {
-    const stubLesson: CoachLessonDetail = {
-      ...lesson,
-      isHomePool: true,
-      locationName: "Smith Family Pool",
+describe("CoachLessonDetailContent — Change this lesson card visibility", () => {
+  it("renders the Change this lesson card on an approved lesson", () => {
+    render(<CoachLessonDetailContent lesson={baseLesson} />);
+    expect(
+      screen.getByRole("heading", { name: /change this lesson/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the Change this lesson card on a canceled lesson", () => {
+    const canceled: CoachLessonDetail = { ...baseLesson, status: "canceled" };
+    render(<CoachLessonDetailContent lesson={canceled} />);
+    expect(
+      screen.queryByRole("heading", { name: /change this lesson/i }),
+    ).toBeNull();
+  });
+
+  it("hides the Change this lesson card on a declined lesson", () => {
+    const declined: CoachLessonDetail = { ...baseLesson, status: "declined" };
+    render(<CoachLessonDetailContent lesson={declined} />);
+    expect(
+      screen.queryByRole("heading", { name: /change this lesson/i }),
+    ).toBeNull();
+  });
+});
+
+describe("CoachLessonDetailContent — free lesson copy", () => {
+  it("drops the refund sentence from the Change helper line and shows Free lesson in Booking", () => {
+    const free: CoachLessonDetail = {
+      ...baseLesson,
+      chargeAmountCents: null,
+      booking: { ...baseLesson.booking!, chargedCents: null },
+    };
+    render(<CoachLessonDetailContent lesson={free} />);
+    expect(screen.getByText(/the family gets an email either way\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/canceling refunds/i)).toBeNull();
+    expect(screen.getByText(/free lesson/i)).toBeInTheDocument();
+  });
+
+  it("shows the refund sentence and the charged amount when the lesson has a positive charge", () => {
+    render(<CoachLessonDetailContent lesson={baseLesson} />);
+    expect(
+      screen.getByText(/canceling refunds \$60\.00 to the family's balance/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/\$60\.00 from balance/i)).toBeInTheDocument();
+  });
+});
+
+describe("CoachLessonDetailContent — Booking card", () => {
+  it("falls back to Unknown when bookedByName is null (scrubbed profile)", () => {
+    const scrubbed: CoachLessonDetail = {
+      ...baseLesson,
+      booking: { ...baseLesson.booking!, bookedByName: null },
+    };
+    render(<CoachLessonDetailContent lesson={scrubbed} />);
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+  });
+});
+
+describe("CoachLessonDetailContent — Where card", () => {
+  it("renders HOME POOL tag plus the address when live", () => {
+    render(<CoachLessonDetailContent lesson={baseLesson} />);
+    // Case-sensitive match on the ALL-CAPS tag so it doesn't collide
+    // with the "Carbajal Home Pool" location name text.
+    expect(screen.getByText("Home pool")).toBeInTheDocument();
+    expect(
+      screen.getByText(/15333 Culver Dr Ste 800, Irvine, CA 92604/),
+    ).toBeInTheDocument();
+  });
+
+  it("drops the street line when the home-pool stub has an empty address", () => {
+    const stub: CoachLessonDetail = {
+      ...baseLesson,
       locationAddress: "",
       locationCity: "",
       locationState: "",
       locationZip: "",
     };
-    render(<CoachLessonDetailContent lesson={stubLesson} notes={{ ok: true, data: [] }} />);
-    expect(screen.getByText("Smith Family Pool")).toBeInTheDocument();
-    expect(screen.queryByText(/Address/)).toBeNull();
-  });
-
-  it("renders the Address row when the home pool is live", () => {
-    const liveHomePoolLesson: CoachLessonDetail = {
-      ...lesson,
-      isHomePool: true,
-      locationName: "Smith Family Pool",
-      locationAddress: "100 Sunset Dr",
-      locationCity: "Irvine",
-      locationState: "CA",
-      locationZip: "92618",
-    };
-    render(<CoachLessonDetailContent lesson={liveHomePoolLesson} notes={{ ok: true, data: [] }} />);
-    expect(screen.getByText(/100 Sunset Dr, Irvine, CA 92618/)).toBeInTheDocument();
+    render(<CoachLessonDetailContent lesson={stub} />);
+    expect(screen.queryByText(/15333 Culver/)).toBeNull();
   });
 });

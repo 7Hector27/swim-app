@@ -868,12 +868,35 @@ export const AvailabilityOverrideSchema = z.object({
 export type AvailabilityOverride = z.infer<typeof AvailabilityOverrideSchema>;
 
 
+// Server-computed warnings for a coach custom-time submission. See ADR 029
+// "custom-time override rules" for the semantics of each flag. The client
+// mirrors this shape for its acknowledgements field; the server never trusts
+// the client to self-report which warnings fired.
+//
+// Note: the 16-hour notice window is a parent-only rule — coaches book
+// without any min-advance restriction, so there is no insideNoticeWindow
+// warning. Start-in-past is a hard reject in POST /coach/lessons.
+export const CoachBookingWarningsSchema = z.object({
+  outsideHours: z.boolean().default(false),
+  maxAdvanceExceeded: z.boolean().default(false),
+  travelBufferViolated: z.boolean().default(false),
+  dailyCapExceeded: z.boolean().default(false),
+  blockedTimeOverlap: z.boolean().default(false),
+});
+export type CoachBookingWarnings = z.infer<typeof CoachBookingWarningsSchema>;
+
 // ── Update lesson (cancel / reschedule) ──────────────────────────────────────
 
 export const UpdateLessonBodySchema = z.object({
   startsAt: z.string().datetime({ offset: true }).optional(),
   durationMinutes: LessonDurationMinutesSchema.optional(),
   locationId: z.string().uuid().optional(),
+  // Coach only, ignored for parents. Moves the lesson to `startsAt` even if
+  // it isn't an open slot, under ADR 029's custom-time rules: every warning
+  // that fires must be true in acknowledgedWarnings, or the server returns
+  // 409 warnings_not_acknowledged with the full set.
+  overrideWindow: z.boolean().optional(),
+  acknowledgedWarnings: CoachBookingWarningsSchema.optional(),
 });
 export type UpdateLessonBody = z.infer<typeof UpdateLessonBodySchema>;
 
@@ -1076,6 +1099,98 @@ export const CoachLessonSwimmerSchema = LessonSwimmerSchema.extend({
 });
 export type CoachLessonSwimmer = z.infer<typeof CoachLessonSwimmerSchema>;
 
+// ── Coach lesson detail per-swimmer stats (schedule → detail page) ────────────
+
+// Per-swimmer "last lesson" summary rendered in the lesson-detail Swimmer card.
+// "Last" = the most recent approved/completed lesson that happened strictly
+// BEFORE the lesson being viewed. Returns the pool name used for that lesson
+// so the detail can show "Wed, Dec 23 · Swallows Park".
+export const CoachLessonDetailSwimmerLastLessonSchema = z.object({
+  startsAt: z.string().datetime({ offset: true }),
+  poolName: z.string().nullable(),
+});
+export type CoachLessonDetailSwimmerLastLesson = z.infer<
+  typeof CoachLessonDetailSwimmerLastLessonSchema
+>;
+
+// Per-swimmer "last eval" summary. `sessionDate` is the LA calendar date of
+// the most recent evaluation session; `overallLevel` is the rounded average
+// of the non-void skill-rating grades on that session, clamped to 1..5. Null
+// `overallLevel` only when the session has no graded ratings (very rare); the
+// UI falls back to the date alone in that case.
+export const CoachLessonDetailSwimmerLastEvalSchema = z.object({
+  sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  overallLevel: z.number().int().min(1).max(5).nullable(),
+});
+export type CoachLessonDetailSwimmerLastEval = z.infer<
+  typeof CoachLessonDetailSwimmerLastEvalSchema
+>;
+
+// Per-swimmer lifetime-with-Jason totals surfaced on the lesson-detail Swimmer
+// card. `totalCount` counts every approved/completed lesson for the swimmer
+// (regardless of whether it's before/after this one) so Jason sees the full
+// history tally. `firstLessonAt` is the LA calendar date of that earliest
+// lesson, and null when the swimmer has none yet.
+export const CoachLessonDetailSwimmerStatsSchema = z.object({
+  lastLesson: CoachLessonDetailSwimmerLastLessonSchema.nullable(),
+  lastEval: CoachLessonDetailSwimmerLastEvalSchema.nullable(),
+  totalCount: z.number().int().nonnegative(),
+  firstLessonAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+});
+export type CoachLessonDetailSwimmerStats = z.infer<
+  typeof CoachLessonDetailSwimmerStatsSchema
+>;
+
+// CoachLessonSwimmer + the per-swimmer stats + lastFocus. The detail route
+// hydrates each swimmer with these; the schedule routes stay on the lean
+// CoachLessonSwimmerSchema (no stats, lastFocus on the schedule flavor).
+export const CoachLessonDetailSwimmerSchema = CoachLessonSwimmerSchema.extend({
+  // Age in LA today. Computed in SQL from birth_date so a raw birthdate
+  // never crosses the wire (matches the coach swimmer list convention).
+  age: z.number().int().nonnegative(),
+  lastLesson: CoachLessonDetailSwimmerLastLessonSchema.nullable(),
+  lastEval: CoachLessonDetailSwimmerLastEvalSchema.nullable(),
+  totalCount: z.number().int().nonnegative(),
+  firstLessonAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  lastFocus: LastFocusSchema.nullable(),
+});
+export type CoachLessonDetailSwimmer = z.infer<
+  typeof CoachLessonDetailSwimmerSchema
+>;
+
+// ── Coach lesson detail family + booking panels ──────────────────────────────
+
+// Owner contact snapshot rendered in the Family card on the lesson-detail
+// page. Phone and email come from the owner's profile row; null when the
+// owner hasn't set them or on anonymized rows.
+export const CoachLessonDetailFamilySchema = z.object({
+  householdId: z.string().uuid(),
+  householdName: z.string(),
+  ownerFullName: z.string().nullable(),
+  ownerEmail: z.string().email().nullable(),
+  ownerPhone: z.string().nullable(),
+  balanceCents: z.number().int(),
+  approximatePrivateHours: z.number().nonnegative(),
+});
+export type CoachLessonDetailFamily = z.infer<
+  typeof CoachLessonDetailFamilySchema
+>;
+
+// "Booked by" panel on the lesson-detail page: who requested the lesson, when
+// they submitted it (LA calendar date of createdAt), and the current
+// outstanding charge from the household balance ledger. `chargedCents` is
+// null for free lessons (Jason-granted coach bookings); the UI drops the
+// "Charged" row entirely in that case. `bookedByName` is null on anonymized
+// rows or when the requester's profile has since been scrubbed.
+export const CoachLessonDetailBookingSchema = z.object({
+  bookedByName: z.string().nullable(),
+  bookedOnDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  chargedCents: z.number().int().nonnegative().nullable(),
+});
+export type CoachLessonDetailBooking = z.infer<
+  typeof CoachLessonDetailBookingSchema
+>;
+
 export const CoachLessonResponseSchema = LessonResponseSchema.extend({
   swimmers: z.array(CoachLessonSwimmerSchema),
 });
@@ -1135,7 +1250,7 @@ export const CoachLessonDetailSchema = z.object({
   durationMinutes: LessonDurationMinutesSchema,
   type: LessonTypeSchema,
   status: LessonStatusSchema,
-  swimmers: z.array(CoachLessonSwimmerSchema),
+  swimmers: z.array(CoachLessonDetailSwimmerSchema),
   expiresAt: z.string().datetime({ offset: true }).nullable(),
   approvedAt: z.string().datetime({ offset: true }).nullable(),
   declinedAt: z.string().datetime({ offset: true }).nullable(),
@@ -1143,6 +1258,12 @@ export const CoachLessonDetailSchema = z.object({
   movedAt: z.string().datetime({ offset: true }).nullable(),
   previousStartsAt: z.string().datetime({ offset: true }).nullable(),
   createdAt: z.string().datetime({ offset: true }),
+  // Family + booking panels for the lesson-detail page. Both are null on
+  // anonymized rows (ADR 034) — the Family/Booking cards on the client
+  // hide when they're missing. `family` also carries the derived
+  // approximatePrivateHours so the client does zero pricing math.
+  family: CoachLessonDetailFamilySchema.nullable(),
+  booking: CoachLessonDetailBookingSchema.nullable(),
   // Anonymization markers (ADR 034). Non-null on rows whose household was
   // deleted. When set, householdName is "Deleted family", locationName is
   // the coarse snapshot ("Home pool" or named-pool name), swimmers is [],
@@ -1173,13 +1294,20 @@ export const CoachBatchLessonSchema = z.object({
   locationId: z.string().uuid(),
   locationName: z.string(),
   swimmers: z.array(LessonSwimmerSchema),
+  // Outstanding charge in positive cents. Null when the lesson is free or
+  // its charge was already refunded.
+  chargeAmountCents: z.number().int().nonnegative().nullable(),
 });
 export type CoachBatchLesson = z.infer<typeof CoachBatchLessonSchema>;
 
 export const CoachBatchDetailSchema = z.object({
   id: z.string().uuid(),
   mode: z.enum(["manual", "weekly"]),
+  householdId: z.string().uuid(),
   householdName: z.string().nullable(),
+  // Longest-standing owner whose profile is still active.
+  ownerFullName: z.string().nullable(),
+  balanceCents: z.number().int(),
   // Full name of the household member who submitted the batch, snapshotted
   // from profiles.full_name at read time (not frozen — a later rename
   // propagates).
@@ -1188,6 +1316,12 @@ export const CoachBatchDetailSchema = z.object({
   // Ordered by startsAt ascending. Cancelled/no-show lessons are included
   // (the UI shows them with their status).
   lessons: z.array(CoachBatchLessonSchema),
+  // What DELETE /coach/batches/:id/remaining would cancel right now, judged
+  // by the server clock: upcoming lessons that are pending or approved.
+  cancelRemaining: z.object({
+    lessonCount: z.number().int().nonnegative(),
+    refundCents: z.number().int().nonnegative(),
+  }),
 });
 export type CoachBatchDetail = z.infer<typeof CoachBatchDetailSchema>;
 
@@ -1238,23 +1372,6 @@ export const CoachWeekScheduleResponseSchema = z.object({
 export type CoachWeekScheduleResponse = z.infer<typeof CoachWeekScheduleResponseSchema>;
 
 // ── Coach booking (ADR 029) ──────────────────────────────────────────────────
-
-// Server-computed warnings for a coach custom-time submission. See ADR 029
-// "custom-time override rules" for the semantics of each flag. The client
-// mirrors this shape for its acknowledgements field; the server never trusts
-// the client to self-report which warnings fired.
-//
-// Note: the 16-hour notice window is a parent-only rule — coaches book
-// without any min-advance restriction, so there is no insideNoticeWindow
-// warning. Start-in-past is a hard reject in POST /coach/lessons.
-export const CoachBookingWarningsSchema = z.object({
-  outsideHours: z.boolean().default(false),
-  maxAdvanceExceeded: z.boolean().default(false),
-  travelBufferViolated: z.boolean().default(false),
-  dailyCapExceeded: z.boolean().default(false),
-  blockedTimeOverlap: z.boolean().default(false),
-});
-export type CoachBookingWarnings = z.infer<typeof CoachBookingWarningsSchema>;
 
 // How the coach-booked lesson is paid (ADR 036 §4). `balance` charges the
 // family's balance like a parent booking — the server refuses with
@@ -1672,6 +1789,17 @@ export const CoachBatchApproveResponseSchema = z.object({
 });
 export type CoachBatchApproveResponse = z.infer<typeof CoachBatchApproveResponseSchema>;
 
+// PATCH /coach/batches/:id/decline-pending declines every pending lesson in
+// the batch, refunds each charge, and sends the family one email.
+export const CoachBatchDeclineResponseSchema = z.object({
+  batchId: z.string().uuid(),
+  declinedLessonIds: z.array(z.string().uuid()),
+  declinedCount: z.number().int().nonnegative(),
+  totalRefundAmountCents: z.number().int().nonnegative(),
+  newBalanceCents: z.number().int(),
+});
+export type CoachBatchDeclineResponse = z.infer<typeof CoachBatchDeclineResponseSchema>;
+
 // ── Parent cancel-remaining (ADR 030 phase 3) ─────────────────────────────
 //
 // DELETE /lessons/batch/:batchId/remaining cancels every future-dated
@@ -1774,6 +1902,9 @@ export const BulkCancelPreviewLessonSchema = z.object({
   locationId: z.string().uuid(),
   locationName: z.string(),
   swimmerFirstNames: z.array(z.string()),
+  // Outstanding lesson_charge for this lesson, the amount that goes back to
+  // the family's balance. 0 for free or already-refunded lessons.
+  refundCents: z.number().int().nonnegative(),
 });
 export type BulkCancelPreviewLesson = z.infer<typeof BulkCancelPreviewLessonSchema>;
 
@@ -1817,6 +1948,10 @@ export const BulkCancelConfirmBodySchema = BulkCancelRangeSchema.and(
     // per-day blocked_times row per LA date (pool filtered) so the cleared
     // slots can't be rebooked in the same range.
     blockRange: z.boolean(),
+    // Only matters when startTime/endTime are set. "whole_day" cancels lessons
+    // in the window but blocks the full day; omitted or "window" blocks just
+    // the window.
+    blockScope: z.enum(["window", "whole_day"]).optional(),
   }),
 );
 export type BulkCancelConfirmBody = z.infer<typeof BulkCancelConfirmBodySchema>;
