@@ -846,7 +846,7 @@ export default function RescheduleContent({
       <div
         role="region"
         aria-label="Reschedule summary"
-        className="tablet:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface-raised text-text border-t border-border px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,_0px)_+_12px)]"
+        className="tablet:hidden sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px))] z-30 -mx-[var(--page-padding)] bg-surface-raised text-text border-t border-border px-4 py-3"
         data-testid="reschedule-phone-bar"
       >
         <div className="flex items-center gap-3">
