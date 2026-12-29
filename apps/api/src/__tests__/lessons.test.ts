@@ -1572,6 +1572,7 @@ describe("PATCH /lessons/:id", () => {
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
       .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: null }])) // new pool is shared
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1937,5 +1938,54 @@ describe("PATCH /lessons/:id coach custom time", () => {
     expect(res.body.error).toBe("slot_unavailable");
     expect(update).not.toHaveBeenCalled();
     expect(auditValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /lessons/:id pool ownership", () => {
+  function sendPoolChange() {
+    return request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ locationId: LOCATION_HOME_B_ID });
+  }
+
+  it.each([
+    ["another family's home pool", [{ householdId: HOUSEHOLD_B_ID }]],
+    ["a missing or hidden pool", []],
+  ])("gives a parent the same 404 for %s", async (_label, poolRows) => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect(poolRows));
+    const res = await sendPoolChange();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Location not found" });
+  });
+
+  it("stops the coach from moving a lesson to another family's home pool", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_B_ID }]));
+    const res = await sendPoolChange();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Location not found" });
+  });
+
+  it("lets a lesson move to the family's own home pool", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_ID }]))
+      // No config row, so the handler stops at 503, just past the pool check.
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+    const res = await sendPoolChange();
+    expect(res.status).toBe(503);
   });
 });

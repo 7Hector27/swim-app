@@ -2002,6 +2002,26 @@ lessonsRouter.patch(
     const durationChanged = newDurationMinutes !== existingLesson.durationMinutes;
     const newLocationId = body.locationId ?? existingLesson.locationId;
 
+    // A new pool must be shared or this family's own. Another family's home
+    // pool gets the same 404 as one that doesn't exist, so an id guess reveals
+    // nothing (docs/accounts.md). Skipped when the pool stays the same, so a
+    // lesson at a pool that was since hidden can still change time.
+    if (newLocationId !== existingLesson.locationId) {
+      const locationRows = await db
+        .select({ householdId: lessonLocations.householdId })
+        .from(lessonLocations)
+        .where(and(eq(lessonLocations.id, newLocationId), eq(lessonLocations.isActive, true)))
+        .limit(1);
+      const location = locationRows[0];
+      if (
+        !location ||
+        (location.householdId !== null && location.householdId !== existingLesson.householdId)
+      ) {
+        res.status(404).json({ error: "Location not found" });
+        return;
+      }
+    }
+
     // Parent-only length-for-group gate (ADR 043 §2). Runs only when the
     // parent is changing the duration: a time-only move of a legacy shape
     // (e.g. a pre-cutover 2-kid 30 min) is grandfathered. Coach reschedules

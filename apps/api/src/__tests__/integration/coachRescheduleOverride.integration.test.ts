@@ -52,7 +52,9 @@ const app = createApp(pino({ level: "silent" }));
 
 let coach: TestUser;
 let owner: TestUser;
+let otherOwner: TestUser;
 let poolId: string;
+let otherFamilyPoolId: string;
 let swimmerId: string;
 
 function laTime(date: string, time: string): string {
@@ -157,6 +159,20 @@ beforeAll(async () => {
     })
     .returning({ id: lessonLocations.id });
   poolId = poolRows[0]!.id;
+  otherOwner = await createTestUser("reschedule-override-other");
+  const otherPoolRows = await adminDb()
+    .insert(lessonLocations)
+    .values({
+      name: "Other Family Pool",
+      address: "4 Test Lane",
+      city: "Irvine",
+      state: "CA",
+      zip: "92602",
+      householdId: otherOwner.householdId,
+      isActive: true,
+    })
+    .returning({ id: lessonLocations.id });
+  otherFamilyPoolId = otherPoolRows[0]!.id;
   const swimmerRows = await adminDb()
     .insert(swimmers)
     .values({
@@ -179,6 +195,10 @@ afterEach(async () => {
 afterAll(async () => {
   if (swimmerId) await adminDb().delete(swimmers).where(eq(swimmers.id, swimmerId));
   if (poolId) await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, poolId));
+  if (otherFamilyPoolId) {
+    await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, otherFamilyPoolId));
+  }
+  if (otherOwner) await otherOwner.cleanup();
   if (coach) await coach.cleanup();
   if (owner) await owner.cleanup();
   await closeAdminDb();
@@ -284,5 +304,24 @@ describe("PATCH /lessons/:id coach custom time (integration)", () => {
     expect(res.status).toBe(422);
     expect(await readStartsAt(lessonId)).toBe(laTime(LESSON_DATE, "05:00"));
     expect(await readMoveAudits()).toHaveLength(0);
+  });
+
+  it("never moves a lesson to another family's home pool, for a parent or the coach", async () => {
+    const lessonId = await bookLesson(laTime(LESSON_DATE, "05:00"));
+    for (const user of [owner, coach]) {
+      const res = await moveLesson(user, lessonId, {
+        startsAt: laTime(NEW_DATE, "05:00"),
+        locationId: otherFamilyPoolId,
+        overrideWindow: true,
+        acknowledgedWarnings: ALL_ACKNOWLEDGED,
+      });
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Location not found" });
+    }
+    const rows = await adminDb()
+      .select({ locationId: lessons.locationId })
+      .from(lessons)
+      .where(eq(lessons.id, lessonId));
+    expect(rows[0]?.locationId).toBe(poolId);
   });
 });
