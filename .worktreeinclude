@@ -1,0 +1,4 @@
+# Gitignored files to copy into each new Claude Code worktree (paths only, no secrets)
+apps/api/.env
+apps/api/.env.test
+apps/web/.env.local
