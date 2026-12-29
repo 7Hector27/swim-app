@@ -16,6 +16,8 @@ interface Props {
   initialDate: string;
   today: string;
   durationMinutes: LessonDurationMinutes;
+  // The time a lesson being moved has now. It can't be picked again.
+  currentStartsAt?: string;
   fetchWeekLessons: (monday: string) => Promise<CoachWeekLesson[]>;
   onUseTime: (startsAt: string) => void;
   onClose: () => void;
@@ -29,6 +31,7 @@ export default function CustomTimePanel({
   initialDate,
   today,
   durationMinutes,
+  currentStartsAt,
   fetchWeekLessons,
   onUseTime,
   onClose,
@@ -43,6 +46,10 @@ export default function CustomTimePanel({
   const time = timeOptions.includes(chosenTime) ? chosenTime : (timeOptions[0] ?? null);
   const startsAt = date === "" || time === null ? "" : laDateTimeToUtcIso(date, time);
   const isPast = startsAt !== "" && new Date(startsAt).getTime() <= Date.now();
+  const isCurrent =
+    startsAt !== "" &&
+    currentStartsAt !== undefined &&
+    Date.parse(startsAt) === Date.parse(currentStartsAt);
   const overlap =
     startsAt === ""
       ? { overlaps: false }
@@ -109,14 +116,19 @@ export default function CustomTimePanel({
           That time has already passed. Pick a time in the future.
         </p>
       )}
-      {!isPast && overlap.overlaps && (
+      {!isPast && isCurrent && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          That&apos;s the current time. Pick a different one.
+        </p>
+      )}
+      {!isPast && !isCurrent && overlap.overlaps && (
         <p role="alert" className="text-sm font-semibold text-danger">
           {overlap.overlapLabel}
         </p>
       )}
       <button
         type="button"
-        disabled={startsAt === "" || isPast || overlap.overlaps}
+        disabled={startsAt === "" || isPast || isCurrent || overlap.overlaps}
         onClick={() => onUseTime(startsAt)}
         className="inline-flex min-h-11 items-center justify-center self-start rounded-button bg-button-primary-background px-5 text-sm font-bold text-button-primary-text transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] disabled:opacity-50 motion-reduce:transition-none"
       >

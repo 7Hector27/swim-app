@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import type { LessonLocation } from "@swim-app/shared";
+import { todayLA, type LessonLocation } from "@swim-app/shared";
 import { notFound, redirect } from "next/navigation";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
@@ -7,6 +7,7 @@ import CoachRescheduleContent from "@/content/CoachRescheduleContent";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachLocations } from "@/lib/api/coachBooking";
 import {
+  fetchAvailabilityConfig,
   fetchPoolClosures,
   fetchPoolClosuresYearly,
 } from "@/lib/api/coachAvailability";
@@ -16,6 +17,11 @@ import { fetchCoachLesson } from "@/lib/api/lessons";
 export const metadata: Metadata = {
   title: "Reschedule · Axiom Aquatics",
 };
+
+// Used when the config fetch fails. They only shape copy and how far the
+// week arrows go; the server still checks every move against live config.
+const DEFAULT_BOOKING_MAX_ADVANCE_WEEKS = 10;
+const DEFAULT_BOOKING_MIN_ADVANCE_HOURS = 16;
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -31,11 +37,12 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
   // coach endpoints since GET /locations and GET /pool-closures are gated
   // by requireParent. Shared pools come from /coach/locations; the home
   // pools come from the household-scoped endpoint once the lesson is known.
-  const [lessonResult, sharedPoolsResult, oneOffResult, yearlyResult] = await Promise.all([
+  const [lessonResult, sharedPoolsResult, oneOffResult, yearlyResult, configResult] = await Promise.all([
     fetchCoachLesson(auth.accessToken, id),
     fetchCoachLocations(auth.accessToken),
     fetchPoolClosures(auth.accessToken),
     fetchPoolClosuresYearly(auth.accessToken),
+    fetchAvailabilityConfig(auth.accessToken),
   ]);
 
   if (!lessonResult.ok) {
@@ -90,7 +97,11 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
           }))
       : [];
 
-  const locations: LessonLocation[] = [...sharedPoolsResult.data, ...homePools];
+  // /coach/locations includes hidden pools, which can't take lessons.
+  const sharedPools = sharedPoolsResult.data
+    .filter((pool) => pool.isActive)
+    .sort((first, second) => first.priority - second.priority);
+  const locations: LessonLocation[] = [...homePools, ...sharedPools];
 
   if (lessonResult.lesson.status !== "pending" && lessonResult.lesson.status !== "approved") {
     redirect(`/coach/lessons/${id}`);
@@ -102,6 +113,13 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
       locations={locations}
       oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
       yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
+      bookingMaxAdvanceWeeks={
+        configResult.ok ? configResult.data.bookingMaxAdvanceWeeks : DEFAULT_BOOKING_MAX_ADVANCE_WEEKS
+      }
+      bookingMinAdvanceHours={
+        configResult.ok ? configResult.data.bookingMinAdvanceHours : DEFAULT_BOOKING_MIN_ADVANCE_HOURS
+      }
+      today={todayLA()}
     />
   );
 }

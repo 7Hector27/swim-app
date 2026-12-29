@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { bookingWindowEnd, type LessonDurationMinutes } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
@@ -16,6 +16,7 @@ import {
   openStarts,
   weekDistanceLabel,
   weekHasOpenTime,
+  withoutStart,
   type CoachWeekLesson,
 } from "./helpers";
 import { useWeekAvailability, type FetchWeek } from "./useWeekAvailability";
@@ -35,6 +36,12 @@ interface Props {
   // Used until the availability response reports the live value.
   bookingMaxAdvanceWeeks: number;
   refreshToken?: number;
+  // Reschedule: the time the lesson has now (UTC ISO, as toISOString writes
+  // it). The picker opens on its week, tags its day, and shows its slot
+  // without letting it be picked.
+  currentStartsAt?: string;
+  // Adds a calendar button beside the week title that jumps to any date.
+  hasDateJump?: boolean;
   fetchWeek: FetchWeek;
   fetchWeekLessons: (monday: string) => Promise<CoachWeekLesson[]>;
   onPick: (startsAt: string, isCustom: boolean) => void;
@@ -50,8 +57,8 @@ const ROUND_BUTTON =
   "inline-flex h-11 w-11 flex-none items-center justify-center rounded-full border border-card-raised-border text-heading transition-[background-color,transform] duration-150 hover:bg-card-inset-bg active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none";
 
 // Week nav, day tiles, and one day's open times, plus the custom time
-// panel. Used by coach booking; it takes its data loaders as props so other
-// coach pages (reschedule) can pass their own.
+// panel. Used by coach booking and coach reschedule; each passes its own
+// data loaders.
 export default function CoachTimePicker({
   locationId,
   durationMinutes,
@@ -61,6 +68,8 @@ export default function CoachTimePicker({
   hint,
   bookingMaxAdvanceWeeks,
   refreshToken = 0,
+  currentStartsAt,
+  hasDateJump = false,
   fetchWeek,
   fetchWeekLessons,
   onPick,
@@ -69,8 +78,10 @@ export default function CoachTimePicker({
 }: Props) {
   const currentMonday = mondayOf(today);
   const [monday, setMonday] = useState(() => {
-    const firstPick = picks[0];
-    return firstPick === undefined ? currentMonday : mondayOf(laDateOfIso(firstPick));
+    const anchor = picks[0] ?? currentStartsAt;
+    if (anchor === undefined) return currentMonday;
+    const anchorMonday = mondayOf(laDateOfIso(anchor));
+    return anchorMonday > currentMonday ? anchorMonday : currentMonday;
   });
   const [chosenDate, setChosenDate] = useState<string | null>(() => {
     const firstPick = picks[0];
@@ -81,8 +92,10 @@ export default function CoachTimePicker({
   // manual navigation turns that off.
   const isWeekSettledRef = useRef(picks.length > 0);
 
+  const dateInputRef = useRef<HTMLInputElement>(null);
+
   const lastDate = bookingWindowEnd(new Date(), bookingMaxAdvanceWeeks);
-  const { week, isLoading, hasError, retry, loadWeek } = useWeekAvailability({
+  const { week: loadedWeek, isLoading, hasError, retry, loadWeek } = useWeekAvailability({
     monday,
     locationId,
     durationMinutes,
@@ -90,6 +103,11 @@ export default function CoachTimePicker({
     fetchWeek,
     refreshToken,
   });
+
+  const week = useMemo(
+    () => (loadedWeek === null ? null : withoutStart(loadedWeek, currentStartsAt)),
+    [loadedWeek, currentStartsAt],
+  );
 
   useEffect(() => {
     if (week === null || isWeekSettledRef.current) return;
@@ -102,7 +120,7 @@ export default function CoachTimePicker({
       for (const laterMonday of mondaysThrough(addDays(monday, 7), lastDate)) {
         const laterWeek = await loadWeek(laterMonday);
         if (cancelled || isWeekSettledRef.current) return;
-        if (laterWeek !== null && weekHasOpenTime(laterWeek)) {
+        if (laterWeek !== null && weekHasOpenTime(withoutStart(laterWeek, currentStartsAt))) {
           isWeekSettledRef.current = true;
           setMonday(laterMonday);
           return;
@@ -112,7 +130,7 @@ export default function CoachTimePicker({
     return () => {
       cancelled = true;
     };
-  }, [week, monday, lastDate, loadWeek]);
+  }, [week, monday, lastDate, loadWeek, currentStartsAt]);
 
   const viewedDate = monday > today ? monday : today;
   useEffect(() => {
@@ -127,7 +145,13 @@ export default function CoachTimePicker({
   const picksOnActiveDay = picks.filter((startsAt) => laDateOfIso(startsAt) === activeDate);
   // A picked custom time isn't an open slot, so fold it in to keep it
   // visible and removable.
-  const shownStarts = Array.from(new Set([...opens, ...picksOnActiveDay])).sort();
+  const currentOnActiveDay =
+    currentStartsAt !== undefined && laDateOfIso(currentStartsAt) === activeDate
+      ? [currentStartsAt]
+      : [];
+  const shownStarts = Array.from(
+    new Set([...opens, ...picksOnActiveDay, ...currentOnActiveDay]),
+  ).sort();
 
   useEffect(() => {
     onActiveDateChange?.(activeDate);
@@ -145,6 +169,24 @@ export default function CoachTimePicker({
     setIsCustomOpen(false);
   }
 
+  function handleJumpToDate(date: string) {
+    // Typed dates can fall outside the input's min and max.
+    if (date < today || date > lastDate) return;
+    goToWeek(mondayOf(date));
+    setChosenDate(date);
+  }
+
+  function openDatePicker() {
+    const input = dateInputRef.current;
+    if (input === null) return;
+    try {
+      input.showPicker();
+    } catch {
+      // Older browsers have no showPicker. Focus opens it on most phones.
+      input.focus();
+    }
+  }
+
   function handlePick(startsAt: string, isCustom: boolean) {
     const date = laDateOfIso(startsAt);
     isWeekSettledRef.current = true;
@@ -156,7 +198,7 @@ export default function CoachTimePicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className={`flex items-center justify-between ${hasDateJump ? "gap-2" : "gap-3"}`}>
         <button
           type="button"
           aria-label="Previous week"
@@ -166,11 +208,43 @@ export default function CoachTimePicker({
         >
           <ChevronIcon direction="left" />
         </button>
-        <div className="min-w-0 text-center" aria-live="polite">
-          <p className="font-heading text-xl font-semibold leading-tight text-heading">
-            {weekRangeLabel(monday)}
-          </p>
-          <p className="text-xs text-text-secondary">{hint ?? weekDistanceLabel(monday, today)}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="min-w-0 text-center" aria-live="polite">
+            <p
+              className={`font-heading font-semibold leading-tight text-heading ${
+                hasDateJump ? "text-lg tablet:text-xl" : "text-xl"
+              }`}
+            >
+              {weekRangeLabel(monday)}
+            </p>
+            <p className="text-xs text-text-secondary">
+              {hint ?? weekDistanceLabel(monday, today)}
+            </p>
+          </div>
+          {hasDateJump && (
+            <div className="relative flex-none">
+              <button
+                type="button"
+                aria-label="Jump to a date"
+                onClick={openDatePicker}
+                className={ROUND_BUTTON}
+              >
+                <CalendarIcon />
+              </button>
+              {/* Only here to open the browser's own date picker. */}
+              <input
+                ref={dateInputRef}
+                type="date"
+                aria-label="Date to jump to"
+                tabIndex={-1}
+                min={today}
+                max={lastDate}
+                value={activeDate ?? viewedDate}
+                onChange={(event) => handleJumpToDate(event.target.value)}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0"
+              />
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -194,6 +268,7 @@ export default function CoachTimePicker({
           days={weekDays}
           selectedDate={activeDate}
           markedStarts={markPickedDays ? picks : []}
+          {...(currentStartsAt !== undefined && { currentStartsAt })}
           onSelectDay={handleSelectDay}
         />
       )}
@@ -220,6 +295,7 @@ export default function CoachTimePicker({
                 starts={shownStarts}
                 selectedStarts={picksOnActiveDay}
                 durationMinutes={durationMinutes}
+                {...(currentStartsAt !== undefined && { currentStartsAt })}
                 onPick={(startsAt) => handlePick(startsAt, !opens.includes(startsAt))}
               />
             ) : (
@@ -235,6 +311,7 @@ export default function CoachTimePicker({
               initialDate={activeDate !== null && activeDate >= today ? activeDate : viewedDate}
               today={today}
               durationMinutes={durationMinutes}
+              {...(currentStartsAt !== undefined && { currentStartsAt })}
               fetchWeekLessons={fetchWeekLessons}
               onUseTime={(startsAt) => handlePick(startsAt, true)}
               onClose={() => setIsCustomOpen(false)}
@@ -251,6 +328,25 @@ export default function CoachTimePicker({
         )}
       </div>
     </div>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
   );
 }
 

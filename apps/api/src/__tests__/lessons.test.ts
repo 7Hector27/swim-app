@@ -1572,6 +1572,7 @@ describe("PATCH /lessons/:id", () => {
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
       .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: null }])) // new pool is shared
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1778,5 +1779,213 @@ describe("PATCH /lessons/:id", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.movedAt).not.toBeNull();
+  });
+});
+
+describe("PATCH /lessons/:id coach custom time", () => {
+  // Tuesday Nov 3, 6:00 AM in LA. The season teaches 4:30 to 8:30 PM.
+  const EARLY_START = "2026-11-03T14:00:00.000Z";
+  const movedRow = {
+    ...baseLessonRow,
+    startsAt: new Date(EARLY_START),
+    movedAt: ANCHOR_NOW,
+    previousStartsAt: baseLessonRow.startsAt,
+  };
+
+  function setupCoachSelects() {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+  }
+
+  function setupMoveTransaction(otherLessons: unknown[] = []) {
+    const auditValues = vi.fn().mockResolvedValue(undefined);
+    const update = vi.fn().mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([movedRow]) }),
+      }),
+    });
+    mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        execute: vi.fn().mockResolvedValue([]),
+        select: vi.fn()
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }) // blockedTimes
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }) // poolDriveTimes
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(otherLessons) }) }),
+        update,
+        insert: vi.fn().mockReturnValue({ values: auditValues }),
+      }),
+    );
+    return { auditValues, update };
+  }
+
+  function sendMove(body: Record<string, unknown>) {
+    return request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ startsAt: EARLY_START, ...body });
+  }
+
+  it("returns 409 with the warnings and changes nothing until they're accepted", async () => {
+    setupCoachSelects();
+    const { auditValues, update } = setupMoveTransaction();
+    const res = await sendMove({ overrideWindow: true });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({
+      error: "warnings_not_acknowledged",
+      warnings: { outsideHours: true, dailyCapExceeded: false },
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
+  });
+
+  it("moves the lesson once accepted and records the override", async () => {
+    setupCoachSelects();
+    const { auditValues } = setupMoveTransaction();
+    mockDbSelect
+      .mockReturnValueOnce(limitSelect([movedRow]))
+      .mockReturnValueOnce(swimmerResponseSelectForLesson());
+    const res = await sendMove({
+      overrideWindow: true,
+      acknowledgedWarnings: { outsideHours: true },
+    });
+    expect(res.status).toBe(200);
+    expect(auditValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "lesson_moved_by_coach",
+        actorId: coachProfile.id,
+        payload: expect.objectContaining({
+          lessonId: LESSON_ID,
+          startsAt: EARLY_START,
+          override: expect.objectContaining({ outsideHours: true }),
+        }),
+      }),
+    );
+  });
+
+  it("logs nothing when the balance can't cover a longer lesson", async () => {
+    setupCoachSelects();
+    const auditValues = vi.fn().mockResolvedValue(undefined);
+    mockGetHouseholdBalance.mockResolvedValueOnce(0);
+    mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        execute: vi.fn()
+          .mockResolvedValueOnce([]) // day lock
+          .mockResolvedValueOnce([]) // balance lock
+          .mockResolvedValueOnce([{ id: "charge-1", amount_cents: -6000 }]),
+        select: vi.fn()
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+          .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
+        update: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: auditValues }),
+      }),
+    );
+    const res = await sendMove({
+      durationMinutes: 60,
+      overrideWindow: true,
+      acknowledgedWarnings: { outsideHours: true },
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("insufficient_balance");
+    expect(auditValues).not.toHaveBeenCalled();
+  });
+
+  it("still refuses to overlap another lesson", async () => {
+    setupCoachSelects();
+    const { update } = setupMoveTransaction([
+      { startsAt: new Date(EARLY_START), durationMinutes: 30, locationId: LOCATION_HOME_B_ID },
+    ]);
+    const res = await sendMove({
+      overrideWindow: true,
+      acknowledgedWarnings: { outsideHours: true, travelBufferViolated: true },
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("slot_unavailable");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a start in the past", async () => {
+    setupCoachSelects();
+    const res = await sendMove({
+      startsAt: new Date(ANCHOR_NOW.getTime() - 60_000).toISOString(),
+      overrideWindow: true,
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("start_in_past");
+  });
+
+  it("ignores the override from a parent", async () => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+    mockComputeSlots.mockReturnValueOnce([]);
+    const { auditValues, update } = setupMoveTransaction();
+    const res = await sendMove({
+      overrideWindow: true,
+      acknowledgedWarnings: { outsideHours: true },
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("slot_unavailable");
+    expect(update).not.toHaveBeenCalled();
+    expect(auditValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /lessons/:id pool ownership", () => {
+  function sendPoolChange() {
+    return request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ locationId: LOCATION_HOME_B_ID });
+  }
+
+  it.each([
+    ["another family's home pool", [{ householdId: HOUSEHOLD_B_ID }]],
+    ["a missing or hidden pool", []],
+  ])("gives a parent the same 404 for %s", async (_label, poolRows) => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect(poolRows));
+    const res = await sendPoolChange();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Location not found" });
+  });
+
+  it("stops the coach from moving a lesson to another family's home pool", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_B_ID }]));
+    const res = await sendPoolChange();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Location not found" });
+  });
+
+  it("lets a lesson move to the family's own home pool", async () => {
+    authAs(coachProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(coachProfile))
+      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_ID }]))
+      // No config row, so the handler stops at 503, just past the pool check.
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+    const res = await sendPoolChange();
+    expect(res.status).toBe(503);
   });
 });
