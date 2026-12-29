@@ -516,7 +516,7 @@ export default function RescheduleContent({
             {/* ── Left column: cards & calendar ───────────────────────── */}
             <div className="flex flex-col gap-5 min-w-0">
               {/* Current time card */}
-              <section className="bg-card text-text-on-section border border-border rounded-card px-5 py-5 tablet:px-6">
+              <section className="bg-surface-raised text-text border border-border rounded-card px-5 py-5 tablet:px-6">
                 <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
                   CURRENT TIME
                 </div>
@@ -558,7 +558,7 @@ export default function RescheduleContent({
 
               {/* Calendar card */}
               <section
-                className="bg-card text-text-on-section border border-border rounded-card overflow-hidden"
+                className="bg-surface-raised text-text border border-border rounded-card overflow-hidden"
                 data-testid="reschedule-calendar-card"
               >
                 <div className="px-5 pt-5 pb-4 tablet:px-6 flex flex-col gap-4">
@@ -719,7 +719,7 @@ export default function RescheduleContent({
             {/* ── Right column: Your change (tablet+ sidebar) ─────────── */}
             <aside className="hidden tablet:block desktop:sticky desktop:top-6">
               <section
-                className="bg-card text-text-on-section border border-border rounded-card p-5"
+                className="bg-surface-raised text-text border border-border rounded-card p-5"
                 data-testid="reschedule-change-card"
               >
                 <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
@@ -846,7 +846,7 @@ export default function RescheduleContent({
       <div
         role="region"
         aria-label="Reschedule summary"
-        className="tablet:hidden fixed bottom-0 left-0 right-0 z-30 bg-card text-text-on-section border-t border-border px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,_0px)_+_12px)]"
+        className="tablet:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface-raised text-text border-t border-border px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,_0px)_+_12px)]"
         data-testid="reschedule-phone-bar"
       >
         <div className="flex items-center gap-3">
