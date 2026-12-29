@@ -78,13 +78,13 @@ export default function RescheduleDayStrip({
         let numberClass: string;
         let subClass: string;
         if (isSelected) {
-          stateClass = "bg-heading text-text-on-section border border-heading";
-          dowClass = "text-text-on-section";
-          numberClass = "text-text-on-section";
-          subClass = "text-text-secondary-on-section";
+          stateClass = "bg-heading text-background border border-heading";
+          dowClass = "text-background";
+          numberClass = "text-background";
+          subClass = "text-background/75";
         } else if (isCurrent) {
           stateClass =
-            "bg-card text-text-on-section border-2 border-dashed border-accent";
+            "bg-surface-raised text-text border-2 border-dashed border-accent";
           dowClass = "text-heading";
           numberClass = "text-heading";
           subClass = "text-accent font-extrabold";
@@ -96,7 +96,7 @@ export default function RescheduleDayStrip({
           subClass = "text-text-secondary";
         } else {
           stateClass =
-            "bg-card text-text-on-section border border-border hover:border-accent/60";
+            "bg-surface-raised text-text border border-border hover:border-accent/60";
           dowClass = "text-heading";
           numberClass = "text-heading";
           subClass = "text-accent font-bold";

@@ -1084,6 +1084,11 @@ export default function CoachFamilyDetailContent(props: Props) {
           currentDefault !== null &&
           (homePoolDialog?.mode !== "edit" || homePoolDialog.pool.id !== currentDefault.id)
         }
+        isDefaultLocked={
+          homePoolDialog?.mode === "edit" &&
+          homePoolDialog.pool.approvalStatus !== "approved" &&
+          currentDefault?.approvalStatus === "approved"
+        }
         submitting={homePoolSubmitting}
         errorMessage={homePoolDialogError}
         onSubmit={handleHomePoolSubmit}

@@ -1,79 +1,113 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  CoachNotificationFilter,
+  CoachNotificationListItem,
+  CoachNotificationListResponse,
+} from "@swim-app/shared";
 
-import type { CoachNotificationListItem } from "@swim-app/shared";
-
-import { formatTimeAgo } from "@/lib/formatTimeAgo";
+import CoachPageHeader from "@/components/CoachPageHeader";
 import {
   COACH_NOTIFICATIONS_CHANGED_EVENT,
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  type ApiResult,
 } from "@/lib/api/coachAlerts";
-
+import FilterChips from "./FilterChips";
 import { groupNotificationsByDate } from "./groupByDate";
+import NotificationRow from "./NotificationRow";
 
 const PAGE_SIZE = 20;
+// The API rejects a larger ?limit.
+const MAX_REQUEST_SIZE = 100;
+
+type LoadStatus = "idle" | "loading" | "loadingMore" | "failed" | "loadMoreFailed";
+
+const EMPTY_MESSAGES: Record<CoachNotificationFilter, string> = {
+  all: "No notifications yet.",
+  unread: "You’re all caught up.",
+  needs_approval: "Nothing needs your OK.",
+  bookings: "No bookings yet.",
+  cancellations: "No cancellations.",
+};
+
+// Always reads from the newest row, so rows that were added or left the
+// filter since the last load can't shift a page and skip or repeat others.
+async function fetchFirst(
+  filter: CoachNotificationFilter,
+  count: number,
+): Promise<ApiResult<CoachNotificationListResponse>> {
+  const offsets = Array.from(
+    { length: Math.ceil(count / MAX_REQUEST_SIZE) },
+    (_, index) => index * MAX_REQUEST_SIZE,
+  );
+  const pages = await Promise.all(
+    offsets.map((offset) =>
+      fetchNotifications({
+        order: "chronological",
+        filter,
+        offset,
+        limit: Math.min(MAX_REQUEST_SIZE, count - offset),
+      }),
+    ),
+  );
+  const items: CoachNotificationListItem[] = [];
+  let lastPage = pages[0]!;
+  for (const page of pages) {
+    if (!page.ok) return page;
+    items.push(...page.data.items);
+    lastPage = page;
+  }
+  return lastPage.ok ? { ok: true, data: { ...lastPage.data, items } } : lastPage;
+}
 
 export default function CoachNotificationsContent() {
+  const [filter, setFilter] = useState<CoachNotificationFilter>("all");
   const [items, setItems] = useState<CoachNotificationListItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [needsApprovalCount, setNeedsApprovalCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState(false);
-  const [error, setError] = useState(false);
-  const router = useRouter();
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
+  const [markAllError, setMarkAllError] = useState(false);
+  // Only the latest request may write state, so a slow response for one
+  // filter can't land on top of another.
+  const latestRequest = useRef(0);
+  // How many rows the list should hold. "Load more" raises it, and every
+  // refetch asks for this many, so a refetch can't undo a "Load more".
+  const wantedCount = useRef(PAGE_SIZE);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(false);
-    const result = await fetchNotifications({
-      order: "chronological",
-      offset: 0,
-      limit: PAGE_SIZE,
-    });
-    if (!result.ok) {
-      setError(true);
-      setLoading(false);
-      return;
+  const load = useCallback(async () => {
+    latestRequest.current += 1;
+    const request = latestRequest.current;
+    const result = await fetchFirst(filter, wantedCount.current);
+    if (request !== latestRequest.current) return;
+    if (result.ok) {
+      setItems(result.data.items);
+      setUnreadCount(result.data.unreadCount);
+      setNeedsApprovalCount(result.data.needsApprovalCount);
+      setHasMore(result.data.hasMore ?? false);
     }
-    setItems(result.data.items);
-    setUnreadCount(result.data.unreadCount);
-    setHasMore(result.data.hasMore ?? false);
-    setLoading(false);
-  }, []);
-
-  // Quiet refetch: no loading spinner flash, no error-state clearing.
-  // Fired when the bell (or another surface) tells us the server state
-  // changed, and when the tab regains focus. Reconciles optimistic
-  // state against whatever the server now reports; if it fails we keep
-  // the current rows and surface nothing, since the user never asked.
-  const backgroundRefresh = useCallback(async () => {
-    const result = await fetchNotifications({
-      order: "chronological",
-      offset: 0,
-      limit: PAGE_SIZE,
+    setLoadStatus((previous) => {
+      if (result.ok) return "idle";
+      // A failed quiet refetch leaves the current rows alone.
+      if (previous === "loading") return "failed";
+      return previous === "loadingMore" ? "loadMoreFailed" : previous;
     });
-    if (!result.ok) return;
-    setItems(result.data.items);
-    setUnreadCount(result.data.unreadCount);
-    setHasMore(result.data.hasMore ?? false);
-  }, []);
+  }, [filter]);
 
+  // First load, and again whenever the filter changes.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    wantedCount.current = PAGE_SIZE;
+    setLoadStatus("loading");
+    void load();
+  }, [load]);
 
-  // Stay in sync with the bell (and any other surface that mutates
-  // read-state) without the user having to reload. The window-focus
-  // listener handles cross-tab or cross-session changes that happened
-  // while this tab was in the background.
+  // Quiet refetch when the bell changes read-state or the tab regains focus.
   useEffect(() => {
     function handleChanged() {
-      void backgroundRefresh();
+      void load();
     }
     window.addEventListener(COACH_NOTIFICATIONS_CHANGED_EVENT, handleChanged);
     window.addEventListener("focus", handleChanged);
@@ -81,165 +115,149 @@ export default function CoachNotificationsContent() {
       window.removeEventListener(COACH_NOTIFICATIONS_CHANGED_EVENT, handleChanged);
       window.removeEventListener("focus", handleChanged);
     };
-  }, [backgroundRefresh]);
+  }, [load]);
 
-  async function handleLoadMore() {
-    setLoadingMore(true);
-    setLoadMoreError(false);
-    const result = await fetchNotifications({
-      order: "chronological",
-      offset: items.length,
-      limit: PAGE_SIZE,
-    });
-    if (!result.ok) {
-      setLoadMoreError(true);
-      setLoadingMore(false);
-      return;
-    }
-    setItems((prev) => [...prev, ...result.data.items]);
-    setHasMore(result.data.hasMore ?? false);
-    setLoadingMore(false);
+  const loading = loadStatus === "loading";
+  const visibleItems = useMemo(() => (loadStatus === "failed" ? [] : items), [loadStatus, items]);
+  const groups = useMemo(
+    () => groupNotificationsByDate(visibleItems, new Date().toISOString()),
+    [visibleItems],
+  );
+
+  function handleLoadMore() {
+    wantedCount.current = items.length + PAGE_SIZE;
+    setLoadStatus("loadingMore");
+    void load();
   }
 
-  async function handleRowClick(item: CoachNotificationListItem) {
-    if (!item.readAt) {
-      setItems((rows) =>
-        rows.map((row) => (row.id === item.id ? { ...row, readAt: new Date().toISOString() } : row)),
-      );
-      setUnreadCount((count) => Math.max(0, count - 1));
-      void markNotificationRead(item.id);
-    }
-    if (item.scrubbed || !item.clickUrl) return;
-    router.push(item.clickUrl);
+  function handleOpen(item: CoachNotificationListItem) {
+    if (item.readAt) return;
+    const now = new Date().toISOString();
+    setItems((rows) => rows.map((row) => (row.id === item.id ? { ...row, readAt: now } : row)));
+    setUnreadCount((count) => Math.max(0, count - 1));
+    void markNotificationRead(item.id);
   }
 
   async function handleMarkAll() {
+    const previousItems = items;
+    const previousUnreadCount = unreadCount;
     const now = new Date().toISOString();
     setItems((rows) => rows.map((row) => ({ ...row, readAt: row.readAt ?? now })));
     setUnreadCount(0);
-    await markAllNotificationsRead();
+    setMarkAllError(false);
+    const result = await markAllNotificationsRead();
+    if (!result.ok) {
+      setItems(previousItems);
+      setUnreadCount(previousUnreadCount);
+      setMarkAllError(true);
+    }
   }
 
-  // "Now" is read each render; under test clocks it is frozen, under
-  // real clocks the bucket boundaries drift only when the viewer crosses
-  // midnight LA, which the next refresh will reconcile anyway.
-  const groups = useMemo(
-    () => groupNotificationsByDate(items, new Date().toISOString()),
-    [items],
-  );
-
   return (
-    <main className="flex-1 px-page py-10 tablet:py-14">
-      <div className="mx-auto max-w-xl flex flex-col gap-6">
-        <header className="flex items-center justify-between gap-3">
-          <h1 className="text-heading text-3xl tablet:text-4xl">Notifications</h1>
-          <button
-            type="button"
-            onClick={handleMarkAll}
-            disabled={unreadCount === 0 || loading}
-            className="text-sm font-semibold text-accent hover:underline disabled:opacity-40 disabled:no-underline transition-opacity duration-150 active:scale-[0.97]"
-          >
-            Mark all as read
-          </button>
-        </header>
-
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            Could not load notifications. Reload the page to try again.
+    <div className="flex flex-1 flex-col bg-background">
+      <CoachPageHeader
+        title="Notifications"
+        meta={
+          <p className="flex flex-wrap items-center gap-x-3">
+            <span>{unreadCount} unread</span>
+            {needsApprovalCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-bold text-pending">
+                  {needsApprovalCount} {needsApprovalCount === 1 ? "needs" : "need"} your OK
+                </span>
+              </>
+            )}
           </p>
-        )}
+        }
+        rightSlot={
+          <div className="flex flex-col items-start gap-2 tablet:items-end">
+            <button
+              type="button"
+              onClick={handleMarkAll}
+              disabled={unreadCount === 0 || loading}
+              className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-button border border-divider-section px-5 text-sm font-bold text-text-on-section transition-[background-color,transform,opacity] duration-150 hover:bg-section-item-hover active:scale-[0.97] disabled:opacity-50 motion-reduce:transform-none"
+            >
+              Mark all as read
+            </button>
+            {markAllError && (
+              <p role="alert" className="text-sm text-text-on-section">
+                Could not mark all as read. Try again.
+              </p>
+            )}
+          </div>
+        }
+      />
 
-        {loading && items.length === 0 && (
-          <p className="text-sm text-text-secondary">Loading…</p>
-        )}
+      <main id="main-content" className="flex-1">
+        <div className="relative z-[2] mx-auto -mt-14 max-w-[calc(860px+2*var(--page-padding))] px-page pb-20 tablet:-mt-24 tablet:pb-32 desktop:-mt-28">
+          <div className="flex flex-col gap-4 rounded-card border border-card-raised-border border-t-card-raised-top-edge bg-card-raised-bg p-[18px] text-text tablet:p-6">
+            <FilterChips
+              active={filter}
+              unreadCount={unreadCount}
+              needsApprovalCount={needsApprovalCount}
+              onChange={setFilter}
+            />
 
-        {!loading && !error && items.length === 0 && (
-          <p className="text-sm text-text-secondary">You&rsquo;re all caught up.</p>
-        )}
+            {loadStatus === "failed" && (
+              <p role="alert" className="text-sm text-danger">
+                Could not load notifications. Reload the page to try again.
+              </p>
+            )}
+            {loading && visibleItems.length === 0 && (
+              <p className="py-6 text-sm text-text-secondary">Loading…</p>
+            )}
+            {!loading && loadStatus !== "failed" && visibleItems.length === 0 && (
+              <p className="py-6 text-sm text-text-secondary">{EMPTY_MESSAGES[filter]}</p>
+            )}
 
-        {groups.length > 0 && (
-          <div className="flex flex-col gap-6">
-            {groups.map((group) => (
-              <section
-                key={group.key}
-                aria-labelledby={`notifications-group-${group.key}`}
-                className="flex flex-col gap-2"
+            {groups.length > 0 && (
+              <div
+                aria-busy={loading}
+                className={`flex flex-col gap-4 transition-opacity duration-150 ${loading ? "opacity-60" : ""}`}
               >
-                <h2
-                  id={`notifications-group-${group.key}`}
-                  className="text-xs font-semibold uppercase tracking-wider text-text-secondary"
-                >
-                  {group.label}
-                </h2>
-                <ul className="flex flex-col rounded-card border border-border overflow-hidden">
-                  {group.items.map((item) => (
-                    <li key={item.id} className="border-b border-border last:border-b-0">
-                      <button
-                        type="button"
-                        onClick={() => handleRowClick(item)}
-                        disabled={item.scrubbed}
-                        className={`w-full text-left flex gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-soft disabled:opacity-70 disabled:cursor-default ${
-                          item.readAt ? "" : "bg-surface-soft"
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-1.5 inline-block h-2 w-2 rounded-full shrink-0 ${
-                            item.readAt
-                              ? "bg-transparent"
-                              : item.urgency === "urgent"
-                                ? "bg-danger"
-                                : "bg-accent"
-                          }`}
-                        />
-                        <span className="flex flex-col gap-0.5 min-w-0 flex-1">
-                          <span
-                            className={`text-sm ${
-                              item.urgency === "urgent"
-                                ? "font-bold text-text"
-                                : item.readAt
-                                  ? "font-semibold text-text-secondary"
-                                  : "font-semibold text-text"
-                            }`}
-                          >
-                            {item.title}
-                          </span>
-                          <span className="text-xs text-text-secondary">{item.body}</span>
-                          <span className="text-xs uppercase tracking-wider text-text-secondary mt-1">
-                            {formatTimeAgo(item.createdAt)}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                {groups.map((group) => (
+                  <section key={group.key} aria-labelledby={`notifications-group-${group.key}`}>
+                    <h2
+                      id={`notifications-group-${group.key}`}
+                      className="font-body text-xs font-bold uppercase tracking-wider text-text-secondary"
+                    >
+                      {group.label}
+                    </h2>
+                    <ul className="mt-2 divide-y divide-border overflow-hidden rounded-[14px] border border-border dark:bg-card-inset-bg/40">
+                      {group.items.map((item) => (
+                        <NotificationRow key={item.id} item={item} onOpen={handleOpen} />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
 
-            {hasMore && (
+            {hasMore && loadStatus !== "failed" && (
               <div className="flex flex-col items-center gap-2">
-                {loadMoreError && (
-                  <p role="alert" className="text-xs text-danger">
+                {loadStatus === "loadMoreFailed" && (
+                  <p role="alert" className="text-sm text-danger">
                     Could not load more notifications.
                   </p>
                 )}
                 <button
                   type="button"
                   onClick={handleLoadMore}
-                  disabled={loadingMore}
-                  className="rounded-button border border-border px-5 h-10 text-sm font-semibold text-text hover:bg-surface-soft disabled:opacity-50 transition-colors duration-150 active:scale-[0.97]"
+                  disabled={loadStatus === "loadingMore" || loading}
+                  className="h-11 rounded-button border border-border px-5 text-sm font-bold text-heading transition-[border-color,transform] duration-150 hover:border-text-secondary active:scale-[0.97] disabled:opacity-50 motion-reduce:transform-none"
                 >
-                  {loadingMore
+                  {loadStatus === "loadingMore"
                     ? "Loading…"
-                    : loadMoreError
+                    : loadStatus === "loadMoreFailed"
                       ? "Try again"
                       : "Load more"}
                 </button>
               </div>
             )}
           </div>
-        )}
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

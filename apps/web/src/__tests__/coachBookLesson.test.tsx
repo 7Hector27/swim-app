@@ -264,6 +264,18 @@ describe("One lesson", () => {
     expect(screen.getByRole("button", { name: "Pick a time first" })).toBeDisabled();
   });
 
+  it.each(["pending", "rejected"] as const)(
+    "doesn't offer a home pool that is %s, even as the default",
+    async (approvalStatus) => {
+      actions.fetchFamilyHomePoolsAction.mockResolvedValue([{ ...HOME_POOL, approvalStatus }]);
+      renderPage();
+      await waitFor(() =>
+        expect(screen.getByRole("radio", { name: /Swallows Park/ })).toBeChecked(),
+      );
+      expect(screen.queryByRole("radio", { name: /Carbajal Home Pool/ })).toBeNull();
+    },
+  );
+
   it("names the time on the button, books it, and shows the Done step", async () => {
     renderPage();
     await pickTime(/^Wednesday, Oct 28/, "4:30 PM");

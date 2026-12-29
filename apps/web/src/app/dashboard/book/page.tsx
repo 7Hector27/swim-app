@@ -101,7 +101,11 @@ export default async function BookPage(props: {
   // GET /locations returns rows in priority ASC, created_at ASC order
   // (migration 0109). Keep the extra fields so BookCalendarContent can
   // run resolveDefaultPool client-side as the parent navigates dates.
-  const locations = locationsResult.data.map(({ id, name, isHomePool, isDefaultHomePool, isActive, priority }) => ({
+  // Home pools the coach hasn't approved can't be booked, so they aren't offered.
+  const bookableLocations = locationsResult.data.filter(
+    (location) => location.approvalStatus === "approved",
+  );
+  const locations = bookableLocations.map(({ id, name, isHomePool, isDefaultHomePool, isActive, priority }) => ({
     id,
     name,
     isHomePool,

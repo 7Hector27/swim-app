@@ -17,8 +17,8 @@ const BUFFER_MIN = 0;
 const BUFFER_MAX = 60;
 
 // Compact minutes stepper used by the Drive settings card. One stacked
-// field per row, matching the mock's "Auto-approve home pools within" and
-// "Buffer between lessons" controls.
+// field per row: the drive limit for keeping a home pool's approval after an
+// address change, and the buffer between lessons.
 export default function DriveTimeSettingsPanel({
   maxFamilyPoolDriveMinutes,
   driveTimeBufferMinutes,
@@ -94,11 +94,12 @@ export default function DriveTimeSettingsPanel({
       <form onSubmit={handleSubmit} noValidate>
         <div className="mt-3.5">
           <p className="text-sm font-extrabold text-heading">
-            Auto-approve home pools within
+            Keep approval after an address change within
           </p>
           <p className="text-xs text-text-secondary mt-0.5">
-            Closer than this to a named pool goes live right away. Farther
-            needs your approval.
+            If a family changes an approved home pool&apos;s address, it stays
+            approved when it&apos;s this close to a named pool. New pools always
+            need your approval.
           </p>
           <MinuteStepper
             id="max-family-pool-drive-minutes"
@@ -109,7 +110,7 @@ export default function DriveTimeSettingsPanel({
               setSavedAt(null);
             }}
             disabled={isPending}
-            ariaLabel="Auto-approve home pools within, minutes"
+            ariaLabel="Keep approval after an address change within, minutes"
             invalid={!maxDriveValid && maxDrive.trim() !== ""}
           />
         </div>

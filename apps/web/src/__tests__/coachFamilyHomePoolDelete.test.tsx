@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 
 import type {
   BalanceHistoryResponse,
@@ -226,5 +226,39 @@ describe("CoachFamilyDetailContent — home pool delete", () => {
       fireEvent.click(screen.getByTestId("family-home-pool-decision-confirm"));
     });
     expect(mockReject).toHaveBeenCalledWith(HOUSEHOLD_ID, POOL_ID, {});
+  });
+});
+
+describe("CoachFamilyDetailContent — default pool checkbox", () => {
+  const OTHER_POOL_ID = "44444444-4444-4444-4444-444444444444";
+
+  function openEditWithDefault(
+    defaultStatus: CoachFamilyHomePool["approvalStatus"],
+    editedStatus: CoachFamilyHomePool["approvalStatus"],
+  ) {
+    renderDetail([
+      pool({ name: "Current default", isDefaultHomePool: true, approvalStatus: defaultStatus }),
+      pool({ id: OTHER_POOL_ID, name: "Other pool", approvalStatus: editedStatus }),
+    ]);
+    const row = screen
+      .getAllByTestId("family-home-pool-row")
+      .find((candidate) => candidate.textContent?.includes("Other pool"));
+    fireEvent.click(within(row!).getByTestId("family-home-pools-edit"));
+    return screen.getByRole("checkbox", { name: /Use as default/ });
+  }
+
+  it.each(["pending", "rejected"] as const)(
+    "is off for a %s pool while the family has an approved default",
+    (editedStatus) => {
+      expect(openEditWithDefault("approved", editedStatus)).toBeDisabled();
+      expect(screen.getByText(/Approve this pool first\./)).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["approved", "approved"],
+    ["pending", "pending"],
+  ] as const)("works when the default is %s and the edited pool is %s", (defaultStatus, editedStatus) => {
+    expect(openEditWithDefault(defaultStatus, editedStatus)).toBeEnabled();
   });
 });

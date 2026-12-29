@@ -60,7 +60,7 @@ export default function ReschedulePoolLength({
 
   return (
     <div
-      className={`rounded-card bg-card text-text-on-section overflow-hidden transition-colors duration-150 motion-reduce:transition-none ${
+      className={`rounded-card bg-surface-raised text-text overflow-hidden transition-colors duration-150 motion-reduce:transition-none ${
         isOpen ? "border-2 border-accent" : "border border-border"
       }`}
     >
@@ -173,7 +173,7 @@ function PoolRadioGroup({
             className={`relative flex items-center gap-3 px-3.5 py-3 rounded-[14px] cursor-pointer transition-colors duration-150 motion-reduce:transition-none ${
               isChecked
                 ? "border-2 border-accent bg-pill-manager-background"
-                : "border border-border bg-card text-text-on-section hover:bg-surface-soft"
+                : "border border-border bg-surface-raised text-text hover:bg-surface-soft"
             } has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring has-[:focus-visible]:outline-offset-2`}
           >
             <input
@@ -190,7 +190,7 @@ function PoolRadioGroup({
               className={`flex-none w-[22px] h-[22px] rounded-full flex items-center justify-center ${
                 isChecked
                   ? "bg-accent text-text-on-section"
-                  : "border-2 border-border bg-card"
+                  : "border-2 border-border bg-surface-raised"
               }`}
             >
               {isChecked && (
@@ -258,7 +258,7 @@ function LengthRadioGroup({
               onClick={() => onSelect(length)}
               className={`flex-1 flex flex-col items-center justify-center gap-0.5 min-h-11 px-3 rounded-full transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                 isChecked
-                  ? "bg-heading text-text-on-section"
+                  ? "bg-heading text-background"
                   : "text-text-secondary"
               }`}
             >

@@ -223,7 +223,7 @@ function SlotPill({
         aria-checked={true}
         data-testid="reschedule-slot-picked"
         onClick={() => onSlotClick(slot)}
-        className="flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold bg-heading text-text-on-section focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-transform active:scale-[0.97] motion-reduce:transform-none"
+        className="flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold bg-heading text-background focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-transform active:scale-[0.97] motion-reduce:transform-none"
       >
         {time}
         <span className="text-xs font-bold opacity-80">{suffix}</span>

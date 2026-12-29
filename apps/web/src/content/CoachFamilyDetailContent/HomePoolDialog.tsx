@@ -32,6 +32,9 @@ interface Props {
   // When true, there's already another active default; the "Use as default"
   // toggle still works but we show a hint that it'll replace the other.
   anotherDefaultExists: boolean;
+  // An unapproved pool can't replace an approved default (ADR 044), so the
+  // toggle is off until the pool is approved.
+  isDefaultLocked: boolean;
   submitting: boolean;
   errorMessage: string | null;
   onSubmit: (values: FormValues) => void;
@@ -58,6 +61,7 @@ export default function HomePoolDialog({
   mode,
   initial,
   anotherDefaultExists,
+  isDefaultLocked,
   submitting,
   errorMessage,
   onSubmit,
@@ -177,6 +181,7 @@ export default function HomePoolDialog({
           <input
             type="checkbox"
             checked={values.isDefault}
+            disabled={isDefaultLocked}
             onChange={(event) =>
               setValues((prev) => ({ ...prev, isDefault: event.target.checked }))
             }
@@ -185,8 +190,9 @@ export default function HomePoolDialog({
           <span className="flex flex-col gap-1">
             <span className="font-semibold">Use as default</span>
             <span className="text-xs text-text-secondary">
-              Booking and reschedule pickers will preselect this pool for this
-              family instead of the shared default.
+              {isDefaultLocked
+                ? "Approve this pool first. The family's current default stays until then."
+                : "Booking and reschedule pickers will preselect this pool for this family instead of the shared default."}
               {anotherDefaultExists && values.isDefault && (
                 <>
                   {" "}

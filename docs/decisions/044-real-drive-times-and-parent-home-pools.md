@@ -118,3 +118,17 @@ Parent-submitted and coach-managed home pool addresses are now sent to Google Ro
 3. From `/coach/pools`, tap **Recalculate drive times** to seed every active pair.
 4. Confirm the drive-times table renders expected values; set manual overrides where Google's number is wrong.
 5. Announce parent home-pool self-service in the next release notes.
+
+## Amendment 2026-12-29: every new home pool starts pending
+
+Sections 3 and 5 let a parent-added pool go live by itself when it was within `max_family_pool_drive_minutes` of a shared pool. That is no longer true. `POST /households/me/home-pools` always inserts `approval_status = 'pending'`, however close the pool is and however many pools the family already has, and only the coach's approve endpoint can change it to `approved`.
+
+`max_family_pool_drive_minutes` now applies to address edits only: a pool the coach already approved stays approved when its new address is within the limit. Editing a pending or rejected pool always lands as `pending`, so an edit can't skip the coach's decision.
+
+Older `parent_pool_added` notifications can still carry `status: 'auto_approved'`; new ones are always `pending`.
+
+Section 3 said pending and rejected pools are not bookable, but the booking routes only checked that the pool was active. Bookings (single, several dates, weekly) and moves to a different pool now return 422 `home_pool_not_approved` for them, for families and the coach alike, and the booking and reschedule pages don't offer them. This replaces "Coach booking stays unconstrained" in the Context as far as pool approval goes; the coach can still override availability warnings. A lesson already at such a pool can still change time there, for example after a family edits the pool's address.
+
+Rejected pools are kept as `rejected`, not deleted, so the family can see the decision and the coach can still approve the pool later. Rejecting a pool never changes the family's approved default.
+
+An unapproved pool never replaces an approved default. If a parent asks for that when adding or editing a pool, the approved default stays, the page says so, and the family can switch after approval. With no approved default, the flag is set right away as before.

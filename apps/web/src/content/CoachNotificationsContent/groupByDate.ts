@@ -1,20 +1,13 @@
-// Group a chronological list of notifications into four buckets -
-// Today, Yesterday, This week, Earlier - using the viewer's LA date.
-// Pure so the page component and tests share one implementation.
-//
-// "This week" is Monday-of-this-week through the day before yesterday
-// (yesterday has its own group). "Earlier" is everything older than
-// Monday-of-this-week.
-//
-// Dates are compared on YYYY-MM-DD strings formatted in America/Los_Angeles
-// so DST transitions and midnight-UTC-vs-LA edge cases don't drift the
-// buckets.
+// Groups a newest-first list of notifications into Today, Yesterday and
+// Earlier by the coach's LA calendar date. Dates are compared as YYYY-MM-DD
+// strings in America/Los_Angeles so DST changes and UTC midnight don't move
+// a row into the wrong group.
 
 import type { CoachNotificationListItem } from "@swim-app/shared";
 
 const LA_TZ = "America/Los_Angeles";
 
-export type NotificationGroupKey = "today" | "yesterday" | "thisWeek" | "earlier";
+export type NotificationGroupKey = "today" | "yesterday" | "earlier";
 
 export interface NotificationGroup {
   key: NotificationGroupKey;
@@ -25,61 +18,41 @@ export interface NotificationGroup {
 const GROUP_LABELS: Record<NotificationGroupKey, string> = {
   today: "Today",
   yesterday: "Yesterday",
-  thisWeek: "This week",
   earlier: "Earlier",
 };
 
+const GROUP_ORDER: NotificationGroupKey[] = ["today", "yesterday", "earlier"];
+
 function laDateString(iso: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: LA_TZ,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(new Date(iso));
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
+  }).format(new Date(iso));
 }
 
-function addDays(dateStr: string, days: number): string {
-  const [year, month, day] = dateStr.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
-
-function mondayOf(dateStr: string): string {
-  const dow = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
-  return addDays(dateStr, dow === 0 ? -6 : 1 - dow);
+function dayBefore(dateString: string): string {
+  const [year, month, day] = dateString.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
 
 export function groupNotificationsByDate(
   items: CoachNotificationListItem[],
   nowIso: string,
 ): NotificationGroup[] {
-  const todayStr = laDateString(nowIso);
-  const yesterdayStr = addDays(todayStr, -1);
-  const mondayStr = mondayOf(todayStr);
+  const today = laDateString(nowIso);
+  const yesterday = dayBefore(today);
 
-  const buckets: Record<NotificationGroupKey, CoachNotificationListItem[]> = {
-    today: [],
-    yesterday: [],
-    thisWeek: [],
-    earlier: [],
-  };
-
-  for (const item of items) {
+  function groupKeyFor(item: CoachNotificationListItem): NotificationGroupKey {
     const createdDate = laDateString(item.createdAt);
-    if (createdDate === todayStr) {
-      buckets.today.push(item);
-    } else if (createdDate === yesterdayStr) {
-      buckets.yesterday.push(item);
-    } else if (createdDate >= mondayStr) {
-      buckets.thisWeek.push(item);
-    } else {
-      buckets.earlier.push(item);
-    }
+    if (createdDate >= today) return "today";
+    return createdDate === yesterday ? "yesterday" : "earlier";
   }
 
-  const order: NotificationGroupKey[] = ["today", "yesterday", "thisWeek", "earlier"];
-  return order
-    .filter((key) => buckets[key].length > 0)
-    .map((key) => ({ key, label: GROUP_LABELS[key], items: buckets[key] }));
+  return GROUP_ORDER.map((key) => ({
+    key,
+    label: GROUP_LABELS[key],
+    items: items.filter((item) => groupKeyFor(item) === key),
+  })).filter((group) => group.items.length > 0);
 }

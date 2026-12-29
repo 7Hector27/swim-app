@@ -153,6 +153,9 @@ export function bookButtonLabel(
 // Codes never reach the screen.
 export function submitErrorCopy(message: string): string {
   if (message === "start_in_past") return "That time has already passed. Pick another one.";
+  if (message === "home_pool_not_approved") {
+    return "This home pool isn't approved. Pick another pool.";
+  }
   return /^[a-z0-9_]+$/.test(message) ? "That didn't go through. Try again." : message;
 }
 
@@ -189,9 +192,10 @@ export function emptyWarnings(): CoachBookingWarnings {
   };
 }
 
-// Builds the Pool chips. Family's active
+// Builds the Pool chips. Family's active, approved
 // home pools come first (ADR 040 — any number, each with its own name
-// and default flag), then every active named pool.
+// and default flag), then every active named pool. The API refuses
+// bookings at a home pool the coach hasn't approved (ADR 044).
 export function buildLocationOptions(
   household: CoachHouseholdSearchResult | null,
   namedPools: LessonLocation[],
@@ -200,7 +204,7 @@ export function buildLocationOptions(
   const options: SelectedLocation[] = [];
   if (household) {
     for (const pool of homePools) {
-      if (!pool.isActive) continue;
+      if (!pool.isActive || pool.approvalStatus !== "approved") continue;
       options.push({
         id: pool.id,
         name: pool.name,

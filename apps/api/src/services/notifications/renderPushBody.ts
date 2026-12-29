@@ -31,7 +31,7 @@ export function renderPushBody(
           ? `${payload.lessonCount} lessons requested`
           : `${payload.lessonCount} lessons auto-approved`;
       return {
-        title: "New batch request",
+        title: payload.pendingCount > 0 ? "New batch request" : "Lessons booked",
         body: `${prefix} at ${payload.locationName}, first ${payload.firstStartsAtLocalDisplay}`,
       };
     }
@@ -186,7 +186,7 @@ function chooseNames(
     : payload.swimmerFirstNamesWithInitial;
 }
 
-function joinNames(names: string[]): string {
+export function joinNames(names: string[]): string {
   if (names.length === 0) return "A swimmer";
   if (names.length === 1) return names[0] ?? "A swimmer";
   if (names.length === 2) return `${names[0]} & ${names[1]}`;

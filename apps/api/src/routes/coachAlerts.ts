@@ -19,6 +19,7 @@
 import { Router } from "express";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
+  CoachNotificationListItemSchema,
   CoachNotificationListQuerySchema,
   CoachNotificationListResponseSchema,
   CoachNotificationPreferencesPatchSchema,
@@ -44,14 +45,17 @@ import {
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validate } from "../middleware/validate";
+import { buildListItem, buildUnavailableListItem } from "../services/notifications/listItem";
+import {
+  countNotifications,
+  loadNotificationContexts,
+  loadNotificationPage,
+} from "../services/notifications/listQueries";
 import {
   getOrCreateCoachNotificationPreferences,
-  readCoachNotificationPreferences,
   updateCoachNotificationPreferences,
 } from "../services/notifications/preferences";
 import { createPushTransport } from "../services/notifications/pushTransport";
-import { renderPushBody } from "../services/notifications/renderPushBody";
-import type { CoachNotificationPayload } from "../services/notifications/types";
 
 export const coachAlertsRouter = Router();
 
@@ -293,67 +297,26 @@ coachAlertsRouter.get(
   "/notifications",
   validate({ query: CoachNotificationListQuerySchema }),
   asyncHandler(async (req, res) => {
-    // Read-only — a notifications list fetch should never create a
-    // preferences row. Only PATCH /notifications/preferences and the
-    // sender write. See services/notifications/preferences.ts.
-    const prefs = await readCoachNotificationPreferences(req.profile.id);
-
     const query = req.query as unknown as CoachNotificationListQuery;
-    const order = query.order ?? "unread_first";
-    const offset = query.offset ?? 0;
-    const limit = query.limit ?? DEFAULT_LIMIT;
-    // Ask for one extra row so we can tell the caller whether there is
-    // another page without a second count query.
-    const sliceSize = limit + 1;
+    const [page, counts] = await Promise.all([
+      loadNotificationPage({
+        profileId: req.profile.id,
+        filter: query.filter ?? "all",
+        order: query.order ?? "unread_first",
+        offset: query.offset ?? 0,
+        limit: query.limit ?? DEFAULT_LIMIT,
+      }),
+      countNotifications(req.profile.id),
+    ]);
+    const contextFor = await loadNotificationContexts(page.rows, req.profile.id);
 
-    const orderBy =
-      order === "chronological"
-        ? [desc(coachNotifications.createdAt)]
-        : [sql`${coachNotifications.readAt} IS NULL DESC`, desc(coachNotifications.createdAt)];
-
-    const rows = await db
-      .select({
-        id: coachNotifications.id,
-        category: coachNotifications.category,
-        urgency: coachNotifications.urgency,
-        payload: coachNotifications.payload,
-        clickUrl: coachNotifications.clickUrl,
-        createdAt: coachNotifications.createdAt,
-        readAt: coachNotifications.readAt,
-        lessonId: coachNotifications.lessonId,
-        batchId: coachNotifications.batchId,
-      })
-      .from(coachNotifications)
-      .where(eq(coachNotifications.profileId, req.profile.id))
-      .orderBy(...orderBy)
-      .offset(offset)
-      .limit(sliceSize);
-
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
-
-    const unreadCountRows = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(coachNotifications)
-      .where(
-        and(
-          eq(coachNotifications.profileId, req.profile.id),
-          isNull(coachNotifications.readAt),
-        ),
-      );
-    const unreadCount = Number(unreadCountRows[0]?.count ?? 0);
-
-    // Isolate per-row failures. buildListItem walks the payload through
-    // renderPushBody, which exhaustive-switches on `payload.kind`; a row
-    // with a shape renderPushBody doesn't recognise would otherwise
-    // throw and crash the whole GET (the "Could not load notifications"
-    // failure mode the pool-requests plan caught). Falling back to a
-    // scrubbed-style item keeps the rest of the list on screen; the
-    // row itself still identifies its category via the fallback label,
-    // and the real failure is logged so we can backfill the bad row.
-    const items: CoachNotificationListItem[] = pageRows.map((row) => {
+    // Isolate per-row failures: a payload shape the builder doesn't know
+    // would otherwise crash the whole GET. The bad row shows as "No longer
+    // available" and the real failure is logged so we can backfill it.
+    const items: CoachNotificationListItem[] = page.rows.map((row) => {
       try {
-        return buildListItem(row, prefs.lockScreenDetail);
+        // Parsed here so an unknown payload kind fails this row alone.
+        return CoachNotificationListItemSchema.parse(buildListItem(row, contextFor(row)));
       } catch (error) {
         const payloadKeys =
           row.payload !== null && typeof row.payload === "object"
@@ -369,23 +332,11 @@ coachAlertsRouter.get(
           },
           "coach-alerts bell list: row failed to render; falling back to scrubbed-style item",
         );
-        return {
-          id: row.id,
-          category: row.category as CoachNotificationListItem["category"],
-          urgency: row.urgency as CoachNotificationListItem["urgency"],
-          title: categoryFallbackLabel(row.category),
-          body: `No longer available \u00b7 ${row.createdAt.toISOString().slice(0, 10)}`,
-          clickUrl: "",
-          createdAt: row.createdAt.toISOString(),
-          readAt: row.readAt?.toISOString() ?? null,
-          lessonId: row.lessonId,
-          batchId: row.batchId,
-          scrubbed: true,
-        };
+        return buildUnavailableListItem(row);
       }
     });
 
-    const body: CoachNotificationListResponse = { items, unreadCount, hasMore };
+    const body: CoachNotificationListResponse = { items, ...counts, hasMore: page.hasMore };
     res.json(CoachNotificationListResponseSchema.parse(body));
   }),
 );
@@ -534,104 +485,4 @@ function toPreferencesResponse(row: PreferencesLike): CoachNotificationPreferenc
     quietHoursEndLocal: row.quietHoursEndLocal,
     lockScreenDetail: row.lockScreenDetail,
   };
-}
-
-interface ListRowInput {
-  id: string;
-  category: string;
-  urgency: string;
-  payload: unknown;
-  clickUrl: string;
-  createdAt: Date;
-  readAt: Date | null;
-  lessonId: string | null;
-  batchId: string | null;
-}
-
-// `lockScreenDetail` is the coach's CURRENT setting at list-render
-// time, not the setting active when the alert was enqueued. That is
-// deliberate: the in-app list sits behind login (not visible from a
-// shoulder-surf on a locked phone), so the privacy posture of the lock
-// screen does not apply. Flipping first_initial → full_name retro-
-// actively broadens old rows; full_name → first_initial retro-actively
-// narrows them. The lock-screen push itself was composed at send time
-// and is immutable on the device. Keep the renderer pure — pass the
-// current pref in, do not read it off the payload.
-function buildListItem(
-  row: ListRowInput,
-  lockScreenDetail: "first_initial" | "full_name",
-): CoachNotificationListItem {
-  const scrubbed = isScrubbedPayload(row.payload);
-  if (scrubbed) {
-    return {
-      id: row.id,
-      category: row.category as CoachNotificationListItem["category"],
-      urgency: row.urgency as CoachNotificationListItem["urgency"],
-      title: categoryFallbackLabel(row.category),
-      // Short-form of the created date — enough to anchor the row in time
-      // without implying any surviving detail.
-      body: `No longer available · ${row.createdAt.toISOString().slice(0, 10)}`,
-      clickUrl: "",
-      createdAt: row.createdAt.toISOString(),
-      readAt: row.readAt?.toISOString() ?? null,
-      lessonId: row.lessonId,
-      batchId: row.batchId,
-      scrubbed: true,
-    };
-  }
-
-  const payload = row.payload as CoachNotificationPayload;
-  const rendered = renderPushBody(payload, lockScreenDetail);
-  // Prefer the payload's listTitle for in-app rows (it's the short label
-  // enqueueCoachNotification composes at write time). Fall back to the
-  // push title the renderer returns.
-  const title = "listTitle" in payload && typeof payload.listTitle === "string"
-    ? payload.listTitle
-    : rendered.title;
-  return {
-    id: row.id,
-    category: row.category as CoachNotificationListItem["category"],
-    urgency: row.urgency as CoachNotificationListItem["urgency"],
-    title,
-    body: rendered.body,
-    clickUrl: row.clickUrl,
-    createdAt: row.createdAt.toISOString(),
-    readAt: row.readAt?.toISOString() ?? null,
-    lessonId: row.lessonId,
-    batchId: row.batchId,
-    scrubbed: false,
-  };
-}
-
-function isScrubbedPayload(payload: unknown): boolean {
-  return (
-    payload !== null &&
-    typeof payload === "object" &&
-    "_scrubbed_at" in payload
-  );
-}
-
-function categoryFallbackLabel(category: string): string {
-  switch (category) {
-    case "booking_request":
-      return "Booking request";
-    case "request_expiring_soon":
-      return "Request expiring";
-    case "parent_change":
-      return "Lesson change";
-    case "calendar_disconnected":
-      return "Calendar disconnected";
-    case "auto_approved_summary":
-      return "Auto-approved booking";
-    case "daily_summary":
-      return "Daily summary";
-    case "account_deleted":
-      return "A family deleted their account";
-    case "cash_refund_needs_manual_handling":
-      return "Refund needs your attention";
-    case "parent_pool_added":
-      return "Home pool request";
-    default:
-      return "Notification";
-  }
 }

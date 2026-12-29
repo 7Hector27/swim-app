@@ -2045,7 +2045,7 @@ describe("PATCH /lessons/:id pool ownership", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(coachProfile))
       .mockReturnValueOnce(limitSelect([baseLessonRow]))
-      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_ID }]))
+      .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_ID, approvalStatus: "approved" }]))
       // No config row, so the handler stops at 503, just past the pool check.
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })

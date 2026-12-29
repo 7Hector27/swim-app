@@ -34,7 +34,7 @@ if (typeof Element !== "undefined" && typeof Element.prototype.scrollIntoView !=
 }
 
 // jsdom doesn't implement matchMedia. CoachNotificationBell uses it to
-// decide whether the bottom-sheet scroll-lock applies (mobile only).
+// decide whether the phone scroll-lock applies (mobile only).
 // Default to no-match (desktop); tests that need to simulate the mobile
 // branch override this on their own.
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {

@@ -1076,6 +1076,8 @@ export type {
   CoachNotificationListResponse,
   CoachNotificationListQuery,
   CoachNotificationUnreadCountResponse,
+  CoachNotificationIcon,
+  CoachNotificationFilter,
   CoachPushSubscriptionRegister,
   CoachPushSubscriptionListItem,
   CoachPushSubscriptionListResponse,
@@ -1087,6 +1089,8 @@ export type {
 } from "./schemas/coachAlerts";
 export {
   CoachNotificationCategorySchema,
+  CoachNotificationIconSchema,
+  CoachNotificationFilterSchema,
   CoachNotificationUrgencySchema,
   CoachNotificationListItemSchema,
   CoachNotificationListResponseSchema,

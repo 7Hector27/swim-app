@@ -85,6 +85,7 @@ import {
   previewBatch,
   submitBatch,
 } from "../lib/batchBooking";
+import { isUnapprovedHomePool } from "../lib/homePoolApproval";
 import { checkCoachRescheduleOverride } from "../lib/coachRescheduleOverride";
 import { effectiveHours } from "../lib/effectiveHours";
 import { nowUtc as getNowUtc } from "../lib/clock";
@@ -704,7 +705,11 @@ lessonsRouter.post(
 
     // ── Validate location access ──────────────────────────────────────────────
     const locationRows = await db
-      .select({ id: lessonLocations.id, householdId: lessonLocations.householdId })
+      .select({
+        id: lessonLocations.id,
+        householdId: lessonLocations.householdId,
+        approvalStatus: lessonLocations.approvalStatus,
+      })
       .from(lessonLocations)
       .where(and(eq(lessonLocations.id, body.locationId), eq(lessonLocations.isActive, true)))
       .limit(1);
@@ -717,6 +722,11 @@ lessonsRouter.post(
 
     if (location.householdId !== null && location.householdId !== householdId) {
       res.status(403).json({ error: "not_your_home_pool" });
+      return;
+    }
+
+    if (isUnapprovedHomePool(location)) {
+      res.status(422).json({ error: "home_pool_not_approved" });
       return;
     }
 
@@ -2008,7 +2018,10 @@ lessonsRouter.patch(
     // lesson at a pool that was since hidden can still change time.
     if (newLocationId !== existingLesson.locationId) {
       const locationRows = await db
-        .select({ householdId: lessonLocations.householdId })
+        .select({
+          householdId: lessonLocations.householdId,
+          approvalStatus: lessonLocations.approvalStatus,
+        })
         .from(lessonLocations)
         .where(and(eq(lessonLocations.id, newLocationId), eq(lessonLocations.isActive, true)))
         .limit(1);
@@ -2018,6 +2031,10 @@ lessonsRouter.patch(
         (location.householdId !== null && location.householdId !== existingLesson.householdId)
       ) {
         res.status(404).json({ error: "Location not found" });
+        return;
+      }
+      if (isUnapprovedHomePool(location)) {
+        res.status(422).json({ error: "home_pool_not_approved" });
         return;
       }
     }

@@ -159,7 +159,7 @@ export async function notifyCoachOfBatchChange(
   tx: Tx,
   batchId: string,
   _change: BatchChangeKind,
-  _summary: { lessonCount: number },
+  summary: { lessonCount: number },
 ): Promise<string | null> {
   const coachProfileId = await resolveCoachForNotification(tx);
   if (!coachProfileId) return null;
@@ -168,6 +168,7 @@ export async function notifyCoachOfBatchChange(
     category: "parent_change",
     batchId,
     changeKind: "batch_canceled_remaining",
+    canceledLessonCount: summary.lessonCount,
   });
   return result.notificationId;
 }
