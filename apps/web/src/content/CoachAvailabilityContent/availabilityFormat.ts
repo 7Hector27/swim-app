@@ -1,5 +1,4 @@
 import type { AvailabilitySeason, SeasonWithIsCurrent } from "@swim-app/shared";
-import { findActiveSeasonId } from "@swim-app/shared";
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const WEEKDAY_SET = new Set([1, 2, 3, 4, 5]);
@@ -126,15 +125,21 @@ export function seasonHasDifferentWeekendStart(season: AvailabilitySeason): bool
   );
 }
 
-// Marks the active season (latest startDate <= today) as isCurrent and clears
-// the flag on the rest. Mirrors the server rule so optimistic updates after a
-// create/patch/delete keep the correct season in the hero slot.
+// Marks any season whose [startDate, endDate] range contains today as
+// isCurrent, clearing the flag on the rest. The server's own isCurrent
+// (via `findActiveSeasonId` in @swim-app/shared) only compares startDate
+// and leaves an already-ended season flagged until the next one starts,
+// which is wrong for the new UI. We recompute client-side on initial
+// render and after every mutation so the hero meta and the Seasons card
+// agree on what "current" means.
 export function withIsCurrent(
   seasons: readonly AvailabilitySeason[],
   today: string,
 ): SeasonWithIsCurrent[] {
-  const activeId = findActiveSeasonId(seasons, today);
-  return seasons.map((season) => ({ ...season, isCurrent: season.id === activeId }));
+  return seasons.map((season) => ({
+    ...season,
+    isCurrent: season.startDate <= today && today <= season.endDate,
+  }));
 }
 
 // "15:00" -> { hour: 3, minute: 0, period: "PM" }

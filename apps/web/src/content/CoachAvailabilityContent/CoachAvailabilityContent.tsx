@@ -16,6 +16,7 @@ import { resolveDefaultPool } from "@swim-app/shared";
 
 import CoachPageHeader from "@/components/CoachPageHeader";
 
+import { withIsCurrent } from "./availabilityFormat";
 import HoursTab from "./HoursTab";
 import PoolsTab from "./PoolsTab";
 
@@ -168,9 +169,17 @@ export default function CoachAvailabilityContent({
     return count;
   }, [initialLocations, initialPoolClosures, initialYearlyClosures, today]);
 
+  // The server flags isCurrent via findActiveSeasonId, which only looks at
+  // startDate; an ended season stays flagged until the next one starts.
+  // Recompute with a real range check so the hero meta's "X in effect"
+  // line matches the new UI's definition of Current.
+  const seasonsForMeta = useMemo(
+    () => withIsCurrent(initialSeasons, today),
+    [initialSeasons, today],
+  );
   const hoursMeta = useMemo(
-    () => buildHoursMeta(initialSeasons, initialPreview, initialOverrides, today),
-    [initialSeasons, initialPreview, initialOverrides, today],
+    () => buildHoursMeta(seasonsForMeta, initialPreview, initialOverrides, today),
+    [seasonsForMeta, initialPreview, initialOverrides, today],
   );
   const poolsMeta = useMemo(
     () =>
@@ -184,30 +193,35 @@ export default function CoachAvailabilityContent({
 
   const meta = activeTab === "hours" ? hoursMeta : poolsMeta;
 
-  const action = (
-    <button
-      type="button"
-      onClick={() => {
-        if (activeTab === "hours") setAddTimeOffRequest((value) => value + 1);
-        else setAddPoolRequest((value) => value + 1);
-      }}
-      className="inline-flex items-center gap-2 h-12 px-6 rounded-button bg-accent-on-section text-section font-extrabold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-    >
-      <svg
-        aria-hidden="true"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+  // The hero button lives in rightSlot so it bottom-aligns to the right of
+  // the title on desktop and stacks under the meta on phone — matching the
+  // dashboard and the avail/pools mocks.
+  const rightSlot = (
+    <div className="flex tablet:justify-end">
+      <button
+        type="button"
+        onClick={() => {
+          if (activeTab === "hours") setAddTimeOffRequest((value) => value + 1);
+          else setAddPoolRequest((value) => value + 1);
+        }}
+        className="inline-flex items-center gap-2 h-12 px-6 rounded-button bg-accent-on-section text-section font-extrabold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
       >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-      {activeTab === "hours" ? "Add time off" : "Add pool"}
-    </button>
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        {activeTab === "hours" ? "Add time off" : "Add pool"}
+      </button>
+    </div>
   );
 
   return (
@@ -216,10 +230,10 @@ export default function CoachAvailabilityContent({
         eyebrow="WHEN YOU TEACH"
         title="Availability"
         meta={<MetaLine items={meta} />}
-        action={action}
+        rightSlot={rightSlot}
       />
 
-      <div className="relative mx-auto max-w-content px-page -mt-14 tablet:-mt-20 desktop:-mt-[84px] pb-16 tablet:pb-24 flex flex-col gap-5">
+      <div className="relative mx-auto max-w-content px-page -mt-14 tablet:-mt-24 desktop:-mt-28 pb-16 tablet:pb-24 flex flex-col gap-5">
         {/* Pill tabs card */}
         <div className="relative z-[2] rounded-card border border-border bg-surface-raised p-2.5 tablet:p-3">
           <div

@@ -991,9 +991,9 @@ export default function CoachPoolsContent({
   }
 
   return (
-    <div className="grid gap-5 tablet:grid-cols-[1fr_360px] tablet:items-start">
+    <div className="flex flex-col gap-5 tablet:flex-row tablet:items-start tablet:gap-5">
       {/* Left column: Pool order + Drive times */}
-      <div className="flex flex-col gap-5 min-w-0">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
         {toast && (
           <div
             role="status"
@@ -1268,7 +1268,7 @@ export default function CoachPoolsContent({
       </div>
 
       {/* Right column: Closures + Drive settings */}
-      <div className="flex flex-col gap-5">
+      <div className="flex w-full flex-col gap-5 tablet:w-[360px] tablet:flex-none">
         <section
           aria-labelledby="closures-heading"
           className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"

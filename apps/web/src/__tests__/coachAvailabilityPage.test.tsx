@@ -132,6 +132,7 @@ function renderPage(overrides: {
   overrides?: AvailabilityOverride[];
   preview?: AvailabilityPreviewResponse;
   config?: AvailabilityConfig;
+  today?: string;
 } = {}) {
   const seasons = overrides.seasons ?? [
     season({ id: "s-oct", name: "Mid-Oct", startDate: "2026-10-15", isCurrent: true }),
@@ -153,7 +154,7 @@ function renderPage(overrides: {
       initialPreview={overrides.preview ?? basePreview}
       initialWeekStart={WEEK_START}
       initialConfig={overrides.config ?? baseConfig}
-      today={TODAY}
+      today={overrides.today ?? TODAY}
     />,
   );
 }
@@ -672,11 +673,88 @@ describe("CoachAvailabilityContent — layout", () => {
 
 describe("CoachAvailabilityContent — robustness", () => {
   it("renders without crashing when a season has an empty endDate", () => {
-    // Guards against stale API responses missing end_date.
+    // Guards against stale API responses missing end_date. The season
+    // still renders — classified as ended (empty string < today) and
+    // reachable via the Past seasons reveal, not the default list.
     renderPage({
-      seasons: [season({ endDate: "" as string })],
+      seasons: [season({ endDate: "" as string, name: "Legacy Fall" })],
     });
-    expect(screen.getAllByText("Season").length).toBeGreaterThan(0);
+    expect(
+      within(seasonsSection()).queryByText("Legacy Fall"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Past seasons/ }));
+    expect(
+      within(seasonsSection()).getByText("Legacy Fall"),
+    ).toBeInTheDocument();
+  });
+
+  it("marks a season as Current only on days inside its start-to-end range", () => {
+    // Regression for the "November to early Dec (Nov 8 to Dec 5)" row
+    // showing as Current when today is Dec 28. The server flags isCurrent
+    // on startDate only; withIsCurrent in the content layer recomputes.
+    renderPage({
+      today: "2026-12-28",
+      seasons: [
+        season({
+          id: "nov",
+          name: "November to early December",
+          startDate: "2026-11-08",
+          endDate: "2026-12-05",
+          isCurrent: true,
+        }),
+      ],
+      config: baseConfig,
+    });
+    // The season's status pill reads "Ended", not "Current".
+    expect(
+      within(seasonsSection()).queryByText("November to early December"),
+    ).not.toBeInTheDocument();
+    // And it's reachable via Past seasons, pilled as "Ended".
+    fireEvent.click(screen.getByRole("button", { name: /Past seasons/ }));
+    const row = within(seasonsSection()).getByText(
+      "November to early December",
+    );
+    expect(row).toBeInTheDocument();
+    // The matching card contains the Ended pill.
+    const card = row.closest("button");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("Ended")).toBeInTheDocument();
+  });
+
+  it("hides the Past seasons button when every season is current or upcoming", () => {
+    renderPage({
+      seasons: [
+        season({
+          id: "fall",
+          name: "Fall",
+          startDate: "2026-09-01",
+          endDate: "2099-12-31",
+        }),
+      ],
+    });
+    expect(
+      screen.queryByRole("button", { name: /Past seasons/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a season Current on its last day", () => {
+    // Boundary case: today === endDate. The hero and the card both
+    // treat it as still Current, not Ended.
+    renderPage({
+      today: "2026-10-20",
+      seasons: [
+        season({
+          id: "fall",
+          name: "Fall",
+          startDate: "2026-09-01",
+          endDate: "2026-10-20",
+          isCurrent: true,
+        }),
+      ],
+    });
+    const card = within(seasonsSection()).getByText("Fall").closest("button");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("Current")).toBeInTheDocument();
   });
 });
 

@@ -79,18 +79,21 @@ interface SeasonYearGroup {
 
 // Buckets seasons by their start year, newest year first. Each season gets a
 // status pill derived from its date vs. today so the card can draw it without
-// repeating the comparison.
+// repeating the comparison. Ended seasons are dropped unless `includeEnded`
+// is true (the "Past seasons" reveal).
 function groupSeasonsByYear(
   seasons: readonly SeasonWithIsCurrent[],
   today: string,
+  includeEnded: boolean,
 ): SeasonYearGroup[] {
   const byYear = new Map<string, SeasonRowView[]>();
   for (const season of seasons) {
-    const year = season.startDate.slice(0, 4);
-    const list = byYear.get(year) ?? [];
     let status: SeasonStatus = "ended";
     if (season.isCurrent) status = "current";
     else if (season.startDate > today) status = "upcoming";
+    if (status === "ended" && !includeEnded) continue;
+    const year = season.startDate.slice(0, 4);
+    const list = byYear.get(year) ?? [];
     list.push({ season, status });
     byYear.set(year, list);
   }
@@ -103,6 +106,16 @@ function groupSeasonsByYear(
   }));
 }
 
+function anyEndedSeasons(
+  seasons: readonly SeasonWithIsCurrent[],
+  today: string,
+): boolean {
+  for (const season of seasons) {
+    if (!season.isCurrent && season.endDate < today) return true;
+  }
+  return false;
+}
+
 export default function HoursTab({
   initialSeasons,
   initialOverrides,
@@ -113,8 +126,15 @@ export default function HoursTab({
   today,
   openAddTimeOffNonce = 0,
 }: Props) {
-  const [seasons, setSeasons] = useState(initialSeasons);
+  // The server flags isCurrent on startDate only (see @swim-app/shared's
+  // findActiveSeasonId), so an already-ended season stays current until
+  // the next one starts. Recompute on mount with the real range check and
+  // keep our own copy in state; mutations re-run withIsCurrent too.
+  const [seasons, setSeasons] = useState(() =>
+    withIsCurrent(initialSeasons, today),
+  );
   const [overrides, setOverrides] = useState(initialOverrides);
+  const [showPastSeasons, setShowPastSeasons] = useState(false);
   const [blockedTimes] = useState(initialBlockedTimes);
   const [preview, setPreview] = useState(initialPreview);
   const [weekStart, setWeekStart] = useState(initialWeekStart);
@@ -490,12 +510,13 @@ export default function HoursTab({
       ? "Booked lessons stay on the calendar. If any fall outside the new hours, you'll see them next."
       : "The date returns to its season hours. Booked lessons stay on the calendar.";
 
-  const seasonsByYear = groupSeasonsByYear(seasons, today);
+  const seasonsByYear = groupSeasonsByYear(seasons, today, showPastSeasons);
+  const hasPastSeasons = anyEndedSeasons(seasons, today);
 
   return (
-    <div className="grid gap-5 tablet:grid-cols-[1fr_360px] tablet:gap-5 tablet:items-start">
+    <div className="flex flex-col gap-5 tablet:flex-row tablet:items-start tablet:gap-5">
       {/* Left column: What parents see + Time off and changes */}
-      <div className="flex flex-col gap-5 min-w-0">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
         <WeekPreview
           weekStart={weekStart}
           preview={preview}
@@ -517,7 +538,7 @@ export default function HoursTab({
       </div>
 
       {/* Right column: Default hours, Seasons, Booking notice */}
-      <div className="flex flex-col gap-5">
+      <div className="flex w-full flex-col gap-5 tablet:w-[360px] tablet:flex-none">
         <DefaultHoursCard
           config={config}
           hasActiveSeason={currentSeason !== null}
@@ -588,15 +609,18 @@ export default function HoursTab({
             ))
           )}
 
-          <div className="flex justify-end items-center mt-1">
-            <button
-              type="button"
-              className="text-sm font-bold text-text-secondary hover:text-text transition-colors duration-150"
-              aria-label="See past seasons"
-            >
-              Past seasons ›
-            </button>
-          </div>
+          {hasPastSeasons && (
+            <div className="flex justify-end items-center mt-1">
+              <button
+                type="button"
+                onClick={() => setShowPastSeasons((value) => !value)}
+                aria-expanded={showPastSeasons}
+                className="text-sm font-bold text-text-secondary hover:text-text transition-colors duration-150"
+              >
+                {showPastSeasons ? "Hide past seasons" : "Past seasons ›"}
+              </button>
+            </div>
+          )}
         </section>
 
         <BookingNoticeCard
