@@ -127,6 +127,8 @@ Sections 3 and 5 let a parent-added pool go live by itself when it was within `m
 
 Older `parent_pool_added` notifications can still carry `status: 'auto_approved'`; new ones are always `pending`.
 
-Section 3 said pending and rejected pools are not bookable, but the booking routes only checked that the pool was active. Parent bookings, batches, and moves to a different pool now return 422 `home_pool_not_approved` for them, and the booking and reschedule pages don't offer them. The move check applies to the coach too. A lesson already at such a pool can still change time there. New bookings made by the coach are not limited, but the coach booking screen labels the pool "Not approved yet" or "Not approved".
+Section 3 said pending and rejected pools are not bookable, but the booking routes only checked that the pool was active. Bookings (single, several dates, weekly) and moves to a different pool now return 422 `home_pool_not_approved` for them, for families and the coach alike, and the booking and reschedule pages don't offer them. This replaces "Coach booking stays unconstrained" in the Context as far as pool approval goes; the coach can still override availability warnings. A lesson already at such a pool can still change time there, for example after a family edits the pool's address.
+
+Rejected pools are kept as `rejected`, not deleted, so the family can see the decision and the coach can still approve the pool later. Rejecting a pool never changes the family's approved default.
 
 An unapproved pool never replaces an approved default. If a parent asks for that when adding or editing a pool, the approved default stays, the page says so, and the family can switch after approval. With no approved default, the flag is set right away as before.

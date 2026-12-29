@@ -83,6 +83,7 @@ import {
   notifyLessonDeclined,
   queueCoachNotificationSend,
 } from "../lib/lessonApproval";
+import { isUnapprovedHomePool } from "../lib/homePoolApproval";
 import { autoMoveOneLesson } from "../services/poolAutoMove";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { enqueueLessonEmail } from "../services/emails/outbox";
@@ -2188,7 +2189,11 @@ coachLessonsRouter.post(
 
     // ── Location exists and is accessible ─────────────────────────────────────
     const locationRows = await db
-      .select({ id: lessonLocations.id, householdId: lessonLocations.householdId })
+      .select({
+        id: lessonLocations.id,
+        householdId: lessonLocations.householdId,
+        approvalStatus: lessonLocations.approvalStatus,
+      })
       .from(lessonLocations)
       .where(and(eq(lessonLocations.id, body.locationId), eq(lessonLocations.isActive, true)))
       .limit(1);
@@ -2199,6 +2204,10 @@ coachLessonsRouter.post(
     }
     if (location.householdId !== null && location.householdId !== body.householdId) {
       res.status(422).json({ error: "not_this_households_home_pool" });
+      return;
+    }
+    if (isUnapprovedHomePool(location)) {
+      res.status(422).json({ error: "home_pool_not_approved" });
       return;
     }
 

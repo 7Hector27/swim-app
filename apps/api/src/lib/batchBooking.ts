@@ -271,7 +271,6 @@ export type BatchGuardResult =
 export async function assertBatchHouseholdAndSwimmers(
   body: BatchPreviewBody | BatchSubmitBody,
   householdId: string,
-  options: { requireApprovedPool: boolean } = { requireApprovedPool: false },
 ): Promise<BatchGuardResult> {
   const batchSwimmerIds = collectBatchSwimmerIds(body);
   const swimmerRows = await db
@@ -300,7 +299,7 @@ export async function assertBatchHouseholdAndSwimmers(
   if (location.householdId !== null && location.householdId !== householdId) {
     return { ok: false, status: 403, error: "not_your_home_pool" };
   }
-  if (options.requireApprovedPool && isUnapprovedHomePool(location)) {
+  if (isUnapprovedHomePool(location)) {
     return { ok: false, status: 422, error: "home_pool_not_approved" };
   }
   return { ok: true };

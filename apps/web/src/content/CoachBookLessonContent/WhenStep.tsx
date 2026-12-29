@@ -36,7 +36,6 @@ import {
   buildLocationOptions,
   closedPoolIds,
   defaultPoolFor,
-  homePoolTagLabel,
   effectiveLength,
   emptyWarnings,
   familyLabel,
@@ -460,13 +459,7 @@ export default function WhenStep({
               label: option.name,
               isDisabled: closedIds.has(option.id) && option.id !== locationId,
               ...(option.isHomePool
-                ? {
-                    tag: (
-                      <PoolTag isInverse={option.id === locationId}>
-                        {homePoolTagLabel(option.approvalStatus)}
-                      </PoolTag>
-                    ),
-                  }
+                ? { tag: <PoolTag isInverse={option.id === locationId}>Home</PoolTag> }
                 : closedIds.has(option.id)
                   ? { tag: <PoolTag isInverse={option.id === locationId}>Closed</PoolTag> }
                   : {}),

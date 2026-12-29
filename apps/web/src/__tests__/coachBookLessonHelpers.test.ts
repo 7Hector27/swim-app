@@ -77,6 +77,12 @@ describe("labels", () => {
     expect(bookButtonLabel("weekly", null, 0)).toBe("Pick your dates first");
   });
 
+  it("explains a home pool that isn't approved", () => {
+    expect(submitErrorCopy("home_pool_not_approved")).toBe(
+      "This home pool isn't approved. Pick another pool.",
+    );
+  });
+
   it("never shows a raw API code", () => {
     expect(submitErrorCopy("location_not_found")).toBe("That didn't go through. Try again.");
     expect(submitErrorCopy("Could not reach the server.")).toBe("Could not reach the server.");

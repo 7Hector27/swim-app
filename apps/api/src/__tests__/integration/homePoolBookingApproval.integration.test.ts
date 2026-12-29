@@ -1,6 +1,5 @@
-// Families can't book a home pool until the coach approves it, and neither
-// families nor the coach can move a lesson into one (ADR 044). New bookings
-// made by the coach are not limited by the pool's approval status.
+// Neither families nor the coach can book a home pool or move a lesson into it
+// until the coach approves it (ADR 044).
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
@@ -191,9 +190,60 @@ describe("family bookings at a home pool the coach hasn't approved", () => {
     expect(response.body.error).not.toBe(NOT_APPROVED.error);
   });
 
-  it("doesn't limit the coach's own new bookings", async () => {
-    const response = await send("post", "/coach/batches/preview", coach, batchBody());
-    expect(response.status).toBe(200);
+});
+
+describe("coach bookings at a home pool that isn't approved", () => {
+  function coachRequests() {
+    const weeklyBody = {
+      mode: "weekly",
+      householdId: owner.householdId,
+      locationId: homePoolId,
+      pattern: [{ weekday: 3, timeOfDay: "16:00", durationMinutes: 30, swimmerIds: [swimmerId] }],
+      startDate: lessonDay,
+      weeks: 2,
+    };
+    const submitFields = { chargeType: "balance", confirmedPoolMoves: [] };
+    return [
+      {
+        path: "/coach/lessons",
+        body: {
+          householdId: owner.householdId,
+          locationId: homePoolId,
+          startsAt,
+          durationMinutes: 30,
+          swimmerIds: [swimmerId],
+          chargeType: "balance",
+          overrideWindow: true,
+        },
+      },
+      { path: "/coach/batches/preview", body: batchBody() },
+      { path: "/coach/batches", body: { ...batchBody(), ...submitFields } },
+      { path: "/coach/batches/preview", body: weeklyBody },
+      { path: "/coach/batches", body: { ...weeklyBody, ...submitFields } },
+    ];
+  }
+
+  it.each(["pending", "rejected"] as const)("refuses a %s pool on every route", async (status) => {
+    await setPoolStatus(status);
+    for (const { path, body } of coachRequests()) {
+      const response = await send("post", path, coach, body);
+      expect(response.status, path).toBe(422);
+      expect(response.body, path).toEqual(NOT_APPROVED);
+    }
+    const savedLessons = await adminDb()
+      .select({ id: lessons.id })
+      .from(lessons)
+      .where(eq(lessons.householdId, owner.householdId));
+    expect(savedLessons).toEqual([]);
+  });
+
+  it("no longer refuses the pool once it's approved", async () => {
+    await setPoolStatus("approved");
+    const previews = coachRequests().filter((entry) => entry.path.endsWith("/preview"));
+    for (const { path, body } of previews) {
+      const response = await send("post", path, coach, body);
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+    }
   });
 });
 

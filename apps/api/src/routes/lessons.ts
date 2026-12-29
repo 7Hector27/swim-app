@@ -1079,7 +1079,7 @@ async function parentBatchGuard(
   if (body.householdId !== callerHouseholdId) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
-  return assertBatchHouseholdAndSwimmers(body, callerHouseholdId, { requireApprovedPool: true });
+  return assertBatchHouseholdAndSwimmers(body, callerHouseholdId);
 }
 
 lessonsRouter.post(

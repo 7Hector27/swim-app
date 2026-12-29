@@ -12,7 +12,6 @@ import {
   type LessonDurationMinutes,
   type LessonLocation,
   type PoolClosure,
-  type PoolApprovalStatus,
   type PoolClosureYearly,
 } from "@swim-app/shared";
 
@@ -51,7 +50,6 @@ export interface SelectedLocation {
   // ADR 040. When true (home pool only) the resolver picks this id over
   // the shared top-priority pool on this family's booking flow.
   isDefaultHomePool: boolean;
-  approvalStatus: PoolApprovalStatus;
   // Priority sorts shared-pool candidates. Home pools stay at a sentinel
   // priority so they don't win the shared-fallback leg of the resolver.
   priority: number;
@@ -155,6 +153,9 @@ export function bookButtonLabel(
 // Codes never reach the screen.
 export function submitErrorCopy(message: string): string {
   if (message === "start_in_past") return "That time has already passed. Pick another one.";
+  if (message === "home_pool_not_approved") {
+    return "This home pool isn't approved. Pick another pool.";
+  }
   return /^[a-z0-9_]+$/.test(message) ? "That didn't go through. Try again." : message;
 }
 
@@ -191,9 +192,10 @@ export function emptyWarnings(): CoachBookingWarnings {
   };
 }
 
-// Builds the Pool chips. Family's active
+// Builds the Pool chips. Family's active, approved
 // home pools come first (ADR 040 — any number, each with its own name
-// and default flag), then every active named pool.
+// and default flag), then every active named pool. The API refuses
+// bookings at a home pool the coach hasn't approved (ADR 044).
 export function buildLocationOptions(
   household: CoachHouseholdSearchResult | null,
   namedPools: LessonLocation[],
@@ -202,13 +204,12 @@ export function buildLocationOptions(
   const options: SelectedLocation[] = [];
   if (household) {
     for (const pool of homePools) {
-      if (!pool.isActive) continue;
+      if (!pool.isActive || pool.approvalStatus !== "approved") continue;
       options.push({
         id: pool.id,
         name: pool.name,
         isHomePool: true,
         isDefaultHomePool: pool.isDefaultHomePool,
-        approvalStatus: pool.approvalStatus,
         priority: pool.priority,
       });
     }
@@ -220,19 +221,11 @@ export function buildLocationOptions(
         name: pool.name,
         isHomePool: false,
         isDefaultHomePool: false,
-        approvalStatus: pool.approvalStatus,
         priority: pool.priority,
       });
     }
   }
   return options;
-}
-
-// The coach can book a home pool before approving it, so the chip says so.
-export function homePoolTagLabel(approvalStatus: PoolApprovalStatus): string {
-  if (approvalStatus === "pending") return "Not approved yet";
-  if (approvalStatus === "rejected") return "Not approved";
-  return "Home";
 }
 
 interface ClosureData {
