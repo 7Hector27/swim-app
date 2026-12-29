@@ -1,77 +1,58 @@
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
-  CoachBookingWarnings,
+  CoachBatchPreviewBody,
   CoachHouseholdSearchResult,
   LessonLocation,
+  WeekAvailabilityResponse,
 } from "@swim-app/shared";
-import {
-  computeInitialSwimmerIds,
-  laDateTimeToUtcIso,
-  todayLA,
-} from "../content/CoachBookLessonContent/helpers";
 
-// jsdom doesn't ship HTMLDialogElement methods or Element.scrollIntoView.
-beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = vi.fn();
-  HTMLDialogElement.prototype.close = vi.fn();
-  Element.prototype.scrollIntoView = vi.fn();
-  vi.clearAllMocks();
-  // Default to empty array so the overlap useEffect doesn't call
-  // setWeekLessons(undefined) in tests that don't care about it.
-  fetchCoachWeekLessonsSpy.mockResolvedValue([]);
-});
+import { addDays, mondayOf } from "@/lib/calendarDate";
+import { laDateTimeToUtcIso } from "@/components/CoachTimePicker/helpers";
 
-// ── Mocks ─────────────────────────────────────────────────────────────────────
-
-const searchHouseholdsSpy = vi.fn();
-const submitCoachBookingSpy = vi.fn();
-const fetchCoachRangeSpy = vi.fn();
-const fetchCoachWeekLessonsSpy = vi.fn();
-const fetchHouseholdByIdSpy = vi.fn();
-const fetchFamilyBalanceSpy = vi.fn().mockResolvedValue(null);
-
-vi.mock("@/content/CoachBookLessonContent/actions", () => ({
-  searchHouseholdsAction: (...args: unknown[]) => searchHouseholdsSpy(...args),
-  submitCoachBookingAction: (...args: unknown[]) => submitCoachBookingSpy(...args),
-  fetchCoachRangeAction: (...args: unknown[]) => fetchCoachRangeSpy(...args),
-  fetchCoachWeekLessonsAction: (...args: unknown[]) =>
-    fetchCoachWeekLessonsSpy(...args),
-  fetchHouseholdByIdAction: (...args: unknown[]) => fetchHouseholdByIdSpy(...args),
-  fetchFamilyBalanceAction: (...args: unknown[]) => fetchFamilyBalanceSpy(...args),
-  fetchFamilyHomePoolsAction: async () => [],
+const actions = vi.hoisted(() => ({
+  searchHouseholdsAction: vi.fn(),
+  submitCoachBookingAction: vi.fn(),
+  submitCoachBatchAction: vi.fn(),
+  previewCoachBatchAction: vi.fn(),
+  fetchCoachRangeAction: vi.fn(),
+  fetchCoachWeekLessonsAction: vi.fn(),
+  fetchFamilyDetailsAction: vi.fn(),
+  fetchFamilyHomePoolsAction: vi.fn(),
 }));
+vi.mock("../content/CoachBookLessonContent/actions", () => actions);
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-}));
-
-import CoachBookLessonContent from "../content/CoachBookLessonContent/CoachBookLessonContent";
-import ConfirmBookingDialog from "../content/CoachBookLessonContent/ConfirmBookingDialog";
-import Step2TimePicker from "../content/CoachBookLessonContent/Step2TimePicker";
+import CoachBookLessonContent from "../content/CoachBookLessonContent";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
-const HOUSEHOLD_ID = "00000000-0000-0000-0000-000000000001";
-const SWIMMER_ID = "00000000-0000-0000-0000-000000000011";
-const HOME_POOL_ID = "00000000-0000-0000-0000-000000000021";
-const NAMED_POOL_ID = "00000000-0000-0000-0000-000000000031";
+// The suite clock is pinned to Monday, Oct 26, 2026, 10:00 AM in LA.
+const TODAY = "2026-10-26";
+const HOUSEHOLD_ID = "00000000-0000-4000-8000-000000000001";
+const TIMMY_ID = "00000000-0000-4000-8000-000000000011";
+const LILY_ID = "00000000-0000-4000-8000-000000000012";
+const GHOST_ID = "00000000-0000-4000-8000-000000000013";
+const HOME_POOL_ID = "00000000-0000-4000-8000-000000000021";
+const SHARED_POOL_ID = "00000000-0000-4000-8000-000000000031";
+const LESSON_ID = "00000000-0000-4000-8000-000000000041";
 
 const HOUSEHOLD: CoachHouseholdSearchResult = {
   householdId: HOUSEHOLD_ID,
-  householdName: "Smith household",
-  memberFullNames: ["Jane Smith"],
+  householdName: "Carbajal household",
+  memberFullNames: ["Hector Carbajal"],
   swimmers: [
-    { id: SWIMMER_ID, firstName: "Alex", lastName: "Smith", isArchived: false },
+    { id: TIMMY_ID, firstName: "Timmy", lastName: "Carbajal", isArchived: false },
+    { id: LILY_ID, firstName: "Lily", lastName: "Carbajal", isArchived: false },
+    { id: GHOST_ID, firstName: "Ghost", lastName: "Carbajal", isArchived: true },
   ],
   homePoolLocationId: HOME_POOL_ID,
 };
 
-const NAMED_POOLS: LessonLocation[] = [
-  {
-    id: NAMED_POOL_ID,
-    name: "Egret Park",
-    address: "45 Ovation",
+function pool(overrides: Partial<LessonLocation>): LessonLocation {
+  return {
+    id: SHARED_POOL_ID,
+    name: "Swallows Park",
+    address: "1 Test St",
     city: "Irvine",
     state: "CA",
     zip: "92620",
@@ -82,407 +63,460 @@ const NAMED_POOLS: LessonLocation[] = [
     approvalStatus: "approved",
     approvalReason: null,
     driveTimeFailedAt: null,
-  },
-];
-
-const EMPTY_WARNINGS: CoachBookingWarnings = {
-  outsideHours: false,
-  maxAdvanceExceeded: false,
-  travelBufferViolated: false,
-  dailyCapExceeded: false,
-  blockedTimeOverlap: false,
-};
-
-// Build a minimal available-range week response the Step2TimePicker consumes.
-function emptyWeek(dateStr: string) {
-  return {
-    needsApproval: false,
-    days: Array.from({ length: 7 }, (_, index) => ({
-      date: `${dateStr.slice(0, 8)}${String(Number(dateStr.slice(8)) + index).padStart(2, "0")}`,
-      dayState: "closed" as const,
-      openCount: 0,
-      totalCount: 0,
-      teachingWindows: [],
-      slots: [],
-    })),
+    ...overrides,
   };
 }
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
+const HOME_POOL = pool({
+  id: HOME_POOL_ID,
+  name: "Carbajal Home Pool",
+  isHomePool: true,
+  isDefaultHomePool: true,
+});
 
-describe("CoachBookLessonContent", () => {
-  it("skips step 1 when pre-filled from /coach/swimmers/[id]", async () => {
-    fetchCoachRangeSpy.mockResolvedValue(emptyWeek("2026-10-22"));
-    render(
-      <CoachBookLessonContent
-        initialHousehold={HOUSEHOLD}
-        initialSwimmerIds={[SWIMMER_ID]}
-        namedPools={NAMED_POOLS}
-        bookingMaxAdvanceWeeks={10}
-      />,
-    );
-    // Step 2 markers.
-    expect(await screen.findByText(/booking for/i)).toBeInTheDocument();
-    expect(screen.getByText(/Smith household/i)).toBeInTheDocument();
-    // No household search input visible.
-    expect(screen.queryByPlaceholderText(/search by swimmer/i)).not.toBeInTheDocument();
+const OPEN_TIMES = ["16:30", "16:45", "17:00"];
+
+// Tuesday to Friday open, Monday and the weekend off.
+function weekOf(date: string): WeekAvailabilityResponse {
+  const monday = mondayOf(date);
+  return {
+    needsApproval: false,
+    days: Array.from({ length: 7 }, (_, index) => {
+      const dayDate = addDays(monday, index);
+      const isOpen = index >= 1 && index <= 4;
+      return {
+        date: dayDate,
+        dayState: isOpen ? ("open" as const) : ("closed" as const),
+        openCount: isOpen ? OPEN_TIMES.length : 0,
+        totalCount: isOpen ? OPEN_TIMES.length : 0,
+        teachingWindows: [],
+        slots: isOpen
+          ? OPEN_TIMES.map((time) => ({
+              startsAt: laDateTimeToUtcIso(dayDate, time),
+              state: "available" as const,
+            }))
+          : [],
+      };
+    }),
+  } as unknown as WeekAvailabilityResponse;
+}
+
+// Weekly index 2 is full and index 4 is a day off, unless `states` says
+// otherwise. Everything else is open.
+function previewFor(body: CoachBatchPreviewBody, states: Record<number, string>) {
+  const starts =
+    body.mode === "manual"
+      ? body.picks.map((pick) => pick.startsAt)
+      : Array.from({ length: body.weeks }, (_, index) =>
+          laDateTimeToUtcIso(addDays(body.startDate, index * 7), body.pattern[0]!.timeOfDay),
+        );
+  return {
+    kind: "ok",
+    data: {
+      picks: starts.map((startsAt, index) => ({
+        index,
+        startsAt,
+        durationMinutes: 30,
+        swimmerIds: [TIMMY_ID],
+        state: states[index] ?? "available",
+        resolvedLocationId: body.locationId,
+        poolMoved: false,
+        priceCents: 6000,
+      })),
+      totalCents: starts.length * 6000,
+      balanceCents: 61_000,
+      insufficientBalance: false,
+    },
+  };
+}
+
+function mockPreview(states: Record<number, string> = {}) {
+  actions.previewCoachBatchAction.mockImplementation(async (body: CoachBatchPreviewBody) =>
+    previewFor(body, states),
+  );
+}
+
+function renderPage(isPrefilled = true) {
+  return render(
+    <CoachBookLessonContent
+      initialHousehold={isPrefilled ? HOUSEHOLD : null}
+      initialSwimmerIds={isPrefilled ? [TIMMY_ID] : []}
+      namedPools={[pool({})]}
+      bookingMaxAdvanceWeeks={10}
+      today={TODAY}
+    />,
+  );
+}
+
+async function pickTime(day: RegExp, time: string) {
+  fireEvent.click(await screen.findByRole("button", { name: day }));
+  fireEvent.click(await screen.findByRole("button", { name: time }));
+}
+
+function chooseMode(label: string) {
+  fireEvent.click(screen.getByRole("radio", { name: label }));
+}
+
+async function openWeekly() {
+  await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+  chooseMode("Weekly");
+  return screen.findByText("The 8 weeks");
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+  actions.searchHouseholdsAction.mockResolvedValue({ ok: true, data: [HOUSEHOLD] });
+  actions.fetchFamilyDetailsAction.mockResolvedValue({
+    [HOUSEHOLD_ID]: { ownerFullName: "Hector Carbajal", balanceCents: 61_000 },
+  });
+  actions.fetchFamilyHomePoolsAction.mockResolvedValue([HOME_POOL]);
+  actions.fetchCoachWeekLessonsAction.mockResolvedValue([]);
+  actions.fetchCoachRangeAction.mockImplementation(async ({ date }: { date: string }) =>
+    weekOf(date),
+  );
+  actions.submitCoachBookingAction.mockImplementation(async (body: { startsAt: string }) => ({
+    kind: "created",
+    lesson: { id: LESSON_ID, startsAt: body.startsAt, durationMinutes: 30 },
+  }));
+  mockPreview();
+});
+
+afterEach(cleanup);
+
+// ── Who ───────────────────────────────────────────────────────────────────────
+
+describe("Who step", () => {
+  function search(query: string) {
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
+  }
+
+  it("shows the family once with its owner and balance, and never an archived swimmer", async () => {
+    renderPage(false);
+    search("carbajal");
+    const card = await screen.findByRole("button", { name: /Carbajal family/ });
+    await waitFor(() => expect(card).toHaveTextContent("Hector Carbajal · Owner"));
+    expect(card).toHaveTextContent("$610.00");
+    expect(card.textContent?.match(/Hector Carbajal/g)).toHaveLength(1);
+
+    fireEvent.click(card);
+    expect(screen.getByRole("button", { name: "Timmy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lily" })).toBeInTheDocument();
+    expect(screen.queryByText(/Ghost/)).toBeNull();
+    expect(screen.queryByText(/archived$/)).toBeNull();
   });
 
-  it("starts on step 1 with no pre-fill", () => {
-    render(
-      <CoachBookLessonContent
-        initialHousehold={null}
-        initialSwimmerIds={[]}
-        namedPools={NAMED_POOLS}
-        bookingMaxAdvanceWeeks={10}
-      />,
-    );
-    expect(screen.getByPlaceholderText(/search by swimmer/i)).toBeInTheDocument();
-    // Next button disabled until a swimmer is picked.
-    const next = screen.getByRole("button", { name: /^next$/i });
-    expect(next).toBeDisabled();
+  it("preselects the swimmer the search matched", async () => {
+    renderPage(false);
+    search("timmy");
+    fireEvent.click(await screen.findByRole("button", { name: /Carbajal family/ }));
+    expect(screen.getByRole("button", { name: "Timmy" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Lily" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Pick a time" })).toBeEnabled();
   });
 
-  it("labels the batch booking tab as Multiple dates", async () => {
-    fetchCoachRangeSpy.mockResolvedValue(emptyWeek("2026-10-22"));
-    render(
-      <CoachBookLessonContent
-        initialHousehold={HOUSEHOLD}
-        initialSwimmerIds={[SWIMMER_ID]}
-        namedPools={NAMED_POOLS}
-        bookingMaxAdvanceWeeks={10}
-      />,
-    );
-    await screen.findByText(/booking for/i);
-    expect(
-      screen.getByRole("tab", { name: "Multiple dates" }),
-    ).toBeInTheDocument();
+  it("keeps Pick a time disabled until a swimmer is picked", async () => {
+    renderPage(false);
+    expect(screen.getByRole("button", { name: "Pick a time" })).toBeDisabled();
+    search("carbajal");
+    fireEvent.click(await screen.findByRole("button", { name: /Carbajal family/ }));
+    expect(screen.getByRole("button", { name: "Pick a time" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Lily" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick a time" }));
+    expect(screen.getByRole("heading", { name: "When?" })).toBeInTheDocument();
+  });
+
+  it("shows an error with a retry when the search fails, not an empty result", async () => {
+    actions.searchHouseholdsAction.mockResolvedValue({ ok: false, reason: "server" });
+    renderPage(false);
+    search("carbajal");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't run that search.");
+    expect(screen.queryByText(/No families found/)).toBeNull();
+    actions.searchHouseholdsAction.mockResolvedValue({ ok: true, data: [HOUSEHOLD] });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /Carbajal family/ })).toBeInTheDocument();
+  });
+
+  it("says so when nothing matches", async () => {
+    actions.searchHouseholdsAction.mockResolvedValue({ ok: true, data: [] });
+    renderPage(false);
+    search("zzz");
+    expect(await screen.findByText(/No families found/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
-describe("ConfirmBookingDialog warnings + 409 flow", () => {
-  const summary = {
-    householdName: "Smith household",
-    swimmerFirstNames: ["Alex"],
-    locationName: "Egret Park",
-    startsAtUtc: "2026-11-01T18:00:00.000Z",
-    durationMinutes: 30 as const,
-    overrideWindow: true,
-  };
+// ── One lesson ────────────────────────────────────────────────────────────────
 
-  it("renders a checkbox per TRUE warning and disables submit until all are checked", () => {
-    const onSubmit = vi.fn();
-    render(
-      <ConfirmBookingDialog
-        open
-        summary={summary}
-        warnings={{
-          ...EMPTY_WARNINGS,
+describe("One lesson", () => {
+  it("skips Who when a swimmer is prefilled and starts on the home pool", async () => {
+    renderPage();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(await screen.findByRole("radio", { name: /Carbajal Home Pool/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Pick a time first" })).toBeDisabled();
+  });
+
+  it("names the time on the button, books it, and shows the Done step", async () => {
+    renderPage();
+    await pickTime(/^Wednesday, Oct 28/, "4:30 PM");
+    expect(await screen.findByText("Balance goes from $610.00 to $550.00.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Book Wed 4:30 PM" }));
+
+    expect(await screen.findByRole("heading", { name: "Lesson booked" })).toBeInTheDocument();
+    expect(actions.submitCoachBookingAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        householdId: HOUSEHOLD_ID,
+        swimmerIds: [TIMMY_ID],
+        locationId: HOME_POOL_ID,
+        startsAt: laDateTimeToUtcIso("2026-10-28", "16:30"),
+        overrideWindow: false,
+        chargeType: "balance",
+      }),
+    );
+    expect(screen.getByText("Wed, Oct 28 · 4:30 PM")).toBeInTheDocument();
+    expect(screen.getByText("$60.00 from balance")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View lesson" })).toHaveAttribute(
+      "href",
+      `/coach/lessons/${LESSON_ID}`,
+    );
+    expect(screen.getByRole("link", { name: "Back to schedule" })).toHaveAttribute(
+      "href",
+      "/coach/schedule",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Book another for Carbajal" }));
+    expect(screen.getByRole("heading", { name: "When?" })).toBeInTheDocument();
+    expect(screen.getByText("Timmy Carbajal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pick a time first" })).toBeDisabled();
+  });
+
+  it("swaps the balance line and the Done rows for a free lesson", async () => {
+    renderPage();
+    await pickTime(/^Tuesday, Oct 27/, "4:45 PM");
+    fireEvent.click(screen.getByRole("radio", { name: "Free lesson" }));
+    expect(screen.getByTestId("balance-line")).toHaveTextContent("Nothing is charged.");
+    fireEvent.click(screen.getByRole("button", { name: "Book Tue 4:45 PM" }));
+    await screen.findByRole("heading", { name: "Lesson booked" });
+    expect(actions.submitCoachBookingAction).toHaveBeenCalledWith(
+      expect.objectContaining({ chargeType: "free" }),
+    );
+    expect(screen.getByText("Free lesson")).toBeInTheDocument();
+    expect(screen.queryByText("New balance")).toBeNull();
+  });
+
+  it("blocks a charge the balance can't cover but still allows a free lesson", async () => {
+    actions.fetchFamilyDetailsAction.mockResolvedValue({
+      [HOUSEHOLD_ID]: { ownerFullName: null, balanceCents: 1_000 },
+    });
+    renderPage();
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    expect(await screen.findByText(/\$50\.00 short/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book Tue 4:30 PM" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Free lesson" }));
+    expect(screen.getByRole("button", { name: "Book Tue 4:30 PM" })).toBeEnabled();
+  });
+
+  it("books a custom time only after every server warning is checked", async () => {
+    actions.submitCoachBookingAction.mockResolvedValueOnce({
+      kind: "warnings",
+      body: {
+        error: "warnings_not_acknowledged",
+        warnings: {
+          outsideHours: true,
+          maxAdvanceExceeded: false,
+          travelBufferViolated: false,
+          dailyCapExceeded: true,
+          blockedTimeOverlap: false,
+        },
+      },
+    });
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    fireEvent.click(screen.getByRole("button", { name: "Pick a custom time" }));
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-10-28" } });
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "07:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this time" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Book Wed 7:15 AM" }));
+
+    const bookAnyway = await screen.findByRole("button", { name: "Book Wed 7:15 AM anyway" });
+    expect(bookAnyway).toBeDisabled();
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(2);
+    fireEvent.click(checkboxes[0]!);
+    expect(bookAnyway).toBeDisabled();
+    fireEvent.click(checkboxes[1]!);
+    fireEvent.click(bookAnyway);
+    await screen.findByRole("heading", { name: "Lesson booked" });
+    expect(actions.submitCoachBookingAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        overrideWindow: true,
+        acknowledgedWarnings: expect.objectContaining({
           outsideHours: true,
           dailyCapExceeded: true,
-        }}
-        bookingMaxAdvanceWeeks={10}
-        isSubmitting={false}
-        errorMessage={null}
-        onCancel={vi.fn()}
-        onSubmit={onSubmit}
-      />,
+          travelBufferViolated: false,
+        }),
+      }),
     );
-    const alerts = screen.getAllByRole("alert", { hidden: true });
-    const warningsAlert = alerts.find((element) =>
-      /outside your teaching hours/i.test(element.textContent ?? ""),
-    );
-    expect(warningsAlert).toBeDefined();
-    expect(warningsAlert!).toHaveTextContent(/outside your teaching hours/i);
-    expect(warningsAlert!).toHaveTextContent(/daily lesson cap/i);
-
-    const checkboxes = screen.getAllByRole("checkbox", { hidden: true });
-    expect(checkboxes).toHaveLength(2);
-    for (const checkbox of checkboxes) {
-      expect(checkbox).not.toBeChecked();
-    }
-
-    // Click the top-level Confirm (the dialog's "Book anyway" button) —
-    // acknowledgements are missing, so onSubmit should not fire.
-    fireEvent.click(screen.getByRole("button", { name: /book anyway/i, hidden: true }));
-    expect(onSubmit).not.toHaveBeenCalled();
-
-    // Check both.
-    for (const checkbox of checkboxes) {
-      fireEvent.click(checkbox);
-    }
-
-    fireEvent.click(screen.getByRole("button", { name: /book anyway/i, hidden: true }));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    const submittedAck = onSubmit.mock.calls[0]![0] as CoachBookingWarnings;
-    expect(submittedAck.outsideHours).toBe(true);
-    expect(submittedAck.dailyCapExceeded).toBe(true);
-    // Flags the server didn't flag stay false.
-    expect(submittedAck.travelBufferViolated).toBe(false);
   });
 
-  it("renders the insufficient-balance panel + 'Book as free lesson' when the server rejects the charge", () => {
-    const onBookAsFree = vi.fn();
-    render(
-      <ConfirmBookingDialog
-        open
-        summary={summary}
-        warnings={null}
-        balanceShortfall={{
-          balanceCents: 2000,
-          priceCents: 6000,
-          shortfallCents: 4000,
-        }}
-        bookingMaxAdvanceWeeks={10}
-        isSubmitting={false}
-        errorMessage={null}
-        onCancel={vi.fn()}
-        onSubmit={vi.fn()}
-        onBookAsFree={onBookAsFree}
-      />,
-    );
-    const panel = screen.getByTestId("coach-balance-shortfall");
-    expect(panel.textContent).toMatch(/Balance.*\$20\.00/);
-    expect(panel.textContent).toMatch(/Lesson.*\$60\.00/);
-    expect(panel.textContent).toMatch(/Short by.*\$40\.00/);
-
-    const freeBtn = screen.getByTestId("coach-book-as-free");
-    fireEvent.click(freeBtn);
-    expect(onBookAsFree).toHaveBeenCalledTimes(1);
+  it("drops a time that was just taken and says so", async () => {
+    actions.submitCoachBookingAction.mockResolvedValue({ kind: "slot_unavailable" });
+    renderPage();
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    fireEvent.click(screen.getByRole("button", { name: "Book Tue 4:30 PM" }));
+    expect(await screen.findByText(/isn't available anymore/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pick a time first" })).toBeDisabled();
   });
 
-  it("surfaces slot_unavailable error without closing the dialog", () => {
-    const onCancel = vi.fn();
-    const { rerender } = render(
-      <ConfirmBookingDialog
-        open
-        summary={summary}
-        warnings={null}
-        bookingMaxAdvanceWeeks={10}
-        isSubmitting={false}
-        errorMessage={null}
-        onCancel={onCancel}
-        onSubmit={vi.fn()}
-      />,
-    );
-    // Dialog still open; error prop surfaces inline.
-    rerender(
-      <ConfirmBookingDialog
-        open
-        summary={summary}
-        warnings={null}
-        bookingMaxAdvanceWeeks={10}
-        isSubmitting={false}
-        errorMessage="That time isn't available anymore. Pick another one."
-        onCancel={onCancel}
-        onSubmit={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/isn't available anymore/i, { exact: false })).toBeInTheDocument();
-    expect(onCancel).not.toHaveBeenCalled();
+  it("keeps the picked time when the coach goes back to change the swimmer", async () => {
+    renderPage();
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lily" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick a time" }));
+    expect(screen.getByText("Timmy Carbajal, Lily Carbajal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book Tue 4:30 PM" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: "Charge $80.00" })).toBeChecked();
   });
 });
 
-describe("Step2TimePicker custom-time overlap across all pools", () => {
-  // Freeze "now" so the default custom-time (today at 16:00 LA) is in the
-  // future and the time dropdown includes it. 2026-11-02T18:00:00Z is
-  // 10:00 AM PST on a Monday in LA — well before 4 PM.
-  const FROZEN_NOW = new Date("2026-11-02T18:00:00.000Z");
+// ── Several dates ─────────────────────────────────────────────────────────────
 
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(FROZEN_NOW);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("flags overlap when another lesson exists at a different pool at the chosen time, and disables Confirm", async () => {
-    // Compute today's 16:00 LA (the picker's default) as UTC. Any lesson
-    // starting at that same instant must trigger the overlap guard —
-    // regardless of its location, matching the server's hard-reject rule.
-    const todayStr = todayLA();
-    const overlappingStart = laDateTimeToUtcIso(todayStr, "16:00");
-
-    fetchCoachRangeSpy.mockResolvedValue({
-      needsApproval: false,
-      days: Array.from({ length: 7 }, (_, index) => ({
-        date: todayStr.slice(0, 8) + String(Number(todayStr.slice(8)) + index).padStart(2, "0"),
-        dayState: "closed" as const,
-        openCount: 0,
-        totalCount: 0,
-        teachingWindows: [],
-        slots: [],
-      })),
-    });
-
-    // The booking is being made for NAMED_POOLS[0] (Egret Park) via the
-    // household's home pool, but the conflicting lesson is at a DIFFERENT
-    // pool. The server rejects any time overlap at any pool; so should
-    // the client.
-    fetchCoachWeekLessonsSpy.mockResolvedValue([
-      {
-        startsAtUtc: overlappingStart,
-        durationMinutes: 30,
-        locationName: "Swallows Park",
-      },
-    ]);
-
-    const onConfirm = vi.fn();
-    render(
-      <Step2TimePicker
-        household={HOUSEHOLD}
-        swimmerIds={[SWIMMER_ID]}
-        namedPools={NAMED_POOLS}
-        onConfirm={onConfirm}
-        onBack={vi.fn()}
-      />,
-    );
-
-    // Let both useEffect fetches resolve.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    // Open the custom-time picker. Default: today at 16:00 LA.
-    fireEvent.click(screen.getByRole("button", { name: /pick a custom time/i }));
-
-    // Let the overlap useMemo recompute.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    // The overlap error names the OTHER pool.
-    const overlapText = await screen.findByText(/overlaps the/i);
-    expect(overlapText.textContent).toMatch(/swallows park/i);
-
-    // Confirm is disabled.
-    const confirmButton = screen.getByRole("button", { name: /^confirm$/i });
-    expect(confirmButton).toBeDisabled();
-
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-});
-
-// Regression test for the Phase-3 follow-up: when the range-availability
-// fetch returns null, Step2TimePicker must render its "Couldn't load
-// availability" card with a retry button and NOT render the WeekGrid (which
-// could still be showing stale open/closed state and look like "no
-// availability").
-describe("Step2TimePicker — availability fetch failure", () => {
-  it("renders the error card with a Retry button (not the week grid) on failure", async () => {
-    fetchCoachRangeSpy.mockResolvedValue(null);
-
-    render(
-      <Step2TimePicker
-        household={HOUSEHOLD}
-        swimmerIds={[SWIMMER_ID]}
-        namedPools={NAMED_POOLS}
-        onConfirm={vi.fn()}
-        onBack={vi.fn()}
-      />,
-    );
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(screen.getByText(/could not load availability/i)).toBeInTheDocument();
+describe("Several dates", () => {
+  it("keeps picks across days and weeks, and removes them from the summary", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    chooseMode("Several dates");
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    await pickTime(/^Thursday, Oct 29/, "5:00 PM");
     expect(
-      screen.getByRole("button", { name: /^retry$/i }),
+      screen.getByRole("button", { name: /^Tuesday, Oct 27.*picked 4:30 PM/ }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+    await pickTime(/^Wednesday, Nov 4/, "4:45 PM");
+
+    const list = screen.getByRole("list", { name: "Picked dates" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: "3 lessons" })).toBeInTheDocument();
+    expect(screen.getByText("Balance goes from $610.00 to $430.00.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Book 3 lessons" })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Thu, Oct 29 · 5:00 PM" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Book 2 lessons" })).toBeInTheDocument();
   });
 
-  it("retry re-invokes the range action", async () => {
-    // First call fails, second call succeeds with an empty week.
-    const todayStr = todayLA();
-    fetchCoachRangeSpy
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        needsApproval: false,
-        days: Array.from({ length: 7 }, (_, index) => ({
-          date:
-            todayStr.slice(0, 8) +
-            String(Number(todayStr.slice(8)) + index).padStart(2, "0"),
-          dayState: "closed" as const,
-          openCount: 0,
-          totalCount: 0,
-          teachingWindows: [],
-          slots: [],
-        })),
-      });
-
-    render(
-      <Step2TimePicker
-        household={HOUSEHOLD}
-        swimmerIds={[SWIMMER_ID]}
-        namedPools={NAMED_POOLS}
-        // Pre-set the resolver's winner so the date-aware auto-switch
-        // effect doesn't trigger an extra fetch on mount. Without this
-        // the picker would land on the home pool first, then the
-        // resolver would promote Egret, firing a second fetch before
-        // Retry was ever clicked.
-        defaultLocationId={NAMED_POOL_ID}
-        onConfirm={vi.fn()}
-        onBack={vi.fn()}
-      />,
-    );
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+  it("books every pick at once and lists them on Done", async () => {
+    actions.submitCoachBatchAction.mockResolvedValue({
+      kind: "created",
+      data: { lessonIds: [LESSON_ID, TIMMY_ID] },
     });
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    chooseMode("Several dates");
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    await pickTime(/^Thursday, Oct 29/, "5:00 PM");
+    const book = screen.getByRole("button", { name: "Book 2 lessons" });
+    await waitFor(() => expect(book).toBeEnabled());
+    fireEvent.click(book);
 
-    // First call recorded. Clicking Retry fires a second call.
-    expect(fetchCoachRangeSpy).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(fetchCoachRangeSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByRole("heading", { name: "2 lessons booked" })).toBeInTheDocument();
+    const dates = screen.getByRole("list", { name: "Booked dates" });
+    expect(within(dates).getByText("Tue, Oct 27 · 4:30 PM")).toBeInTheDocument();
+    expect(within(dates).getByText("Thu, Oct 29 · 5:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("$120.00 from balance")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View schedule" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View lesson" })).toBeNull();
+  });
+
+  it("flags a pick the server won't take and blocks Book until it's removed", async () => {
+    mockPreview({ 1: "outside_hours" });
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    chooseMode("Several dates");
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    await pickTime(/^Thursday, Oct 29/, "5:00 PM");
+    expect(await screen.findByText("5:00 PM is outside your hours")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book 2 lessons" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Thu, Oct 29 · 5:00 PM" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Book 1 lesson" })).toBeEnabled());
+  });
+
+  it("only offers lengths this endpoint accepts for the group size", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lily" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick a time" }));
+    expect(screen.getByRole("radio", { name: "30 min" })).toBeEnabled();
+    chooseMode("Several dates");
+    expect(screen.getByRole("radio", { name: "30 min" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "45 min" })).toBeChecked();
   });
 });
 
-// Exercises the exact pre-fill resolver that /coach/book/page.tsx (a
-// server component) calls. If this helper slips back into a "use client"
-// module, the page crashes on load — this test is the regression guard.
-describe("computeInitialSwimmerIds (server-safe pre-fill helper)", () => {
-  const ACTIVE_ID = "00000000-0000-0000-0000-000000000011";
-  const ARCHIVED_ID = "00000000-0000-0000-0000-000000000012";
-  const UNKNOWN_ID = "ffffffff-ffff-ffff-ffff-ffffffffffff";
-  const HOUSEHOLD_FOR_PREFILL: CoachHouseholdSearchResult = {
-    householdId: "00000000-0000-0000-0000-000000000001",
-    householdName: "Smith household",
-    memberFullNames: [],
-    swimmers: [
-      { id: ACTIVE_ID, firstName: "Alex", lastName: "Smith", isArchived: false },
-      {
-        id: ARCHIVED_ID,
-        firstName: "Ghost",
-        lastName: "Smith",
-        isArchived: true,
-      },
-    ],
-    homePoolLocationId: null,
-  };
+// ── Weekly ────────────────────────────────────────────────────────────────────
 
-  it("returns the active swimmer when the pre-fill id matches", () => {
-    expect(computeInitialSwimmerIds(HOUSEHOLD_FOR_PREFILL, ACTIVE_ID)).toEqual([ACTIVE_ID]);
+describe("Weekly", () => {
+  it("spells out the rule and blocks Book until every flagged week is handled", async () => {
+    mockPreview({ 2: "unavailable", 4: "day_closed" });
+    actions.submitCoachBatchAction.mockResolvedValue({
+      kind: "created",
+      data: { lessonIds: [LESSON_ID] },
+    });
+    renderPage();
+    await openWeekly();
+    expect(screen.getByText("Every Tuesday at 4:30 PM, Oct 27 to Dec 15")).toBeInTheDocument();
+    expect(screen.getByText("Full")).toBeInTheDocument();
+    expect(screen.getByText("2 weeks")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book 6 lessons" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip Tue, Nov 10" }));
+    expect(screen.getByText("Skipped")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book 6 lessons" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Other day for Tue, Nov 24" }));
+    await pickTime(/^Thursday, Nov 26/, "5:00 PM");
+    const book = await screen.findByRole("button", { name: "Book 7 lessons" });
+    expect(book).toBeEnabled();
+    expect(screen.queryByText("Needs a choice")).toBeNull();
+    fireEvent.click(book);
+
+    expect(await screen.findByRole("heading", { name: "7 lessons booked" })).toBeInTheDocument();
+    expect(actions.submitCoachBatchAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "weekly",
+        startDate: "2026-10-27",
+        weeks: 8,
+        skips: [2],
+        overrides: [{ index: 4, startsAt: laDateTimeToUtcIso("2026-11-26", "17:00") }],
+        chargeType: "balance",
+      }),
+    );
   });
 
-  it("returns [] when no household is pre-filled", () => {
-    expect(computeInitialSwimmerIds(null, ACTIVE_ID)).toEqual([]);
+  it("caps the stepper at 10 weeks", async () => {
+    renderPage();
+    await openWeekly();
+    const more = screen.getByRole("button", { name: "One week more" });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(screen.getByText("10 weeks")).toBeInTheDocument();
+    expect(more).toBeDisabled();
   });
 
-  it("returns [] when no swimmer is pre-filled", () => {
-    expect(computeInitialSwimmerIds(HOUSEHOLD_FOR_PREFILL, undefined)).toEqual([]);
-  });
-
-  it("returns [] when the pre-fill swimmer isn't in this household", () => {
-    expect(computeInitialSwimmerIds(HOUSEHOLD_FOR_PREFILL, UNKNOWN_ID)).toEqual([]);
-  });
-
-  it("returns [] when the pre-fill swimmer is archived", () => {
-    expect(computeInitialSwimmerIds(HOUSEHOLD_FOR_PREFILL, ARCHIVED_ID)).toEqual([]);
+  it("rechecks the weeks when a time is taken during booking", async () => {
+    renderPage();
+    await openWeekly();
+    actions.submitCoachBatchAction.mockResolvedValue({
+      kind: "picks_conflict",
+      conflicts: [{ index: 1, startsAt: "2026-11-03T23:30:00.000Z", state: "unavailable" }],
+    });
+    mockPreview({ 1: "unavailable" });
+    const book = screen.getByRole("button", { name: "Book 8 lessons" });
+    await waitFor(() => expect(book).toBeEnabled());
+    fireEvent.click(book);
+    expect(await screen.findByText(/Nothing was booked/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Skip Tue, Nov 3" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book 7 lessons" })).toBeDisabled();
   });
 });

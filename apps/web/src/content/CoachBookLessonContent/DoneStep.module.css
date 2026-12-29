@@ -1,5 +1,5 @@
-/* First-time success stagger. Three sibling blocks (header, details list,
-   action row) fade + rise into place with short delays. Keyframes rather than
+/* First-time success stagger. Three sibling blocks (header, details,
+   actions) fade + rise into place with short delays. Keyframes rather than
    @starting-style so the entrance runs on fresh mount of the whole step
    without depending on the transition retargeting. CSS animation runs off
    the main thread, which keeps the stagger smooth while the previous step
