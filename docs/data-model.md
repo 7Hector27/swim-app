@@ -522,7 +522,7 @@ Single-row table. Jason's lesson schedule parameters.
 | `max_daily_lesson_minutes` | `integer` | no | `240` | Total lesson minutes Jason will teach per day. |
 | `booking_min_advance_hours` | `integer` | no | `16` | Minimum hours in advance a parent can book a lesson. Range 0–168 (one week). Coach bookings bypass this rule. Editable at `/coach/availability`; changes affect new bookings only (existing pending/approved lessons keep their stored `expires_at`). Updates write a `coach_audit_log` row with the previous and new value in the same transaction. |
 | `booking_max_advance_weeks` | `integer` | no | `10` | Maximum weeks in advance a lesson can be booked. |
-| `max_family_pool_drive_minutes` | `integer` | no | `30` | ADR 044 knob. Parent-added home pools whose minimum Google drive to any shared pool is within this limit go live immediately (`approval_status='approved'`); pools beyond it land as `'pending'` for coach approval. CHECK `>= 0`. |
+| `max_family_pool_drive_minutes` | `integer` | no | `30` | ADR 044 knob. Applies to address edits only: an approved home pool whose new address is within this Google drive of a shared pool stays approved; beyond it goes back to `'pending'`. New parent-added pools always start `'pending'`. CHECK `>= 0`. |
 | `drive_time_buffer_minutes` | `integer` | no | `10` | ADR 044 knob. Added to `pool_drive_times.minutes` for `source='google'` rows at slot-engine read time. `'manual'` rows are used as entered. Changing the buffer is immediate (no recompute needed). CHECK `>= 0`. |
 | `created_at` | `timestamptz` | no | `now()` | |
 | `updated_at` | `timestamptz` | no | `now()` | Auto-updated. |

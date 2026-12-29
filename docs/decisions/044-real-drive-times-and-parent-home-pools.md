@@ -118,3 +118,11 @@ Parent-submitted and coach-managed home pool addresses are now sent to Google Ro
 3. From `/coach/pools`, tap **Recalculate drive times** to seed every active pair.
 4. Confirm the drive-times table renders expected values; set manual overrides where Google's number is wrong.
 5. Announce parent home-pool self-service in the next release notes.
+
+## Amendment 2026-12-29: every new home pool starts pending
+
+Sections 3 and 5 let a parent-added pool go live by itself when it was within `max_family_pool_drive_minutes` of a shared pool. That is no longer true. `POST /households/me/home-pools` always inserts `approval_status = 'pending'`, however close the pool is and however many pools the family already has, and only the coach's approve endpoint can change it to `approved`.
+
+`max_family_pool_drive_minutes` now applies to address edits only: a pool the coach already approved stays approved when its new address is within the limit. Editing a pending or rejected pool always lands as `pending`, so an edit can't skip the coach's decision.
+
+Older `parent_pool_added` notifications can still carry `status: 'auto_approved'`; new ones are always `pending`.

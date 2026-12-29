@@ -9,16 +9,17 @@
 //   2. Pre-generate the pool id, open one transaction that inserts the
 //      pool, the directional drive-time rows, the audit log entry, and
 //      the coach's bell-row notification.
-//   3. Compare min drive to any shared pool vs
-//      availability_config.max_family_pool_drive_minutes. Within the
-//      limit → approval_status='approved' + the notification carries
-//      status='auto_approved'. Beyond it → 'pending' and
-//      status='pending'. Google unreachable → pending + drive-time
-//      failure flag + coach notified (never a 502 to the parent).
+//   3. Every new pool lands as 'pending' until the coach approves it,
+//      however close it is and however many pools the family has. Google
+//      unreachable → also sets the drive-time failure flag (never a 502
+//      to the parent).
 //
-// Address edits run the same Google + approval flow as add but are
-// rejected with 409 home_pool_address_change_blocked when the pool
-// still has upcoming lessons (parent reschedules or cancels first).
+// Address edits run the same Google flow. An approved pool stays approved
+// when the new address is within
+// availability_config.max_family_pool_drive_minutes of a shared pool; every
+// other edit lands as 'pending'. Address edits are rejected with 409
+// home_pool_address_change_blocked when the pool still has upcoming lessons
+// (parent reschedules or cancels first).
 // Renames are always allowed. Delete soft-deletes with the same 409
 // pattern when upcoming lessons exist.
 
@@ -149,27 +150,19 @@ parentHomePoolsRouter.post(
     const householdId = req.householdId!;
     const body = req.body as CreateParentHomePoolBody;
 
-    // Step 1: Load the drive-time budget (coach setting) and every
-    // currently active pool so we can call Google OUTSIDE the tx.
-    const [configRow, activePools] = await Promise.all([
-      db.select().from(availabilityConfig).limit(1),
-      db
-        .select({
-          id: lessonLocations.id,
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          state: lessonLocations.state,
-          zip: lessonLocations.zip,
-          householdId: lessonLocations.householdId,
-        })
-        .from(lessonLocations)
-        .where(eq(lessonLocations.isActive, true)),
-    ]);
-    const config = configRow[0];
-    if (!config) {
-      res.status(503).json({ error: "Availability config not found" });
-      return;
-    }
+    // Step 1: Load every currently active pool so we can call Google
+    // OUTSIDE the tx.
+    const activePools = await db
+      .select({
+        id: lessonLocations.id,
+        address: lessonLocations.address,
+        city: lessonLocations.city,
+        state: lessonLocations.state,
+        zip: lessonLocations.zip,
+        householdId: lessonLocations.householdId,
+      })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.isActive, true));
 
     // Step 2: Call Google Routes with the new pool as a brand-new
     // waypoint. Pre-generate its UUID so the matrix result keys line up
@@ -226,7 +219,7 @@ parentHomePoolsRouter.post(
         : null;
     const driveTimeComputeFailed = driveTimeFailedReason !== null;
 
-    // Step 3: compute min drive to shared, decide approval_status, open
+    // Step 3: compute min drive to shared (shown to the coach), then open
     // ONE transaction for pool + drive-time rows + audit + coach bell.
     const allCells: MatrixCell[] =
       outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
@@ -237,15 +230,8 @@ parentHomePoolsRouter.post(
       : [];
     const minDrive = sharedDriveMinutes.length > 0 ? Math.min(...sharedDriveMinutes) : null;
 
-    // Within the budget → auto-approved; beyond, missing, or failed → pending.
-    const withinLimit =
-      !driveTimeComputeFailed &&
-      minDrive !== null &&
-      minDrive <= config.maxFamilyPoolDriveMinutes;
-    const approvalStatus: "approved" | "pending" = withinLimit ? "approved" : "pending";
-    const notificationStatus: "auto_approved" | "pending" = withinLimit
-      ? "auto_approved"
-      : "pending";
+    // The coach decides on every new pool, so nothing here can approve one.
+    const approvalStatus = "pending" as const;
 
     const { inserted, coachCount } = await db.transaction(async (tx) => {
       if (body.isDefault) {
@@ -339,14 +325,11 @@ parentHomePoolsRouter.post(
             // explicit fields.
             payload: {
               kind: "parent_pool_added",
-              listTitle:
-                notificationStatus === "auto_approved"
-                  ? "Home pool approved"
-                  : "Home pool needs approval",
+              listTitle: "Home pool needs approval",
               householdId,
               poolId: newPoolId,
               poolName: body.name,
-              status: notificationStatus,
+              status: approvalStatus,
               driveMinutes: minDrive,
             },
             clickUrl: `/coach/families/${householdId}`,
@@ -369,11 +352,12 @@ parentHomePoolsRouter.post(
 
 // PATCH /households/me/home-pools/:poolId — rename, flip default, or edit
 // address. Name-only / default-only edits always go through. Address
-// edits re-run the Google drive-time check and the max-drive approval
-// decision (same shape as POST): within-limit stays approved, beyond
-// goes pending, Google unreachable also goes pending with a drive-time
-// failure flag. Upcoming lessons block address changes with 409
-// home_pool_address_change_blocked so the parent reschedules first.
+// edits re-run the Google drive-time check: an approved pool within the
+// limit stays approved, and everything else goes pending (a pool the coach
+// hasn't approved can't become approved by editing it). Google unreachable
+// also sets the drive-time failure flag. Upcoming lessons block address
+// changes with 409 home_pool_address_change_blocked so the parent
+// reschedules first.
 parentHomePoolsRouter.patch(
   "/households/me/home-pools/:poolId",
   requireUser,
@@ -551,10 +535,8 @@ parentHomePoolsRouter.patch(
       !driveTimeComputeFailed &&
       minDrive !== null &&
       minDrive <= config.maxFamilyPoolDriveMinutes;
-    const nextApprovalStatus: "approved" | "pending" = withinLimit ? "approved" : "pending";
-    const notificationStatus: "auto_approved" | "pending" = withinLimit
-      ? "auto_approved"
-      : "pending";
+    const nextApprovalStatus: "approved" | "pending" =
+      withinLimit && existing.approvalStatus === "approved" ? "approved" : "pending";
     const allCells: MatrixCell[] =
       outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
 
@@ -674,7 +656,7 @@ parentHomePoolsRouter.patch(
                 householdId,
                 poolId,
                 poolName: rows[0]?.name ?? existing.name,
-                status: notificationStatus,
+                status: nextApprovalStatus,
                 driveMinutes: minDrive,
               },
               clickUrl: `/coach/families/${householdId}`,

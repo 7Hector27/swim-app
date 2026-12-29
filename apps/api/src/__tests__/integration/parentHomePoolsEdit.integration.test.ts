@@ -45,6 +45,7 @@ import {
 import {
   __resetFakeDriveTimeService,
   __setFakeDriveTimeMatrixFailure,
+  __setDriveTimeServiceForTests,
 } from "../../services/driveTimes";
 
 const app = createApp(pino({ level: "silent" }));
@@ -146,6 +147,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  __setDriveTimeServiceForTests(undefined);
   __resetFakeDriveTimeService();
   await cleanupLessonsForHousehold(familyA);
   await cleanupLessonsForHousehold(familyB);
@@ -215,18 +217,40 @@ describe("Parent PATCH /households/me/home-pools/:poolId — rename only", () =>
 });
 
 describe("Parent PATCH /households/me/home-pools/:poolId — address change", () => {
-  it("stays approved when the new address is within the max family-pool drive", async () => {
+  it.each([
+    ["approved", "approved"],
+    ["pending", "pending"],
+    ["rejected", "pending"],
+  ] as const)("turns an %s pool %s when the new address is nearby", async (before, expected) => {
     const poolId = await seedPool(familyA, "Moving pool");
+    await adminDb()
+      .update(lessonLocations)
+      .set({ approvalStatus: before })
+      .where(eq(lessonLocations.id, poolId));
+    __setDriveTimeServiceForTests({
+      async computeMatrix(origins, destinations) {
+        return {
+          ok: true,
+          cells: origins.flatMap((origin) =>
+            destinations
+              .filter((destination) => destination.id !== origin.id)
+              .map((destination) => ({
+                fromId: origin.id,
+                toId: destination.id,
+                durationMinutes: 10,
+                routable: true,
+              })),
+          ),
+        };
+      },
+    });
     const res = await request(app)
       .patch(`/households/me/home-pools/${poolId}`)
       .set("Authorization", `Bearer ${familyA.accessToken}`)
       .send({ address: "99 New St", city: "Irvine", state: "CA", zip: "92618" });
     expect(res.status).toBe(200);
     expect(res.body.address).toBe("99 New St");
-    // Fake service produces drive times in [5, 59]; with max=30 the pool
-    // may be approved or pending depending on the hash. We assert on
-    // the invariants rather than the exact status.
-    expect(["approved", "pending"]).toContain(res.body.approvalStatus);
+    expect(res.body.approvalStatus).toBe(expected);
     expect(res.body.driveTimeFailedAt).toBeNull();
 
     const rows = await adminDb()

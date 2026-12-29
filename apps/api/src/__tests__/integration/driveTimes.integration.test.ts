@@ -3,10 +3,8 @@
 // Behaviors under test:
 //   1. Parent POST /households/me/home-pools: Google is called first, drive-
 //      time rows land in both directions, the coach bell fires, and the
-//      pool is auto-approved when min-drive is within the family-pool
-//      limit.
-//   2. Same endpoint beyond the limit → approval_status='pending' and the
-//      notification carries status='pending'.
+//      pool is pending even when it is within the family-pool limit.
+//   2. A second pool is pending too, after the first one was approved.
 //   3. Manual override wins over the google row — slot engine via
 //      /coach/drive-times reports source='manual' for that pair.
 //   4. Unroutable address → 422 and no row inserted.
@@ -54,6 +52,28 @@ let sharedPoolId: string;
 
 async function makeCoach(userId: string): Promise<void> {
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
+}
+
+// Every drive takes 10 minutes, well inside the 30-minute limit. The default
+// fake hashes pool ids into 5 to 59 minutes, and the route generates its ids.
+function useTenMinuteDrives(): void {
+  __setDriveTimeServiceForTests({
+    async computeMatrix(origins, destinations) {
+      return {
+        ok: true,
+        cells: origins.flatMap((origin) =>
+          destinations
+            .filter((destination) => destination.id !== origin.id)
+            .map((destination) => ({
+              fromId: origin.id,
+              toId: destination.id,
+              durationMinutes: 10,
+              routable: true,
+            })),
+        ),
+      };
+    },
+  });
 }
 
 beforeAll(async () => {
@@ -127,32 +147,8 @@ afterAll(async () => {
 });
 
 describe("Parent POST /households/me/home-pools", () => {
-  it("auto-approves when min drive to a shared pool is within the limit", async () => {
-    // The route generates the new pool's UUID inside its POST handler, so
-    // we can't pre-script a `__setFakeDriveTimeCell(fromId, toId, ...)`
-    // keyed on it. The default fake hashes (fromId, toId) into [5, 59]
-    // minutes — on an unlucky run every drive from the new pool to every
-    // shared pool exceeds 30, so the assertion `approvalStatus === "approved"`
-    // flakes. Replace the service entirely with a deterministic "10 min
-    // everywhere" matrix for this test so min-drive is always 10 ≤ 30
-    // regardless of what UUID the route generates.
-    __setDriveTimeServiceForTests({
-      async computeMatrix(origins, destinations) {
-        return {
-          ok: true,
-          cells: origins.flatMap((origin) =>
-            destinations
-              .filter((destination) => destination.id !== origin.id)
-              .map((destination) => ({
-                fromId: origin.id,
-                toId: destination.id,
-                durationMinutes: 10,
-                routable: true,
-              })),
-          ),
-        };
-      },
-    });
+  it("starts a nearby pool as pending and saves its drive times", async () => {
+    useTenMinuteDrives();
 
     const res = await request(app)
       .post("/households/me/home-pools")
@@ -165,9 +161,8 @@ describe("Parent POST /households/me/home-pools", () => {
         zip: "92618",
       });
     expect(res.status).toBe(201);
-    expect(res.body.pool.approvalStatus).toBe("approved");
-    expect(res.body.driveMinutesToNearestSharedPool).not.toBeNull();
-    expect(res.body.driveMinutesToNearestSharedPool).toBeLessThanOrEqual(30);
+    expect(res.body.pool.approvalStatus).toBe("pending");
+    expect(res.body.driveMinutesToNearestSharedPool).toBe(10);
 
     // Both directions saved for every active shared pool.
     const poolId = res.body.pool.id;
@@ -184,7 +179,7 @@ describe("Parent POST /households/me/home-pools", () => {
     expect(inbound).toHaveLength(1);
     expect(inbound[0]!.source).toBe("google");
 
-    // Coach bell row with status=auto_approved.
+    // Coach bell row asking for a decision.
     const bells = await adminDb()
       .select()
       .from(coachNotifications)
@@ -194,7 +189,50 @@ describe("Parent POST /households/me/home-pools", () => {
       return payload.householdId === familyA.householdId;
     });
     expect(match).toBeDefined();
-    expect((match!.payload as { status: string }).status).toBe("auto_approved");
+    expect((match!.payload as { status: string }).status).toBe("pending");
+  });
+
+  it("keeps a second pool pending after the coach approved the family's first one", async () => {
+    useTenMinuteDrives();
+    async function addPool(name: string) {
+      const res = await request(app)
+        .post("/households/me/home-pools")
+        .set("Authorization", `Bearer ${familyA.accessToken}`)
+        .send({ name, address: "100 Altair Way", city: "Irvine", state: "CA", zip: "92618" });
+      expect(res.status).toBe(201);
+      return res.body.pool as { id: string; approvalStatus: string };
+    }
+
+    const firstPool = await addPool("First pool");
+    const approveRes = await request(app)
+      .post(`/coach/households/${familyA.householdId}/home-pools/${firstPool.id}/approve`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({});
+    expect(approveRes.status).toBe(200);
+
+    const secondPool = await addPool("Second pool");
+    expect(secondPool.approvalStatus).toBe("pending");
+
+    const savedPools = await adminDb()
+      .select({ id: lessonLocations.id, approvalStatus: lessonLocations.approvalStatus })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.householdId, familyA.householdId));
+    expect(new Map(savedPools.map((pool) => [pool.id, pool.approvalStatus]))).toEqual(
+      new Map([
+        [firstPool.id, "approved"],
+        [secondPool.id, "pending"],
+      ]),
+    );
+
+    const bells = await adminDb()
+      .select({ payload: coachNotifications.payload })
+      .from(coachNotifications)
+      .where(sql`${coachNotifications.payload} ->> 'poolId' = ${secondPool.id}`);
+    expect(bells.length).toBeGreaterThan(0);
+    expect(bells[0]!.payload).toMatchObject({
+      status: "pending",
+      listTitle: "Home pool needs approval",
+    });
   });
 
   it("marks the pool pending when every routable drive exceeds the limit", async () => {
