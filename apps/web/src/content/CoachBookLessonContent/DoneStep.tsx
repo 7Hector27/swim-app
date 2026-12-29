@@ -44,7 +44,21 @@ export default function DoneStep({
   const rows: DetailRow[] = [
     ...(isSingle && firstDate !== undefined
       ? [{ label: "When", value: formatDateAndTime(firstDate.startsAt) }]
-      : []),
+      : [
+          {
+            label: "Dates",
+            value: (
+              <ul aria-label="Booked dates" className="flex flex-col gap-1.5">
+                {booked.dates.map((date) => (
+                  <li key={date.startsAt}>
+                    {formatDateAndTime(date.startsAt)}
+                    {!hasOnePool && ` · ${date.locationName}`}
+                  </li>
+                ))}
+              </ul>
+            ),
+          },
+        ]),
     { label: "Length", value: `${booked.durationMinutes} min` },
     ...(hasOnePool ? [{ label: "Pool", value: poolNames[0] }] : []),
     ...(booked.chargeType === "free"
@@ -91,51 +105,29 @@ export default function DoneStep({
         <div className="rounded-[14px] bg-card-inset-bg p-4">
           <SwimmerLine names={swimmerNames} detailLine={family} />
         </div>
-        {!isSingle && (
-          <ul aria-label="Booked dates" className="divide-y divide-card-raised-border border-b border-card-raised-border">
-            {booked.dates.map((date) => (
-              <li key={date.startsAt} className="flex items-baseline justify-between gap-4 py-3 text-sm">
-                <span className="font-bold tabular-nums text-heading">
-                  {formatDateAndTime(date.startsAt)}
-                </span>
-                {!hasOnePool && (
-                  <span className="text-right text-text-secondary">{date.locationName}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
         <DetailRows rows={rows} />
       </div>
 
-      <div className={`${styles.stagger} mt-5 flex flex-col items-center gap-2`}>
-        <div className="flex w-full flex-col gap-3 tablet:flex-row">
-          {isSingle ? (
-            <Link href={`/coach/lessons/${booked.lessonIds[0]}`} className={PRIMARY}>
-              View lesson
-            </Link>
-          ) : (
-            <Link
-              href={
-                firstDate === undefined
-                  ? "/coach/schedule"
-                  : `/coach/schedule?date=${laDateOfIso(firstDate.startsAt)}`
-              }
-              className={PRIMARY}
-            >
-              View schedule
-            </Link>
-          )}
-          <button type="button" onClick={onBookAnother} className={OUTLINE}>
-            Book another for {familyShortName(householdName)}
-          </button>
-        </div>
-        <Link
-          href="/coach/schedule"
-          className="inline-flex min-h-11 items-center text-sm font-bold text-link hover:text-link-hover"
-        >
-          Back to schedule
-        </Link>
+      <div className={`${styles.stagger} mt-5 flex flex-col gap-3 tablet:flex-row`}>
+        {isSingle ? (
+          <Link href={`/coach/lessons/${booked.lessonIds[0]}`} className={PRIMARY}>
+            View lesson
+          </Link>
+        ) : (
+          <Link
+            href={
+              firstDate === undefined
+                ? "/coach/schedule"
+                : `/coach/schedule?date=${laDateOfIso(firstDate.startsAt)}`
+            }
+            className={PRIMARY}
+          >
+            View schedule
+          </Link>
+        )}
+        <button type="button" onClick={onBookAnother} className={OUTLINE}>
+          Book another for {familyShortName(householdName)}
+        </button>
       </div>
     </BookingCard>
   );

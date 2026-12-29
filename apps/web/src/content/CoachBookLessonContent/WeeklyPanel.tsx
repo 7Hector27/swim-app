@@ -135,7 +135,7 @@ export default function WeeklyPanel({
           <h3 className={`font-body ${FIELD_LABEL}`}>
             {plan.length === 1 ? "The week" : `The ${plan.length} weeks`}
           </h3>
-          <ul className="mt-1 divide-y divide-card-raised-border">
+          <ul className="mt-1">
             {plan.map((week) => (
               <WeekRow
                 key={week.ruleStartsAt}
@@ -173,7 +173,7 @@ function WeekRow({ week, locationId, durationMinutes, locationName, onChoose }: 
   const isFlagged = week.status === "flagged";
 
   return (
-    <li className="py-1.5">
+    <li className="border-b border-card-raised-border py-1.5 last:border-b-0">
       <div className="flex min-h-11 flex-col justify-center gap-2 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4">
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div className="min-w-0">

@@ -219,6 +219,7 @@ export default function CoachTimePicker({
               <TimeButtons
                 starts={shownStarts}
                 selectedStarts={picksOnActiveDay}
+                durationMinutes={durationMinutes}
                 onPick={(startsAt) => handlePick(startsAt, !opens.includes(startsAt))}
               />
             ) : (

@@ -22,12 +22,15 @@ export default function PickList({ picks, problems, movedTo, onRemove }: Props) 
   }
   return (
     <>
-      <ul aria-label="Picked dates" className="divide-y divide-card-raised-border">
+      <ul aria-label="Picked dates">
         {picks.map((startsAt) => {
           const problem = problems.get(startsAt);
           const movedPool = movedTo.get(startsAt);
           return (
-            <li key={startsAt} className="flex items-center justify-between gap-3 py-1">
+            <li
+              key={startsAt}
+              className="flex items-center justify-between gap-3 border-b border-card-raised-border py-1 last:border-b-0"
+            >
               <div className="min-w-0 text-sm tabular-nums text-text-secondary">
                 <p>
                   <span className="font-bold text-heading">

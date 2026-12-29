@@ -61,7 +61,12 @@ export default function WeekChooser({
     <div className="flex flex-col gap-3">
       <DayTiles days={week.days} selectedDate={activeDate} onSelectDay={setChosenDate} />
       {starts.length > 0 ? (
-        <TimeButtons starts={starts} selectedStarts={[]} onPick={onPick} />
+        <TimeButtons
+          starts={starts}
+          selectedStarts={[]}
+          durationMinutes={durationMinutes}
+          onPick={onPick}
+        />
       ) : (
         <p className="text-sm text-text-secondary">Nothing open this week. Skip it instead.</p>
       )}

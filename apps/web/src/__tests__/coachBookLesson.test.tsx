@@ -74,7 +74,7 @@ const HOME_POOL = pool({
   isDefaultHomePool: true,
 });
 
-const OPEN_TIMES = ["16:30", "16:45", "17:00"];
+const OPEN_TIMES = ["16:30", "16:45", "17:00", "17:15", "17:30"];
 
 // Tuesday to Friday open, Monday and the weekend off.
 function weekOf(date: string): WeekAvailabilityResponse {
@@ -212,6 +212,14 @@ describe("Who step", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Carbajal family/ }));
     expect(screen.getByRole("button", { name: "Timmy" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Lily" })).toHaveAttribute("aria-pressed", "false");
+    // The check is drawn in the chip's own two colors: text for the disc,
+    // fill for the mark.
+    const check = within(screen.getByRole("button", { name: "Timmy" })).getByTestId("picked-check");
+    expect(check.querySelector("circle")).toHaveAttribute("fill", "currentColor");
+    expect(check.querySelector("path")).toHaveAttribute("stroke", "var(--color-accent)");
+    expect(
+      within(screen.getByRole("button", { name: "Lily" })).queryByTestId("picked-check"),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: "Pick a time" })).toBeEnabled();
   });
 
@@ -279,10 +287,7 @@ describe("One lesson", () => {
       "href",
       `/coach/lessons/${LESSON_ID}`,
     );
-    expect(screen.getByRole("link", { name: "Back to schedule" })).toHaveAttribute(
-      "href",
-      "/coach/schedule",
-    );
+    expect(screen.queryByRole("link", { name: "Back to schedule" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Book another for Carbajal" }));
     expect(screen.getByRole("heading", { name: "When?" })).toBeInTheDocument();
@@ -380,6 +385,33 @@ describe("One lesson", () => {
   });
 });
 
+describe("covered time slots", () => {
+  function coveredTimes() {
+    return within(screen.getByRole("group", { name: "Open times" }))
+      .getAllByRole("button")
+      .filter((button) => button.dataset.covered === "true")
+      .map((button) => button.textContent);
+  }
+
+  it.each(["One lesson", "Several dates"])("lights every slot the lesson covers in %s", async (mode) => {
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    chooseMode(mode);
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    expect(coveredTimes()).toEqual(["4:30 PM", "4:45 PM"]);
+    expect(screen.getByRole("button", { name: "4:30 PM" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "4:45 PM" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("lights four slots for 60 minutes", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: /^Tuesday, Oct 27/ });
+    fireEvent.click(screen.getByRole("radio", { name: "60 min" }));
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    expect(coveredTimes()).toEqual(["4:30 PM", "4:45 PM", "5:00 PM", "5:15 PM"]);
+  });
+});
+
 // ── Several dates ─────────────────────────────────────────────────────────────
 
 describe("Several dates", () => {
@@ -427,6 +459,18 @@ describe("Several dates", () => {
     expect(screen.getByText("$120.00 from balance")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View schedule" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "View lesson" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Back to schedule" })).toBeNull();
+    // Dates is a row like the others, with the same divider under each.
+    expect(dates.closest("dd")?.previousElementSibling).toHaveTextContent("Dates");
+    const rows = Array.from(dates.closest("dl")!.children);
+    expect(rows.map((row) => row.querySelector("dt")?.textContent)).toEqual([
+      "Dates",
+      "Length",
+      "Pool",
+      "Charged",
+      "New balance",
+    ]);
+    expect(new Set(rows.map((row) => row.className)).size).toBe(1);
   });
 
   it("flags a pick the server won't take and blocks Book until it's removed", async () => {

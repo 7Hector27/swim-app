@@ -97,7 +97,7 @@ export default function DayTiles({
             {marked !== undefined ? (
               <span
                 className={`rounded-full bg-accent px-2 text-xs font-bold tabular-nums text-on-accent ${
-                  isSelected ? "dark:bg-on-accent dark:text-accent" : ""
+                  isSelected ? "dark:bg-background dark:text-accent" : ""
                 }`}
               >
                 {formatShortTime(marked)}

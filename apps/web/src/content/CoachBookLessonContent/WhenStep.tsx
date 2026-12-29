@@ -655,7 +655,7 @@ function PoolTag({ isInverse, children }: { isInverse: boolean; children: string
   return (
     <span
       className={`rounded-full px-2 py-0.5 text-xs font-extrabold uppercase tracking-[0.04em] ${
-        isInverse ? "bg-on-accent text-accent" : "bg-card-inset-bg text-text-secondary"
+        isInverse ? "bg-background text-accent" : "bg-card-inset-bg text-text-secondary"
       }`}
     >
       {children}

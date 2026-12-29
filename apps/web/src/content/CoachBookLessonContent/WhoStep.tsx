@@ -248,14 +248,7 @@ function FamilyCard({
                         : "border-card-raised-border pl-4 text-heading hover:bg-card-inset-bg"
                     }`}
                   >
-                    {isPicked && (
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-on-accent text-accent"
-                      >
-                        <CheckIcon />
-                      </span>
-                    )}
+                    {isPicked && <CheckIcon />}
                     {swimmer.firstName}
                   </button>
                 );
@@ -287,19 +280,27 @@ function SearchIcon() {
   );
 }
 
+// Disc in the chip's text color with the chip's fill showing through as the
+// check, so it contrasts in both themes.
 function CheckIcon() {
   return (
     <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      width="28"
+      height="28"
+      viewBox="0 0 28 28"
+      aria-hidden="true"
+      data-testid="picked-check"
+      className="flex-none"
     >
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
+      <circle cx="14" cy="14" r="14" fill="currentColor" />
+      <path
+        d="M8.75 14.4l3.5 3.5 7-7.4"
+        fill="none"
+        stroke="var(--color-accent)"
+        strokeWidth="2.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
