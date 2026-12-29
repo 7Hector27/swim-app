@@ -51,52 +51,53 @@ function renderCard(
   return render(<CoachWeekLessonCard item={item} topPx={topPx} heightPx={heightPx} />);
 }
 
-// ── Still-existing behavior ──────────────────────────────────────────────────
+// ── sched5 block rules ──────────────────────────────────────────────────────
 //
-// The sched3 rewrite reduced the week card to a thin positioned tile. These
-// tests cover what still ships: time-span text, swimmer names, location,
-// the card link, the Needs-approval / Request visual, and the anonymized
-// Deleted-family fallback.
-//
-// The old "Evaluate inside the week card" (direct link + popup menu)
-// behavior is intentionally gone — Evaluate now lives on the day-view
-// row only. Those tests are covered in coachScheduleLesson.test.tsx
-// against CoachLessonRow and have been dropped here.
-//
-// The old separate "Canceled" chip also no longer renders — canceled rows
-// are visually muted (opacity + line-through) instead of carrying a chip.
-// The muted-visual test below replaces the chip assertion.
+// Flat 4 px-radius tile. Content: swimmer name (bold, truncate), time range
+// (accent color for lessons / pending for requests), pool name on a third
+// line only when the lesson is 1 hr or longer. No ":00" on round hours.
+// Shared AM/PM collapses to a single trailing suffix on neither end (the
+// grid is narrow, so "4 to 4:30 PM" was shortened to "4 to 4:30").
 
 describe("CoachWeekLessonCard — content", () => {
-  it("renders the time span with a single AM/PM suffix for a same-period lesson", () => {
+  it("renders the swimmer name and the compact time range (no ':00', no shared AM/PM)", () => {
     renderCard(makeItem());
-    expect(screen.getByText(/4 to 4:30 PM/)).toBeInTheDocument();
+    expect(screen.getByText("Mia")).toBeInTheDocument();
+    expect(screen.getByText("4 to 4:30")).toBeInTheDocument();
   });
 
-  it("renders the swimmer first names joined with ' & ' and the pool name at tall heights", () => {
+  it("joins multiple swimmer first names with ' & '", () => {
     const item = makeItem({
       type: "family",
       swimmers: [
         { swimmerId: SWIMMER_A, firstName: "Mia", lastName: "K", clubName: null },
         { swimmerId: SWIMMER_B, firstName: "Theo", lastName: "K", clubName: null },
       ],
+      durationMinutes: 60,
     });
-    renderCard(item, { heightPx: 96 });
+    renderCard(item);
     expect(screen.getByText("Mia & Theo")).toBeInTheDocument();
+  });
+
+  it("shows the pool name only when the lesson is 1 hour or longer", () => {
+    // 30-min lesson: no pool line
+    renderCard(makeItem({ durationMinutes: 30 }));
+    expect(screen.queryByText("Egret Park")).toBeNull();
+
+    // 45-min lesson: still under the threshold
+    renderCard(makeItem({ durationMinutes: 45 }));
+    expect(screen.queryByText("Egret Park")).toBeNull();
+
+    // 60-min lesson: pool line appears
+    renderCard(makeItem({ durationMinutes: 60 }));
     expect(screen.getByText("Egret Park")).toBeInTheDocument();
   });
 
-  it("hides the location at short tile heights so the time + name still fit", () => {
-    renderCard(makeItem(), { heightPx: 38 });
-    expect(screen.queryByText("Egret Park")).toBeNull();
-    expect(screen.getByText("Mia")).toBeInTheDocument();
-  });
-
   it("formats the time span across AM and PM boundaries with both suffixes", () => {
-    // 11:30 AM PDT → 18:30 UTC
+    // 11:30 AM PDT → 18:30 UTC → 1 hr lesson ending 12:30 PM
     const item = makeItem({ startsAt: "2026-06-01T18:30:00.000Z", durationMinutes: 60 });
     renderCard(item);
-    expect(screen.getByText(/11:30 AM to 12:30 PM/)).toBeInTheDocument();
+    expect(screen.getByText("11:30 AM to 12:30 PM")).toBeInTheDocument();
   });
 });
 
@@ -112,16 +113,13 @@ describe("CoachWeekLessonCard — card link", () => {
     const openLink = screen.getByRole("link", { name: /Open lesson\.?$/ });
     const label = openLink.getAttribute("aria-label") ?? "";
     expect(label).toContain("Mia");
-    expect(label).toContain("4 to 4:30 PM");
+    expect(label).toContain("4 to 4:30");
     expect(label).toContain("Egret Park");
   });
 });
 
 describe("CoachWeekLessonCard — pending (needs approval) indicator", () => {
   it("renders the '· Request' time-line indicator for a pending lesson", () => {
-    // The new tile replaces the old Needs-approval chip with an inline
-    // "· Request" suffix on the time line. Testing on the text content
-    // of the time element keeps the assertion robust to CSS tweaks.
     renderCard(makeItem({ status: "pending" }));
     expect(screen.getByText(/· Request/)).toBeInTheDocument();
   });
@@ -132,10 +130,26 @@ describe("CoachWeekLessonCard — pending (needs approval) indicator", () => {
   });
 });
 
+describe("CoachWeekLessonCard — flat tile styling (sched5)", () => {
+  it("has a 3 px left bar in the accent color for approved lessons", () => {
+    const { container } = renderCard(makeItem());
+    const article = container.querySelector("article");
+    const inlineStyle = article?.getAttribute("style") ?? "";
+    expect(inlineStyle).toContain("3px solid var(--color-accent)");
+    // Soft tint = accent mixed into the card surface.
+    expect(inlineStyle).toContain("var(--color-accent) 24%");
+  });
+
+  it("switches the left bar + fill to the pending tokens for a request", () => {
+    const { container } = renderCard(makeItem({ status: "pending" }));
+    const article = container.querySelector("article");
+    const inlineStyle = article?.getAttribute("style") ?? "";
+    expect(inlineStyle).toContain("3px solid var(--color-pending-border)");
+    expect(inlineStyle).toContain("var(--color-pending-border) 20%");
+  });
+});
+
 describe("CoachWeekLessonCard — anonymized (deleted-family) row", () => {
-  // Household deletion anonymizes the lesson (swimmers=[], anonymizedAt
-  // set, status flipped to canceled). The tile must show "Deleted family"
-  // in place of a swimmer list and render with the muted visual.
   const ANONYMIZED_AT = "2026-05-28T00:00:00.000Z";
 
   it("renders 'Deleted family' in place of the swimmer list", () => {
@@ -158,8 +172,6 @@ describe("CoachWeekLessonCard — anonymized (deleted-family) row", () => {
         anonymizedAt: ANONYMIZED_AT,
       }),
     );
-    // No Canceled chip in the new UI; the muting lives on the article
-    // tile itself + the swimmer-name span.
     expect(screen.queryByText("Canceled")).toBeNull();
     const article = container.querySelector("article");
     expect(article?.className).toContain("opacity-70");

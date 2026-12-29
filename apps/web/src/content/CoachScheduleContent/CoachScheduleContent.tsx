@@ -255,10 +255,11 @@ function buildWeekMeta(weekDays: CoachWeekScheduleDay[]): React.ReactNode {
     (sum, day) => sum + teachingMinutes(day.teachingWindows),
     0,
   );
+  const openMinutes = Math.max(0, totalTeachingMinutes - booked);
   const lessonTotal = confirmed + pending;
   const parts = [
     lessonTotal === 1 ? "1 lesson" : `${lessonTotal} lessons`,
-    `${formatDuration(booked)} of ${formatDuration(totalTeachingMinutes)} booked`,
+    `${formatDuration(booked)} booked · ${formatDuration(openMinutes)} open`,
   ];
   if (pending > 0) {
     parts.push(pending === 1 ? "1 request" : `${pending} requests`);

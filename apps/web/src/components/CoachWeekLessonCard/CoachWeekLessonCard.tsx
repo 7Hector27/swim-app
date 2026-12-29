@@ -6,22 +6,24 @@ import type { CoachScheduleLessonItem } from "@swim-app/shared";
 
 interface Props {
   item: CoachScheduleLessonItem;
-  // CSS px offset from the top of the time grid; set by the parent so the
-  // card lines up with its start time. Top of column = 0.
+  // CSS px offset from the top of the time grid. Parent sets this from the
+  // lesson's start minute so the tile lines up with the grid.
   topPx: number;
-  // Rendered height in CSS px. The parent sizes from durationMinutes so the
-  // card visually spans the exact block.
+  // CSS px height. Parent sets this from durationMinutes so the tile spans
+  // exactly the slot it occupies.
   heightPx: number;
 }
 
-// Compact lesson card for the tablet+ week-view time grid. The grid places
-// each card absolutely (top + height set from startsAt + durationMinutes),
-// so the card itself is a thin tile that fills the given slot. Pending
-// bookings swap the fill for a dashed amber frame; canceled/declined rows
-// fade back without any border accent.
+// Tablet+ week-grid lesson tile. Flat block with a 3px left bar (accent for
+// approved/completed/no_show, pending tokens for requests), a soft tint
+// mixed into the card surface, and three truncated lines: swimmer name,
+// time range, and — only when the lesson is 1 hour or longer — the pool.
+// Dark mode reads cleanly because the tint is color-mix(accent, card),
+// so both inputs swap with the theme.
 //
-// The whole card is one link via a stretched overlay so the entire slot
-// is tappable through to the lesson detail page.
+// The whole tile is one link: the Link stretches to cover the card and the
+// content is pointer-events-none so clicking the time range or pool still
+// activates the lesson link.
 export default function CoachWeekLessonCard({ item, topPx, heightPx }: Props) {
   const { lesson, locationName } = item;
 
@@ -36,33 +38,47 @@ export default function CoachWeekLessonCard({ item, topPx, heightPx }: Props) {
   const isCanceled = lesson.status === "canceled" || lesson.status === "declined";
   const isMuted = isCanceled || isAnonymized;
 
-  const frameClass = isPending
-    ? "border-[1.5px] border-dashed border-pending-border bg-pending-soft shadow-[inset_3px_0_0_var(--color-pending-border)]"
-    : isMuted
-      ? "border border-border bg-surface-raised opacity-70"
-      : "border border-border bg-surface-raised shadow-[inset_3px_0_0_var(--color-accent)]";
+  // Pool line shows only when the lesson is 1 hour or longer. Reading the
+  // raw durationMinutes keeps the threshold stable if pixel scale changes.
+  const showPoolLine = lesson.durationMinutes >= 60;
 
+  const barStyle = isPending
+    ? { borderLeft: "3px solid var(--color-pending-border)" }
+    : { borderLeft: "3px solid var(--color-accent)" };
+  const fillStyle = isPending
+    ? {
+        background:
+          "color-mix(in srgb, var(--color-pending-border) 20%, var(--color-surface-raised))",
+      }
+    : {
+        background:
+          "color-mix(in srgb, var(--color-accent) 24%, var(--color-surface-raised))",
+      };
   const timeToneClass = isPending ? "text-pending-text" : "text-accent";
 
   return (
     <article
-      className={`absolute left-1 right-1 overflow-hidden rounded-card ${frameClass}`}
-      style={{ top: `${topPx}px`, height: `${heightPx}px` }}
+      className={`absolute left-[2px] right-[2px] overflow-hidden rounded-[4px] ${isMuted ? "opacity-70" : ""}`}
+      style={{ top: `${topPx}px`, height: `${heightPx}px`, ...fillStyle, ...barStyle }}
     >
       <Link
         href={`/coach/lessons/${lesson.id}`}
         aria-label={`${swimmerNames}, ${timeSpan} at ${locationName}. Open lesson.`}
-        className="absolute inset-0 z-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+        className="absolute inset-0 z-0 rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       />
-      <div className="pointer-events-none relative z-[1] px-2 py-1.5">
-        <div className={`text-[11px] font-extrabold tabular-nums leading-tight ${timeToneClass}`}>
+      <div className="pointer-events-none relative z-[1] py-[5px] pl-[10px] pr-2">
+        <div
+          className={`truncate text-xs font-extrabold leading-tight ${isMuted ? "italic text-text-secondary line-through" : "text-heading"}`}
+        >
+          {swimmerNames}
+        </div>
+        <div
+          className={`whitespace-nowrap text-[11px] font-bold tabular-nums leading-tight ${timeToneClass}`}
+        >
           {timeSpan}
           {isPending && <span> · Request</span>}
         </div>
-        <div className={`truncate text-xs font-extrabold leading-tight ${isMuted ? "italic text-text-secondary line-through" : "text-heading"}`}>
-          {swimmerNames}
-        </div>
-        {heightPx >= 56 && (
+        {showPoolLine && (
           <div className="truncate text-[11px] leading-tight text-text-secondary">
             {locationName}
           </div>
@@ -80,9 +96,8 @@ const TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 
-// "2:30 to 3 PM" when start and end share an AM/PM; falls back to showing
-// both suffixes when they cross noon/midnight. Strips the ":00" off round
-// hours so the label matches the mock.
+// "4 to 4:45" when start and end share an AM/PM. Strips ":00" from round
+// hours so the tile label stays compact enough to fit the narrow column.
 function formatTimeSpan(startIso: string, durationMinutes: number): string {
   const start = new Date(startIso);
   const end = new Date(start.getTime() + durationMinutes * 60_000);
@@ -93,7 +108,7 @@ function formatTimeSpan(startIso: string, durationMinutes: number): string {
   const startClean = trimPeriod(startLabel);
   const endClean = trimPeriod(endLabel);
   if (startPeriod === endPeriod) {
-    return `${stripRoundMinutes(startClean)} to ${stripRoundMinutes(endClean)} ${endPeriod}`;
+    return `${stripRoundMinutes(startClean)} to ${stripRoundMinutes(endClean)}`;
   }
   return `${stripRoundMinutes(startClean)} ${startPeriod} to ${stripRoundMinutes(endClean)} ${endPeriod}`;
 }

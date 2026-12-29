@@ -19,48 +19,54 @@ interface Props {
   showCanceled: boolean;
 }
 
-// Pixel scale for the week-view time grid. 84px per hour matches the mock
-// (6 hr block = 504px). Changing this is a visual choice; the layout math
-// and open-block/lesson positioning all read PX_PER_MINUTE.
+// Pixel scale: 84 px per hour = 1.4 px/min. 84 was chosen in the sched5
+// mock so a 30-min lesson lands at ~40 px, a 60-min lesson at ~82 px.
 const PX_PER_MINUTE = 84 / 60;
 
-// Minutes-from-midnight bounds of the grid. 2 PM through 8 PM covers the
-// coach's typical day; bumps up or down if the teaching window is wider.
+// Default 2 PM – 8 PM grid. The range stretches outward to cover any
+// teaching window or lesson that lies outside the default frame.
 const DEFAULT_GRID_START = 14 * 60;
 const DEFAULT_GRID_END = 20 * 60;
+
+// Fixed column header height. Uniform regardless of label length so every
+// column lines up — the time-axis spacer picks up the same height.
+const HEADER_ROW_HEIGHT = 69;
 
 export default function WeekView({ weekDays, today, showCanceled }: Props) {
   const { gridStart, gridEnd } = resolveGridRange(weekDays, showCanceled);
   const gridHeightPx = (gridEnd - gridStart) * PX_PER_MINUTE;
-  const hourLabels = Array.from(
-    { length: Math.floor((gridEnd - gridStart) / 60) + 1 },
-    (_, index) => gridStart + index * 60,
-  );
+  // Ticks and labels for the time axis + grid lines.
+  const hourMarks = buildHourMarks(gridStart, gridEnd);
   const legendState = computeLegendState(weekDays, showCanceled);
 
   return (
     <>
       {/* Desktop grid */}
       <div className="hidden tablet:block">
-        {/* The outer card draws its own rounded border; the inner grid is
-            overflow-visible so the last hour label ("8 PM") and the top
-            of the column header labels ("MON 28") aren't clipped by the
-            rounded corners. */}
         <div className="rounded-card border border-border bg-surface-raised">
           <div className="grid" style={{ gridTemplateColumns: "60px repeat(7, 1fr)" }}>
-            <div className="border-b border-border" style={{ height: 80 }} />
+            {/* Row 1: time-axis spacer + column headers, all at HEADER_ROW_HEIGHT */}
+            <div
+              className="border-b border-border"
+              style={{ height: HEADER_ROW_HEIGHT }}
+            />
             {weekDays.map((day) => (
               <DayColumnHeader key={`head-${day.date}`} day={day} today={today} />
             ))}
 
-            <TimeAxis gridStart={gridStart} hourLabels={hourLabels} gridHeightPx={gridHeightPx} />
+            {/* Row 2: time axis + day columns */}
+            <TimeAxis
+              gridStart={gridStart}
+              gridHeightPx={gridHeightPx}
+              hourMarks={hourMarks}
+            />
             {weekDays.map((day) => (
               <DayColumn
                 key={`col-${day.date}`}
                 day={day}
                 gridStart={gridStart}
                 gridHeightPx={gridHeightPx}
-                hourLabels={hourLabels}
+                hourMarks={hourMarks}
                 showCanceled={showCanceled}
               />
             ))}
@@ -69,7 +75,7 @@ export default function WeekView({ weekDays, today, showCanceled }: Props) {
         <Legend state={legendState} />
       </div>
 
-      {/* Phone agenda */}
+      {/* Phone agenda — unchanged. */}
       <div className="tablet:hidden flex flex-col gap-3">
         {weekDays.map((day) => (
           <DayAgenda
@@ -83,6 +89,8 @@ export default function WeekView({ weekDays, today, showCanceled }: Props) {
     </>
   );
 }
+
+// ── Column header ───────────────────────────────────────────────────────────
 
 function DayColumnHeader({
   day,
@@ -98,80 +106,158 @@ function DayColumnHeader({
   const barWidth = hasHours ? Math.min(100, (booked / teaching) * 100) : 0;
   const weekday = weekdayShort(day.date);
   const dayNum = Number(day.date.slice(8, 10));
-  // A day off with a lesson still booked (the coach held an off-hours
-  // session) reads as "0.5 hrs · Off" instead of the raw "Off" — the
-  // booked count is the honest truth even when the window is empty.
+
+  // Sub-label rules per sched5 mock:
+  //   teaching present + nothing booked → "<open> open"
+  //   teaching present + booked → "<booked> booked"
+  //   no teaching + off-hours booking → "<booked> booked · Off"
+  //   no teaching + nothing booked → "Off"
   const subLabel = hasHours
-    ? `${formatDuration(booked)} of ${formatDuration(teaching)}`
+    ? booked === 0
+      ? `${formatDuration(teaching)} open`
+      : `${formatDuration(booked)} booked`
     : booked > 0
-      ? `${formatDuration(booked)} · Off`
+      ? `${formatDuration(booked)} booked · Off`
       : "Off";
+
   return (
     <div
-      className={`border-l border-border text-center ${isToday ? "bg-accent/5" : ""}`}
+      data-testid="week-column-header"
+      className={`box-border flex flex-col items-center border-b border-l border-border px-1.5 pt-2.5 text-center ${isToday ? "bg-accent/5" : ""}`}
+      style={{ height: HEADER_ROW_HEIGHT }}
     >
-      <div className="px-2 pt-3 pb-2.5">
-        <div className={`text-xs font-extrabold tracking-wide ${isToday ? "text-accent" : "text-text-secondary"}`}>
-          {weekday}{" "}
-          <span style={{ fontFamily: "var(--font-heading)" }} className="text-base">
-            {dayNum}
-          </span>
-        </div>
-        <div className="mt-0.5 text-xs text-text-secondary">{subLabel}</div>
-        {hasHours && (
-          <div className="mx-auto mt-1.5 h-1 w-[70%] overflow-hidden rounded-full bg-surface-soft">
-            <div className="h-full bg-accent" style={{ width: `${barWidth}%` }} />
-          </div>
-        )}
+      <div
+        className={`text-xs font-extrabold tracking-wide ${isToday ? "text-accent" : "text-text-secondary"}`}
+      >
+        {weekday}{" "}
+        <span style={{ fontFamily: "var(--font-heading)" }} className="text-base">
+          {dayNum}
+        </span>
       </div>
+      <div className="mt-0.5 truncate text-xs text-text-secondary">{subLabel}</div>
+      {/* Reserve the bar row's vertical space even when hasHours is false so
+          all columns line up. */}
+      {hasHours ? (
+        <div className="mx-auto mt-1.5 h-1 w-[70%] overflow-hidden rounded-full bg-surface-soft">
+          <div className="h-full bg-accent" style={{ width: `${barWidth}%` }} />
+        </div>
+      ) : (
+        <div className="mx-auto mt-1.5 h-1 w-[70%]" aria-hidden="true" />
+      )}
     </div>
   );
 }
 
+// ── Time axis ───────────────────────────────────────────────────────────────
+
+interface HourMark {
+  minutes: number;
+  kind: "hour" | "half" | "quarter";
+}
+
+function buildHourMarks(gridStart: number, gridEnd: number): HourMark[] {
+  const marks: HourMark[] = [];
+  for (let t = gridStart; t <= gridEnd; t += 15) {
+    const offset = t % 60;
+    if (offset === 0) marks.push({ minutes: t, kind: "hour" });
+    else if (offset === 30) marks.push({ minutes: t, kind: "half" });
+    else marks.push({ minutes: t, kind: "quarter" });
+  }
+  return marks;
+}
+
 function TimeAxis({
   gridStart,
-  hourLabels,
   gridHeightPx,
+  hourMarks,
 }: {
   gridStart: number;
-  hourLabels: number[];
   gridHeightPx: number;
+  hourMarks: HourMark[];
 }) {
-  // The last hour label (gridEnd) lives at exactly gridHeightPx-from-top;
-  // shifting it up by its own text height keeps the glyphs inside the
-  // rounded card. The first label sits just below the top edge for the
-  // same reason.
-  const labelHeight = 14;
+  const labelHalfHeight = 7;
   return (
     <div className="relative" style={{ height: gridHeightPx }}>
-      {hourLabels.map((minutes) => {
-        const nominal = (minutes - gridStart) * PX_PER_MINUTE - 8;
-        const top = Math.max(2, Math.min(nominal, gridHeightPx - labelHeight));
+      {hourMarks.map((mark) => {
+        const top = (mark.minutes - gridStart) * PX_PER_MINUTE;
+        if (mark.kind === "hour") {
+          const labelTop = Math.max(0, Math.min(top - labelHalfHeight, gridHeightPx - 14));
+          return (
+            <div key={`axis-${mark.minutes}`}>
+              {/* Tick: 8 px into the column area */}
+              <div
+                className="absolute right-0 border-t border-border"
+                style={{ top, width: 8 }}
+              />
+              <div
+                className="absolute right-3.5 text-[11px] font-extrabold tabular-nums text-heading"
+                style={{ top: labelTop }}
+              >
+                {formatHourLabel(mark.minutes)}
+              </div>
+            </div>
+          );
+        }
+        if (mark.kind === "half") {
+          const labelTop = Math.max(0, Math.min(top - labelHalfHeight, gridHeightPx - 14));
+          return (
+            <div key={`axis-${mark.minutes}`}>
+              <div
+                className="absolute right-0 border-t border-border"
+                style={{ top, width: 6 }}
+              />
+              <div
+                className="absolute right-3.5 text-[10px] font-semibold tabular-nums text-text-secondary"
+                style={{ top: labelTop }}
+              >
+                {formatHalfHourLabel(mark.minutes)}
+              </div>
+            </div>
+          );
+        }
+        // quarter — tick only, no label
         return (
           <div
-            key={minutes}
-            className="absolute right-2 text-[11px] font-bold text-text-secondary"
-            style={{ top }}
-          >
-            {formatMinutesAsTime(minutes).replace(":00", "")}
-          </div>
+            key={`axis-${mark.minutes}`}
+            className="absolute right-0"
+            style={{
+              top,
+              width: 4,
+              borderTop: "1px solid color-mix(in srgb, var(--color-border) 70%, transparent)",
+            }}
+          />
         );
       })}
     </div>
   );
 }
 
+function formatHourLabel(minutes: number): string {
+  const hour24 = Math.floor(minutes / 60);
+  const period = hour24 >= 12 && hour24 < 24 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12} ${period}`;
+}
+
+function formatHalfHourLabel(minutes: number): string {
+  const hour24 = Math.floor(minutes / 60);
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:30`;
+}
+
+// ── Day column ──────────────────────────────────────────────────────────────
+
 function DayColumn({
   day,
   gridStart,
   gridHeightPx,
-  hourLabels,
+  hourMarks,
   showCanceled,
 }: {
   day: CoachWeekScheduleDay;
   gridStart: number;
   gridHeightPx: number;
-  hourLabels: number[];
+  hourMarks: HourMark[];
   showCanceled: boolean;
 }) {
   const lessons = day.items.filter((item) => {
@@ -189,43 +275,63 @@ function DayColumn({
     })),
   );
 
-  // Teaching-window bounds within the grid for background shading.
-  const availableRanges = day.teachingWindows.map((window) => ({
-    start: Math.max(gridStart, hhmmToMinutes(window.start)),
-    end: Math.min(gridStart + gridHeightPx / PX_PER_MINUTE, hhmmToMinutes(window.end)),
-  }));
+  const availableRanges = day.teachingWindows
+    .map((window) => ({
+      start: Math.max(gridStart, hhmmToMinutes(window.start)),
+      end: Math.min(gridStart + gridHeightPx / PX_PER_MINUTE, hhmmToMinutes(window.end)),
+    }))
+    .filter((range) => range.end > range.start);
 
+  // Stacking order (bottom → top):
+  //   • Diagonal stripe column background
+  //   • Teaching window overlay (opaque card surface, hides stripes)
+  //   • Grid lines (solid hours, dashed half-hours)
+  //   • Open-block tap targets with "+ Open" label
+  //   • Lesson tiles
   return (
     <div
       className="relative border-l border-border"
-      style={{ background: "var(--color-surface-soft)", height: gridHeightPx }}
+      style={{
+        height: gridHeightPx,
+        backgroundImage:
+          "repeating-linear-gradient(135deg, var(--color-surface-soft) 0 6px, color-mix(in srgb, var(--color-border) 45%, var(--color-surface-soft)) 6px 7px)",
+      }}
     >
-      {/* Hour divider lines */}
-      {hourLabels.map((minutes) => (
-        <div
-          key={minutes}
-          className="absolute inset-x-0 border-t border-border"
-          style={{ top: (minutes - gridStart) * PX_PER_MINUTE }}
-        />
-      ))}
-
-      {/* Teaching window background — paint over the shaded "unavailable"
-          surface so empty time inside the window shows as the card color.
-          A day off has no available ranges, so the whole column stays
-          shaded — the shading alone communicates "not available", no
-          text overlay needed. */}
       {availableRanges.map((range, index) => (
         <div
           key={`avail-${index}`}
-          className="absolute inset-x-1 rounded-[10px] border border-border bg-surface-raised"
+          aria-hidden="true"
+          className="absolute inset-x-0 bg-surface-raised"
           style={{
             top: (range.start - gridStart) * PX_PER_MINUTE,
             height: Math.max(0, (range.end - range.start) * PX_PER_MINUTE),
+            zIndex: 0,
           }}
         />
       ))}
 
-      {/* Open blocks */}
+      {/* Grid lines — relative z-index 1 so they paint over both the stripe
+          column and the teaching overlay but stay under lesson tiles. */}
+      {hourMarks.map((mark) => {
+        if (mark.kind === "quarter") return null;
+        const top = (mark.minutes - gridStart) * PX_PER_MINUTE;
+        const isHour = mark.kind === "hour";
+        return (
+          <div
+            key={`grid-${mark.minutes}`}
+            className="absolute inset-x-0"
+            style={{
+              top,
+              zIndex: 1,
+              borderTop: isHour
+                ? "1px solid var(--color-border)"
+                : "1px dashed color-mix(in srgb, var(--color-border) 60%, transparent)",
+            }}
+          />
+        );
+      })}
+
+      {/* Open blocks: text-only label top-left, whole gap is a book link. */}
       {openBlocks.map((block) => (
         <OpenBlockTile
           key={`open-${day.date}-${block.startMinutes}`}
@@ -235,13 +341,9 @@ function DayColumn({
         />
       ))}
 
-      {/* Lesson cards */}
+      {/* Lesson tiles sit above the grid lines. */}
       {lessons.map((item) => (
-        <WeekLessonTile
-          key={item.lesson.id}
-          item={item}
-          gridStart={gridStart}
-        />
+        <WeekLessonTile key={item.lesson.id} item={item} gridStart={gridStart} />
       ))}
     </div>
   );
@@ -256,20 +358,23 @@ function OpenBlockTile({
   gridStart: number;
   date: string;
 }) {
-  const top = (block.startMinutes - gridStart) * PX_PER_MINUTE + 4;
-  const height = (block.endMinutes - block.startMinutes) * PX_PER_MINUTE - 8;
+  const top = (block.startMinutes - gridStart) * PX_PER_MINUTE;
+  const height = (block.endMinutes - block.startMinutes) * PX_PER_MINUTE;
   const startIso = laIsoForMinute(date, block.startMinutes);
+  // `computeOpenBlocks` already filters gaps under 60 min; defense in depth.
+  if (block.endMinutes - block.startMinutes < 60) return null;
   return (
     <Link
       href={`/coach/book?date=${date}&start=${encodeURIComponent(startIso)}`}
-      className="absolute inset-x-2 flex items-center justify-center rounded-lg border-[1.5px] border-dashed text-xs font-extrabold text-accent transition-colors duration-150 hover:bg-accent/5"
-      style={{
-        top,
-        height: Math.max(0, height),
-        borderColor: "color-mix(in srgb, var(--color-accent) 35%, var(--color-border))",
-      }}
+      data-testid="week-open-label"
+      aria-label={`Open ${formatOpenRange(block.startMinutes, block.endMinutes)}. Book this time.`}
+      className="absolute inset-x-0 block px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      style={{ top, height: Math.max(0, height), zIndex: 2 }}
     >
-      + Open {formatOpenRange(block.startMinutes, block.endMinutes)}
+      <div className="text-[11px] font-extrabold text-accent">+ Open</div>
+      <div className="text-[11px] text-text-secondary">
+        {formatOpenRange(block.startMinutes, block.endMinutes)}
+      </div>
     </Link>
   );
 }
@@ -284,8 +389,14 @@ function WeekLessonTile({
   const startMinutes = isoToLaMinutes(item.lesson.startsAt);
   const topPx = (startMinutes - gridStart) * PX_PER_MINUTE;
   const heightPx = item.lesson.durationMinutes * PX_PER_MINUTE;
-  return <CoachWeekLessonCard item={item} topPx={topPx} heightPx={heightPx} />;
+  return (
+    <div className="absolute inset-x-0" style={{ top: 0, zIndex: 3 }}>
+      <CoachWeekLessonCard item={item} topPx={topPx} heightPx={heightPx} />
+    </div>
+  );
 }
+
+// ── Phone agenda (unchanged behavior) ───────────────────────────────────────
 
 function DayAgenda({
   day,
@@ -319,7 +430,6 @@ function DayAgenda({
       : "Day off"
     : `${formatDuration(booked)} of ${formatDuration(teaching)} booked`;
 
-  // Agenda rows chronological: interleave lessons and open blocks.
   type Row =
     | { type: "lesson"; item: CoachScheduleLessonItem; sortKey: number }
     | { type: "open"; block: OpenBlock; sortKey: number };
@@ -332,9 +442,6 @@ function DayAgenda({
   }
   rows.sort((a, b) => a.sortKey - b.sortKey);
 
-  // Only paint the "nothing happening" placeholder when the day is off
-  // AND has no lessons; an off day with a lesson still renders the
-  // lesson tile normally.
   const showEmptyPlaceholder = isOff && rows.length === 0;
 
   return (
@@ -423,60 +530,109 @@ function AgendaOpen({ block, date }: { block: OpenBlock; date: string }) {
   );
 }
 
+// ── Legend ──────────────────────────────────────────────────────────────────
+
+interface LegendState {
+  showLesson: boolean;
+  showRequest: boolean;
+  showOpen: boolean;
+}
+
+function computeLegendState(
+  weekDays: CoachWeekScheduleDay[],
+  showCanceled: boolean,
+): LegendState {
+  let showLesson = false;
+  let showRequest = false;
+  let showOpen = false;
+  for (const day of weekDays) {
+    if (!showLesson) {
+      showLesson = day.items.some((item) => {
+        const status = item.lesson.status;
+        if (status === "pending") return false;
+        if (!showCanceled && (status === "canceled" || status === "declined")) {
+          return false;
+        }
+        return true;
+      });
+    }
+    if (!showRequest) {
+      showRequest = day.items.some((item) => item.lesson.status === "pending");
+    }
+    if (!showOpen) {
+      const openBlocks = computeOpenBlocks(
+        day.teachingWindows,
+        day.items.map((item) => ({
+          startsAt: item.lesson.startsAt,
+          durationMinutes: item.lesson.durationMinutes,
+          status: item.lesson.status,
+        })),
+      );
+      if (openBlocks.length > 0) showOpen = true;
+    }
+    if (showLesson && showRequest && showOpen) break;
+  }
+  return { showLesson, showRequest, showOpen };
+}
+
 function Legend({ state }: { state: LegendState }) {
+  if (!state.showLesson && !state.showRequest && !state.showOpen) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-text-secondary">
-      <LegendItem
-        swatchClass="bg-surface-raised"
-        swatchStyle={{ boxShadow: "inset 3px 0 0 var(--color-accent)" }}
-        label="Lesson"
-      />
-      {state.showRequest && (
-        <LegendItem
-          swatchClass=""
-          swatchStyle={{ border: "1.5px dashed var(--color-pending-border)" }}
-          label="Request"
+      {state.showLesson && (
+        <LegendSwatch
+          label="Lesson"
+          style={{
+            background:
+              "color-mix(in srgb, var(--color-accent) 24%, var(--color-surface-raised))",
+            borderLeft: "3px solid var(--color-accent)",
+          }}
         />
       )}
-      {state.showOpenTime && (
-        <LegendItem
-          swatchClass=""
-          swatchStyle={{
-            border:
-              "1.5px dashed color-mix(in srgb, var(--color-accent) 35%, var(--color-border))",
+      {state.showRequest && (
+        <LegendSwatch
+          label="Request"
+          style={{
+            background:
+              "color-mix(in srgb, var(--color-pending-border) 20%, var(--color-surface-raised))",
+            borderLeft: "3px solid var(--color-pending-border)",
           }}
-          label="Open time"
+        />
+      )}
+      {state.showOpen && (
+        <LegendSwatch
+          label="Open"
+          style={{
+            background: "var(--color-surface-raised)",
+            border: "1px solid var(--color-border)",
+          }}
         />
       )}
     </div>
   );
 }
 
-function LegendItem({
-  swatchClass,
-  swatchStyle,
+function LegendSwatch({
   label,
+  style,
 }: {
-  swatchClass: string;
-  swatchStyle?: React.CSSProperties;
   label: string;
+  style: React.CSSProperties;
 }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className={`inline-block h-3.5 w-3.5 rounded ${swatchClass}`}
-        style={swatchStyle}
+        className="inline-block h-3.5 w-3.5 rounded-[3px]"
+        style={style}
       />
       {label}
     </span>
   );
 }
 
-// Decide the vertical range of the grid. Expands if any day's teaching
-// window or scheduled lesson (even one outside teaching hours — a day the
-// coach held a session on his day off, for example) extends past the
-// default 2 PM–8 PM frame.
+// ── Grid range + helpers ────────────────────────────────────────────────────
+
 function resolveGridRange(
   weekDays: CoachWeekScheduleDay[],
   showCanceled: boolean,
@@ -501,46 +657,9 @@ function resolveGridRange(
       end = Math.max(end, endMinutes);
     }
   }
-  // Snap outward to the nearest hour so the hour-label axis stays clean.
   start = Math.floor(start / 60) * 60;
   end = Math.ceil(end / 60) * 60;
   return { gridStart: start, gridEnd: end };
-}
-
-// Which legend swatches to render. We only list what's actually on the
-// week's grid: Lesson is always there (the grid exists for lessons);
-// Request appears when any day has a pending booking; Open time appears
-// when any day has an open block.
-interface LegendState {
-  showRequest: boolean;
-  showOpenTime: boolean;
-}
-
-function computeLegendState(
-  weekDays: CoachWeekScheduleDay[],
-  showCanceled: boolean,
-): LegendState {
-  let showRequest = false;
-  let showOpenTime = false;
-  for (const day of weekDays) {
-    if (!showRequest && day.items.some((item) => item.lesson.status === "pending")) {
-      showRequest = true;
-    }
-    if (!showOpenTime) {
-      const openBlocks = computeOpenBlocks(
-        day.teachingWindows,
-        day.items.map((item) => ({
-          startsAt: item.lesson.startsAt,
-          durationMinutes: item.lesson.durationMinutes,
-          status: item.lesson.status,
-        })),
-      );
-      if (openBlocks.length > 0) showOpenTime = true;
-    }
-    if (showRequest && showOpenTime) break;
-  }
-  void showCanceled;
-  return { showRequest, showOpenTime };
 }
 
 function weekdayShort(dateStr: string): string {
@@ -582,3 +701,5 @@ function formatAgendaTime(iso: string, durationMinutes: number): string {
   const endMinutes = startMinutes + durationMinutes;
   return formatOpenRange(startMinutes, endMinutes);
 }
+
+void formatMinutesAsTime;

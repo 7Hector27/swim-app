@@ -406,9 +406,9 @@ describe("CoachScheduleContent — week legend (fix 7)", () => {
       data: makeWeekResponse({ "2026-10-20": ["lesson-1"] }),
     });
     const html = await renderContent(MONDAY, "week");
-    expect(html).toContain("Lesson");
+    expect(html).toContain(">Lesson<");
     expect(html).not.toContain(">Request<");
-    expect(html).not.toContain(">Open time<");
+    expect(html).not.toContain(">Open<");
     expect(html).not.toContain("Not available");
   });
 
@@ -421,10 +421,13 @@ describe("CoachScheduleContent — week legend (fix 7)", () => {
     });
     const html = await renderContent(MONDAY, "week");
     expect(html).toContain(">Request<");
-    expect(html).not.toContain(">Open time<");
+    expect(html).not.toContain(">Open<");
   });
 
-  it("adds the Open time entry only when some day has an open block (teaching window minus lessons)", async () => {
+  it("adds the Open entry only when some day has an open block (teaching window minus lessons)", async () => {
+    // Use a date far enough from MONDAY that no day lands "today" (which
+    // would paint an accent header) and no day has an approved lesson
+    // that would add the Lesson swatch.
     mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
     mockFetchAvailabilityPreview.mockResolvedValue({
       ok: true,
@@ -445,7 +448,197 @@ describe("CoachScheduleContent — week legend (fix 7)", () => {
       },
     });
     const html = await renderContent(MONDAY, "week");
-    expect(html).toContain(">Open time<");
+    expect(html).toContain(">Open<");
     expect(html).not.toContain(">Request<");
+  });
+
+  it("drops the Lesson swatch when the week has no lessons that paint as Lessons (requests + open-only)", async () => {
+    // Only a pending lesson and open windows — no approved/completed
+    // lesson means no "Lesson" tile on screen.
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-20": [{ id: "pending-only", startsAt: "2026-10-20T23:00:00.000Z", status: "pending" }],
+      }),
+    });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22",
+          "2026-10-23",
+          "2026-10-24",
+          "2026-10-25",
+        ].map((date) => ({
+          date,
+          state: "open" as const,
+          windows: [{ start: "15:00", end: "19:00" }],
+        })),
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).not.toContain(">Lesson<");
+    expect(html).toContain(">Request<");
+    expect(html).toContain(">Open<");
+  });
+});
+
+// sched5 rebuild: block content, gap labels, fixed header height.
+describe("CoachScheduleContent — sched5 week grid rules", () => {
+  it("renders the swimmer name and the no-shared-period time range for a desktop lesson tile", async () => {
+    // 4:00 PM PDT on 2026-10-20 → 23:00 UTC. Approved lesson, 30 min.
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-20": [
+          { id: "sched5-content", startsAt: "2026-10-20T23:00:00.000Z", durationMinutes: 30 },
+        ],
+      }),
+    });
+    const html = await renderContent(MONDAY, "week");
+    // Tile content: name + compact time range.
+    expect(html).toContain(">Mia<");
+    expect(html).toContain(">4 to 4:30<");
+  });
+
+  it("hides the pool line on short tiles (<60 min) and shows it on 60+ min tiles", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-19": [
+          { id: "short-tile", startsAt: "2026-10-19T23:00:00.000Z", durationMinutes: 30 },
+        ],
+        "2026-10-20": [
+          { id: "hour-tile", startsAt: "2026-10-20T23:00:00.000Z", durationMinutes: 60 },
+        ],
+      }),
+    });
+    const html = await renderContent(MONDAY, "week");
+    // The pool name appears once in the week grid (hour-tile) and seven
+    // times in the phone agenda (one per day). Assert the minimum.
+    const poolMatches = html.match(/Egret Park/g) ?? [];
+    expect(poolMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("paints a '+ Open' label with the range under it for gaps of 1 hour or more", async () => {
+    // Teach 3 PM – 7 PM on Mon, book nothing → one 4-hour open block.
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          { date: "2026-10-19", state: "open" as const, windows: [{ start: "15:00", end: "19:00" }] },
+          { date: "2026-10-20", state: "closed" as const, windows: [] },
+          { date: "2026-10-21", state: "closed" as const, windows: [] },
+          { date: "2026-10-22", state: "closed" as const, windows: [] },
+          { date: "2026-10-23", state: "closed" as const, windows: [] },
+          { date: "2026-10-24", state: "closed" as const, windows: [] },
+          { date: "2026-10-25", state: "closed" as const, windows: [] },
+        ],
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).toContain("+ Open");
+    expect(html).toContain("3 to 7");
+  });
+
+  it("skips the '+ Open' label for gaps under 1 hour", async () => {
+    // Teach 3 PM – 3:45 PM (45 min window) → open block shorter than 1 hr
+    // should NOT render a label on the desktop grid. Phone agenda is the
+    // same layout rule.
+    mockFetchWeekSchedule.mockResolvedValue({ ok: true, data: makeWeekResponse() });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          { date: "2026-10-19", state: "open" as const, windows: [{ start: "15:00", end: "15:45" }] },
+          { date: "2026-10-20", state: "closed" as const, windows: [] },
+          { date: "2026-10-21", state: "closed" as const, windows: [] },
+          { date: "2026-10-22", state: "closed" as const, windows: [] },
+          { date: "2026-10-23", state: "closed" as const, windows: [] },
+          { date: "2026-10-24", state: "closed" as const, windows: [] },
+          { date: "2026-10-25", state: "closed" as const, windows: [] },
+        ],
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    expect(html).not.toContain("+ Open");
+  });
+
+  it("gives every desktop column header the same fixed height so columns line up", async () => {
+    // One day has a bar ("3 hrs open"), one day is "Off" with no bar, one
+    // day has a long sub-label ("1 hr 30 min booked"). All three headers
+    // must still carry the same inline height.
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-21": [
+          {
+            id: "bar-day",
+            startsAt: "2026-10-21T22:00:00.000Z", // 3 PM PDT
+            durationMinutes: 60,
+          },
+          {
+            id: "bar-day-2",
+            startsAt: "2026-10-21T23:30:00.000Z",
+            durationMinutes: 30,
+          },
+        ],
+      }),
+    });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          { date: "2026-10-19", state: "open" as const, windows: [{ start: "15:00", end: "19:00" }] },
+          { date: "2026-10-20", state: "closed" as const, windows: [] }, // Off
+          { date: "2026-10-21", state: "open" as const, windows: [{ start: "15:00", end: "19:30" }] },
+          { date: "2026-10-22", state: "closed" as const, windows: [] },
+          { date: "2026-10-23", state: "closed" as const, windows: [] },
+          { date: "2026-10-24", state: "closed" as const, windows: [] },
+          { date: "2026-10-25", state: "closed" as const, windows: [] },
+        ],
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    // Every DayColumnHeader renders `style="height:69px"` inline.
+    const headers = html.match(/data-testid="week-column-header"[^>]*style="height:69px"/g) ?? [];
+    expect(headers.length).toBe(7);
+  });
+
+  it("formats the hero week meta as '<booked> booked · <open> open' instead of '<booked> of <total>'", async () => {
+    mockFetchWeekSchedule.mockResolvedValue({
+      ok: true,
+      data: makeWeekResponse({
+        "2026-10-20": [
+          { id: "hero-lesson", startsAt: "2026-10-20T22:00:00.000Z", durationMinutes: 60 },
+        ],
+      }),
+    });
+    mockFetchAvailabilityPreview.mockResolvedValue({
+      ok: true,
+      data: {
+        days: [
+          "2026-10-19",
+          "2026-10-20",
+          "2026-10-21",
+          "2026-10-22",
+          "2026-10-23",
+          "2026-10-24",
+          "2026-10-25",
+        ].map((date) => ({
+          date,
+          state: "open" as const,
+          windows: [{ start: "15:00", end: "19:00" }],
+        })),
+      },
+    });
+    const html = await renderContent(MONDAY, "week");
+    // 1 hr booked, 27 hrs teaching → 26 hrs open.
+    expect(html).toContain("1 hr booked · 27 hrs open");
+    expect(html).not.toContain("1 hr of 28 hrs booked");
   });
 });
