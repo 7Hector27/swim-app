@@ -513,6 +513,44 @@ describe("Asking for an unapproved pool as the default", () => {
     expect(await defaultPoolIds()).toEqual([currentId]);
   });
 
+  function coachEditPool(poolId: string, body: object) {
+    return request(app)
+      .patch(`/coach/households/${familyA.householdId}/home-pools/${poolId}`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send(body);
+  }
+
+  it.each(["pending", "rejected"] as const)(
+    "keeps the approved default when the coach edits a %s pool",
+    async (approvalStatus) => {
+      const currentId = await seedDefault("approved");
+      const otherId = await seedPool(familyA, "Other pool");
+      await adminDb()
+        .update(lessonLocations)
+        .set({ approvalStatus })
+        .where(eq(lessonLocations.id, otherId));
+
+      const defaultOnly = await coachEditPool(otherId, { isDefault: true });
+      expect(defaultOnly.status).toBe(200);
+      const withName = await coachEditPool(otherId, { isDefault: true, name: "Renamed" });
+      expect(withName.status).toBe(200);
+      expect(withName.body).toMatchObject({ name: "Renamed", isDefaultHomePool: false });
+      expect(await defaultPoolIds()).toEqual([currentId]);
+    },
+  );
+
+  it("lets the coach switch the default to another approved pool", async () => {
+    await seedDefault("approved");
+    const otherId = await seedPool(familyA, "Other pool");
+    await adminDb()
+      .update(lessonLocations)
+      .set({ approvalStatus: "approved" })
+      .where(eq(lessonLocations.id, otherId));
+    const res = await coachEditPool(otherId, { isDefault: true });
+    expect(res.status).toBe(200);
+    expect(await defaultPoolIds()).toEqual([otherId]);
+  });
+
   it("replaces a default that isn't approved either", async () => {
     await seedDefault("pending");
     const res = await addNewPool();

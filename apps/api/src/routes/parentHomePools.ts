@@ -33,7 +33,6 @@ import type {
   LessonLocation,
   ParentHomePoolCreateResponse,
   PatchParentHomePoolBody,
-  PoolApprovalStatus,
 } from "@swim-app/shared";
 import {
   CreateParentHomePoolBodySchema,
@@ -57,37 +56,13 @@ import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
 import { requireHouseholdRole } from "../middleware/requireHouseholdRole";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { canBecomeDefault } from "../lib/homePoolApproval";
 import { getDriveTimeService } from "../services/driveTimes";
 import type { MatrixCell } from "../services/driveTimes/types";
 
 export const parentHomePoolsRouter = Router();
 
 const PoolIdParamsSchema = z.object({ poolId: z.string().uuid() });
-
-type HomePoolTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-// A pool the coach hasn't approved can't be booked, so it never replaces an
-// approved default. The family can switch once it's approved.
-async function canBecomeDefault(
-  tx: HomePoolTx,
-  pool: { id: string; householdId: string; approvalStatus: PoolApprovalStatus },
-): Promise<boolean> {
-  if (pool.approvalStatus === "approved") return true;
-  const approvedDefaults = await tx
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(
-      and(
-        eq(lessonLocations.householdId, pool.householdId),
-        eq(lessonLocations.isDefaultHomePool, true),
-        eq(lessonLocations.isActive, true),
-        eq(lessonLocations.approvalStatus, "approved"),
-        ne(lessonLocations.id, pool.id),
-      ),
-    )
-    .limit(1);
-  return approvedDefaults.length === 0;
-}
 
 function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
   return {

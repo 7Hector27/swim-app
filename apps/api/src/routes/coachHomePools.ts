@@ -51,6 +51,7 @@ import {
 } from "@swim-app/shared";
 import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHomePoolDecidedOutbox";
 import { getEnv } from "../lib/env";
+import { canBecomeDefault } from "../lib/homePoolApproval";
 import { db } from "../db/client";
 import {
   coachNotifications,
@@ -365,7 +366,15 @@ coachHomePoolsRouter.patch(
         .limit(1);
       if (!existing[0]) return null;
 
-      if (body.isDefault === true) {
+      const keepsCurrentDefault =
+        body.isDefault === true &&
+        !(await canBecomeDefault(tx, {
+          id: poolId,
+          householdId,
+          approvalStatus: existing[0].approvalStatus,
+        }));
+      const nextIsDefault = keepsCurrentDefault ? undefined : body.isDefault;
+      if (nextIsDefault === true) {
         await tx
           .update(lessonLocations)
           .set({ isDefaultHomePool: false })
@@ -381,12 +390,13 @@ coachHomePoolsRouter.patch(
       const rows = await tx
         .update(lessonLocations)
         .set({
-          ...(body.name !== undefined && { name: body.name }),
+          // Always set, so ignoring a lone isDefault never leaves an empty update.
+          name: body.name ?? existing[0].name,
           ...(body.address !== undefined && { address: body.address }),
           ...(body.city !== undefined && { city: body.city }),
           ...(body.state !== undefined && { state: body.state }),
           ...(body.zip !== undefined && { zip: body.zip }),
-          ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
+          ...(nextIsDefault !== undefined && { isDefaultHomePool: nextIsDefault }),
         })
         .where(
           and(
@@ -409,8 +419,8 @@ coachHomePoolsRouter.patch(
         (body.zip !== undefined && body.zip !== priorRow.zip);
       if (addressFieldChanged) fieldsChanged.push("address");
       if (
-        body.isDefault !== undefined &&
-        body.isDefault !== priorRow.isDefaultHomePool
+        nextIsDefault !== undefined &&
+        nextIsDefault !== priorRow.isDefaultHomePool
       ) {
         fieldsChanged.push("isDefault");
       }
