@@ -111,42 +111,55 @@ beforeAll(async () => {
     ]);
 
   // Two prior evaluation sessions for Lily and one for Timmy, each
-  // carrying a non-null coaching_priority. The newer-row-wins semantic
-  // follows the swimmer progress page (ORDER BY created_at DESC), not
-  // the session's calendar date; inserting the older-priority row
-  // first keeps the newer-priority row's created_at later in time so
-  // the DISTINCT ON scan returns it.
-  const insertedSessions = await adminDb()
+  // carrying a non-null coaching_priority. fetchLatestFocus orders by
+  // created_at DESC with id DESC as tiebreak, so each row needs a
+  // distinct created_at for the newer-row-wins assertion to be stable.
+  // Rows inserted inside a single INSERT share the transaction's
+  // snapshot time and tie on created_at, leaving the id-DESC tiebreak
+  // to decide — random for UUIDv4. Split into separate INSERTs and set
+  // created_at explicitly, oldest to newest, so the newest priority is
+  // always the one the schedule picks.
+  const lilyOlderCreatedAt = new Date("2026-12-20T16:00:00.000Z");
+  const lilyNewerCreatedAt = new Date("2026-12-26T16:00:00.000Z");
+  const timmyCreatedAt = new Date("2026-12-26T16:05:00.000Z");
+  const [lilyOlder] = await adminDb()
     .insert(evaluationSessions)
-    .values([
-      {
-        swimmerId: swimmerAId,
-        coachId,
-        screenSlug: "fundamentals",
-        sessionDate: "2026-12-20",
-        context: "practice",
-        coachingPriority: "Kick wider",
-      },
-      {
-        swimmerId: swimmerAId,
-        coachId,
-        screenSlug: "freestyle",
-        sessionDate: "2026-12-26",
-        context: "practice",
-        coachingPriority: "Kick from the hips, not the knees",
-      },
-      {
-        swimmerId: swimmerBId,
-        coachId,
-        screenSlug: "freestyle",
-        sessionDate: "2026-12-26",
-        context: "practice",
-        coachingPriority: "Streamline off the wall, hold 3 seconds",
-      },
-    ])
+    .values({
+      swimmerId: swimmerAId,
+      coachId,
+      screenSlug: "fundamentals",
+      sessionDate: "2026-12-20",
+      context: "practice",
+      coachingPriority: "Kick wider",
+      createdAt: lilyOlderCreatedAt,
+    })
     .returning({ id: evaluationSessions.id });
-  for (const session of insertedSessions) {
-    createdSessionIds.push(session.id);
+  const [lilyNewer] = await adminDb()
+    .insert(evaluationSessions)
+    .values({
+      swimmerId: swimmerAId,
+      coachId,
+      screenSlug: "freestyle",
+      sessionDate: "2026-12-27",
+      context: "practice",
+      coachingPriority: "Kick from the hips, not the knees",
+      createdAt: lilyNewerCreatedAt,
+    })
+    .returning({ id: evaluationSessions.id });
+  const [timmy] = await adminDb()
+    .insert(evaluationSessions)
+    .values({
+      swimmerId: swimmerBId,
+      coachId,
+      screenSlug: "freestyle",
+      sessionDate: "2026-12-26",
+      context: "practice",
+      coachingPriority: "Streamline off the wall, hold 3 seconds",
+      createdAt: timmyCreatedAt,
+    })
+    .returning({ id: evaluationSessions.id });
+  for (const session of [lilyOlder, lilyNewer, timmy]) {
+    createdSessionIds.push(session!.id);
   }
 }, 60_000);
 
@@ -183,7 +196,7 @@ describe("GET /coach/schedule — lastFocus", () => {
     const timmy = lessonItem!.lesson!.swimmers.find((swimmer) => swimmer.swimmerId === swimmerBId);
     expect(lily?.lastFocus).toEqual({
       coachingPriority: "Kick from the hips, not the knees",
-      sessionDate: "2026-12-26",
+      sessionDate: "2026-12-27",
     });
     expect(timmy?.lastFocus).toEqual({
       coachingPriority: "Streamline off the wall, hold 3 seconds",
