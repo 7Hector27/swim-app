@@ -80,8 +80,8 @@ export default function PoolCard({
           className="rounded-[12px] bg-surface-soft px-3 py-2.5 text-sm leading-relaxed text-text-secondary"
           data-testid="account-pools-pending-note"
         >
-          This one is farther from Coach Jason&apos;s pools, so he&apos;ll
-          review it first. You&apos;ll get an email when it&apos;s approved.
+          Coach Jason needs to approve this pool before you can book lessons
+          there. You&apos;ll get an email when he decides.
         </p>
       )}
 

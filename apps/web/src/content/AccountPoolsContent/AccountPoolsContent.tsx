@@ -364,8 +364,8 @@ function InfoNote() {
         </svg>
       </span>
       <span>
-        Pools close to one of Coach Jason&apos;s pools go live right away.
-        Farther ones wait for his approval.
+        Coach Jason reviews every new pool. You can book lessons there once he
+        approves it.
       </span>
     </div>
   );

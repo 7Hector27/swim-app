@@ -95,7 +95,7 @@ describe("AccountPoolsContent — pending note", () => {
     );
     const notes = screen.getAllByTestId("account-pools-pending-note");
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toHaveTextContent(/farther from Coach Jason/);
+    expect(notes[0]).toHaveTextContent(/needs to approve this pool/);
     expect(notes[0]).toHaveTextContent(/email/);
   });
 

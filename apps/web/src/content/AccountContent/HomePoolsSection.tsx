@@ -36,8 +36,8 @@ export default function HomePoolsSection({ pools }: HomePoolsSectionProps) {
             Home pools
           </h2>
           <p className="text-text-secondary leading-relaxed mt-1">
-            Have a pool at home? Add it and Coach Jason can teach there. Pools
-            that are a longer drive are reviewed before they go live.
+            Have a pool at home? Add it and Coach Jason can teach there once he
+            approves it.
           </p>
         </div>
       </div>
