@@ -264,6 +264,18 @@ describe("One lesson", () => {
     expect(screen.getByRole("button", { name: "Pick a time first" })).toBeDisabled();
   });
 
+  it.each([
+    ["pending", "Not approved yet"],
+    ["rejected", "Not approved"],
+    ["approved", "Home"],
+  ] as const)("labels a home pool that is %s as %s", async (approvalStatus, tagLabel) => {
+    actions.fetchFamilyHomePoolsAction.mockResolvedValue([{ ...HOME_POOL, approvalStatus }]);
+    renderPage();
+    const poolChip = await screen.findByRole("radio", { name: /Carbajal Home Pool/ });
+    expect(poolChip).toHaveAccessibleName(new RegExp(`${tagLabel}$`));
+    expect(poolChip).toBeEnabled();
+  });
+
   it("names the time on the button, books it, and shows the Done step", async () => {
     renderPage();
     await pickTime(/^Wednesday, Oct 28/, "4:30 PM");

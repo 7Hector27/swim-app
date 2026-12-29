@@ -12,6 +12,7 @@ import {
   type LessonDurationMinutes,
   type LessonLocation,
   type PoolClosure,
+  type PoolApprovalStatus,
   type PoolClosureYearly,
 } from "@swim-app/shared";
 
@@ -50,6 +51,7 @@ export interface SelectedLocation {
   // ADR 040. When true (home pool only) the resolver picks this id over
   // the shared top-priority pool on this family's booking flow.
   isDefaultHomePool: boolean;
+  approvalStatus: PoolApprovalStatus;
   // Priority sorts shared-pool candidates. Home pools stay at a sentinel
   // priority so they don't win the shared-fallback leg of the resolver.
   priority: number;
@@ -206,6 +208,7 @@ export function buildLocationOptions(
         name: pool.name,
         isHomePool: true,
         isDefaultHomePool: pool.isDefaultHomePool,
+        approvalStatus: pool.approvalStatus,
         priority: pool.priority,
       });
     }
@@ -217,11 +220,19 @@ export function buildLocationOptions(
         name: pool.name,
         isHomePool: false,
         isDefaultHomePool: false,
+        approvalStatus: pool.approvalStatus,
         priority: pool.priority,
       });
     }
   }
   return options;
+}
+
+// The coach can book a home pool before approving it, so the chip says so.
+export function homePoolTagLabel(approvalStatus: PoolApprovalStatus): string {
+  if (approvalStatus === "pending") return "Not approved yet";
+  if (approvalStatus === "rejected") return "Not approved";
+  return "Home";
 }
 
 interface ClosureData {
