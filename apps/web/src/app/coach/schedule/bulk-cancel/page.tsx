@@ -41,20 +41,14 @@ export default async function CoachBulkCancelPage({ searchParams }: Props) {
   const namedPools = coachLocationsResult.data.filter((pool) => pool.isActive);
 
   return (
-    <div className="flex flex-col flex-1 bg-background">
-      <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-8 pb-20 tablet:pt-12 tablet:pb-32">
-          <CoachBulkCancelContent
-            accessToken={auth.accessToken}
-            namedPools={namedPools}
-            today={today}
-            initialStartDate={initialStartDate}
-            initialEndDate={initialEndDate}
-            initialLocationId={initialLocationId}
-          />
-        </div>
-      </main>
-    </div>
+    <CoachBulkCancelContent
+      accessToken={auth.accessToken}
+      namedPools={namedPools}
+      today={today}
+      initialStartDate={initialStartDate}
+      initialEndDate={initialEndDate}
+      initialLocationId={initialLocationId}
+    />
   );
 }
 

@@ -771,6 +771,126 @@ describe("POST /coach/lessons/bulk-cancel (integration)", () => {
     expect(blockRows[0]?.endsAt.toISOString()).toBe(laToUtc(nextLaDate, "00:00").toISOString());
   });
 
+  it("time window with blockScope whole_day: cancels only the window, blocks the full day with a day_off", async () => {
+    const window = makeTestWindow();
+    const insideId = await createLesson({
+      householdId: parentA.householdId,
+      ownerUserId: parentA.userId,
+      locationId: primaryLocationId,
+      startsAt: laToUtc(window.startDate, "16:30"),
+      status: "approved",
+      invited: false,
+      swimmerId: swimmerAId,
+    });
+    const outsideId = await createLesson({
+      householdId: parentB.householdId,
+      ownerUserId: parentB.userId,
+      locationId: primaryLocationId,
+      startsAt: laToUtc(window.startDate, "18:30"),
+      status: "approved",
+      invited: false,
+      swimmerId: swimmerBId,
+    });
+
+    const res = await request(app)
+      .post("/coach/lessons/bulk-cancel")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({
+        startDate: window.startDate,
+        endDate: window.startDate,
+        startTime: "16:00",
+        endTime: "18:00",
+        blockRange: true,
+        blockScope: "whole_day",
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.canceledLessonCount).toBe(1);
+
+    const lessonRows = await adminDb()
+      .select({ id: lessons.id, status: lessons.status })
+      .from(lessons)
+      .where(inArray(lessons.id, [insideId, outsideId]));
+    const statusById = new Map(lessonRows.map((lesson) => [lesson.id, lesson.status]));
+    expect(statusById.get(insideId)).toBe("canceled");
+    expect(statusById.get(outsideId)).toBe("approved");
+
+    const overrideRows = await adminDb()
+      .select()
+      .from(availabilityOverrides)
+      .where(eq(availabilityOverrides.note, "Bulk cancel"));
+    expect(overrideRows).toHaveLength(1);
+    expect(overrideRows[0]).toMatchObject({
+      kind: "day_off",
+      startDate: window.startDate,
+      endDate: window.startDate,
+    });
+    const blockRows = await adminDb()
+      .select({ id: blockedTimes.id })
+      .from(blockedTimes)
+      .where(eq(blockedTimes.note, "Bulk cancel"));
+    expect(blockRows).toHaveLength(0);
+  });
+
+  it("time window with blockScope whole_day and a pool: blocks midnight to midnight at that pool", async () => {
+    const window = makeTestWindow();
+    const res = await request(app)
+      .post("/coach/lessons/bulk-cancel")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({
+        startDate: window.startDate,
+        endDate: window.startDate,
+        locationId: primaryLocationId,
+        startTime: "16:00",
+        endTime: "18:00",
+        blockRange: true,
+        blockScope: "whole_day",
+      });
+    expect(res.status).toBe(200);
+
+    const blockRows = await adminDb()
+      .select()
+      .from(blockedTimes)
+      .where(eq(blockedTimes.note, "Bulk cancel"));
+    expect(blockRows).toHaveLength(1);
+    expect(blockRows[0]?.locationId).toBe(primaryLocationId);
+    expect(blockRows[0]?.startsAt.toISOString()).toBe(
+      laToUtc(window.startDate, "00:00").toISOString(),
+    );
+    // endDate is the day after startDate.
+    expect(blockRows[0]?.endsAt.toISOString()).toBe(
+      laToUtc(window.endDate, "00:00").toISOString(),
+    );
+  });
+
+  it("time window with blockScope window: blocks just the window", async () => {
+    const window = makeTestWindow();
+    const res = await request(app)
+      .post("/coach/lessons/bulk-cancel")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({
+        startDate: window.startDate,
+        endDate: window.startDate,
+        startTime: "16:00",
+        endTime: "18:00",
+        blockRange: true,
+        blockScope: "window",
+      });
+    expect(res.status).toBe(200);
+
+    const blockRows = await adminDb()
+      .select()
+      .from(blockedTimes)
+      .where(eq(blockedTimes.note, "Bulk cancel"));
+    expect(blockRows).toHaveLength(1);
+    expect(blockRows[0]?.locationId).toBeNull();
+    expect(blockRows[0]?.startsAt.toISOString()).toBe(
+      laToUtc(window.startDate, "16:00").toISOString(),
+    );
+    expect(blockRows[0]?.endsAt.toISOString()).toBe(
+      laToUtc(window.startDate, "18:00").toISOString(),
+    );
+  });
+
   it("preview endpoint returns the same shape with no state change", async () => {
     const window = makeTestWindow();
     const t = new Date(window.day.getTime() + 60 * 60 * 1000);

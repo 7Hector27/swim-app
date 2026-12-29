@@ -1872,6 +1872,9 @@ export const BulkCancelPreviewLessonSchema = z.object({
   locationId: z.string().uuid(),
   locationName: z.string(),
   swimmerFirstNames: z.array(z.string()),
+  // Outstanding lesson_charge for this lesson, the amount that goes back to
+  // the family's balance. 0 for free or already-refunded lessons.
+  refundCents: z.number().int().nonnegative(),
 });
 export type BulkCancelPreviewLesson = z.infer<typeof BulkCancelPreviewLessonSchema>;
 
@@ -1915,6 +1918,10 @@ export const BulkCancelConfirmBodySchema = BulkCancelRangeSchema.and(
     // per-day blocked_times row per LA date (pool filtered) so the cleared
     // slots can't be rebooked in the same range.
     blockRange: z.boolean(),
+    // Only matters when startTime/endTime are set. "whole_day" cancels lessons
+    // in the window but blocks the full day; omitted or "window" blocks just
+    // the window.
+    blockScope: z.enum(["window", "whole_day"]).optional(),
   }),
 );
 export type BulkCancelConfirmBody = z.infer<typeof BulkCancelConfirmBodySchema>;

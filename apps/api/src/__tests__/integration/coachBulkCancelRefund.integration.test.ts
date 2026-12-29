@@ -37,7 +37,7 @@ import {
   profiles,
   swimmers,
 } from "../../db/schema";
-import { priceForLesson } from "@swim-app/shared";
+import { BulkCancelPreviewResponseSchema, priceForLesson } from "@swim-app/shared";
 import { getHouseholdBalance } from "../../services/balance";
 import { laToUtc } from "../../lib/slots";
 import { applyLedgerEntry, withBalanceLock } from "../../services/balance";
@@ -302,6 +302,30 @@ describe("POST /coach/lessons/bulk-cancel — refund (ADR 036 Phase 4)", () => {
       householdId: familyB.householdId,
       actorId: coach.userId,
       lessonId: lessonB2Free,
+    });
+
+    // Preview reports the refund per lesson, and the family totals add up.
+    const previewRes = await request(app)
+      .post("/coach/lessons/bulk-cancel/preview")
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ startDate: sweepLaDate, endDate: sweepLaDate });
+    expect(previewRes.status).toBe(200);
+    const preview = BulkCancelPreviewResponseSchema.parse(previewRes.body);
+    const refundByLesson = Object.fromEntries(
+      preview.lessons.map((lesson) => [lesson.lessonId, lesson.refundCents]),
+    );
+    expect(refundByLesson).toEqual({
+      [lessonA1Approved]: price,
+      [lessonA2Pending]: price,
+      [lessonB1Approved]: price,
+      [lessonB2Free]: 0,
+    });
+    const totalByHousehold = Object.fromEntries(
+      preview.perHouseholdRefunds.map((refund) => [refund.householdId, refund.totalRefundCents]),
+    );
+    expect(totalByHousehold).toEqual({
+      [familyA.householdId]: 2 * price,
+      [familyB.householdId]: price,
     });
 
     const balanceABeforeCancel = await getHouseholdBalance(familyA.householdId);

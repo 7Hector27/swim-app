@@ -126,6 +126,8 @@ coachBulkCancelRouter.post(
       lessonOverlapsWindow(row.startsAt, row.durationMinutes, windowFilter),
     ).map(requireLiveLessonFields);
 
+    const refundCentsByLesson = await loadOutstandingRefundCents(inScope.map((row) => row.id));
+
     const items: BulkCancelPreviewLesson[] = inScope.map((row) => ({
       lessonId: row.id,
       householdId: row.householdId,
@@ -137,71 +139,25 @@ coachBulkCancelRouter.post(
       locationId: row.locationId,
       locationName: row.locationName,
       swimmerFirstNames: swimmerNamesByLesson.get(row.id) ?? [],
+      refundCents: refundCentsByLesson.get(row.id) ?? 0,
     }));
 
     const approvedCount = items.filter((item) => item.status === "approved").length;
     const pendingCount = items.length - approvedCount;
     const householdCount = new Set(items.map((item) => item.householdId)).size;
 
-    // Per-family refund totals from the ledger (ADR 036 Phase 8 Part B).
-    // For each in-scope lesson, sum the household's outstanding
-    // lesson_charge rows — the charges that have no matching
-    // refund_to_balance. Free-lesson rows contribute 0. The ledger
-    // stores charges as negative cents, so negate the sum to get the
-    // positive dollar amount that would land back on each family's
-    // balance.
-    const perHouseholdRefunds: BulkCancelPerHouseholdRefund[] = [];
-    const inScopeLessonIds = items.map((item) => item.lessonId);
-    if (inScopeLessonIds.length > 0) {
-      // Postgres array binding via postgres-js rejects a bare JS array
-      // in `ANY($1::uuid[])`; expand as `IN (uuid, uuid, ...)` with
-      // `sql.join` (same pattern as cashRefundDrain.ts).
-      const refundRows = await db.execute<{
-        household_id: string;
-        household_name: string;
-        total_refund_cents: number;
-      }>(sql`
-        SELECT
-          h.id AS household_id,
-          h.name AS household_name,
-          COALESCE(SUM(-charge.amount_cents), 0)::int AS total_refund_cents
-        FROM households AS h
-        INNER JOIN household_balance_ledger AS charge
-          ON charge.household_id = h.id
-          AND charge.entry_type = 'lesson_charge'
-          AND charge.lesson_id IN (${sql.join(
-            inScopeLessonIds.map((lessonId) => sql`${lessonId}::uuid`),
-            sql`, `,
-          )})
-        LEFT JOIN household_balance_ledger AS refund
-          ON refund.refund_of_ledger_id = charge.id
-          AND refund.entry_type = 'refund_to_balance'
-        WHERE refund.id IS NULL
-        GROUP BY h.id, h.name
-      `);
-
-      const totalsByHousehold = new Map<string, { name: string; total: number }>();
-      for (const row of refundRows) {
-        totalsByHousehold.set(row.household_id, {
-          name: row.household_name,
-          total: Number(row.total_refund_cents ?? 0),
-        });
-      }
-      // Include every in-scope household so the UI can render a "no
-      // refund" line for free-lesson-only families. Households with no
-      // outstanding charge in the range fall through with 0.
-      const seenHouseholds = new Set<string>();
-      for (const item of items) {
-        if (seenHouseholds.has(item.householdId)) continue;
-        seenHouseholds.add(item.householdId);
-        const totals = totalsByHousehold.get(item.householdId);
-        perHouseholdRefunds.push({
-          householdId: item.householdId,
-          householdName: item.householdName,
-          totalRefundCents: totals?.total ?? 0,
-        });
-      }
+    // Per-family refund totals (ADR 036 Phase 8 Part B). Every in-scope
+    // household is included, so free-lesson-only families show up with 0.
+    const refundsByHousehold = new Map<string, BulkCancelPerHouseholdRefund>();
+    for (const item of items) {
+      const existing = refundsByHousehold.get(item.householdId);
+      refundsByHousehold.set(item.householdId, {
+        householdId: item.householdId,
+        householdName: item.householdName,
+        totalRefundCents: (existing?.totalRefundCents ?? 0) + item.refundCents,
+      });
     }
+    const perHouseholdRefunds = Array.from(refundsByHousehold.values());
 
     const payload: BulkCancelPreviewResponse = {
       startDate: body.startDate,
@@ -429,13 +385,15 @@ coachBulkCancelRouter.post(
       // Block the cleared range so the slot engine refuses rebooking.
       let blockApplied = false;
       if (body.blockRange) {
-        if (windowFilter !== null) {
+        // "whole_day" cancels only the window's lessons but blocks the full day.
+        const blockWindow = body.blockScope === "whole_day" ? null : windowFilter;
+        if (blockWindow !== null) {
           // Time window: one blocked_times row per LA day covering only the
           // window. Pool-scoped when a pool was picked, pool-agnostic (null
           // locationId) otherwise so every pool is blocked for that window.
           const rowsToInsert = laDates.map((laDate) => ({
-            startsAt: laToUtc(laDate, windowFilter.startTime),
-            endsAt: laToUtc(laDate, windowFilter.endTime),
+            startsAt: laToUtc(laDate, blockWindow.startTime),
+            endsAt: laToUtc(laDate, blockWindow.endTime),
             ...(body.locationId !== undefined && { locationId: body.locationId }),
             note: "Bulk cancel",
           }));
@@ -695,6 +653,37 @@ coachBulkCancelRouter.post(
 );
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+// Cents that would go back to the family per lesson: outstanding
+// lesson_charge rows with no matching refund_to_balance. The ledger stores
+// charges as negative cents, so the sum is negated. Lessons with nothing to
+// refund (free, already refunded) are absent from the map.
+async function loadOutstandingRefundCents(lessonIds: string[]): Promise<Map<string, number>> {
+  if (lessonIds.length === 0) return new Map();
+  // Postgres array binding via postgres-js rejects a bare JS array in
+  // `ANY($1::uuid[])`; expand as `IN (uuid, uuid, ...)` with `sql.join`
+  // (same pattern as cashRefundDrain.ts).
+  const rows = await db.execute<{ lesson_id: string; refund_cents: number }>(sql`
+    SELECT
+      charge.lesson_id AS lesson_id,
+      COALESCE(SUM(-charge.amount_cents), 0)::int AS refund_cents
+    FROM lessons AS lesson
+    INNER JOIN household_balance_ledger AS charge
+      ON charge.lesson_id = lesson.id
+      AND charge.household_id = lesson.household_id
+      AND charge.entry_type = 'lesson_charge'
+    LEFT JOIN household_balance_ledger AS refund
+      ON refund.refund_of_ledger_id = charge.id
+      AND refund.entry_type = 'refund_to_balance'
+    WHERE refund.id IS NULL
+      AND lesson.id IN (${sql.join(
+        lessonIds.map((lessonId) => sql`${lessonId}::uuid`),
+        sql`, `,
+      )})
+    GROUP BY charge.lesson_id
+  `);
+  return new Map(rows.map((row) => [row.lesson_id, Number(row.refund_cents)]));
+}
 
 function laRangeToUtcBounds(startDate: string, endDate: string): {
   startUtc: Date;
