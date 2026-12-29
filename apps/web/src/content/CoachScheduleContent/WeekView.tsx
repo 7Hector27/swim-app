@@ -5,10 +5,10 @@ import {
   bookedMinutes,
   computeOpenBlocks,
   formatDuration,
-  formatMinutesAsTime,
   formatOpenRange,
   hhmmToMinutes,
   laIsoForMinute,
+  laMinutesOfIso,
   teachingMinutes,
   type OpenBlock,
 } from "./helpers";
@@ -386,7 +386,7 @@ function WeekLessonTile({
   item: CoachScheduleLessonItem;
   gridStart: number;
 }) {
-  const startMinutes = isoToLaMinutes(item.lesson.startsAt);
+  const startMinutes = laMinutesOfIso(item.lesson.startsAt);
   const topPx = (startMinutes - gridStart) * PX_PER_MINUTE;
   const heightPx = item.lesson.durationMinutes * PX_PER_MINUTE;
   return (
@@ -435,7 +435,7 @@ function DayAgenda({
     | { type: "open"; block: OpenBlock; sortKey: number };
   const rows: Row[] = [];
   for (const item of lessons) {
-    rows.push({ type: "lesson", item, sortKey: isoToLaMinutes(item.lesson.startsAt) });
+    rows.push({ type: "lesson", item, sortKey: laMinutesOfIso(item.lesson.startsAt) });
   }
   for (const block of openBlocks) {
     rows.push({ type: "open", block, sortKey: block.startMinutes });
@@ -651,7 +651,7 @@ function resolveGridRange(
       ) {
         continue;
       }
-      const startMinutes = isoToLaMinutes(item.lesson.startsAt);
+      const startMinutes = laMinutesOfIso(item.lesson.startsAt);
       const endMinutes = startMinutes + item.lesson.durationMinutes;
       start = Math.min(start, startMinutes);
       end = Math.max(end, endMinutes);
@@ -684,22 +684,8 @@ function longDayHeader(dateStr: string): string {
     .toUpperCase();
 }
 
-function isoToLaMinutes(iso: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(new Date(iso));
-  const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  return (h === 24 ? 0 : h) * 60 + m;
-}
-
 function formatAgendaTime(iso: string, durationMinutes: number): string {
-  const startMinutes = isoToLaMinutes(iso);
+  const startMinutes = laMinutesOfIso(iso);
   const endMinutes = startMinutes + durationMinutes;
   return formatOpenRange(startMinutes, endMinutes);
 }
-
-void formatMinutesAsTime;

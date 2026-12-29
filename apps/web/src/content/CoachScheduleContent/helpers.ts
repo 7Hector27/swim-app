@@ -150,12 +150,6 @@ export function teachingMinutes(windows: TeachingWindow[]): number {
   );
 }
 
-// "1.5 of 4.5 hrs" style — decimal when the minutes don't divide evenly.
-export function formatHours(minutes: number): string {
-  const hours = minutes / 60;
-  return Number.isInteger(hours) ? `${hours}` : hours.toFixed(1);
-}
-
 // Extract just the lesson items from a schedule response.
 export function pickLessonItems(items: CoachScheduleItem[]): CoachScheduleLessonItem[] {
   return items.filter(

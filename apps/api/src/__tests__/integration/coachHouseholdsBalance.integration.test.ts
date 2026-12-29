@@ -156,6 +156,35 @@ describe("GET /coach/households/balances", () => {
       .set("Authorization", `Bearer ${familyA.accessToken}`);
     expect(res.status).toBe(403);
   });
+
+  it("never exposes ownerEmail or ownerPhone on list rows", async () => {
+    // Owner contact fields are detail-only (surfaced by the summary
+    // endpoint). If someone ever widens the list shape to include them
+    // every family on the roster would leak contact info in one call.
+    await adminDb()
+      .update(profiles)
+      .set({ fullName: "List Privacy Owner", phone: "(949) 555-0199" })
+      .where(eq(profiles.id, familyA.userId));
+    try {
+      const res = await request(app)
+        .get(
+          `/coach/households/balances?search=${encodeURIComponent(UNIQUE_SUITE_TOKEN)}`,
+        )
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(res.status).toBe(200);
+      const items = res.body.items as Array<Record<string, unknown>>;
+      expect(items.length).toBeGreaterThan(0);
+      for (const row of items) {
+        expect(row).not.toHaveProperty("ownerEmail");
+        expect(row).not.toHaveProperty("ownerPhone");
+      }
+    } finally {
+      await adminDb()
+        .update(profiles)
+        .set({ fullName: null, phone: null })
+        .where(eq(profiles.id, familyA.userId));
+    }
+  });
 });
 
 describe("GET /coach/households/:id/balance", () => {

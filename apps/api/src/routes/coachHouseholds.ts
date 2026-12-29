@@ -328,22 +328,19 @@ coachHouseholdsRouter.get(
                 ),
               // Newest ledger entry per household → entry type, so the
               // list can label last activity ("Lesson booked", "Funds
-              // added", …) without a per-row subquery. The query pulls
-              // every ledger row for the page's households, ordered
-              // newest-first; the first row per household wins and the
-              // rest are dropped in JS below. Over a 20-row page this
-              // still visits a small index range, and avoids a raw
-              // DISTINCT ON template.
+              // added", …) without a per-row subquery. Scoped to the
+              // page's household ids and collapsed to one row per
+              // household at the DB with DISTINCT ON, so cost stays
+              // bounded regardless of ledger depth.
               tx
-                .select({
+                .selectDistinctOn([householdBalanceLedger.householdId], {
                   householdId: householdBalanceLedger.householdId,
                   entryType: householdBalanceLedger.entryType,
-                  createdAt: householdBalanceLedger.createdAt,
-                  id: householdBalanceLedger.id,
                 })
                 .from(householdBalanceLedger)
                 .where(inArray(householdBalanceLedger.householdId, pageIds))
                 .orderBy(
+                  householdBalanceLedger.householdId,
                   desc(householdBalanceLedger.createdAt),
                   desc(householdBalanceLedger.id),
                 ),
