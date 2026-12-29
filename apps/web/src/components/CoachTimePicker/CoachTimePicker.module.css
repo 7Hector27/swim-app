@@ -1,0 +1,8 @@
+/* Days off: soft diagonal stripes, same recipe as the schedule week view. */
+.stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-card-inset-bg) 0 6px,
+    color-mix(in srgb, var(--color-text-secondary) 14%, var(--color-card-inset-bg)) 6px 7px
+  );
+}

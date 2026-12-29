@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchCoachWeekSchedule, fetchRangeAvailability } from "@/lib/api/lessons";
 import {
   WeekAvailabilityResponseSchema,
-  type BalanceResponse,
   type CoachBatchPreviewBody,
   type CoachBatchSubmitBody,
   type CoachCreateLessonBody,
@@ -22,19 +21,12 @@ import {
   type CoachCreateLessonResult,
 } from "@/lib/api/coachBooking";
 import {
-  fetchCoachFamilyBalance,
   fetchCoachFamilyHomePools,
+  fetchCoachFamilySummary,
 } from "@/lib/api/coachHouseholds";
 import { loadError, type LoadResult } from "@/lib/loadResult";
-
-// Flat shape used by the custom-time overlap check. Captures the minimum
-// needed (UTC start + duration + display location name) so the client
-// doesn't need to understand the full week-schedule response.
-export interface CoachWeekLesson {
-  startsAtUtc: string;
-  durationMinutes: number;
-  locationName: string;
-}
+import type { CoachWeekLesson } from "@/components/CoachTimePicker/helpers";
+import { withoutArchivedSwimmers, type FamilyDetails } from "./helpers";
 
 async function getAccessToken(): Promise<string | null> {
   const supabase = await createClient();
@@ -51,15 +43,8 @@ export async function searchHouseholdsAction(
 ): Promise<LoadResult<CoachHouseholdSearchResponse>> {
   const token = await getAccessToken();
   if (!token) return loadError("server");
-  return fetchCoachHouseholds(token, { q });
-}
-
-export async function fetchHouseholdByIdAction(
-  householdId: string,
-): Promise<LoadResult<CoachHouseholdSearchResponse>> {
-  const token = await getAccessToken();
-  if (!token) return loadError("server");
-  return fetchCoachHouseholds(token, { householdId });
+  const result = await fetchCoachHouseholds(token, { q });
+  return result.ok ? { ...result, data: result.data.map(withoutArchivedSwimmers) } : result;
 }
 
 export async function fetchCoachRangeAction(params: {
@@ -82,7 +67,7 @@ export async function fetchCoachRangeAction(params: {
 
 // Returns every pending or approved lesson in the given LA Monday-anchored
 // week, flattened to {startsAtUtc, durationMinutes, locationName}. Used by
-// Step2TimePicker to run a client-side overlap check across ALL pools (the
+// the custom time panel to run a client-side overlap check across ALL pools (the
 // server's hard-reject rule — ADR 029). Empty array on error so the UI can
 // still render; the server has the authoritative check.
 export async function fetchCoachWeekLessonsAction(
@@ -115,19 +100,27 @@ export async function submitCoachBookingAction(
   return createCoachLesson(token, body);
 }
 
-// Fetch the selected family's current balance for the up-front Charge /
-// Free toggle. Returns null on any failure so the UI falls back to
-// "balance unknown" instead of guessing — the server's 422 fallback still
-// catches an over-draft on submit.
-export async function fetchFamilyBalanceAction(
-  householdId: string,
-): Promise<BalanceResponse | null> {
+const FAMILY_DETAILS_MAX = 20;
+
+// Owner name and balance for the family cards. GET /coach/households
+// carries neither, so this reads each family's existing summary. The summary
+// also holds the owner's email and phone; only the two fields the cards show
+// leave the server. A family whose summary fails is left out, and the card
+// renders without those two lines.
+export async function fetchFamilyDetailsAction(
+  householdIds: string[],
+): Promise<Record<string, FamilyDetails>> {
   const token = await getAccessToken();
-  if (!token) return null;
-  const result = await fetchCoachFamilyBalance(token, householdId);
-  if ("kind" in result) return null;
-  if (!result.ok) return null;
-  return result.data;
+  if (!token) return {};
+  const entries = await Promise.all(
+    householdIds.slice(0, FAMILY_DETAILS_MAX).map(async (householdId) => {
+      const result = await fetchCoachFamilySummary(token, householdId);
+      if ("kind" in result || !result.ok) return null;
+      const { ownerFullName, balanceCents } = result.data;
+      return [householdId, { ownerFullName, balanceCents }] as const;
+    }),
+  );
+  return Object.fromEntries(entries.filter((entry) => entry !== null));
 }
 
 // ADR 040 — fetch the selected family's home pools (active + hidden) so

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { laDateTimeToUtcIso } from "../content/CoachBookLessonContent/helpers";
+import { laDateTimeToUtcIso } from "../components/CoachTimePicker/helpers";
 
 // laDateTimeToUtcIso converts (YYYY-MM-DD, HH:MM) in America/Los_Angeles to
 // a UTC ISO string. Previously the function hand-rolled an offset probe
