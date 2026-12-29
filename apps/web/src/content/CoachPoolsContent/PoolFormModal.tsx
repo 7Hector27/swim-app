@@ -161,7 +161,7 @@ export default function PoolFormModal({
             type="button"
             onClick={onCancel}
             aria-label="Close"
-            className="flex-none inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150"
+            className="flex-none inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
           >
             <svg
               aria-hidden="true"
@@ -299,14 +299,14 @@ export default function PoolFormModal({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary"
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.97]"
           >
             {isPending ? "Saving…" : isEdit ? "Save pool" : "Add pool"}
           </button>

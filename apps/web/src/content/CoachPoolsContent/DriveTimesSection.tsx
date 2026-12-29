@@ -365,7 +365,7 @@ export default function DriveTimesSection({
           type="button"
           onClick={handleRecalculate}
           disabled={recalcPending || activePools.length < 2}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 disabled:opacity-40 disabled:cursor-default"
+          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <svg
             aria-hidden="true"
@@ -411,7 +411,7 @@ export default function DriveTimesSection({
                   type="button"
                   onClick={handleRecalculate}
                   disabled={recalcPending}
-                  className="inline-flex items-center justify-center min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-semibold transition-opacity duration-150 hover:opacity-80 disabled:opacity-40 disabled:cursor-default"
+                  className="inline-flex items-center justify-center min-h-[36px] px-3 rounded-full border border-danger text-danger text-xs font-semibold transition-opacity duration-150 hover:opacity-80 enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {pool.name}: Retry
                 </button>
@@ -445,7 +445,7 @@ export default function DriveTimesSection({
                   onClick={() => toggleGroup(group.fromId)}
                   aria-expanded={isExpanded}
                   aria-controls={`drive-group-${group.fromId}`}
-                  className="w-full py-3 flex items-center justify-between gap-3 text-left"
+                  className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <span className="text-sm font-extrabold text-heading">
                     From {group.fromName}
@@ -511,7 +511,7 @@ export default function DriveTimesSection({
                             <button
                               type="button"
                               onClick={() => resetToGoogle(row)}
-                              className="text-xs font-bold text-text-secondary hover:text-text transition-colors duration-150"
+                              className="text-xs font-bold text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
                             >
                               Reset to Google
                             </button>
@@ -519,7 +519,7 @@ export default function DriveTimesSection({
                             <button
                               type="button"
                               onClick={() => openOverride(row)}
-                              className="text-xs font-bold text-accent hover:opacity-80 transition-opacity duration-150"
+                              className="text-xs font-bold text-accent hover:opacity-80 transition-opacity duration-150 cursor-pointer"
                             >
                               Change
                             </button>
@@ -665,7 +665,7 @@ function OverrideDialog({
               type="button"
               onClick={onClear}
               disabled={state.submitting}
-              className="min-h-[44px] px-4 rounded-full border border-danger text-danger font-semibold disabled:opacity-60"
+              className="min-h-[44px] px-4 rounded-full border border-danger text-danger font-semibold enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Clear override
             </button>
@@ -674,7 +674,7 @@ function OverrideDialog({
             type="button"
             onClick={onClose}
             disabled={state.submitting}
-            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold disabled:opacity-60"
+            className="min-h-[44px] px-4 rounded-full border border-border text-text font-semibold enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
@@ -682,7 +682,7 @@ function OverrideDialog({
             type="button"
             onClick={onSubmit}
             disabled={state.submitting}
-            className="min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold disabled:opacity-60"
+            className="min-h-[44px] px-4 rounded-full bg-accent text-on-accent font-bold enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {state.submitting ? "Saving…" : "Save"}
           </button>

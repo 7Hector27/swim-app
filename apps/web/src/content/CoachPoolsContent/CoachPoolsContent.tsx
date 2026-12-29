@@ -229,7 +229,7 @@ function MorePoolMenu({
             setOpen(false);
             onYearly();
           }}
-          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150"
+          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150 cursor-pointer"
         >
           Add yearly closure
         </button>
@@ -240,7 +240,7 @@ function MorePoolMenu({
             setOpen(false);
             onHide();
           }}
-          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150"
+          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150 cursor-pointer"
         >
           Hide pool
         </button>
@@ -289,7 +289,7 @@ function ClosureRow({
         type="button"
         onClick={onEdit}
         aria-label={`Edit ${title} closure`}
-        className="flex-none w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 inline-flex items-center justify-center"
+        className="flex-none w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 inline-flex items-center justify-center cursor-pointer"
       >
         <svg
           aria-hidden="true"
@@ -1111,7 +1111,7 @@ export default function CoachPoolsContent({
                       <button
                         type="button"
                         onClick={() => openAddClosure(pool.id)}
-                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150"
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
                       >
                         <svg
                           aria-hidden="true"
@@ -1131,7 +1131,7 @@ export default function CoachPoolsContent({
                       <button
                         type="button"
                         onClick={() => openEditPool(pool)}
-                        className="inline-flex items-center h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150"
+                        className="inline-flex items-center h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
                       >
                         Edit
                       </button>
@@ -1145,7 +1145,7 @@ export default function CoachPoolsContent({
                           aria-label={`Move ${pool.name} up`}
                           disabled={index === 0 || reorderPending}
                           onClick={() => movePool(pool.id, -1)}
-                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary disabled:opacity-40 hover:text-text transition-colors duration-150"
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:text-text transition-colors duration-150"
                         >
                           ↑
                         </button>
@@ -1156,7 +1156,7 @@ export default function CoachPoolsContent({
                             index === activePools.length - 1 || reorderPending
                           }
                           onClick={() => movePool(pool.id, 1)}
-                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary disabled:opacity-40 hover:text-text transition-colors duration-150"
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:text-text transition-colors duration-150"
                         >
                           ↓
                         </button>
@@ -1191,7 +1191,7 @@ export default function CoachPoolsContent({
                                 onClick={() =>
                                   handleMoveLesson(pool, lesson.lessonId)
                                 }
-                                className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary transition-colors duration-150"
+                                className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
                               >
                                 Move to next open pool
                               </button>
@@ -1217,7 +1217,7 @@ export default function CoachPoolsContent({
                 onClick={() => setHiddenExpanded((value) => !value)}
                 aria-expanded={hiddenExpanded}
                 aria-controls="hidden-pools-list"
-                className="font-bold text-accent hover:opacity-80 transition-opacity duration-150"
+                className="font-bold text-accent hover:opacity-80 transition-opacity duration-150 cursor-pointer"
               >
                 {hiddenExpanded ? "Hide" : "Show"}
               </button>
@@ -1242,14 +1242,14 @@ export default function CoachPoolsContent({
                       <button
                         type="button"
                         onClick={() => handleToggleHidden(pool)}
-                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary"
+                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary cursor-pointer"
                       >
                         Unhide
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditPool(pool)}
-                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-bold hover:border-text-secondary hover:text-text"
+                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-bold hover:border-text-secondary hover:text-text cursor-pointer"
                       >
                         Edit
                       </button>
@@ -1285,7 +1285,7 @@ export default function CoachPoolsContent({
               type="button"
               onClick={() => openAddClosure(activePools[0]?.id ?? locations[0]?.id ?? "")}
               disabled={locations.length === 0}
-              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 disabled:opacity-40 transition-opacity duration-150"
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-opacity duration-150"
             >
               <svg
                 aria-hidden="true"

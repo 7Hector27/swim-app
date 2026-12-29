@@ -559,7 +559,7 @@ export default function HoursTab({
             <button
               type="button"
               onClick={openAddSeason}
-              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 transition-opacity duration-150"
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 transition-opacity duration-150 cursor-pointer"
               aria-label={`Add season for ${nextYearLabel}`}
             >
               <svg
@@ -614,7 +614,7 @@ export default function HoursTab({
                 type="button"
                 onClick={() => setShowPastSeasons((value) => !value)}
                 aria-expanded={showPastSeasons}
-                className="text-sm font-bold text-text-secondary hover:text-text transition-colors duration-150"
+                className="text-sm font-bold text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
               >
                 {showPastSeasons ? "Hide past seasons" : "Past seasons ›"}
               </button>

@@ -248,7 +248,7 @@ export default function SeasonFormModal({
             type="button"
             onClick={onCancel}
             aria-label="Close"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
           >
             <svg
               aria-hidden="true"
@@ -320,7 +320,7 @@ export default function SeasonFormModal({
                 onClick={() => toggleDay(option.value)}
                 aria-pressed={active}
                 aria-label={option.long}
-                className={`flex-1 inline-flex items-center justify-center h-11 rounded-xl text-sm font-extrabold transition-colors duration-150 ${
+                className={`flex-1 inline-flex items-center justify-center h-11 rounded-xl text-sm font-extrabold transition-colors duration-150 cursor-pointer ${
                   active
                     ? "bg-section text-text-on-section"
                     : "border border-border text-text-secondary hover:text-text"
@@ -393,14 +393,14 @@ export default function SeasonFormModal({
           <button
             type="submit"
             disabled={isPending}
-            className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.97]"
           >
             {isPending ? "Saving…" : "Save season"}
           </button>
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary"
+            className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary cursor-pointer"
           >
             Cancel
           </button>
@@ -409,7 +409,7 @@ export default function SeasonFormModal({
               type="button"
               onClick={() => onDelete(season)}
               disabled={isPending}
-              className="text-center py-2 text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 disabled:opacity-50"
+              className="text-center py-2 text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Delete season
             </button>
@@ -423,7 +423,7 @@ export default function SeasonFormModal({
               type="button"
               onClick={() => onDelete(season)}
               disabled={isPending}
-              className="text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 disabled:opacity-50"
+              className="text-sm font-extrabold text-danger hover:opacity-80 transition-opacity duration-150 enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Delete season
             </button>
@@ -434,14 +434,14 @@ export default function SeasonFormModal({
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary"
+              className="inline-flex items-center justify-center h-12 px-6 rounded-button border-[1.5px] border-border text-heading font-extrabold text-sm transition-colors duration-150 hover:border-text-secondary cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]"
+              className="inline-flex items-center justify-center h-12 px-6 rounded-button bg-accent text-on-accent font-extrabold text-sm transition-opacity duration-150 enabled:cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.97]"
             >
               {isPending ? "Saving…" : "Save season"}
             </button>

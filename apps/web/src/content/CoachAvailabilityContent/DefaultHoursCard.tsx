@@ -55,7 +55,7 @@ export default function DefaultHoursCard({
           type="button"
           onClick={onEdit}
           aria-label="Edit default hours"
-          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
         >
           <svg
             aria-hidden="true"

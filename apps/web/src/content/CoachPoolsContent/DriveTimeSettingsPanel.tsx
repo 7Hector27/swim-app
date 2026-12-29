@@ -139,7 +139,7 @@ export default function DriveTimeSettingsPanel({
           <button
             type="submit"
             disabled={!canSave}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button border-[1.5px] border-border text-sm font-extrabold transition-colors duration-150 enabled:text-heading enabled:hover:border-text-secondary disabled:text-text-secondary disabled:opacity-60 disabled:cursor-default"
+            className="inline-flex items-center justify-center h-11 px-5 rounded-button border-[1.5px] border-border text-sm font-extrabold transition-colors duration-150 enabled:text-heading enabled:hover:border-text-secondary enabled:cursor-pointer disabled:text-text-secondary disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isPending ? "Saving…" : "Save"}
           </button>

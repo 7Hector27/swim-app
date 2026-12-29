@@ -45,7 +45,7 @@ export default function SeasonCard({ season, status, onEdit }: Props) {
       type="button"
       onClick={onEdit}
       aria-label={`Edit ${season.name}`}
-      className="w-full text-left p-3.5 rounded-card border border-border hover:border-text-secondary transition-colors duration-150"
+      className="w-full text-left p-3.5 rounded-card border border-border hover:border-text-secondary transition-colors duration-150 cursor-pointer"
     >
       <div className="flex items-center justify-between gap-2.5">
         <span className="text-base font-extrabold text-heading truncate">

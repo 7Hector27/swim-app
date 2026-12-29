@@ -205,7 +205,7 @@ export default function CoachAvailabilityContent({
           if (activeTab === "hours") setAddTimeOffRequest((value) => value + 1);
           else setAddPoolRequest((value) => value + 1);
         }}
-        className="inline-flex items-center gap-2 h-12 px-6 rounded-button bg-accent-on-section text-section font-extrabold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
+        className="inline-flex items-center gap-2 h-12 px-6 rounded-button bg-accent-on-section text-section font-extrabold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] cursor-pointer"
       >
         <svg
           aria-hidden="true"
@@ -258,7 +258,7 @@ export default function CoachAvailabilityContent({
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => selectTab(tab.key)}
                   onKeyDown={handleTabKeyDown}
-                  className={`flex-1 tablet:flex-none tablet:px-6 h-11 px-4 rounded-button text-sm font-extrabold transition-colors duration-150 ${
+                  className={`flex-1 tablet:flex-none tablet:px-6 h-11 px-4 rounded-button text-sm font-extrabold transition-colors duration-150 cursor-pointer ${
                     isActive
                       ? "bg-section text-text-on-section"
                       : "text-text-secondary hover:text-text"

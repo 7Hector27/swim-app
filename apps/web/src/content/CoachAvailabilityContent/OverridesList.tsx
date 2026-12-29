@@ -81,7 +81,7 @@ export default function OverridesList({
         <button
           type="button"
           onClick={onAddClick}
-          className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 transition-opacity duration-150"
+          className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 transition-opacity duration-150 cursor-pointer"
         >
           <svg
             aria-hidden="true"
@@ -136,7 +136,7 @@ export default function OverridesList({
                       type="button"
                       onClick={() => onEdit(override)}
                       aria-label="Edit one-off change"
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
                     >
                       <PencilIcon />
                     </button>
@@ -144,7 +144,7 @@ export default function OverridesList({
                       type="button"
                       onClick={() => onDelete(override)}
                       aria-label="Delete one-off change"
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-danger transition-colors duration-150"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-danger transition-colors duration-150 cursor-pointer"
                     >
                       <TrashIcon />
                     </button>
@@ -187,7 +187,7 @@ export default function OverridesList({
         <button
           type="button"
           onClick={onAddClick}
-          className="inline-flex items-center justify-center gap-2 w-full h-12 rounded-button border-[1.5px] border-border text-heading text-sm font-extrabold hover:border-text-secondary transition-colors duration-150"
+          className="inline-flex items-center justify-center gap-2 w-full h-12 rounded-button border-[1.5px] border-border text-heading text-sm font-extrabold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
         >
           <svg
             aria-hidden="true"
