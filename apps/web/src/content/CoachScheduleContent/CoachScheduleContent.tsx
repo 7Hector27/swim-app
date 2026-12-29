@@ -16,7 +16,7 @@ import DayView from "./DayView";
 import WeekView from "./WeekView";
 import {
   bookedMinutes,
-  formatHours,
+  formatDuration,
   pickLessonItems,
   teachingMinutes,
 } from "./helpers";
@@ -258,7 +258,7 @@ function buildWeekMeta(weekDays: CoachWeekScheduleDay[]): React.ReactNode {
   const lessonTotal = confirmed + pending;
   const parts = [
     lessonTotal === 1 ? "1 lesson" : `${lessonTotal} lessons`,
-    `${formatHours(booked)} of ${formatHours(totalTeachingMinutes)} hrs booked`,
+    `${formatDuration(booked)} of ${formatDuration(totalTeachingMinutes)} booked`,
   ];
   if (pending > 0) {
     parts.push(pending === 1 ? "1 request" : `${pending} requests`);

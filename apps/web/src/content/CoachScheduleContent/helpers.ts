@@ -69,11 +69,26 @@ export function computeOpenBlocks(
   return out.filter((block) => block.endMinutes - block.startMinutes >= 60);
 }
 
-// "1 hr open" / "1.5 hrs open".
-export function formatOpenDuration(minutes: number): string {
-  const hours = minutes / 60;
-  const label = Number.isInteger(hours) ? `${hours}` : `${hours.toFixed(1)}`;
-  return `${label} ${hours === 1 ? "hr" : "hrs"}`;
+// Format a minute count as a human duration using hours and minutes,
+// never decimal hours. Examples:
+//   0   → "0 min"
+//   30  → "30 min"
+//   60  → "1 hr"
+//   75  → "1 hr 15 min"
+//   120 → "2 hrs"
+//   135 → "2 hrs 15 min"
+// Used in the day card header, day strip "<N> hrs booked" lines, week
+// column headers, and the hero meta. The old decimal form
+// ("0.5 of 4.5 hrs") was switched out because Jason reads schedules as
+// clock durations, not fractions.
+export function formatDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours === 0) return `${mins} min`;
+  const hoursLabel = `${hours} ${hours === 1 ? "hr" : "hrs"}`;
+  if (mins === 0) return hoursLabel;
+  return `${hoursLabel} ${mins} min`;
 }
 
 // "3:00 PM" from a minutes-from-midnight integer.

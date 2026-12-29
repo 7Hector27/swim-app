@@ -10,9 +10,8 @@ import CoachLessonRow from "@/components/CoachLessonRow";
 import {
   bookedMinutes,
   computeOpenBlocks,
-  formatHours,
+  formatDuration,
   formatMinutesAsTime,
-  formatOpenDuration,
   laIsoForMinute,
   pickLessonItems,
   teachingMinutes,
@@ -167,9 +166,9 @@ function buildDayCardMeta({
 }): string {
   if (teachingWindows.length === 0) {
     if (booked === 0) return "Day off";
-    return `${formatHours(booked)} hrs booked · Day off`;
+    return `${formatDuration(booked)} booked · Day off`;
   }
-  return `${formatHours(booked)} of ${formatHours(totalTeaching)} hrs booked · ${formatHours(openTotal)} hrs open`;
+  return `${formatDuration(booked)} of ${formatDuration(totalTeaching)} booked · ${formatDuration(openTotal)} open`;
 }
 
 function OpenTimeRow({ block, date }: { block: OpenBlock; date: string }) {
@@ -182,7 +181,7 @@ function OpenTimeRow({ block, date }: { block: OpenBlock; date: string }) {
           {formatMinutesAsTime(block.startMinutes)}
         </div>
         <div className="text-xs font-bold text-text-secondary">
-          {formatOpenDuration(block.endMinutes - block.startMinutes)} open
+          {formatDuration(block.endMinutes - block.startMinutes)} open
         </div>
       </div>
       <p className="text-sm text-text-secondary">

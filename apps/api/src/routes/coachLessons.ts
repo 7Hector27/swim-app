@@ -107,8 +107,13 @@ interface LatestFocusRow {
 }
 
 // Latest non-null `coaching_priority` per swimmer, keyed to the given set.
-// DISTINCT ON picks the most recent session (newest session_date, newer edit
-// wins on same-day ties, newer createdAt as the final tiebreak).
+// DISTINCT ON picks the most recent session by `created_at` so the value
+// matches the swimmer progress page's "Current focus" secondary line
+// (coachSwimmers GET /swimmers/:id/timeline sorts items by createdAt desc
+// and the page reads the first coaching_priority entry). The `id` tiebreak
+// handles rows inserted in the same transaction. We surface `session_date`
+// in the payload — not the ordering key — because the UI prints the eval's
+// date, not the row-insert timestamp.
 async function fetchLatestFocus(swimmerIds: string[]): Promise<LatestFocusRow[]> {
   if (swimmerIds.length === 0) return [];
   const rows = await db.execute<{
@@ -128,9 +133,8 @@ async function fetchLatestFocus(swimmerIds: string[]): Promise<LatestFocusRow[]>
       AND ${evaluationSessions.coachingPriority} IS NOT NULL
     ORDER BY
       ${evaluationSessions.swimmerId},
-      ${evaluationSessions.sessionDate} DESC,
-      ${evaluationSessions.editedAt} DESC NULLS LAST,
-      ${evaluationSessions.createdAt} DESC
+      ${evaluationSessions.createdAt} DESC,
+      ${evaluationSessions.id} DESC
   `);
   const out: LatestFocusRow[] = [];
   for (const row of rows) {

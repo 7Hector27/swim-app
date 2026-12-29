@@ -302,11 +302,11 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
             </p>
           )}
 
-          <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <div className="mt-1.5 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <PoolIcon />
             </span>
-            <span className="min-w-0 truncate">
+            <div className="min-w-0 flex-1">
               <span className="inline-flex flex-wrap items-center gap-2">
                 {locationName}
                 {isHomePool && (
@@ -315,15 +315,19 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
                   </span>
                 )}
               </span>
-            </span>
-          </p>
+              {/* Street address only renders for home pools (ADR 044 adds
+                  isHomePool + address columns to the schedule payload so
+                  the coach has a Directions destination for family
+                  driveways). Regular pools show just the name. */}
+              {streetLine !== null && (
+                <p className="mt-0.5 text-xs text-text-secondary">
+                  {streetLine}
+                  <span className="sr-only">. {sizeLabel} lesson.</span>
+                </p>
+              )}
+            </div>
+          </div>
 
-          {streetLine !== null && directionsHref !== null && (
-            <p className="mt-1.5 text-xs text-text-secondary">
-              {streetLine}
-              <span className="sr-only">. {sizeLabel} lesson.</span>
-            </p>
-          )}
 
           {requestedBy !== undefined && (
             <p className="mt-1.5 flex items-center gap-2 text-sm text-text">

@@ -4,7 +4,7 @@ import CoachWeekLessonCard from "@/components/CoachWeekLessonCard";
 import {
   bookedMinutes,
   computeOpenBlocks,
-  formatHours,
+  formatDuration,
   formatMinutesAsTime,
   formatOpenRange,
   hhmmToMinutes,
@@ -102,9 +102,9 @@ function DayColumnHeader({
   // session) reads as "0.5 hrs · Off" instead of the raw "Off" — the
   // booked count is the honest truth even when the window is empty.
   const subLabel = hasHours
-    ? `${formatHours(booked)} of ${formatHours(teaching)} hrs`
+    ? `${formatDuration(booked)} of ${formatDuration(teaching)}`
     : booked > 0
-      ? `${formatHours(booked)} hrs · Off`
+      ? `${formatDuration(booked)} · Off`
       : "Off";
   return (
     <div
@@ -315,9 +315,9 @@ function DayAgenda({
   const teaching = teachingMinutes(day.teachingWindows);
   const subLabel = isOff
     ? booked > 0
-      ? `${formatHours(booked)} hrs booked · Day off`
+      ? `${formatDuration(booked)} booked · Day off`
       : "Day off"
-    : `${formatHours(booked)} of ${formatHours(teaching)} hrs booked`;
+    : `${formatDuration(booked)} of ${formatDuration(teaching)} booked`;
 
   // Agenda rows chronological: interleave lessons and open blocks.
   type Row =

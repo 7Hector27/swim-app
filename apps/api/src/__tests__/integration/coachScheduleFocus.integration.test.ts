@@ -110,11 +110,12 @@ beforeAll(async () => {
       { lessonId, swimmerId: swimmerBId },
     ]);
 
-  // Two prior evaluation sessions for Lily: the newer one wins. One
-  // for Timmy. Each row carries a non-null coaching_priority so the
-  // DISTINCT ON scan returns the newest per swimmer. The older Lily
-  // session comes first so the ORDER BY session_date DESC tie-break
-  // can be observed.
+  // Two prior evaluation sessions for Lily and one for Timmy, each
+  // carrying a non-null coaching_priority. The newer-row-wins semantic
+  // follows the swimmer progress page (ORDER BY created_at DESC), not
+  // the session's calendar date; inserting the older-priority row
+  // first keeps the newer-priority row's created_at later in time so
+  // the DISTINCT ON scan returns it.
   const insertedSessions = await adminDb()
     .insert(evaluationSessions)
     .values([
