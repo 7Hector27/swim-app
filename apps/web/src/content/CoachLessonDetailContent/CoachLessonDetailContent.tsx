@@ -157,7 +157,9 @@ export default function CoachLessonDetailContent({ lesson, toastAction }: Props)
 
   return (
     <div className="flex flex-col flex-1 bg-background">
-      {toastAction !== undefined ? <ActionToast key={toastAction} action={toastAction} /> : null}
+      {toastAction !== undefined ? (
+        <ActionToast key={toastAction} action={toastAction} startsAt={lesson.startsAt} />
+      ) : null}
       <CoachPageHeader
         eyebrow={formatHeroEyebrow(lesson.startsAt)}
         title={`${formatTime(startsAt)} to ${formatTime(endsAt)}`}

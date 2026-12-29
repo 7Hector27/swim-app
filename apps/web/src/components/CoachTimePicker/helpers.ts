@@ -120,6 +120,24 @@ export function weekHasOpenTime(week: WeekAvailabilityResponse): boolean {
   return week.days.some((day) => openStarts(day).length > 0);
 }
 
+// The week with one start time taken out. Reschedule asks the server to
+// ignore the lesson being moved, so its own slot comes back as open. Taking
+// it out here keeps it out of every open count and default day.
+export function withoutStart(
+  week: WeekAvailabilityResponse,
+  startsAt: string | undefined,
+): WeekAvailabilityResponse {
+  if (startsAt === undefined) return week;
+  const startMs = Date.parse(startsAt);
+  return {
+    ...week,
+    days: week.days.map((day) => ({
+      ...day,
+      slots: day.slots.filter((slot) => Date.parse(slot.startsAt) !== startMs),
+    })),
+  };
+}
+
 // Day the picker shows when the coach hasn't tapped one in this week: the
 // first day with an open time, else the first day still selectable.
 export function defaultDayOfWeek(week: WeekAvailabilityResponse): string | null {

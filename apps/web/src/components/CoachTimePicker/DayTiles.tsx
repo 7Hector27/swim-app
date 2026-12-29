@@ -20,6 +20,8 @@ interface Props {
   // Picked start times (UTC ISO) to mark on their day. Pass none where a
   // pick should not be marked, like One lesson.
   markedStarts?: readonly string[];
+  // The time a lesson being moved has now. Its day gets a dashed tag.
+  currentStartsAt?: string;
   onSelectDay: (date: string) => void;
 }
 
@@ -30,6 +32,7 @@ export default function DayTiles({
   days,
   selectedDate,
   markedStarts = [],
+  currentStartsAt,
   onSelectDay,
 }: Props) {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -58,10 +61,15 @@ export default function DayTiles({
         const isDisabled = kind !== "open" && kind !== "full";
         const isSelected = day.date === selectedDate && !isDisabled;
         const marked = markedStarts.find((startsAt) => laDateOfIso(startsAt) === day.date);
+        const current =
+          currentStartsAt !== undefined && laDateOfIso(currentStartsAt) === day.date
+            ? currentStartsAt
+            : undefined;
         const label = [
           formatDateLong(day.date),
           dayTileLabel(day),
           ...(marked !== undefined ? [`picked ${formatLessonTime(marked)}`] : []),
+          ...(current !== undefined ? [`lesson now at ${formatLessonTime(current)}`] : []),
         ].join(", ");
         const surface = isSelected
           ? "border-ink bg-ink text-background dark:border-accent dark:bg-accent dark:text-on-accent"
@@ -101,6 +109,14 @@ export default function DayTiles({
                 }`}
               >
                 {formatShortTime(marked)}
+              </span>
+            ) : current !== undefined ? (
+              <span
+                className={`whitespace-nowrap rounded-full border border-dashed border-current px-1 text-[11px] font-bold tabular-nums ${
+                  isSelected ? "text-accent-on-section dark:text-on-accent" : "text-accent"
+                }`}
+              >
+                Now {formatShortTime(current)}
               </span>
             ) : (
               <span

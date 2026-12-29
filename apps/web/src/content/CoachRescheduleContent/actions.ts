@@ -55,13 +55,14 @@ export async function coachRescheduleLessonAction(
   }
 
   if (responseStatus >= 200 && responseStatus < 300) {
-    redirect(`/coach/lessons/${lessonId}`);
+    // The lesson page reads ?action=moved and shows the toast.
+    redirect(`/coach/lessons/${lessonId}?action=moved`);
   }
 
   const code = (responseBody as { error?: string } | null)?.error;
   if (responseStatus === 403)
     return { status: "error", message: "You don't have permission to reschedule this lesson." };
-  if (code) return { status: "error", message: apiErrorMessage(code) };
+  if (code) return { status: "error", message: apiErrorMessage(code), code };
   return { status: "error", message: apiErrorMessage(undefined) };
 }
 

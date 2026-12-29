@@ -27,13 +27,13 @@ export default async function CoachLessonPage({ params, searchParams }: PageProp
   }
 
   // ADR 036 Phase 8 Part B Stop 3 piece 12 (animation audit #3): the
-  // approve / decline / no-show server actions redirect back to this
+  // approve / decline / no-show / reschedule server actions redirect back to this
   // page with ?action=<kind>. Normalize + thread the toast prop so
   // the content component fires its one-shot bottom-anchored
   // confirmation toast after the page lands. Unknown values are
   // ignored so a stray URL param can't surface a bogus toast.
-  const toastAction: "approved" | "declined" | "no_show" | undefined =
-    action === "approved" || action === "declined" || action === "no_show"
+  const toastAction: "approved" | "declined" | "no_show" | "moved" | undefined =
+    action === "approved" || action === "declined" || action === "no_show" || action === "moved"
       ? action
       : undefined;
 
