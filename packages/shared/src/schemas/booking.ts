@@ -868,12 +868,35 @@ export const AvailabilityOverrideSchema = z.object({
 export type AvailabilityOverride = z.infer<typeof AvailabilityOverrideSchema>;
 
 
+// Server-computed warnings for a coach custom-time submission. See ADR 029
+// "custom-time override rules" for the semantics of each flag. The client
+// mirrors this shape for its acknowledgements field; the server never trusts
+// the client to self-report which warnings fired.
+//
+// Note: the 16-hour notice window is a parent-only rule — coaches book
+// without any min-advance restriction, so there is no insideNoticeWindow
+// warning. Start-in-past is a hard reject in POST /coach/lessons.
+export const CoachBookingWarningsSchema = z.object({
+  outsideHours: z.boolean().default(false),
+  maxAdvanceExceeded: z.boolean().default(false),
+  travelBufferViolated: z.boolean().default(false),
+  dailyCapExceeded: z.boolean().default(false),
+  blockedTimeOverlap: z.boolean().default(false),
+});
+export type CoachBookingWarnings = z.infer<typeof CoachBookingWarningsSchema>;
+
 // ── Update lesson (cancel / reschedule) ──────────────────────────────────────
 
 export const UpdateLessonBodySchema = z.object({
   startsAt: z.string().datetime({ offset: true }).optional(),
   durationMinutes: LessonDurationMinutesSchema.optional(),
   locationId: z.string().uuid().optional(),
+  // Coach only, ignored for parents. Moves the lesson to `startsAt` even if
+  // it isn't an open slot, under ADR 029's custom-time rules: every warning
+  // that fires must be true in acknowledgedWarnings, or the server returns
+  // 409 warnings_not_acknowledged with the full set.
+  overrideWindow: z.boolean().optional(),
+  acknowledgedWarnings: CoachBookingWarningsSchema.optional(),
 });
 export type UpdateLessonBody = z.infer<typeof UpdateLessonBodySchema>;
 
@@ -1349,23 +1372,6 @@ export const CoachWeekScheduleResponseSchema = z.object({
 export type CoachWeekScheduleResponse = z.infer<typeof CoachWeekScheduleResponseSchema>;
 
 // ── Coach booking (ADR 029) ──────────────────────────────────────────────────
-
-// Server-computed warnings for a coach custom-time submission. See ADR 029
-// "custom-time override rules" for the semantics of each flag. The client
-// mirrors this shape for its acknowledgements field; the server never trusts
-// the client to self-report which warnings fired.
-//
-// Note: the 16-hour notice window is a parent-only rule — coaches book
-// without any min-advance restriction, so there is no insideNoticeWindow
-// warning. Start-in-past is a hard reject in POST /coach/lessons.
-export const CoachBookingWarningsSchema = z.object({
-  outsideHours: z.boolean().default(false),
-  maxAdvanceExceeded: z.boolean().default(false),
-  travelBufferViolated: z.boolean().default(false),
-  dailyCapExceeded: z.boolean().default(false),
-  blockedTimeOverlap: z.boolean().default(false),
-});
-export type CoachBookingWarnings = z.infer<typeof CoachBookingWarningsSchema>;
 
 // How the coach-booked lesson is paid (ADR 036 §4). `balance` charges the
 // family's balance like a parent booking — the server refuses with

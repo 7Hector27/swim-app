@@ -28,6 +28,11 @@ function moveForm(): FormData {
   return formData;
 }
 
+function sentBody(callIndex: number): unknown {
+  const init = mockFetch.mock.calls[callIndex]?.[1] as RequestInit;
+  return JSON.parse(String(init.body));
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockReset();
@@ -53,6 +58,32 @@ describe("after a move", () => {
       status: "error",
       code: "slot_unavailable",
     });
+  });
+
+  it("asks to override only for a custom time", async () => {
+    const warnings = {
+      outsideHours: true,
+      maxAdvanceExceeded: false,
+      travelBufferViolated: false,
+      dailyCapExceeded: false,
+      blockedTimeOverlap: false,
+    };
+    mockFetch.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error: "warnings_not_acknowledged", warnings }), {
+          status: 409,
+        }),
+    );
+    await coachRescheduleLessonAction({ status: "idle" }, moveForm());
+    expect(sentBody(0)).not.toHaveProperty("overrideWindow");
+
+    const customForm = moveForm();
+    customForm.set("acknowledgedWarnings", JSON.stringify(warnings));
+    expect(await coachRescheduleLessonAction({ status: "idle" }, customForm)).toEqual({
+      status: "warnings",
+      warnings,
+    });
+    expect(sentBody(1)).toMatchObject({ overrideWindow: true, acknowledgedWarnings: warnings });
   });
 
   it("says when the lesson moved to", () => {

@@ -4,6 +4,8 @@ import PendingLabel from "@/components/PendingLabel";
 import { formatDateShort, formatLessonTime, laDateOfIso } from "@/components/CoachTimePicker/helpers";
 import BookingCard from "@/content/CoachBookLessonContent/BookingCard";
 import DetailRows from "@/content/CoachBookLessonContent/DetailRows";
+import type { WarningList } from "@/content/CoachBookLessonContent/SummaryCard";
+import MoveWarnings from "./MoveWarnings";
 import { moveButtonLabel } from "./helpers";
 
 interface Props {
@@ -15,6 +17,7 @@ interface Props {
   poolName: string;
   durationMinutes: number;
   priceLabel: string;
+  warnings: WarningList | null;
   errorMessage: string | null;
   isMoving: boolean;
   onMove: () => void;
@@ -32,11 +35,16 @@ export default function MoveCard({
   poolName,
   durationMinutes,
   priceLabel,
+  warnings,
   errorMessage,
   isMoving,
   onMove,
   onOpenCancel,
 }: Props) {
+  const isUnacknowledged =
+    warnings !== null && warnings.keys.some((key) => !warnings.acknowledged[key]);
+  const buttonLabel = moveButtonLabel(toStartsAt);
+
   return (
     <BookingCard labelledBy="move-heading" className="w-full desktop:w-[340px] desktop:flex-none">
       <h2 id="move-heading" className="text-[1.375rem] text-heading">
@@ -88,6 +96,7 @@ export default function MoveCard({
         />
       </div>
 
+      {warnings !== null && <MoveWarnings warnings={warnings} />}
       {errorMessage !== null && (
         <p role="alert" className="mt-2 text-sm font-semibold text-danger">
           {errorMessage}
@@ -95,13 +104,13 @@ export default function MoveCard({
       )}
       <button
         type="button"
-        disabled={toStartsAt === null || isMoving}
+        disabled={toStartsAt === null || isUnacknowledged || isMoving}
         onClick={onMove}
         className="mt-3 inline-flex min-h-[52px] w-full items-center justify-center rounded-button bg-button-primary-background px-5 text-base font-bold text-button-primary-text transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none"
       >
         <PendingLabel
           isPending={isMoving}
-          label={moveButtonLabel(toStartsAt)}
+          label={warnings === null ? buttonLabel : `${buttonLabel} anyway`}
           pendingLabel="Moving…"
         />
       </button>

@@ -52,6 +52,14 @@ const locations = [
   { id: PARK_ID, name: "Egret Park", isHomePool: false, isActive: true, isDefaultHomePool: false, priority: 1 },
 ] as unknown as LessonLocation[];
 
+const NO_WARNINGS = {
+  outsideHours: false,
+  maxAdvanceExceeded: false,
+  travelBufferViolated: false,
+  dailyCapExceeded: false,
+  blockedTimeOverlap: false,
+};
+
 // Tuesday has the lesson's own slot plus 4:15. Wednesday has 5:00 and 5:15.
 const OPEN_TIMES: Record<string, string[]> = {
   "2026-10-27": ["16:00", "16:15"],
@@ -95,6 +103,18 @@ function renderPage(overrides: Partial<CoachLessonDetail> = {}) {
 async function pickWednesdayAtFive() {
   fireEvent.click(await screen.findByRole("button", { name: "Wednesday, Oct 28, 2 open" }));
   fireEvent.click(screen.getByRole("button", { name: "5:00 PM" }));
+}
+
+async function pickCustomTime(time: string) {
+  await screen.findByRole("group", { name: "Days" });
+  fireEvent.click(screen.getByRole("button", { name: "Pick a custom time" }));
+  fireEvent.change(await screen.findByLabelText("Time"), { target: { value: time } });
+  fireEvent.click(screen.getByRole("button", { name: "Use this time" }));
+}
+
+function sentAcknowledgements(callIndex: number): unknown {
+  const formData = mockMove.mock.calls[callIndex]?.[1] as FormData;
+  return JSON.parse(String(formData.get("acknowledgedWarnings")));
 }
 
 function priceRow(): HTMLElement {
@@ -219,6 +239,51 @@ describe("CoachRescheduleContent", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use this time" }));
     expect(screen.getByRole("button", { name: "Move to Tue 4:15 PM" })).toBeEnabled();
+  });
+
+  it("asks the coach to accept the limits a custom time breaks", async () => {
+    mockMove.mockResolvedValueOnce({
+      status: "warnings",
+      warnings: { ...NO_WARNINGS, outsideHours: true, blockedTimeOverlap: true },
+    });
+    renderPage();
+    await pickCustomTime("06:00");
+    fireEvent.click(screen.getByRole("button", { name: "Move to Tue 6:00 AM" }));
+
+    const hoursBox = await screen.findByRole("checkbox", { name: "Outside your teaching hours." });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(sentAcknowledgements(0)).toEqual(NO_WARNINGS);
+    const moveAnyway = await screen.findByRole("button", { name: "Move to Tue 6:00 AM anyway" });
+    expect(moveAnyway).toBeDisabled();
+    fireEvent.click(hoursBox);
+    expect(moveAnyway).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Overlaps a blocked time on your schedule." }),
+    );
+    fireEvent.click(moveAnyway);
+    await waitFor(() => expect(mockMove).toHaveBeenCalledTimes(2));
+    expect(sentAcknowledgements(1)).toEqual({
+      ...NO_WARNINGS,
+      outsideHours: true,
+      blockedTimeOverlap: true,
+    });
+  });
+
+  it("clears the warnings when the length changes", async () => {
+    mockMove.mockResolvedValueOnce({
+      status: "warnings",
+      warnings: { ...NO_WARNINGS, outsideHours: true },
+    });
+    renderPage();
+    await pickCustomTime("06:00");
+    fireEvent.click(screen.getByRole("button", { name: "Move to Tue 6:00 AM" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Change pool and length" }));
+    fireEvent.click(screen.getByRole("radio", { name: "60 min" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Move to Tue 6:00 AM" }));
+    await waitFor(() => expect(mockMove).toHaveBeenCalledTimes(2));
+    expect(sentAcknowledgements(1)).toEqual(NO_WARNINGS);
   });
 
   it("jumps to the week of a chosen date", async () => {

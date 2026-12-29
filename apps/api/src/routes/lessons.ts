@@ -9,6 +9,8 @@ import type {
   BatchPreviewResponse,
   BatchSubmitBody,
   BatchSubmitSuccessResponse,
+  CoachBookingWarnings,
+  CoachCreateLessonWarningsResponse,
   CreateLessonBody,
   DayAvailability,
   DayState,
@@ -38,6 +40,7 @@ import {
   isAfterBookingWindow,
   isParentBookableLength,
   priceForLesson,
+  yearlyClosureCoversDate,
   type LessonDurationMinutes,
   type SwimmerCount,
 } from "@swim-app/shared";
@@ -82,6 +85,7 @@ import {
   previewBatch,
   submitBatch,
 } from "../lib/batchBooking";
+import { checkCoachRescheduleOverride } from "../lib/coachRescheduleOverride";
 import { effectiveHours } from "../lib/effectiveHours";
 import { nowUtc as getNowUtc } from "../lib/clock";
 import { mapConfigRow, mapSeasonRow, mapOverrideRow } from "../lib/availabilityMappers";
@@ -2038,8 +2042,17 @@ lessonsRouter.patch(
     const seasons = seasonRows.map(mapSeasonRow);
     const overrides = overrideRows.map(mapOverrideRow);
 
-    // Booking-window checks apply only when a new start time is explicitly requested.
-    if (body.startsAt !== undefined) {
+    // Coach custom time (ADR 029). Parents sending the flag are ignored.
+    const isCoachOverride =
+      isCoach && body.overrideWindow === true && body.startsAt !== undefined;
+    if (isCoachOverride && newStartsAt.getTime() <= nowUtc.getTime()) {
+      res.status(422).json({ error: "start_in_past" });
+      return;
+    }
+
+    // Booking-window checks apply only when a new start time is explicitly
+    // requested. An override runs its own checks under the day lock.
+    if (body.startsAt !== undefined && !isCoachOverride) {
       if (effectiveHours(laDateStr, seasons, overrides, config).length === 0) {
         res.status(422).json({ error: "not_a_lesson_day" });
         return;
@@ -2104,40 +2117,68 @@ lessonsRouter.patch(
         fetchPoolClosuresYearly(tx),
       ]);
 
-      const slotParams = {
-        date: laDateStr,
-        durationMinutes: newDurationMinutes,
-        locationId: newLocationId,
-        existingLessons: existingLessonRows.map((row) => ({
-          startsAt: row.startsAt,
-          durationMinutes: row.durationMinutes,
-          locationId: row.locationId,
-        })),
-        blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
-        poolClosures: selectClosuresForLocation(closureRows, newLocationId),
-        yearlyClosures: selectYearlyClosuresForLocation(yearlyClosureRows, newLocationId),
-        driveTimes: bufferRows.map((row) => ({
-          fromLocationId: row.fromLocationId,
-          toLocationId: row.toLocationId,
-          minutes: row.minutes,
-          source: row.source,
-        })),
-        config: mapConfigRow(config),
-        seasons,
-        overrides,
-        gcalBusyTimes: [],
-        nowUtc,
-        skipMinAdvance,
-      };
-      const availableSlots = computeAvailableSlots(slotParams);
+      const poolClosures = selectClosuresForLocation(closureRows, newLocationId);
+      const yearlyClosures = selectYearlyClosuresForLocation(yearlyClosureRows, newLocationId);
 
-      const slotAvailable = availableSlots.some(
-        (slot) => slot.startsAt.getTime() === newStartsAt.getTime(),
-      );
-
-      if (!slotAvailable) {
-        const reason = diagnoseSlotRejection(slotParams, newStartsAt.getTime());
-        return { rejected: true as const, reason };
+      let acceptedOverride: CoachBookingWarnings | null = null;
+      if (isCoachOverride) {
+        const check = checkCoachRescheduleOverride({
+          startsAt: newStartsAt,
+          durationMinutes: newDurationMinutes,
+          locationId: newLocationId,
+          laDateStr,
+          nowUtc,
+          config,
+          seasons,
+          overrides,
+          blocked: blockedRows,
+          driveTimes: bufferRows,
+          existingLessons: existingLessonRows,
+          isPoolClosed:
+            poolClosures.some((closure) => closureCoversDate(closure, laDateStr)) ||
+            yearlyClosures.some((rule) => yearlyClosureCoversDate(rule, laDateStr)),
+          acknowledgedWarnings: body.acknowledgedWarnings ?? {},
+        });
+        if (check.kind === "rejected") {
+          return { rejected: true as const, reason: check.reason };
+        }
+        if (check.kind === "warnings") {
+          return { kind: "warnings" as const, warnings: check.warnings };
+        }
+        acceptedOverride = check.override;
+      } else {
+        const slotParams = {
+          date: laDateStr,
+          durationMinutes: newDurationMinutes,
+          locationId: newLocationId,
+          existingLessons: existingLessonRows.map((row) => ({
+            startsAt: row.startsAt,
+            durationMinutes: row.durationMinutes,
+            locationId: row.locationId,
+          })),
+          blockedTimes: blockedRows.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, locationId: row.locationId })),
+          poolClosures,
+          yearlyClosures,
+          driveTimes: bufferRows.map((row) => ({
+            fromLocationId: row.fromLocationId,
+            toLocationId: row.toLocationId,
+            minutes: row.minutes,
+            source: row.source,
+          })),
+          config: mapConfigRow(config),
+          seasons,
+          overrides,
+          gcalBusyTimes: [],
+          nowUtc,
+          skipMinAdvance,
+        };
+        const slotAvailable = computeAvailableSlots(slotParams).some(
+          (slot) => slot.startsAt.getTime() === newStartsAt.getTime(),
+        );
+        if (!slotAvailable) {
+          const reason = diagnoseSlotRejection(slotParams, newStartsAt.getTime());
+          return { rejected: true as const, reason };
+        }
       }
 
       // ADR 036 §2 (revised): duration-change reprice. Only kicks in when
@@ -2265,6 +2306,25 @@ lessonsRouter.patch(
       const updated = updatedRows[0];
       if (!updated) return null;
 
+      // The record of which limits the coach set aside. Written only once the
+      // move has gone through: the balance check above returns without rolling
+      // back, so an earlier insert would log a move that never happened.
+      if (acceptedOverride !== null) {
+        await tx.insert(householdAuditLog).values({
+          householdId: existingLesson.householdId,
+          actorId: profileId,
+          action: "lesson_moved_by_coach",
+          payload: {
+            lessonId: id,
+            locationId: newLocationId,
+            previousStartsAt: existingLesson.startsAt.toISOString(),
+            startsAt: newStartsAt.toISOString(),
+            durationMinutes: newDurationMinutes,
+            override: acceptedOverride,
+          },
+        });
+      }
+
       // Parent booking email outbox (ADR 028). The approved→pending
       // parent-reschedule case emits TWO rows so the old invite is cleaned
       // out of the calendar app and the new slot is announced as pending.
@@ -2335,6 +2395,14 @@ lessonsRouter.patch(
       );
       const code = updatedLesson.reason === "pool_closed" ? "pool_closed" : "slot_unavailable";
       res.status(422).json({ error: code });
+      return;
+    }
+    if ("kind" in updatedLesson && updatedLesson.kind === "warnings") {
+      const warningsBody: CoachCreateLessonWarningsResponse = {
+        error: "warnings_not_acknowledged",
+        warnings: updatedLesson.warnings,
+      };
+      res.status(409).json(warningsBody);
       return;
     }
     if ("kind" in updatedLesson && updatedLesson.kind === "insufficient_balance") {

@@ -53,11 +53,16 @@ export function priceChangeLabel(changeCents: number): string {
 // Error codes that mean the picked time can't be used, so the page drops the
 // pick and reloads open times.
 export function isTimeRejected(code: string | undefined): boolean {
-  return code === "slot_unavailable" || code === "not_a_lesson_day" || code === "pool_closed";
+  return (
+    code === "slot_unavailable" ||
+    code === "not_a_lesson_day" ||
+    code === "pool_closed" ||
+    code === "start_in_past"
+  );
 }
 
-// The shared messages are written for parents. These three read wrong to
-// the coach.
+// The shared messages are written for parents. These read wrong to the
+// coach.
 export function moveErrorCopy(args: {
   code: string | undefined;
   message: string;
@@ -70,7 +75,10 @@ export function moveErrorCopy(args: {
     return "You don't teach that day, so the lesson wasn't moved. Pick another day.";
   }
   if (args.code === "slot_unavailable" && args.isCustom) {
-    return "That time isn't open on your schedule, so the lesson wasn't moved. Pick an open time.";
+    return "You have another lesson then, so this one wasn't moved. Pick another time.";
+  }
+  if (args.code === "start_in_past") {
+    return "That time has already passed, so the lesson wasn't moved. Pick a later time.";
   }
   return args.message;
 }

@@ -1,11 +1,27 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import {
+  CoachBookingWarningsSchema,
+  CoachCreateLessonWarningsResponseSchema,
+  type CoachBookingWarnings,
+} from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import type { CoachRescheduleState } from "./schemas";
 
 export type { CoachRescheduleState } from "./schemas";
+
+// Anything unreadable counts as nothing accepted, so the API asks again.
+function parseAcknowledgedWarnings(raw: string): CoachBookingWarnings {
+  try {
+    const parsed = CoachBookingWarningsSchema.safeParse(JSON.parse(raw));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // not JSON
+  }
+  return CoachBookingWarningsSchema.parse({});
+}
 
 export async function coachRescheduleLessonAction(
   _prev: CoachRescheduleState,
@@ -15,6 +31,7 @@ export async function coachRescheduleLessonAction(
   const newStartsAt = formData.get("newStartsAt");
   const durationMinutes = formData.get("durationMinutes");
   const locationId = formData.get("locationId");
+  const acknowledgedWarnings = formData.get("acknowledgedWarnings");
 
   if (typeof lessonId !== "string" || typeof newStartsAt !== "string" || !newStartsAt) {
     return { status: "error", message: "Missing required fields." };
@@ -31,6 +48,11 @@ export async function coachRescheduleLessonAction(
   }
   if (typeof locationId === "string" && locationId) {
     patchBody.locationId = locationId;
+  }
+  // Sent only for custom times, which don't have to be open slots.
+  if (typeof acknowledgedWarnings === "string") {
+    patchBody.overrideWindow = true;
+    patchBody.acknowledgedWarnings = parseAcknowledgedWarnings(acknowledgedWarnings);
   }
 
   let responseStatus: number;
@@ -57,6 +79,11 @@ export async function coachRescheduleLessonAction(
   if (responseStatus >= 200 && responseStatus < 300) {
     // The lesson page reads ?action=moved and shows the toast.
     redirect(`/coach/lessons/${lessonId}?action=moved`);
+  }
+
+  if (responseStatus === 409) {
+    const parsed = CoachCreateLessonWarningsResponseSchema.safeParse(responseBody);
+    if (parsed.success) return { status: "warnings", warnings: parsed.data.warnings };
   }
 
   const code = (responseBody as { error?: string } | null)?.error;

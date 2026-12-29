@@ -34,7 +34,10 @@ describe("moveErrorCopy", () => {
       "The family's balance",
     );
     expect(moveErrorCopy({ code: "slot_unavailable", message, isCustom: true })).toContain(
-      "isn't open on your schedule",
+      "You have another lesson then",
+    );
+    expect(moveErrorCopy({ code: "start_in_past", message, isCustom: true })).toContain(
+      "already passed",
     );
     expect(moveErrorCopy({ code: "slot_unavailable", message, isCustom: false })).toBe(message);
   });

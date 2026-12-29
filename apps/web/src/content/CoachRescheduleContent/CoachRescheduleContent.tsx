@@ -4,6 +4,7 @@ import { useActionState, useCallback, useRef, useState, useTransition } from "re
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import type {
+  CoachBookingWarnings,
   CoachLessonDetail,
   LessonDurationMinutes,
   LessonLocation,
@@ -20,9 +21,12 @@ import { fetchRangeAction } from "@/content/BookCalendarContent/actions";
 import BookingCard from "@/content/CoachBookLessonContent/BookingCard";
 import { fetchCoachWeekLessonsAction } from "@/content/CoachBookLessonContent/actions";
 import {
+  activeWarningKeys,
   closedPoolIds,
   defaultPoolFor,
+  emptyWarnings,
   swimmerFullName,
+  warningCopy,
 } from "@/content/CoachBookLessonContent/helpers";
 import MoveCard from "./MoveCard";
 import PoolAndLength from "./PoolAndLength";
@@ -84,6 +88,9 @@ export default function CoachRescheduleContent({
   const [viewedDate, setViewedDate] = useState(lessonDate > today ? lessonDate : today);
   const [pick, setPick] = useState<TimePick | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Limits the server says a custom time breaks. Null until it says so.
+  const [warnings, setWarnings] = useState<CoachBookingWarnings | null>(null);
+  const [acknowledged, setAcknowledged] = useState<CoachBookingWarnings>(emptyWarnings);
   // Bumped when the server turns a time down, so open times reload.
   const [refreshToken, setRefreshToken] = useState(0);
   const [isMoving, startMove] = useTransition();
@@ -140,9 +147,16 @@ export default function CoachRescheduleContent({
     [currentStartsAt],
   );
 
+  // Warnings and errors are about one exact time, pool, and length.
+  function clearFeedback() {
+    setErrorMessage(null);
+    setWarnings(null);
+    setAcknowledged(emptyWarnings());
+  }
+
   // An open time for one pool or length may not be open for another.
   function dropOpenPick() {
-    setErrorMessage(null);
+    clearFeedback();
     if (pick !== null && !pick.isCustom) setPick(null);
   }
 
@@ -157,7 +171,7 @@ export default function CoachRescheduleContent({
   }
 
   function handlePick(startsAt: string, isCustom: boolean) {
-    setErrorMessage(null);
+    clearFeedback();
     // Lock the pool in, so browsing to another week can't swap it.
     setChosenPoolId(locationId);
     setPick({ startsAt, isCustom });
@@ -170,16 +184,25 @@ export default function CoachRescheduleContent({
     formData.set("newStartsAt", pick.startsAt);
     formData.set("durationMinutes", String(durationMinutes));
     formData.set("locationId", locationId);
+    if (pick.isCustom) {
+      formData.set("acknowledgedWarnings", JSON.stringify(acknowledged));
+    }
     setErrorMessage(null);
     startMove(async () => {
       try {
         const result = await coachRescheduleLessonAction({ status: "idle" }, formData);
+        if (result.status === "warnings") {
+          setWarnings(result.warnings);
+          setAcknowledged(emptyWarnings());
+          return;
+        }
         if (result.status !== "error") return;
         setErrorMessage(
           moveErrorCopy({ code: result.code, message: result.message, isCustom: pick.isCustom }),
         );
         if (isTimeRejected(result.code)) {
           setPick(null);
+          setWarnings(null);
           setRefreshToken((token) => token + 1);
         }
       } catch (error) {
@@ -260,6 +283,17 @@ export default function CoachRescheduleContent({
             poolName={poolName}
             durationMinutes={durationMinutes}
             priceLabel={priceLabel}
+            warnings={
+              warnings === null
+                ? null
+                : {
+                    keys: activeWarningKeys(warnings),
+                    copy: warningCopy(bookingMaxAdvanceWeeks),
+                    acknowledged,
+                    onToggle: (key) =>
+                      setAcknowledged((current) => ({ ...current, [key]: !current[key] })),
+                  }
+            }
             errorMessage={errorMessage}
             isMoving={isMoving}
             onMove={handleMove}
