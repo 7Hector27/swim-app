@@ -7,7 +7,6 @@ import type {
   CreateOverrideBody,
   CreatePoolClosureBody,
   CreateSeasonBody,
-  CopyNextYearResponse,
   OverrideDeleteResponse,
   OverrideMutationResponse,
   PatchAvailabilityConfigBody,
@@ -24,7 +23,6 @@ import type {
 import type { ApiResult, PoolClosureCreateResponse } from "@/lib/api/coachAvailability";
 import { loadError, type LoadResult } from "@/lib/loadResult";
 import {
-  copyNextYear,
   createOverride,
   createPoolClosure,
   createSeason,
@@ -87,12 +85,6 @@ export async function fetchSeasonDeleteImpactAction(
   const token = await getToken();
   if (!token) return { ok: false, status: 401, code: "session_expired" };
   return fetchSeasonDeleteImpact(token, id);
-}
-
-export async function copyNextYearAction(): Promise<ApiResult<CopyNextYearResponse>> {
-  const token = await getToken();
-  if (!token) return { ok: false, status: 401, code: "session_expired" };
-  return copyNextYear(token);
 }
 
 export async function createOverrideAction(

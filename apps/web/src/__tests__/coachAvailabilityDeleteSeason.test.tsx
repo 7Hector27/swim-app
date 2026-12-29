@@ -49,7 +49,6 @@ vi.mock("@/content/CoachAvailabilityContent/actions", () => ({
     mockDeleteSeason("token", ...args.map((arg) => arg)),
   fetchSeasonDeleteImpactAction: (id: string) =>
     mockFetchSeasonDeleteImpact("token", id),
-  copyNextYearAction: vi.fn(),
   createOverrideAction: vi.fn(),
   patchOverrideAction: vi.fn(),
   deleteOverrideAction: vi.fn(),
@@ -137,16 +136,22 @@ async function openEditModalForSeason(name: string) {
 }
 
 describe("Delete season from the Edit modal", () => {
-  it("adds a quiet Delete season button only in edit mode", async () => {
+  it("adds a quiet Delete season link only in edit mode", async () => {
     renderPage([season()]);
     await openEditModalForSeason("Fall");
-    const deleteBtn = screen.getByRole("button", { name: "Delete season" });
-    expect(deleteBtn).toBeInTheDocument();
-    // Classes include the quiet "border border-danger text-danger" styling,
-    // not the solid "bg-danger" the confirm step uses.
-    expect(deleteBtn.className).toContain("border-danger");
-    expect(deleteBtn.className).toContain("text-danger");
-    expect(deleteBtn.className).not.toContain("bg-danger");
+    // The mock renders Delete as a plain red text link (phone has it at the
+    // bottom of the stacked buttons, desktop has it pinned to the left of
+    // the footer). Both variants are rendered side-by-side via the
+    // tablet:/hidden pair, so getAllByRole returns both.
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete season" });
+    expect(deleteButtons.length).toBeGreaterThanOrEqual(1);
+    // The Edit modal's delete is a quiet text link: red text, no red fill.
+    // The confirm step (DeleteSeasonConfirmModal) uses bg-danger; we're
+    // specifically checking the modal we're currently in.
+    for (const button of deleteButtons) {
+      expect(button.className).toContain("text-danger");
+      expect(button.className).not.toContain("bg-danger");
+    }
   });
 
   it("opens a confirm step with the season name, dates, and defaults message", async () => {
@@ -154,7 +159,7 @@ describe("Delete season from the Edit modal", () => {
     await openEditModalForSeason("Fall");
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete season" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete season" })[0]!);
     });
 
     await waitFor(() =>
@@ -205,7 +210,7 @@ describe("Delete season from the Edit modal", () => {
     await openEditModalForSeason("Fall");
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete season" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete season" })[0]!);
     });
 
     // Loading state visible while impact is being computed; confirm is
@@ -238,7 +243,7 @@ describe("Delete season from the Edit modal", () => {
     await openEditModalForSeason("Fall");
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete season" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete season" })[0]!);
     });
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Delete Fall?" })).toBeInTheDocument(),
@@ -266,7 +271,7 @@ describe("Delete season from the Edit modal", () => {
     await openEditModalForSeason("Fall");
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Delete season" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete season" })[0]!);
     });
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Delete Fall?" })).toBeInTheDocument(),

@@ -41,11 +41,273 @@ import {
   refreshCoachLocationsAction,
 } from "./actions";
 import DriveTimesSection from "./DriveTimesSection";
+import DriveTimeSettingsPanel from "./DriveTimeSettingsPanel";
 import HideBlockedDialog from "./HideBlockedDialog";
 import PoolFormModal from "./PoolFormModal";
 import YearlyClosureFormModal from "./YearlyClosureFormModal";
+import availabilityStyles from "@/content/CoachAvailabilityContent/CoachAvailabilityContent.module.css";
 import styles from "./CoachPoolsContent.module.css";
-import { formatDateRangeLA, formatYearlyRange, priorityLabel } from "./helpers";
+import { formatDateRangeLA, formatMonthDay } from "./helpers";
+
+type ClosureCardRow =
+  | { kind: "oneOff"; closure: PoolClosure }
+  | { kind: "yearly"; closure: PoolClosureYearly };
+
+function findActiveClosure(
+  poolId: string,
+  oneOffs: readonly PoolClosure[],
+  yearlies: readonly PoolClosureYearly[],
+  today: string,
+): ClosureCardRow | null {
+  for (const closure of oneOffs) {
+    if (
+      closure.locationId === poolId &&
+      closure.startDate <= today &&
+      closure.endDate >= today
+    ) {
+      return { kind: "oneOff", closure };
+    }
+  }
+  for (const closure of yearlies) {
+    if (closure.locationId === poolId && inYearlyRange(closure, today)) {
+      return { kind: "yearly", closure };
+    }
+  }
+  return null;
+}
+
+function inYearlyRange(
+  closure: Pick<PoolClosureYearly, "startMonth" | "startDay" | "endMonth" | "endDay">,
+  today: string,
+): boolean {
+  const [, m, d] = today.split("-").map(Number) as [number, number, number];
+  const now = m * 100 + d;
+  const start = closure.startMonth * 100 + closure.startDay;
+  const end = closure.endMonth * 100 + closure.endDay;
+  if (start <= end) return now >= start && now <= end;
+  return now >= start || now <= end;
+}
+
+function activeClosureLabel(row: ClosureCardRow): string {
+  if (row.kind === "oneOff") {
+    const [, m, d] = row.closure.endDate.split("-").map(Number) as [
+      number,
+      number,
+      number,
+    ];
+    return `Closed until ${formatMonthDay(m, d)}`;
+  }
+  return `Closed until ${formatMonthDay(row.closure.endMonth, row.closure.endDay)}`;
+}
+
+function closureDetail(closure: PoolClosure, today: string): string {
+  if (closure.startDate === closure.endDate) {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      timeZone: "America/Los_Angeles",
+    }).format(new Date(`${closure.startDate}T12:00:00`));
+    return `${weekday}, ${formatDateRangeLA(closure.startDate, closure.endDate)} · One day`;
+  }
+  const isNow = closure.startDate <= today && closure.endDate >= today;
+  const base = formatDateRangeLA(closure.startDate, closure.endDate);
+  return isNow ? base : base;
+}
+
+function DragDotsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
+      <circle cx="9" cy="6" r="1.4" />
+      <circle cx="15" cy="6" r="1.4" />
+      <circle cx="9" cy="12" r="1.4" />
+      <circle cx="15" cy="12" r="1.4" />
+      <circle cx="9" cy="18" r="1.4" />
+      <circle cx="15" cy="18" r="1.4" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  );
+}
+
+function CircleSlashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 6l12 12" />
+    </svg>
+  );
+}
+
+function MorePoolMenu({
+  onHide,
+  onYearly,
+}: {
+  onHide: () => void;
+  onYearly: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  // Close on outside click so the menu doesn't linger on the page.
+  useEffect(() => {
+    if (!open) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (!detailsRef.current) return;
+      if (!detailsRef.current.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [open]);
+
+  return (
+    <details
+      ref={detailsRef}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="relative"
+    >
+      <summary
+        aria-label="More pool options"
+        className="list-none inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 cursor-pointer"
+      >
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="5" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="19" cy="12" r="1.6" />
+        </svg>
+      </summary>
+      <div
+        role="menu"
+        className="absolute right-0 top-10 z-10 min-w-[180px] rounded-card border border-border bg-surface-raised py-1.5 shadow-sm"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onYearly();
+          }}
+          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150 cursor-pointer"
+        >
+          Add yearly closure
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            onHide();
+          }}
+          className="w-full text-left px-3.5 py-2 text-sm text-text hover:bg-surface-soft transition-colors duration-150 cursor-pointer"
+        >
+          Hide pool
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function ClosureRow({
+  title,
+  detail,
+  note,
+  active,
+  onEdit,
+}: {
+  title: string;
+  detail: string;
+  note: string | null;
+  active: boolean;
+  onEdit: () => void;
+}) {
+  return (
+    <div className="flex gap-3 items-start py-3 border-t border-border">
+      <span
+        className={`flex-none w-9 h-9 rounded-xl grid place-items-center ${availabilityStyles.overrideIconTileDayOff}`}
+      >
+        <CircleSlashIcon />
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-sm font-extrabold text-heading">{title}</span>
+          {active && (
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${availabilityStyles.pillPending}`}
+            >
+              Now
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-text-secondary mt-0.5">{detail}</p>
+        {note && note.length > 0 && (
+          <p className="text-xs text-text-secondary mt-0.5">{note}</p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`Edit ${title} closure`}
+        className="flex-none w-9 h-9 rounded-full border border-border text-text-secondary hover:text-text transition-colors duration-150 inline-flex items-center justify-center cursor-pointer"
+      >
+        <svg
+          aria-hidden="true"
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 20h4L19 9l-4-4L4 16z" />
+        </svg>
+      </button>
+    </div>
+  );
+}
 
 interface Props {
   initialLocations: LessonLocation[];
@@ -54,6 +316,7 @@ interface Props {
   today: string;
   initialMaxFamilyPoolDriveMinutes: number;
   initialDriveTimeBufferMinutes: number;
+  openAddPoolNonce?: number;
 }
 
 type ToastKind = "info" | "warning";
@@ -93,6 +356,7 @@ export default function CoachPoolsContent({
   today,
   initialMaxFamilyPoolDriveMinutes,
   initialDriveTimeBufferMinutes,
+  openAddPoolNonce = 0,
 }: Props) {
   const [maxFamilyPoolDriveMinutes, setMaxFamilyPoolDriveMinutes] = useState(
     initialMaxFamilyPoolDriveMinutes,
@@ -194,6 +458,14 @@ export default function CoachPoolsContent({
   // Auto-dismiss the toast after ~5s so it doesn't stick when the coach
   // moves on to the next action. Hover/focus cancels the timer because the
   // toast isn't inside a landmark; the user may need a few seconds to read.
+  // Parent CoachAvailabilityContent bumps this when the hero "+ Add pool"
+  // is clicked. Skip the mount value so the modal doesn't auto-open on load.
+  useEffect(() => {
+    if (openAddPoolNonce === 0) return;
+    setEditingPool(null);
+    setPoolModalOpen(true);
+  }, [openAddPoolNonce]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 5000);
@@ -224,19 +496,6 @@ export default function CoachPoolsContent({
 
   // Closures grouped per-pool, upcoming first. Past one-offs are hidden
   // because the Pools page is about what's still coming up.
-  const oneOffsByPool = useMemo(() => {
-    const map = new Map<string, PoolClosure[]>();
-    for (const closure of closures) {
-      if (closure.endDate < today) continue;
-      const list = map.get(closure.locationId) ?? [];
-      list.push(closure);
-      map.set(closure.locationId, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => a.startDate.localeCompare(b.startDate));
-    }
-    return map;
-  }, [closures, today]);
   const yearlyByPool = useMemo(() => {
     const map = new Map<string, PoolClosureYearly[]>();
     for (const closure of yearlyClosures) {
@@ -318,10 +577,9 @@ export default function CoachPoolsContent({
   }
 
   // ── Pool create/edit ───────────────────────────────────────────────────
-  function openAddPool() {
-    setEditingPool(null);
-    setPoolModalOpen(true);
-  }
+  // Open-add-pool goes through `openAddPoolNonce` from the page hero, which
+  // sets editingPool and opens the modal via the effect above. The edit path
+  // still needs its own helper so a row click can seed the pool to edit.
   function openEditPool(pool: LessonLocation) {
     setEditingPool(pool);
     setPoolModalOpen(true);
@@ -720,30 +978,29 @@ export default function CoachPoolsContent({
 
   // ── Render ─────────────────────────────────────────────────────────────
 
-  return (
-    <div className="flex flex-col gap-6 tablet:gap-8">
-      <div>
-        <div className="hidden tablet:flex items-center justify-end gap-3 flex-wrap">
-          <button
-            type="button"
-            onClick={openAddPool}
-            className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-          >
-            + Add pool
-          </button>
-        </div>
-        <p className="mt-2 text-xs text-text-secondary">
-          Drag to set priority. Lessons default to the highest open pool.
-        </p>
-      </div>
+  // Flat list of every active closure (one-off + yearly) across all pools, used
+  // by the right-column Closures card. One-offs that have fully passed are
+  // dropped — the coach only cares about what's coming up.
+  const allClosures: ClosureCardRow[] = [];
+  for (const closure of closures) {
+    if (closure.endDate < today) continue;
+    allClosures.push({ kind: "oneOff", closure });
+  }
+  for (const closure of yearlyClosures) {
+    allClosures.push({ kind: "yearly", closure });
+  }
 
-      {toast && (
+  return (
+    <div className="flex flex-col gap-5 tablet:flex-row tablet:items-start tablet:gap-5">
+      {/* Left column: Pool order + Drive times */}
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
+        {toast && (
           <div
             role="status"
             aria-live="polite"
             className={`rounded-card border px-4 py-3 text-sm ${
               toast.kind === "warning"
-                ? "border-danger text-danger bg-background"
+                ? "border-danger text-danger bg-surface-raised"
                 : "border-border text-text bg-surface-soft"
             }`}
           >
@@ -751,265 +1008,352 @@ export default function CoachPoolsContent({
           </div>
         )}
 
-        <ul className="flex flex-col gap-4">
-          {activePools.map((pool, index) => {
-            const isDragging = dragIndex === index;
-            const isDropTarget = dropIndex === index && dragIndex !== index;
-            const dropAbove = isDropTarget && dragIndex !== null && index < dragIndex;
-            const dropBelow = isDropTarget && dragIndex !== null && index > dragIndex;
-            const isDefaultToday = pool.id === defaultForToday;
-            const onePool = oneOffsByPool.get(pool.id) ?? [];
-            const yearlyPool = yearlyByPool.get(pool.id) ?? [];
-            const needsAttentionList = needsAttentionByPool[pool.id] ?? [];
+        <section
+          aria-labelledby="pool-order-heading"
+          className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
+        >
+          <h2
+            id="pool-order-heading"
+            className="text-xl font-heading font-semibold text-heading"
+            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+          >
+            Pool order
+          </h2>
+          <p className="text-xs text-text-secondary mb-1.5">
+            Drag to reorder. Lessons go to the highest pool that&apos;s open that day.
+          </p>
 
-            return (
-              <li
-                key={pool.id}
-                draggable={!reorderPending}
-                onDragStart={(event) => handleDragStart(index, event)}
-                onDragOver={(event) => handleDragOver(index, event)}
-                onDragEnd={handleDragEnd}
-                onDrop={(event) => handleDrop(index, event)}
-                className={`rounded-card border border-border bg-background p-5 flex flex-col gap-4 ${
-                  isDragging ? styles.dragging : ""
-                } ${dropAbove ? styles.dropIndicatorTop : ""} ${
-                  dropBelow ? styles.dropIndicatorBottom : ""
-                }`}
-              >
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="hidden tablet:inline-flex items-center justify-center w-6 h-10 text-text-secondary cursor-grab" aria-hidden="true" title="Drag to reorder">
-                    ⋮⋮
+          <ul>
+            {activePools.map((pool, index) => {
+              const isDragging = dragIndex === index;
+              const isDropTarget = dropIndex === index && dragIndex !== index;
+              const dropAbove = isDropTarget && dragIndex !== null && index < dragIndex;
+              const dropBelow = isDropTarget && dragIndex !== null && index > dragIndex;
+              const isDefaultToday = pool.id === defaultForToday;
+              const activeClosure = findActiveClosure(
+                pool.id,
+                closures,
+                yearlyClosures,
+                today,
+              );
+              const yearlyLine = (yearlyByPool.get(pool.id) ?? []).map((row) =>
+                `Closed every year ${formatMonthDay(row.startMonth, row.startDay)} to ${formatMonthDay(row.endMonth, row.endDay)}`,
+              )[0];
+              const needsAttentionList = needsAttentionByPool[pool.id] ?? [];
+
+              return (
+                <li
+                  key={pool.id}
+                  draggable={!reorderPending}
+                  onDragStart={(event) => handleDragStart(index, event)}
+                  onDragOver={(event) => handleDragOver(index, event)}
+                  onDragEnd={handleDragEnd}
+                  onDrop={(event) => handleDrop(index, event)}
+                  className={`flex gap-3 items-start py-4 border-t border-border ${
+                    isDragging ? styles.dragging : ""
+                  } ${dropAbove ? styles.dropIndicatorTop : ""} ${
+                    dropBelow ? styles.dropIndicatorBottom : ""
+                  }`}
+                >
+                  <span
+                    className="flex-none text-text-secondary pt-2 cursor-grab"
+                    aria-hidden="true"
+                    title="Drag to reorder"
+                  >
+                    <DragDotsIcon />
                   </span>
-                  <div className="flex flex-col min-w-0 flex-1">
+                  <span
+                    className={`flex-none w-8 h-8 rounded-full inline-flex items-center justify-center text-sm font-extrabold ${
+                      isDefaultToday
+                        ? "bg-section text-text-on-section"
+                        : "bg-surface-soft text-heading"
+                    }`}
+                  >
+                    {pool.priority}
+                  </span>
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2
-                        className="text-base font-heading font-semibold text-heading"
-                        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
-                      >
+                      <h3 className="text-base font-extrabold text-heading">
                         {pool.name}
-                      </h2>
-                      <span className="text-xs font-bold uppercase tracking-wider text-text-secondary bg-surface-soft rounded-full px-2 py-0.5">
-                        {priorityLabel(pool.priority)}
-                      </span>
-                      {isDefaultToday && (
-                        <span className="text-xs font-bold uppercase tracking-wider text-accent">
-                          Default for today
+                      </h3>
+                      {activeClosure && (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${styles.pillPending}`}
+                        >
+                          {activeClosureLabel(activeClosure)}
+                        </span>
+                      )}
+                      {isDefaultToday && !activeClosure && (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${styles.pillAccent}`}
+                        >
+                          Today&apos;s default
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-text-secondary mt-0.5">
-                      {pool.address}, {pool.city}, {pool.state} {pool.zip}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 tablet:hidden">
-                    <button
-                      type="button"
-                      aria-label={`Move ${pool.name} up`}
-                      disabled={index === 0 || reorderPending}
-                      onClick={() => movePool(pool.id, -1)}
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-button border border-border text-text-secondary disabled:opacity-40 hover:text-text transition-colors duration-150"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move ${pool.name} down`}
-                      disabled={index === activePools.length - 1 || reorderPending}
-                      onClick={() => movePool(pool.id, 1)}
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-button border border-border text-text-secondary disabled:opacity-40 hover:text-text transition-colors duration-150"
-                    >
-                      ↓
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => openEditPool(pool)}
-                    className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                  >
-                    Edit name & address
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleHidden(pool)}
-                    className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                  >
-                    Hide pool
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openAddClosure(pool.id)}
-                    className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                  >
-                    + One-off closure
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openAddYearly(pool.id)}
-                    className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                  >
-                    + Yearly closure
-                  </button>
-                </div>
-
-                {(onePool.length > 0 || yearlyPool.length > 0) && (
-                  <div className="flex flex-col gap-2 pl-4 tablet:pl-8">
-                    {onePool.map((closure) => (
-                      <div
-                        key={closure.id}
-                        className="rounded-card border border-border bg-surface-soft p-3 flex items-start gap-3"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-text">
-                            {formatDateRangeLA(closure.startDate, closure.endDate)}
-                          </p>
-                          {closure.note !== null && closure.note.length > 0 && (
-                            <p className="text-xs text-text-secondary mt-0.5">{closure.note}</p>
-                          )}
-                        </div>
-                        <ClosureActions
-                          onEdit={() => openEditClosure(closure)}
-                          onDelete={() => setPendingClosureDelete(closure)}
-                        />
+                    <div className="flex items-center gap-2 mt-1 text-sm text-text">
+                      <span className="flex-none text-text-secondary">
+                        <PinIcon />
+                      </span>
+                      <span className="min-w-0">
+                        {pool.address}, {pool.city}, {pool.state} {pool.zip}
+                      </span>
+                    </div>
+                    {yearlyLine && (
+                      <div className="flex items-center gap-1.5 mt-1.5 text-xs text-text">
+                        <span className="text-pending-text">
+                          <CircleSlashIcon />
+                        </span>
+                        {yearlyLine}
                       </div>
-                    ))}
-                    {yearlyPool.map((closure) => (
-                      <div
-                        key={closure.id}
-                        className="rounded-card border border-border bg-surface-soft p-3 flex items-start gap-3"
+                    )}
+                    <div className="flex gap-2 flex-wrap mt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openAddClosure(pool.id)}
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
                       >
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-text">
-                            {formatYearlyRange(closure)}
-                          </p>
-                          {closure.note !== null && closure.note.length > 0 && (
-                            <p className="text-xs text-text-secondary mt-0.5">{closure.note}</p>
-                          )}
-                        </div>
-                        <ClosureActions
-                          onEdit={() => openEditYearly(closure)}
-                          onDelete={() => setPendingYearlyDelete(closure)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {needsAttentionList.length > 0 && (
-                  <div className="rounded-card border border-danger bg-background p-3 flex flex-col gap-2">
-                    <p className="text-sm font-semibold text-danger">
-                      Needs attention
-                    </p>
-                    <p className="text-xs text-text-secondary">
-                      No open pool could host these lessons. Try again after
-                      another pool opens, or reschedule by hand.
-                    </p>
-                    <ul className="flex flex-col gap-2">
-                      {needsAttentionList.map((lesson) => (
-                        <li
-                          key={lesson.lessonId}
-                          className="flex items-center gap-3 flex-wrap"
+                        <svg
+                          aria-hidden="true"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                         >
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-text">
-                              {lesson.swimmerFirstNames.join(", ") || "Lesson"}
-                            </p>
-                            <p className="text-xs text-text-secondary">
-                              {formatStartsAt(lesson.startsAt)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleMoveLesson(pool, lesson.lessonId)}
-                            className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-semibold transition-colors duration-150 hover:border-text-secondary"
-                          >
-                            Move to next open pool
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                          <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        Closure
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditPool(pool)}
+                        className="inline-flex items-center h-9 px-3.5 rounded-button border border-border text-heading text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <MorePoolMenu
+                        onHide={() => handleToggleHidden(pool)}
+                        onYearly={() => openAddYearly(pool.id)}
+                      />
+                      <div className="flex items-center gap-1 tablet:hidden ml-auto">
+                        <button
+                          type="button"
+                          aria-label={`Move ${pool.name} up`}
+                          disabled={index === 0 || reorderPending}
+                          onClick={() => movePool(pool.id, -1)}
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:text-text transition-colors duration-150"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move ${pool.name} down`}
+                          disabled={
+                            index === activePools.length - 1 || reorderPending
+                          }
+                          onClick={() => movePool(pool.id, 1)}
+                          className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-border text-text-secondary enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:text-text transition-colors duration-150"
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    </div>
 
-        {/* Phone: Add-pool button at the bottom of the active list */}
-        <div className="tablet:hidden">
-          <button
-            type="button"
-            onClick={openAddPool}
-            className="inline-flex items-center justify-center h-12 w-full rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-          >
-            + Add pool
-          </button>
-        </div>
+                    {needsAttentionList.length > 0 && (
+                      <div className="rounded-card border border-danger p-3 flex flex-col gap-2 mt-3">
+                        <p className="text-sm font-extrabold text-danger">
+                          Needs attention
+                        </p>
+                        <p className="text-xs text-text-secondary">
+                          No open pool could host these lessons. Try again after
+                          another pool opens, or reschedule by hand.
+                        </p>
+                        <ul className="flex flex-col gap-2">
+                          {needsAttentionList.map((lesson) => (
+                            <li
+                              key={lesson.lessonId}
+                              className="flex items-center gap-3 flex-wrap"
+                            >
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-semibold text-text">
+                                  {lesson.swimmerFirstNames.join(", ") || "Lesson"}
+                                </p>
+                                <p className="text-xs text-text-secondary">
+                                  {formatStartsAt(lesson.startsAt)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMoveLesson(pool, lesson.lessonId)
+                                }
+                                className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary transition-colors duration-150 cursor-pointer"
+                              >
+                                Move to next open pool
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {hiddenPools.length > 0 && (
+            <div className="pt-3 mt-1 border-t border-border text-sm text-text-secondary">
+              {hiddenPools.length === 1
+                ? "1 hidden pool"
+                : `${hiddenPools.length} hidden pools`}
+              {" · "}
+              <button
+                type="button"
+                onClick={() => setHiddenExpanded((value) => !value)}
+                aria-expanded={hiddenExpanded}
+                aria-controls="hidden-pools-list"
+                className="font-bold text-accent hover:opacity-80 transition-opacity duration-150 cursor-pointer"
+              >
+                {hiddenExpanded ? "Hide" : "Show"}
+              </button>
+              {hiddenExpanded && (
+                <ul
+                  id="hidden-pools-list"
+                  className="flex flex-col divide-y divide-border mt-2"
+                >
+                  {hiddenPools.map((pool) => (
+                    <li
+                      key={pool.id}
+                      className="py-3 flex items-center gap-3 flex-wrap"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-text">
+                          {pool.name}
+                        </p>
+                        <p className="text-xs text-text-secondary">
+                          {pool.address}, {pool.city}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleHidden(pool)}
+                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-bold hover:border-text-secondary cursor-pointer"
+                      >
+                        Unhide
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditPool(pool)}
+                        className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-bold hover:border-text-secondary hover:text-text cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
 
         <DriveTimesSection
           pools={locations}
           onPoolRefresh={refreshLocations}
-          maxFamilyPoolDriveMinutes={maxFamilyPoolDriveMinutes}
-          driveTimeBufferMinutes={driveTimeBufferMinutes}
-          onSaveSettings={handleDriveTimeSettingsSave}
-          isSettingsPending={driveTimePending}
         />
+      </div>
 
-        {hiddenPools.length > 0 && (
-          <section
-            aria-labelledby="hidden-pools-heading"
-            className="rounded-card border border-border bg-background p-5 flex flex-col gap-3"
-          >
+      {/* Right column: Closures + Drive settings */}
+      <div className="flex w-full flex-col gap-5 tablet:w-[360px] tablet:flex-none">
+        <section
+          aria-labelledby="closures-heading"
+          className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
+        >
+          <div className="flex items-center justify-between mb-1">
+            <h2
+              id="closures-heading"
+              className="text-xl font-heading font-semibold text-heading"
+              style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+            >
+              Closures
+            </h2>
             <button
               type="button"
-              onClick={() => setHiddenExpanded((value) => !value)}
-              className="flex items-center justify-between gap-3 text-left"
-              aria-expanded={hiddenExpanded}
-              aria-controls="hidden-pools-list"
+              onClick={() => openAddClosure(activePools[0]?.id ?? locations[0]?.id ?? "")}
+              disabled={locations.length === 0}
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-accent hover:opacity-80 enabled:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-opacity duration-150"
             >
-              <span
-                id="hidden-pools-heading"
-                className="text-base font-heading font-semibold text-heading"
-                style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                Hidden ({hiddenPools.length})
-              </span>
-              <span aria-hidden="true" className="text-text-secondary">
-                {hiddenExpanded ? "–" : "+"}
-              </span>
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add
             </button>
-            {hiddenExpanded && (
-              <ul id="hidden-pools-list" className="flex flex-col divide-y divide-border">
-                {hiddenPools.map((pool) => (
-                  <li key={pool.id} className="py-3 flex items-center gap-3 flex-wrap">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-text">{pool.name}</p>
-                      <p className="text-xs text-text-secondary">
-                        {pool.address}, {pool.city}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleHidden(pool)}
-                      className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text text-xs font-semibold transition-colors duration-150 hover:border-text-secondary"
-                    >
-                      Unhide
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditPool(pool)}
-                      className="inline-flex items-center justify-center h-9 px-3 rounded-button border border-border text-text-secondary text-xs font-semibold transition-colors duration-150 hover:border-text-secondary hover:text-text"
-                    >
-                      Edit
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+          </div>
+          <p className="text-xs text-text-secondary mb-2">
+            Lessons move to the next open pool on these dates.
+          </p>
+
+          {allClosures.length === 0 ? (
+            <p className="py-4 border-t border-border text-sm text-text-secondary">
+              No closures yet. Open a pool to add a one-off or yearly closure.
+            </p>
+          ) : (
+            allClosures.map((row) => {
+              const pool = locations.find(
+                (loc) =>
+                  loc.id ===
+                  (row.kind === "oneOff"
+                    ? row.closure.locationId
+                    : row.closure.locationId),
+              );
+              const title = pool?.name ?? "Pool";
+              return (
+                <ClosureRow
+                  key={row.kind === "oneOff" ? `one-${row.closure.id}` : `yr-${row.closure.id}`}
+                  title={title}
+                  detail={
+                    row.kind === "oneOff"
+                      ? closureDetail(row.closure, today)
+                      : `Every year, ${formatMonthDay(row.closure.startMonth, row.closure.startDay)} to ${formatMonthDay(row.closure.endMonth, row.closure.endDay)}`
+                  }
+                  note={row.closure.note ?? null}
+                  active={
+                    row.kind === "oneOff"
+                      ? row.closure.startDate <= today && row.closure.endDate >= today
+                      : inYearlyRange(row.closure, today)
+                  }
+                  onEdit={() =>
+                    row.kind === "oneOff"
+                      ? openEditClosure(row.closure)
+                      : openEditYearly(row.closure)
+                  }
+                />
+              );
+            })
+          )}
+        </section>
+
+        <DriveTimeSettingsPanel
+          maxFamilyPoolDriveMinutes={maxFamilyPoolDriveMinutes}
+          driveTimeBufferMinutes={driveTimeBufferMinutes}
+          onSave={handleDriveTimeSettingsSave}
+          isPending={driveTimePending}
+        />
+      </div>
 
       <PoolFormModal
         open={poolModalOpen}
@@ -1139,26 +1483,3 @@ function autoMoveSummary(
   return parts.join(", ") + ".";
 }
 
-function ClosureActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
-  return (
-    <div className="flex items-center gap-2 shrink-0">
-      <button
-        type="button"
-        onClick={onEdit}
-        className="text-xs font-semibold text-link hover:text-link-hover transition-colors duration-150"
-      >
-        Edit
-      </button>
-      <span aria-hidden="true" className="text-text-secondary">
-        ·
-      </span>
-      <button
-        type="button"
-        onClick={onDelete}
-        className="text-xs font-semibold text-danger hover:opacity-80 transition-opacity duration-150"
-      >
-        Delete
-      </button>
-    </div>
-  );
-}

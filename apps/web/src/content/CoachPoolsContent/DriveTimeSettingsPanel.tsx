@@ -16,13 +16,18 @@ const MAX_DRIVE_MAX = 240;
 const BUFFER_MIN = 0;
 const BUFFER_MAX = 60;
 
+// Compact minutes stepper used by the Drive settings card. One stacked
+// field per row, matching the mock's "Auto-approve home pools within" and
+// "Buffer between lessons" controls.
 export default function DriveTimeSettingsPanel({
   maxFamilyPoolDriveMinutes,
   driveTimeBufferMinutes,
   onSave,
   isPending,
 }: Props) {
-  const [maxDrive, setMaxDrive] = useState<string>(String(maxFamilyPoolDriveMinutes));
+  const [maxDrive, setMaxDrive] = useState<string>(
+    String(maxFamilyPoolDriveMinutes),
+  );
   const [buffer, setBuffer] = useState<string>(String(driveTimeBufferMinutes));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -74,112 +79,129 @@ export default function DriveTimeSettingsPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-text-secondary">
-        Pools a parent adds within this drive of a named pool go live
-        right away. Beyond it, they wait for your approval. The buffer is
-        added to every real drive time when the slot engine picks the next
-        start.
-      </p>
-
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="flex flex-col gap-3 tablet:flex-row tablet:items-end tablet:gap-4"
+    <section
+      aria-labelledby="drive-settings-heading"
+      className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6"
+    >
+      <h2
+        id="drive-settings-heading"
+        className="text-xl font-heading font-semibold text-heading"
+        style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
       >
-        <div className="flex flex-col gap-1 tablet:flex-1">
-          <label
-            htmlFor="max-family-pool-drive-minutes"
-            className="text-xs font-semibold text-text-secondary"
-          >
-            Max family-pool drive (minutes)
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              id="max-family-pool-drive-minutes"
-              type="number"
-              inputMode="numeric"
-              min={MAX_DRIVE_MIN}
-              max={MAX_DRIVE_MAX}
-              step={1}
-              value={maxDrive}
-              onChange={(event) => {
-                setMaxDrive(event.target.value);
-                setErrorMessage(null);
-                setSavedAt(null);
-              }}
-              disabled={isPending}
-              aria-invalid={!maxDriveValid && maxDrive.trim() !== ""}
-              className="h-11 w-28 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
-            />
-            <span className="text-sm text-text-secondary">min</span>
-          </div>
-          <p className="text-xs text-text-secondary">
-            Whole minutes from 0 to {MAX_DRIVE_MAX}.
+        Drive settings
+      </h2>
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="mt-3.5">
+          <p className="text-sm font-extrabold text-heading">
+            Auto-approve home pools within
           </p>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Closer than this to a named pool goes live right away. Farther
+            needs your approval.
+          </p>
+          <MinuteStepper
+            id="max-family-pool-drive-minutes"
+            value={maxDrive}
+            onChange={(next) => {
+              setMaxDrive(next);
+              setErrorMessage(null);
+              setSavedAt(null);
+            }}
+            disabled={isPending}
+            ariaLabel="Auto-approve home pools within, minutes"
+            invalid={!maxDriveValid && maxDrive.trim() !== ""}
+          />
         </div>
 
-        <div className="flex flex-col gap-1 tablet:flex-1">
-          <label
-            htmlFor="drive-time-buffer-minutes"
-            className="text-xs font-semibold text-text-secondary"
-          >
-            Drive-time buffer (minutes)
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              id="drive-time-buffer-minutes"
-              type="number"
-              inputMode="numeric"
-              min={BUFFER_MIN}
-              max={BUFFER_MAX}
-              step={1}
-              value={buffer}
-              onChange={(event) => {
-                setBuffer(event.target.value);
-                setErrorMessage(null);
-                setSavedAt(null);
-              }}
-              disabled={isPending}
-              aria-invalid={!bufferValid && buffer.trim() !== ""}
-              className="h-11 w-28 rounded-button border border-border bg-background px-3 text-base text-text focus:outline-none focus:border-text disabled:opacity-60"
-            />
-            <span className="text-sm text-text-secondary">min</span>
-          </div>
-          <p className="text-xs text-text-secondary">
-            Whole minutes from 0 to {BUFFER_MAX}.
+        <div className="mt-3.5">
+          <p className="text-sm font-extrabold text-heading">
+            Buffer between lessons
           </p>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Added to every drive time when booking back-to-back lessons.
+          </p>
+          <MinuteStepper
+            id="drive-time-buffer-minutes"
+            value={buffer}
+            onChange={(next) => {
+              setBuffer(next);
+              setErrorMessage(null);
+              setSavedAt(null);
+            }}
+            disabled={isPending}
+            ariaLabel="Buffer between lessons, minutes"
+            invalid={!bufferValid && buffer.trim() !== ""}
+          />
         </div>
 
-        <button
-          type="submit"
-          disabled={!canSave}
-          className="inline-flex items-center justify-center h-11 px-5 rounded-button bg-button-primary-background text-button-primary-text font-bold text-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:opacity-40 disabled:cursor-default self-start tablet:self-auto"
-        >
-          {isPending ? "Saving…" : "Save"}
-        </button>
+        <div className="mt-3.5">
+          <button
+            type="submit"
+            disabled={!canSave}
+            className="inline-flex items-center justify-center h-11 px-5 rounded-button border-[1.5px] border-border text-sm font-extrabold transition-colors duration-150 enabled:text-heading enabled:hover:border-text-secondary enabled:cursor-pointer disabled:text-text-secondary disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+
+        {errorMessage !== null && (
+          <p
+            role="alert"
+            aria-live="polite"
+            className="text-sm text-danger mt-2.5"
+            data-testid="drive-time-settings-error"
+          >
+            {errorMessage}
+          </p>
+        )}
+        {savedAt !== null && errorMessage === null && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-sm text-text-secondary mt-2.5"
+            data-testid="drive-time-settings-saved"
+          >
+            Saved.
+          </p>
+        )}
       </form>
+    </section>
+  );
+}
 
-      {errorMessage !== null && (
-        <p
-          role="alert"
-          aria-live="polite"
-          className="text-sm text-danger"
-          data-testid="drive-time-settings-error"
-        >
-          {errorMessage}
-        </p>
-      )}
-      {savedAt !== null && errorMessage === null && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-sm text-text-secondary"
-          data-testid="drive-time-settings-saved"
-        >
-          Saved.
-        </p>
-      )}
+function MinuteStepper({
+  id,
+  value,
+  onChange,
+  disabled,
+  ariaLabel,
+  invalid,
+}: {
+  id: string;
+  value: string;
+  onChange: (next: string) => void;
+  disabled: boolean;
+  ariaLabel: string;
+  invalid: boolean;
+}) {
+  return (
+    <div className="mt-2 inline-flex items-center gap-2 h-11 px-3.5 rounded-xl border border-border bg-surface-raised">
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={240}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-invalid={invalid}
+        className="w-10 bg-transparent text-base font-extrabold text-heading focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+      />
+      <span className="text-sm text-text-secondary">min</span>
     </div>
   );
 }
