@@ -1,12 +1,12 @@
+import type { ComponentProps, MouseEvent } from "react";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
-const { mockUnread, mockList, mockReadAll, mockMarkRead, mockPush } = vi.hoisted(() => ({
+const { mockUnread, mockList, mockReadAll, mockMarkRead } = vi.hoisted(() => ({
   mockUnread: vi.fn(),
   mockList: vi.fn(),
   mockReadAll: vi.fn(),
   mockMarkRead: vi.fn(),
-  mockPush: vi.fn(),
 }));
 
 vi.mock("@/lib/api/coachAlerts", () => ({
@@ -19,8 +19,22 @@ vi.mock("@/lib/api/coachAlerts", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
-  useRouter: () => ({ push: mockPush }),
 }));
+
+// Keeps jsdom from attempting a real navigation; href is what matters here.
+vi.mock("next/link", async () => {
+  const { createElement } = await import("react");
+  return {
+    default: ({ onClick, ...props }: ComponentProps<"a">) =>
+      createElement("a", {
+        ...props,
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onClick?.(event);
+        },
+      }),
+  };
+});
 
 import CoachNotificationBell from "../components/CoachNotificationBell/CoachNotificationBell";
 
@@ -32,12 +46,8 @@ beforeEach(() => {
   mockMarkRead.mockResolvedValue({ ok: true, status: 204 });
 });
 
-// Both the desktop dropdown (role="menu" aria-label="Notifications")
-// and the mobile sheet (role="dialog" aria-label="Notifications") render
-// into the DOM when open; CSS media queries pick one. Scope assertions
-// to the dropdown so each item is matched once.
 function panelContent() {
-  return within(screen.getByRole("menu", { name: "Notifications" }));
+  return within(screen.getByRole("dialog", { name: "Notifications" }));
 }
 
 describe("CoachNotificationBell", () => {
@@ -60,10 +70,68 @@ describe("CoachNotificationBell", () => {
     ).toBeInTheDocument();
   });
 
-  it("caps the badge at 9+", async () => {
+  it("shows the same number on the badge and in the 'N new' label", async () => {
     mockUnread.mockResolvedValue({ ok: true, data: { count: 42 } });
+    mockList.mockResolvedValue({ ok: true, data: { items: [], unreadCount: 42 } });
     render(<CoachNotificationBell />);
-    await waitFor(() => expect(screen.getByText("9+")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("42")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /42 unread/i }));
+    expect(panelContent().getByText("42 new")).toBeInTheDocument();
+  });
+
+  it("replaces the short line with 'Needs your OK' and the swimmer for requests", async () => {
+    mockList.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          {
+            id: "n1",
+            category: "booking_request",
+            urgency: "standard",
+            icon: "request",
+            title: "6 lessons requested",
+            body: "Aldito Q. · first Thu, Jan 7 at 4:00 PM",
+            subject: "Aldito Q.",
+            context: "Aldo House Pool",
+            needsApproval: true,
+            clickUrl: "/coach/batches/b1",
+            createdAt: new Date().toISOString(),
+            readAt: null,
+            lessonId: null,
+            batchId: "b1",
+            scrubbed: false,
+          },
+        ],
+        unreadCount: 1,
+      },
+    });
+    render(<CoachNotificationBell />);
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+    const row = await panelContent().findByRole("link", { name: /6 lessons requested/ });
+    expect(row).toHaveTextContent("Needs your OK · Aldito Q.");
+    expect(row).not.toHaveTextContent("Aldo House Pool");
+    expect(panelContent().queryByRole("link", { name: /review/i })).not.toBeInTheDocument();
+  });
+
+  it("moves focus into the panel and back to the bell on Escape", async () => {
+    render(<CoachNotificationBell />);
+    const trigger = screen.getByRole("button", { name: "Notifications" });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Notifications" })).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+  });
+
+  it("closes on an outside press but not on one inside the panel", async () => {
+    render(<CoachNotificationBell />);
+    const trigger = screen.getByRole("button", { name: "Notifications" });
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByRole("dialog", { name: "Notifications" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.pointerDown(document.body);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
   it("opens the panel and lists notifications", async () => {
@@ -83,6 +151,10 @@ describe("CoachNotificationBell", () => {
             readAt: null,
             lessonId: "l1",
             batchId: null,
+            icon: "request",
+            subject: "Alex R.",
+            context: null,
+            needsApproval: false,
             scrubbed: false,
           },
         ],
@@ -97,7 +169,7 @@ describe("CoachNotificationBell", () => {
     );
   });
 
-  it("marks a notification read on click and routes to its URL", async () => {
+  it("links a notification to its URL and marks it read on click", async () => {
     mockUnread.mockResolvedValue({ ok: true, data: { count: 1 } });
     mockList.mockResolvedValue({
       ok: true,
@@ -114,6 +186,10 @@ describe("CoachNotificationBell", () => {
             readAt: null,
             lessonId: "l1",
             batchId: null,
+            icon: "request",
+            subject: "Alex R.",
+            context: null,
+            needsApproval: false,
             scrubbed: false,
           },
         ],
@@ -127,11 +203,10 @@ describe("CoachNotificationBell", () => {
       expect(panelContent().getByText("New booking request")).toBeInTheDocument(),
     );
 
-    fireEvent.click(panelContent().getByText("New booking request"));
-    await waitFor(() => {
-      expect(mockMarkRead).toHaveBeenCalledWith("n1");
-      expect(mockPush).toHaveBeenCalledWith("/coach/lessons/l1");
-    });
+    const row = panelContent().getByRole("link", { name: /new booking request/i });
+    expect(row).toHaveAttribute("href", "/coach/lessons/l1");
+    fireEvent.click(row);
+    expect(mockMarkRead).toHaveBeenCalledWith("n1");
   });
 
   it("mark-all-as-read clears the badge count", async () => {
@@ -151,6 +226,10 @@ describe("CoachNotificationBell", () => {
             readAt: null,
             lessonId: "l1",
             batchId: null,
+            icon: "request",
+            subject: "Alex R.",
+            context: null,
+            needsApproval: false,
             scrubbed: false,
           },
         ],
@@ -161,9 +240,7 @@ describe("CoachNotificationBell", () => {
     await waitFor(() => expect(screen.getByText("2")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
     await waitFor(() => expect(panelContent().getByText("T1")).toBeInTheDocument());
-    // Two "Mark all as read" buttons render (one per surface); grab the
-    // one inside the dropdown.
-    fireEvent.click(panelContent().getByRole("button", { name: /mark all as read/i }));
+    fireEvent.click(panelContent().getByRole("button", { name: /mark all read/i }));
     await waitFor(() => {
       expect(mockReadAll).toHaveBeenCalled();
       // Badge gone.
@@ -189,7 +266,7 @@ describe("CoachNotificationBell", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders scrubbed rows as disabled with the clickUrl neutralized", async () => {
+  it("renders scrubbed rows without a link", async () => {
     mockUnread.mockResolvedValue({ ok: true, data: { count: 0 } });
     mockList.mockResolvedValue({
       ok: true,
@@ -206,6 +283,10 @@ describe("CoachNotificationBell", () => {
             readAt: null,
             lessonId: null,
             batchId: null,
+            icon: "request",
+            subject: "Alex R.",
+            context: null,
+            needsApproval: false,
             scrubbed: true,
           },
         ],
@@ -218,7 +299,6 @@ describe("CoachNotificationBell", () => {
     await waitFor(() =>
       expect(panelContent().getByText(/No longer available/)).toBeInTheDocument(),
     );
-    const row = panelContent().getByRole("menuitem", { name: /booking request/i });
-    expect(row).toBeDisabled();
+    expect(panelContent().queryByRole("link", { name: /booking request/i })).not.toBeInTheDocument();
   });
 });

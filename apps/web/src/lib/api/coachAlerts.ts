@@ -10,6 +10,7 @@ import {
   CoachNotificationUnreadCountResponseSchema,
   CoachPushSubscriptionListResponseSchema,
   CoachPushTestResponseSchema,
+  type CoachNotificationFilter,
   type CoachNotificationListResponse,
   type CoachNotificationPreferences,
   type CoachNotificationPreferencesPatch,
@@ -90,6 +91,7 @@ export async function sendTestPush(): Promise<SendTestPushResult> {
 
 export interface FetchNotificationsOptions {
   order?: "unread_first" | "chronological";
+  filter?: CoachNotificationFilter;
   offset?: number;
   limit?: number;
 }
@@ -99,6 +101,7 @@ export async function fetchNotifications(
 ): Promise<ApiResult<CoachNotificationListResponse>> {
   const params = new URLSearchParams();
   if (options.order) params.set("order", options.order);
+  if (options.filter) params.set("filter", options.filter);
   if (options.offset !== undefined) params.set("offset", String(options.offset));
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   const qs = params.toString();

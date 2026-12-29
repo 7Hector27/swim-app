@@ -1,144 +1,104 @@
-/* Bell + panel animations. Keep motion in a module so Tailwind utilities
-   stay doing layout and tokens, and the custom easing isn't repeated in a
-   dozen style props. */
+/* Bell panel layout and motion. The panel stays mounted and `data-state`
+   toggles it, so a rapid open-close-open retargets from the current frame.
+   `visibility` keeps the closed panel out of the tab order. */
 
-/* The root wraps BOTH the trigger button and the desktop panel so the
-   panel's absolute positioning anchors to the trigger (right-aligned,
-   directly under it). Mobile sheet is position:fixed and doesn't care
-   where its ancestor is. */
-.root {
-  position: relative;
-  display: inline-flex;
-}
-
-/* ADR 036 Phase 8 Part B Stop 3 piece 12 (animation audit #10): the
-   panel + sheet + backdrop are now ALWAYS mounted, and their open /
-   closed state is driven by `data-state` on each element. CSS
-   transitions carry both directions, so a rapid open → close → open
-   retargets from wherever the current frame sits instead of restart-
-   ing from zero on every remount. Closed state kills pointer events
-   so the invisible element doesn't block interaction behind it. */
-
-/* Desktop dropdown. CSS-visible only at tablet+; the mobile-sheet rules
-   below handle the narrow viewport. No JavaScript breakpoint detection,
-   so there is no first-render flash of the wrong surface. */
+/* Absolute against CoachNav's header row: near full width on phone,
+   right-aligned with the header content from tablet up. */
 .panel {
-  display: none;
   position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 0.5rem;
-  width: 20rem;
-  /* Cap at the viewport minus a small margin so a narrow desktop window
-     still shows the whole panel; right:0 keeps it anchored to the bell's
-     right edge no matter the width. */
-  max-width: calc(100vw - 1rem);
-  max-height: calc(100vh - 6rem);
-  z-index: 50;
+  top: calc(100% + 8px);
+  right: 8px;
+  left: 8px;
+  display: flex;
   flex-direction: column;
+  max-height: calc(
+    100dvh - var(--header-height) - var(--tab-bar-height) - env(safe-area-inset-bottom, 0px) - 24px
+  );
+  overflow: hidden;
+  outline: none;
+  z-index: 50;
   transform-origin: top right;
   opacity: 1;
   transform: scale(1);
+  visibility: visible;
   transition:
-    transform 180ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1)),
-    opacity 180ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
-}
-
-@media (min-width: 769px) {
-  .panel {
-    display: flex;
-  }
+    transform 180ms var(--ease-out-strong),
+    opacity 180ms var(--ease-out-strong),
+    visibility 0s;
 }
 
 .panel[data-state="closed"] {
   opacity: 0;
   transform: scale(0.96);
+  visibility: hidden;
   pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel {
-    transition: opacity 120ms linear;
-  }
-  .panel[data-state="closed"] {
-    transform: none;
-  }
-}
-
-/* Mobile sheet + backdrop. Rendered as plain divs (not a native
-   <dialog>) so the breakpoint hide can be pure CSS; a native dialog's
-   showModal() cannot be guarded by display: none. CSS-visible only
-   below tablet; hidden otherwise. */
-.sheetBackdrop {
-  display: block;
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  z-index: 40;
-  opacity: 1;
-  transition: opacity 240ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
-}
-
-.sheetBackdrop[data-state="closed"] {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (min-width: 769px) {
-  .sheetBackdrop {
-    display: none;
-  }
-}
-
-.sheet {
-  display: flex;
-  flex-direction: column;
-  position: fixed;
-  inset: auto 0 0 0;
-  margin: 0;
-  width: 100%;
-  max-width: 100%;
-  max-height: 80vh;
-  z-index: 50;
-  border: 0;
-  border-top: 1px solid var(--color-border);
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--color-section);
-  color: var(--color-text-on-section);
-  padding: 0;
-  overflow: hidden;
-  opacity: 1;
-  transform: translateY(0);
   transition:
-    transform 240ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1)),
-    opacity 240ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+    transform 140ms var(--ease-out-strong),
+    opacity 140ms var(--ease-out-strong),
+    visibility 0s 140ms;
 }
 
-.sheet[data-state="closed"] {
+/* Starts below the header, which stays bright. Phone only. */
+.scrim {
+  position: fixed;
+  inset: var(--header-height) 0 0;
+  z-index: 40;
+  background: var(--color-backdrop);
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out-strong);
+}
+
+.scrim[data-state="closed"] {
   opacity: 0;
-  transform: translateY(100%);
   pointer-events: none;
 }
 
 @media (min-width: 769px) {
-  .sheet {
+  .panel {
+    right: var(--page-padding);
+    left: auto;
+    width: 380px;
+    max-height: calc(100dvh - var(--header-height) - 24px);
+  }
+
+  .scrim {
     display: none;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sheet,
-  .sheetBackdrop {
-    transition: opacity 150ms;
-  }
-  .sheet[data-state="closed"] {
-    transform: none;
+/* About six rows, then it scrolls. */
+.list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 23rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-placeholder-border);
+}
+
+/* Firefox. Chrome ignores ::-webkit-scrollbar once these are set. */
+@supports not selector(::-webkit-scrollbar) {
+  .list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-placeholder-border) transparent;
   }
 }
 
 /* Pulse on the badge count change: soft, no bouncing. */
 .badgePulse {
-  animation: badgePulse 420ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
+  animation: badgePulse 420ms var(--ease-out-strong);
 }
 
 @keyframes badgePulse {
@@ -154,6 +114,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel[data-state="closed"] {
+    transform: none;
+  }
+
   .badgePulse {
     animation: none;
   }

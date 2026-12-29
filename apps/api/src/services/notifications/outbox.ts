@@ -66,6 +66,9 @@ export interface EnqueueCoachNotificationInput {
   // Only used by category='parent_change'. 'canceled' | 'rescheduled' |
   // 'batch_canceled_remaining'.
   changeKind?: "canceled" | "rescheduled" | "batch_canceled_remaining";
+  // 'batch_canceled_remaining' only. How many lessons were canceled, which
+  // can be fewer than the batch holds.
+  canceledLessonCount?: number;
   // Reschedule only. Lesson's starts_at BEFORE the update.
   previousStartsAt?: Date | null;
   // Explicit payload for categories with no lesson/batch context. For
@@ -189,7 +192,11 @@ export async function enqueueCoachNotification(
           "enqueueCoachNotification: parent_change (batch) needs changeKind='batch_canceled_remaining'",
         );
       }
-      const built = await buildBatchParentChangePayload(tx, input.batchId);
+      const built = await buildBatchParentChangePayload(
+        tx,
+        input.batchId,
+        input.canceledLessonCount,
+      );
       payload = built.payload;
       // Batch cancel-remaining opens the schedule's week view at the
       // Monday of the first canceled lesson's LA date so the coach lands
@@ -416,6 +423,7 @@ async function buildBatchBookingPayload(
 async function buildBatchParentChangePayload(
   tx: Tx,
   batchId: string,
+  canceledLessonCount: number | undefined,
 ): Promise<{ payload: ParentChangeBatchPayload; earliestStartsAt: Date | null }> {
   const summary = await loadBatchSummary(tx, batchId);
   const payload: ParentChangeBatchPayload = {
@@ -423,7 +431,7 @@ async function buildBatchParentChangePayload(
     listTitle: "Batch canceled",
     batchId,
     changeKind: "batch_canceled_remaining",
-    lessonCount: summary.lessonCount,
+    lessonCount: canceledLessonCount ?? summary.lessonCount,
     locationName: summary.locationName,
   };
   return { payload, earliestStartsAt: summary.earliestStartsAt };

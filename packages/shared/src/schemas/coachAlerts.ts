@@ -27,6 +27,25 @@ export type CoachNotificationCategory = z.infer<typeof CoachNotificationCategory
 export const CoachNotificationUrgencySchema = z.enum(["standard", "urgent"]);
 export type CoachNotificationUrgency = z.infer<typeof CoachNotificationUrgencySchema>;
 
+export const CoachNotificationIconSchema = z.enum([
+  "booked",
+  "batch_booked",
+  "request",
+  "canceled",
+  "moved",
+  "other",
+]);
+export type CoachNotificationIcon = z.infer<typeof CoachNotificationIconSchema>;
+
+export const CoachNotificationFilterSchema = z.enum([
+  "all",
+  "unread",
+  "needs_approval",
+  "bookings",
+  "cancellations",
+]);
+export type CoachNotificationFilter = z.infer<typeof CoachNotificationFilterSchema>;
+
 // In-app list row shape. Phase 2 renders rows against this. Scrubbed rows
 // surface with `scrubbed=true` so the client renders a "No longer available"
 // row without a working deep link.
@@ -34,9 +53,17 @@ export const CoachNotificationListItemSchema = z.object({
   id: z.string().uuid(),
   category: CoachNotificationCategorySchema,
   urgency: CoachNotificationUrgencySchema,
+  icon: CoachNotificationIconSchema,
   title: z.string(),
+  // First line under the title, e.g. "Lily C. · Wed, Dec 30 at 5:00 PM".
   body: z.string(),
+  // Who or what the row is about, e.g. "Lily C.". Null when there is no one subject.
+  subject: z.string().nullable(),
+  // Muted second line, e.g. "Carbajal Home Pool · auto-approved".
+  context: z.string().nullable(),
   clickUrl: z.string(),
+  // True while the coach still has to approve or decline this.
+  needsApproval: z.boolean(),
   createdAt: z.string(),
   readAt: z.string().nullable(),
   lessonId: z.string().uuid().nullable(),
@@ -47,7 +74,9 @@ export type CoachNotificationListItem = z.infer<typeof CoachNotificationListItem
 
 export const CoachNotificationListResponseSchema = z.object({
   items: z.array(CoachNotificationListItemSchema),
+  // Both counts cover every row the coach has, whatever the filter.
   unreadCount: z.number().int().nonnegative(),
+  needsApprovalCount: z.number().int().nonnegative(),
   // Only set when the list is strictly chronological. `hasMore=true`
   // means the next page can be fetched with ?offset=currentOffset+items.length.
   hasMore: z.boolean().optional(),
@@ -60,6 +89,7 @@ export type CoachNotificationListResponse = z.infer<typeof CoachNotificationList
 // grouping and the Load more button stay stable across refetches.
 export const CoachNotificationListQuerySchema = z.object({
   order: z.enum(["unread_first", "chronological"]).optional(),
+  filter: CoachNotificationFilterSchema.optional(),
   offset: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
