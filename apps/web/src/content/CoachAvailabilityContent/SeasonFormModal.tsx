@@ -23,7 +23,6 @@ import styles from "./CoachAvailabilityContent.module.css";
 interface Props {
   open: boolean;
   season: SeasonWithIsCurrent | null;
-  seasons: SeasonWithIsCurrent[];
   onCancel: () => void;
   onSubmit: (
     body: CreateSeasonBody | PatchSeasonBody,
@@ -60,13 +59,11 @@ type FieldErrors = Partial<
 export default function SeasonFormModal({
   open,
   season,
-  seasons: _seasons,
   onCancel,
   onSubmit,
   isPending,
   onDelete,
 }: Props) {
-  void _seasons;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");

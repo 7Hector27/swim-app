@@ -616,7 +616,6 @@ export default function HoursTab({
       <SeasonFormModal
         open={seasonModalOpen}
         season={editingSeason}
-        seasons={seasons}
         onCancel={() => setSeasonModalOpen(false)}
         onSubmit={handleSeasonSubmit}
         isPending={seasonPending}
