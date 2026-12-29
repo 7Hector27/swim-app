@@ -155,9 +155,13 @@ describe("GET /coach/notifications titles and approval status", () => {
     expect(before.needsApprovalCount).toBe(1);
     expect(JSON.stringify(before)).not.toContain("Integration");
 
-    await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.batchId, pendingBatchId));
+    await adminDb()
+      .update(lessons)
+      .set({ status: "approved", approvedAt: new Date(), approvedBy: coach.userId })
+      .where(eq(lessons.batchId, pendingBatchId));
     const after = await list();
     expect(after.items[0]).toMatchObject({ title: "3 lessons booked", needsApproval: false });
+    expect(after.items[0]!.context).toContain("approved by you");
     expect(after.needsApprovalCount).toBe(0);
   });
 
@@ -191,6 +195,46 @@ describe("GET /coach/notifications titles and approval status", () => {
     const { items, needsApprovalCount } = await list("&filter=needs_approval");
     expect(items.map((item) => item.id)).toEqual([batchRowId]);
     expect(needsApprovalCount).toBe(1);
+  });
+
+  it("flags the moved row, not the answered batch, when a batch lesson goes back to pending", async () => {
+    const batchId = await seedBatch(["pending", "pending"]);
+    const batchRowId = await notify({ category: "booking_request", batchId }, 60);
+    await adminDb()
+      .update(lessons)
+      .set({ status: "approved", approvedAt: new Date(), approvedBy: coach.userId })
+      .where(eq(lessons.batchId, batchId));
+    const batchLessons = await adminDb()
+      .select({ id: lessons.id })
+      .from(lessons)
+      .where(eq(lessons.batchId, batchId));
+    const movedLessonId = batchLessons[0]!.id;
+    await adminDb()
+      .update(lessons)
+      .set({ status: "pending", approvedAt: null, approvedBy: null })
+      .where(eq(lessons.id, movedLessonId));
+    const movedRowId = await notify(
+      { category: "parent_change", lessonId: movedLessonId, changeKind: "rescheduled" },
+      1,
+    );
+
+    const { items, needsApprovalCount } = await list();
+    expect(needsApprovalCount).toBe(1);
+    expect(items.map((item) => [item.id, item.title, item.needsApproval])).toEqual([
+      [movedRowId, "Lesson moved", true],
+      [batchRowId, "1 lesson booked", false],
+    ]);
+  });
+
+  it("leaves archived swimmers out of batch rows", async () => {
+    const batchId = await seedBatch(["approved"]);
+    await notify({ category: "booking_request", batchId, allAutoApproved: true }, 1);
+    await adminDb().update(swimmers).set({ archivedAt: new Date() }).where(eq(swimmers.id, swimmerId));
+    try {
+      expect((await list()).items[0]!.subject).toBe("A swimmer");
+    } finally {
+      await adminDb().update(swimmers).set({ archivedAt: null }).where(eq(swimmers.id, swimmerId));
+    }
   });
 
   it("flags a moved lesson that went back to pending", async () => {

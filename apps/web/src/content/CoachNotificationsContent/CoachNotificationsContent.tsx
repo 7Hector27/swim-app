@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CoachNotificationFilter, CoachNotificationListItem } from "@swim-app/shared";
+import type {
+  CoachNotificationFilter,
+  CoachNotificationListItem,
+  CoachNotificationListResponse,
+} from "@swim-app/shared";
 
 import CoachPageHeader from "@/components/CoachPageHeader";
 import {
@@ -9,6 +13,7 @@ import {
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  type ApiResult,
 } from "@/lib/api/coachAlerts";
 import FilterChips from "./FilterChips";
 import { groupNotificationsByDate } from "./groupByDate";
@@ -16,7 +21,9 @@ import NotificationRow from "./NotificationRow";
 
 const PAGE_SIZE = 20;
 // The API rejects a larger ?limit.
-const MAX_REFRESH_SIZE = 100;
+const MAX_REQUEST_SIZE = 100;
+
+type LoadStatus = "idle" | "loading" | "loadingMore" | "failed" | "loadMoreFailed";
 
 const EMPTY_MESSAGES: Record<CoachNotificationFilter, string> = {
   all: "No notifications yet.",
@@ -26,65 +33,81 @@ const EMPTY_MESSAGES: Record<CoachNotificationFilter, string> = {
   cancellations: "No cancellations.",
 };
 
+// Always reads from the newest row, so rows that were added or left the
+// filter since the last load can't shift a page and skip or repeat others.
+async function fetchFirst(
+  filter: CoachNotificationFilter,
+  count: number,
+): Promise<ApiResult<CoachNotificationListResponse>> {
+  const offsets = Array.from(
+    { length: Math.ceil(count / MAX_REQUEST_SIZE) },
+    (_, index) => index * MAX_REQUEST_SIZE,
+  );
+  const pages = await Promise.all(
+    offsets.map((offset) =>
+      fetchNotifications({
+        order: "chronological",
+        filter,
+        offset,
+        limit: Math.min(MAX_REQUEST_SIZE, count - offset),
+      }),
+    ),
+  );
+  const items: CoachNotificationListItem[] = [];
+  let lastPage = pages[0]!;
+  for (const page of pages) {
+    if (!page.ok) return page;
+    items.push(...page.data.items);
+    lastPage = page;
+  }
+  return lastPage.ok ? { ok: true, data: { ...lastPage.data, items } } : lastPage;
+}
+
 export default function CoachNotificationsContent() {
   const [filter, setFilter] = useState<CoachNotificationFilter>("all");
   const [items, setItems] = useState<CoachNotificationListItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [needsApprovalCount, setNeedsApprovalCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState(false);
-  const [error, setError] = useState(false);
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
   const [markAllError, setMarkAllError] = useState(false);
   // Only the latest request may write state, so a slow response for one
   // filter can't land on top of another.
   const latestRequest = useRef(0);
-  const loadedCount = useRef(0);
-  loadedCount.current = items.length;
-  const isLoading = useRef(true);
-  isLoading.current = loading;
+  // How many rows the list should hold. "Load more" raises it, and every
+  // refetch asks for this many, so a refetch can't undo a "Load more".
+  const wantedCount = useRef(PAGE_SIZE);
 
-  const load = useCallback(
-    async (limit: number): Promise<"ok" | "failed" | "stale"> => {
-      latestRequest.current += 1;
-      const request = latestRequest.current;
-      const result = await fetchNotifications({ order: "chronological", filter, offset: 0, limit });
-      if (request !== latestRequest.current) return "stale";
-      setLoadingMore(false);
-      if (!result.ok) return "failed";
+  const load = useCallback(async () => {
+    latestRequest.current += 1;
+    const request = latestRequest.current;
+    const result = await fetchFirst(filter, wantedCount.current);
+    if (request !== latestRequest.current) return;
+    if (result.ok) {
       setItems(result.data.items);
       setUnreadCount(result.data.unreadCount);
       setNeedsApprovalCount(result.data.needsApprovalCount);
       setHasMore(result.data.hasMore ?? false);
-      setError(false);
-      setLoading(false);
-      return "ok";
-    },
-    [filter],
-  );
+    }
+    setLoadStatus((previous) => {
+      if (result.ok) return "idle";
+      // A failed quiet refetch leaves the current rows alone.
+      if (previous === "loading") return "failed";
+      return previous === "loadingMore" ? "loadMoreFailed" : previous;
+    });
+  }, [filter]);
 
   // First load, and again whenever the filter changes.
   useEffect(() => {
-    setLoading(true);
-    setError(false);
-    setLoadMoreError(false);
-    void load(PAGE_SIZE).then((outcome) => {
-      if (outcome !== "failed") return;
-      setItems([]);
-      setHasMore(false);
-      setError(true);
-      setLoading(false);
-    });
+    wantedCount.current = PAGE_SIZE;
+    setLoadStatus("loading");
+    void load();
   }, [load]);
 
-  // Quiet refetch when the bell changes read-state or the tab regains
-  // focus. Asks for as many rows as are showing so "Load more" pages stay.
-  // On failure the current rows stay as they are.
+  // Quiet refetch when the bell changes read-state or the tab regains focus.
   useEffect(() => {
     function handleChanged() {
-      if (isLoading.current || loadedCount.current > MAX_REFRESH_SIZE) return;
-      void load(Math.max(PAGE_SIZE, loadedCount.current));
+      void load();
     }
     window.addEventListener(COACH_NOTIFICATIONS_CHANGED_EVENT, handleChanged);
     window.addEventListener("focus", handleChanged);
@@ -94,30 +117,17 @@ export default function CoachNotificationsContent() {
     };
   }, [load]);
 
+  const loading = loadStatus === "loading";
+  const visibleItems = useMemo(() => (loadStatus === "failed" ? [] : items), [loadStatus, items]);
   const groups = useMemo(
-    () => groupNotificationsByDate(items, new Date().toISOString()),
-    [items],
+    () => groupNotificationsByDate(visibleItems, new Date().toISOString()),
+    [visibleItems],
   );
 
-  async function handleLoadMore() {
-    latestRequest.current += 1;
-    const request = latestRequest.current;
-    setLoadingMore(true);
-    setLoadMoreError(false);
-    const result = await fetchNotifications({
-      order: "chronological",
-      filter,
-      offset: items.length,
-      limit: PAGE_SIZE,
-    });
-    if (request !== latestRequest.current) return;
-    setLoadingMore(false);
-    if (!result.ok) {
-      setLoadMoreError(true);
-      return;
-    }
-    setItems((previous) => [...previous, ...result.data.items]);
-    setHasMore(result.data.hasMore ?? false);
+  function handleLoadMore() {
+    wantedCount.current = items.length + PAGE_SIZE;
+    setLoadStatus("loadingMore");
+    void load();
   }
 
   function handleOpen(item: CoachNotificationListItem) {
@@ -189,15 +199,15 @@ export default function CoachNotificationsContent() {
               onChange={setFilter}
             />
 
-            {error && (
+            {loadStatus === "failed" && (
               <p role="alert" className="text-sm text-danger">
                 Could not load notifications. Reload the page to try again.
               </p>
             )}
-            {loading && items.length === 0 && (
+            {loading && visibleItems.length === 0 && (
               <p className="py-6 text-sm text-text-secondary">Loading…</p>
             )}
-            {!loading && !error && items.length === 0 && (
+            {!loading && loadStatus !== "failed" && visibleItems.length === 0 && (
               <p className="py-6 text-sm text-text-secondary">{EMPTY_MESSAGES[filter]}</p>
             )}
 
@@ -224,9 +234,9 @@ export default function CoachNotificationsContent() {
               </div>
             )}
 
-            {hasMore && (
+            {hasMore && loadStatus !== "failed" && (
               <div className="flex flex-col items-center gap-2">
-                {loadMoreError && (
+                {loadStatus === "loadMoreFailed" && (
                   <p role="alert" className="text-sm text-danger">
                     Could not load more notifications.
                   </p>
@@ -234,10 +244,14 @@ export default function CoachNotificationsContent() {
                 <button
                   type="button"
                   onClick={handleLoadMore}
-                  disabled={loadingMore || loading}
+                  disabled={loadStatus === "loadingMore" || loading}
                   className="h-11 rounded-button border border-border px-5 text-sm font-bold text-heading transition-[border-color,transform] duration-150 hover:border-text-secondary active:scale-[0.97] disabled:opacity-50 motion-reduce:transform-none"
                 >
-                  {loadingMore ? "Loading…" : loadMoreError ? "Try again" : "Load more"}
+                  {loadStatus === "loadingMore"
+                    ? "Loading…"
+                    : loadStatus === "loadMoreFailed"
+                      ? "Try again"
+                      : "Load more"}
                 </button>
               </div>
             )}

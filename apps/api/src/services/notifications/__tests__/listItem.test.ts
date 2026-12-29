@@ -35,7 +35,15 @@ function makeContext(
   lessonStatuses: LessonStatus[],
   overrides: Partial<NotificationContext> = {},
 ): NotificationContext {
-  return { lessonStatuses, batchSwimmerNames: ["Lily C."], batchFirstStartsAt: null, ...overrides };
+  return {
+    lessons: lessonStatuses.map((status) => {
+      const wasApproved = ["approved", "completed", "no_show"].includes(status);
+      return { status, wasApproved, approvedByCoach: wasApproved };
+    }),
+    batchSwimmerNames: ["Lily C."],
+    batchFirstStartsAt: null,
+    ...overrides,
+  };
 }
 
 function repeatStatus(status: LessonStatus, count: number): LessonStatus[] {
@@ -112,6 +120,23 @@ describe("buildListItem batch titles", () => {
     expect(item.title).toBe(title);
   });
 
+  it("keeps the booked title after an approved batch is canceled", () => {
+    const canceled = { status: "canceled", wasApproved: true, approvedByCoach: true } as const;
+    const item = buildListItem(
+      makeRow(batchPayload(2, 2), { batchId: BATCH_ID }),
+      makeContext([], { lessons: [canceled, { ...canceled, status: "completed" }] }),
+    );
+    expect(item).toMatchObject({ title: "2 lessons booked", context: "Aldo House Pool · approved by you" });
+  });
+
+  it("does not go back to 'requested' when an approved batch has a moved, pending lesson", () => {
+    const item = buildListItem(
+      makeRow(batchPayload(6), { batchId: BATCH_ID, needsApproval: false }),
+      makeContext([...repeatStatus("approved", 5), "pending"]),
+    );
+    expect(item).toMatchObject({ title: "5 lessons booked", icon: "batch_booked" });
+  });
+
   it("counts the canceled lessons and names the batch start", () => {
     const payload: CoachNotificationPayload = {
       kind: "parent_change_batch",
@@ -161,6 +186,14 @@ describe("buildListItem lesson titles", () => {
       makeContext([status]),
     );
     expect(item).toMatchObject({ title, icon });
+  });
+
+  it("never credits the coach with an approval the system made", () => {
+    const item = buildListItem(
+      makeRow({ kind: "booking_request_lesson", listTitle: "New booking request", ...LESSON_FIELDS }),
+      makeContext([], { lessons: [{ status: "canceled", wasApproved: true, approvedByCoach: false }] }),
+    );
+    expect(item).toMatchObject({ title: "Lesson booked", context: "Carbajal Home Pool" });
   });
 
   it("titles canceled and moved lessons", () => {

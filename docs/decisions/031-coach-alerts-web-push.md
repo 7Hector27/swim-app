@@ -83,7 +83,7 @@ This resolves the earlier draft's ambiguity about whether `releaseHeldCoachNotif
 ## Amendment (2026-12-29): in-app list copy and links
 
 - **The in-app list no longer reuses the push copy.** `services/notifications/listItem.ts` titles rows by what happened ("2 lessons booked", "6 lessons requested"), so an auto-approved booking is never called a request. `renderPushBody` still owns the lock-screen text.
-- **"Needs your OK" is read live, not from the frozen payload.** It comes from current lesson and pool status when the list loads. Each open request is flagged on one row only: the newest for that lesson or pool, or the batch row for a batch.
+- **"Needs your OK" is read live, not from the frozen payload.** It comes from current lesson and pool status when the list loads. Each open request is flagged on one row only: the newest for that lesson or pool, or the batch row for a batch. A batch lesson moved after the request is flagged on its own "Lesson moved" row.
 - **The list always shows first name + last initial.** `lock_screen_detail` now affects push only.
 - **Lesson and batch rows open their detail page.** The stored `click_url` stays the push target.
 - **The urgent accent is gone from the list.** Unread is one blue dot. `urgency` still drives push delivery.

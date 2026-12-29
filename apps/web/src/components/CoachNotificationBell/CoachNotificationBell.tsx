@@ -32,6 +32,7 @@ export default function CoachNotificationBell() {
   const [animateBadge, setAnimateBadge] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
   const refreshUnread = useCallback(async () => {
@@ -82,6 +83,9 @@ export default function CoachNotificationBell() {
 
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node;
+      // The scrim closes on click instead. Closing it on pointerdown would
+      // let the rest of the tap land on the page underneath.
+      if (target === scrimRef.current) return;
       if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
       setOpen(false);
     }
@@ -189,7 +193,14 @@ export default function CoachNotificationBell() {
         </span>
       </button>
 
-      <div aria-hidden="true" data-state={panelState} className={styles.scrim} />
+      <div
+        ref={scrimRef}
+        aria-hidden="true"
+        data-testid="notification-scrim"
+        data-state={panelState}
+        onClick={() => setOpen(false)}
+        className={styles.scrim}
+      />
       <div
         ref={panelRef}
         id={PANEL_ID}

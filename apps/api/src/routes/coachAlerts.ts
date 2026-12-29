@@ -308,7 +308,7 @@ coachAlertsRouter.get(
       }),
       countNotifications(req.profile.id),
     ]);
-    const contextFor = await loadNotificationContexts(page.rows);
+    const contextFor = await loadNotificationContexts(page.rows, req.profile.id);
 
     // Isolate per-row failures: a payload shape the builder doesn't know
     // would otherwise crash the whole GET. The bad row shows as "No longer

@@ -134,17 +134,68 @@ describe("CoachNotificationsContent - Load more", () => {
     ];
     mockList.mockResolvedValueOnce({
       ok: true,
-      data: { items: secondPage, unreadCount: 20, needsApprovalCount: 0, hasMore: false },
+      data: { items: [...firstPage, ...secondPage], unreadCount: 20, needsApprovalCount: 0, hasMore: false },
     });
 
     fireEvent.click(loadMore);
 
     await waitFor(() => expect(screen.getByText("Title n-20")).toBeInTheDocument());
-    // Second fetch requested offset=20.
+    // Asks for the first 40 again rather than rows 21 to 40.
     expect(mockList).toHaveBeenCalledWith({
       order: "chronological",
       filter: "all",
-      offset: 20,
+      offset: 0,
+      limit: 40,
+    });
+    expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps Load more when the tab regains focus before it finishes", async () => {
+    const makePage = (count: number, hasMore: boolean) => ({
+      ok: true,
+      data: {
+        items: Array.from({ length: count }, (_, index) =>
+          makeItem({ id: `n-${index}`, createdAt: new Date(Date.now() - index * 60_000).toISOString() }),
+        ),
+        unreadCount: count,
+        needsApprovalCount: 0,
+        hasMore,
+      },
+    });
+    mockList.mockResolvedValueOnce(makePage(20, true));
+    render(<CoachNotificationsContent />);
+    await screen.findByText("Title n-0");
+
+    mockList.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: /load more/i }));
+    mockList.mockResolvedValueOnce(makePage(25, false));
+    fireEvent.focus(window);
+    expect(await screen.findByText("Title n-24")).toBeInTheDocument();
+  });
+
+  it("splits a refresh of more than 100 rows into requests the API accepts", async () => {
+    const rows = Array.from({ length: 120 }, (_, index) =>
+      makeItem({ id: `n-${index}`, createdAt: new Date(Date.now() - index * 60_000).toISOString() }),
+    );
+    mockList.mockImplementation(async ({ offset, limit }: { offset: number; limit: number }) => ({
+      ok: true,
+      data: {
+        items: rows.slice(offset, offset + limit),
+        unreadCount: 120,
+        needsApprovalCount: 0,
+        hasMore: offset + limit < rows.length,
+      },
+    }));
+    render(<CoachNotificationsContent />);
+    for (const lastVisible of [19, 39, 59, 79, 99]) {
+      await screen.findByText(`Title n-${lastVisible}`);
+      fireEvent.click(screen.getByRole("button", { name: /load more/i }));
+    }
+    expect(await screen.findByText("Title n-119")).toBeInTheDocument();
+    expect(mockList).toHaveBeenLastCalledWith({
+      order: "chronological",
+      filter: "all",
+      offset: 100,
       limit: 20,
     });
     expect(screen.queryByRole("button", { name: /load more/i })).not.toBeInTheDocument();

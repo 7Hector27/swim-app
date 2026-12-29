@@ -24,10 +24,18 @@ export interface NotificationRow {
   needsApproval: boolean;
 }
 
+export interface NotificationLesson {
+  status: LessonStatus;
+  // Stays true after the lesson is canceled, so an old booking keeps its title.
+  wasApproved: boolean;
+  // False when the system approved it.
+  approvedByCoach: boolean;
+}
+
 // Live facts the frozen payload doesn't carry.
 export interface NotificationContext {
   // The row's lesson, or every lesson in the row's batch.
-  lessonStatuses: LessonStatus[];
+  lessons: NotificationLesson[];
   // First name + last initial, batch rows only.
   batchSwimmerNames: string[];
   batchFirstStartsAt: Date | null;
@@ -36,7 +44,6 @@ export interface NotificationContext {
 type RowContent = Pick<CoachNotificationListItem, "icon" | "title" | "body" | "subject" | "context">;
 
 const LA_TIME_ZONE = "America/Los_Angeles";
-const BOOKED_STATUSES: readonly LessonStatus[] = ["approved", "completed", "no_show"];
 
 function lessonCountLabel(count: number): string {
   return `${count} ${count === 1 ? "lesson" : "lessons"}`;
@@ -51,7 +58,8 @@ function joinParts(parts: string[]): string {
   return parts.filter((part) => part.length > 0).join(" · ");
 }
 
-function closedRequestTitle(statuses: LessonStatus[]): string {
+function closedRequestTitle(lessons: NotificationLesson[]): string {
+  const statuses = lessons.map((lesson) => lesson.status);
   if (statuses.length > 0 && statuses.every((status) => status === "declined")) return "Request declined";
   if (statuses.length > 0 && statuses.every((status) => status === "expired")) return "Request expired";
   return "Request closed";
@@ -62,9 +70,9 @@ function buildContent(
   needsApproval: boolean,
   context: NotificationContext,
 ): RowContent {
-  const { lessonStatuses } = context;
-  const isPending = lessonStatuses.includes("pending");
-  const bookedCount = lessonStatuses.filter((status) => BOOKED_STATUSES.includes(status)).length;
+  const isPending = context.lessons.some((lesson) => lesson.status === "pending");
+  const bookedCount = context.lessons.filter((lesson) => lesson.wasApproved).length;
+  const approvalNote = context.lessons.some((lesson) => lesson.approvedByCoach) ? "approved by you" : "";
 
   switch (payload.kind) {
     case "booking_request_lesson": {
@@ -73,9 +81,9 @@ function buildContent(
       const pool = payload.locationName;
       if (isPending) return { icon: "request", title: "Lesson requested", subject, body, context: pool };
       if (bookedCount > 0) {
-        return { icon: "booked", title: "Lesson booked", subject, body, context: joinParts([pool, "approved by you"]) };
+        return { icon: "booked", title: "Lesson booked", subject, body, context: joinParts([pool, approvalNote]) };
       }
-      return { icon: "other", title: closedRequestTitle(lessonStatuses), subject, body, context: pool };
+      return { icon: "other", title: closedRequestTitle(context.lessons), subject, body, context: pool };
     }
     case "booking_request_batch": {
       const subject = joinNames(context.batchSwimmerNames);
@@ -90,9 +98,11 @@ function buildContent(
           context: joinParts([pool, "auto-approved"]),
         };
       }
-      if (isPending) {
+      // needsApproval first: a lesson moved later can be pending again long
+      // after this request was answered.
+      if (needsApproval || (isPending && bookedCount === 0)) {
         return {
-          icon: "request",
+          icon: needsApproval ? "request" : "other",
           title: `${lessonCountLabel(payload.lessonCount)} requested`,
           subject,
           body,
@@ -105,10 +115,10 @@ function buildContent(
           title: `${lessonCountLabel(bookedCount)} booked`,
           subject,
           body,
-          context: joinParts([pool, "approved by you"]),
+          context: joinParts([pool, approvalNote]),
         };
       }
-      return { icon: "other", title: closedRequestTitle(lessonStatuses), subject, body, context: pool };
+      return { icon: "other", title: closedRequestTitle(context.lessons), subject, body, context: pool };
     }
     case "auto_approved": {
       const subject = joinNames(payload.swimmerFirstNamesWithInitial);
@@ -154,7 +164,7 @@ function buildContent(
       const subject = joinNames(payload.swimmerFirstNamesWithInitial);
       return {
         icon: isPending ? "request" : "other",
-        title: isPending || lessonStatuses.length === 0 ? payload.listTitle : "Request reminder",
+        title: isPending || context.lessons.length === 0 ? payload.listTitle : "Request reminder",
         subject,
         body: joinParts([subject, withoutYear(payload.startsAtLocalDisplay)]),
         context: joinParts([

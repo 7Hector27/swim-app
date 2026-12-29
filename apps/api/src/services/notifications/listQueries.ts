@@ -13,6 +13,8 @@ import type { NotificationContext, NotificationRow } from "./listItem";
 // and pool status, because the payload is frozen when the row is written.
 // Each open request is flagged on one row only: the newest for that lesson
 // or pool, or the batch row when the lesson was requested as part of a batch.
+// A batch lesson the family moved after the batch request leaves the batch row
+// and is flagged on its own "Lesson moved" row instead.
 //
 // Columns are spelled out as text: drizzle drops the table prefix from
 // interpolated columns in a select list, which would bind them to the
@@ -40,6 +42,13 @@ const NEEDS_APPROVAL = sql<boolean>`(
         SELECT 1 FROM lessons AS batch_lesson
         WHERE batch_lesson.batch_id = coach_notifications.batch_id
           AND batch_lesson.status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM coach_notifications AS moved_row
+            WHERE moved_row.profile_id = coach_notifications.profile_id
+              AND moved_row.lesson_id = batch_lesson.id
+              AND moved_row.payload->>'changeKind' = 'rescheduled'
+              AND moved_row.created_at > coach_notifications.created_at
+          )
       )
     WHEN coach_notifications.category IN ('booking_request', 'request_expiring_soon')
       OR coach_notifications.payload->>'changeKind' = 'rescheduled' THEN
@@ -53,6 +62,13 @@ const NEEDS_APPROVAL = sql<boolean>`(
               AND batch_row.batch_id = lesson.batch_id
               AND batch_row.category = 'booking_request'
               AND COALESCE((batch_row.payload->>'pendingCount')::int, 0) > 0
+              AND NOT EXISTS (
+                SELECT 1 FROM coach_notifications AS moved_row
+                WHERE moved_row.profile_id = batch_row.profile_id
+                  AND moved_row.lesson_id = lesson.id
+                  AND moved_row.payload->>'changeKind' = 'rescheduled'
+                  AND moved_row.created_at > batch_row.created_at
+              )
           )
       )
       AND NOT EXISTS (
@@ -139,6 +155,7 @@ export async function countNotifications(
 // Returns a lookup from row to its live lesson facts.
 export async function loadNotificationContexts(
   rows: NotificationRow[],
+  profileId: string,
 ): Promise<(row: NotificationRow) => NotificationContext> {
   const lessonIds = rows.flatMap((row) => (row.lessonId ? [row.lessonId] : []));
   const batchIds = rows.flatMap((row) => (row.batchId ? [row.batchId] : []));
@@ -152,6 +169,8 @@ export async function loadNotificationContexts(
             batchId: lessons.batchId,
             status: lessons.status,
             startsAt: lessons.startsAt,
+            approvedAt: lessons.approvedAt,
+            approvedBy: lessons.approvedBy,
           })
           .from(lessons)
           .where(or(inArray(lessons.id, lessonIds), inArray(lessons.batchId, batchIds)))
@@ -168,7 +187,7 @@ export async function loadNotificationContexts(
           .from(lessons)
           .innerJoin(lessonSwimmers, eq(lessonSwimmers.lessonId, lessons.id))
           .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
-          .where(inArray(lessons.batchId, batchIds))
+          .where(and(inArray(lessons.batchId, batchIds), isNull(swimmers.archivedAt)))
           .orderBy(asc(swimmers.firstName)),
   ]);
 
@@ -177,7 +196,11 @@ export async function loadNotificationContexts(
       row.batchId ? lesson.batchId === row.batchId : lesson.id === row.lessonId,
     );
     return {
-      lessonStatuses: rowLessons.map((lesson) => lesson.status),
+      lessons: rowLessons.map((lesson) => ({
+        status: lesson.status,
+        wasApproved: lesson.approvedAt !== null,
+        approvedByCoach: lesson.approvedBy === profileId,
+      })),
       batchSwimmerNames: swimmerRows
         .filter((swimmer) => row.batchId !== null && swimmer.batchId === row.batchId)
         .map((swimmer) =>

@@ -124,6 +124,17 @@ describe("CoachNotificationBell", () => {
     expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
   });
 
+  it("keeps the scrim up until the tap finishes, so nothing underneath is pressed", () => {
+    render(<CoachNotificationBell />);
+    const trigger = screen.getByRole("button", { name: "Notifications" });
+    fireEvent.click(trigger);
+    const scrim = screen.getByTestId("notification-scrim");
+    fireEvent.pointerDown(scrim);
+    expect(scrim).toHaveAttribute("data-state", "open");
+    fireEvent.click(scrim);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("closes on an outside press but not on one inside the panel", async () => {
     render(<CoachNotificationBell />);
     const trigger = screen.getByRole("button", { name: "Notifications" });
