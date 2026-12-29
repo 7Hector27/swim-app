@@ -2,7 +2,11 @@
 
 import { useRef, useActionState } from "react";
 import Link from "next/link";
-import { lessonTypeLabel, type CoachScheduleLessonItem } from "@swim-app/shared";
+import {
+  lessonTypeLabel,
+  type CoachLessonSwimmer,
+  type CoachScheduleLessonItem,
+} from "@swim-app/shared";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import {
@@ -298,11 +302,11 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
             </p>
           )}
 
-          <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <div className="mt-1.5 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <PoolIcon />
             </span>
-            <span className="min-w-0 truncate">
+            <div className="min-w-0 flex-1">
               <span className="inline-flex flex-wrap items-center gap-2">
                 {locationName}
                 {isHomePool && (
@@ -311,15 +315,19 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
                   </span>
                 )}
               </span>
-            </span>
-          </p>
+              {/* Street address only renders for home pools (ADR 044 adds
+                  isHomePool + address columns to the schedule payload so
+                  the coach has a Directions destination for family
+                  driveways). Regular pools show just the name. */}
+              {streetLine !== null && (
+                <p className="mt-0.5 text-xs text-text-secondary">
+                  {streetLine}
+                  <span className="sr-only">. {sizeLabel} lesson.</span>
+                </p>
+              )}
+            </div>
+          </div>
 
-          {streetLine !== null && directionsHref !== null && (
-            <p className="mt-1.5 text-xs text-text-secondary">
-              {streetLine}
-              <span className="sr-only">. {sizeLabel} lesson.</span>
-            </p>
-          )}
 
           {requestedBy !== undefined && (
             <p className="mt-1.5 flex items-center gap-2 text-sm text-text">
@@ -331,6 +339,8 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
               </span>
             </p>
           )}
+
+          <LastFocusBox swimmers={swimmers} />
         </div>
 
         {/* Right action rail — wraps to full width on phone (handled by
@@ -434,4 +444,65 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
       </ConfirmDialog>
     </article>
   );
+}
+
+// Last Focus box. Renders one row per swimmer: either the most recent
+// coaching priority (plus the session date header) or a muted "No focus
+// set yet" placeholder when that swimmer has never had a session with a
+// non-null priority. The box only hides entirely when the lesson has no
+// swimmers (anonymized family rows); otherwise it always paints so the
+// coach knows the lane exists and which swimmers are owed a focus.
+function LastFocusBox({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
+  if (swimmers.length === 0) return null;
+
+  const focusDates = swimmers
+    .map((swimmer) => swimmer.lastFocus?.sessionDate)
+    .filter((date): date is string => date != null)
+    .sort();
+  const mostRecentDate = focusDates.at(-1);
+  const showPerSwimmerLabels = swimmers.length > 1;
+
+  return (
+    <div className="mt-2.5 rounded-card bg-surface-soft px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-accent">
+          Last focus
+        </span>
+        {mostRecentDate !== undefined && (
+          <span className="text-xs text-text-secondary">
+            {formatFocusDate(mostRecentDate)}
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {swimmers.map((swimmer) => (
+          <div key={swimmer.swimmerId} className="flex items-baseline gap-2">
+            {showPerSwimmerLabels && (
+              <span className="w-12 flex-none text-xs font-extrabold text-text-secondary">
+                {swimmer.firstName}
+              </span>
+            )}
+            {swimmer.lastFocus ? (
+              <span className="text-sm font-semibold text-heading">
+                {swimmer.lastFocus.coachingPriority}
+              </span>
+            ) : (
+              <span className="text-sm italic text-text-secondary/70">
+                No focus set yet
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function formatFocusDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
 }

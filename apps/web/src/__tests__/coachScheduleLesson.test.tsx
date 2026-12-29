@@ -126,17 +126,12 @@ describe("CoachLessonRow — Evaluate links", () => {
   });
 
   it("renders a single Evaluate link for a family lesson, naming each swimmer in the aria-label", () => {
-    // Multi-swimmer evaluate still boils down to one button — a picker is a
-    // follow-up. The aria-label keeps every swimmer's name so a screen
-    // reader can still disambiguate.
     renderRow(familyItem);
     const links = screen.getAllByRole("link", { name: /Evaluate/ });
     const evaluateLinks = links.filter((link) => link.textContent === "Evaluate");
     expect(evaluateLinks).toHaveLength(1);
     const [link] = evaluateLinks;
     expect(link).toHaveAttribute("aria-label", "Evaluate Morgan and Timmy");
-    // Current behaviour is to link to the first swimmer when there's no picker.
-    // The lessonId deep-link follows the href so the eval lands linked.
     expect(link).toHaveAttribute(
       "href",
       `/coach/swimmers/${SWIMMER_A_ID}/evaluate?lessonId=${LESSON_ID}`,
@@ -186,7 +181,7 @@ describe("CoachLessonRow — anonymized (deleted-family) row", () => {
   // Household deletion anonymizes future lessons: swimmers=[], the
   // row flips to status='canceled' and anonymizedAt is set. The day
   // view must show "Deleted family" in place of "No swimmers" and
-  // hide Evaluate — same muted state as any cancelled lesson.
+  // hide Evaluate.
   const ANONYMIZED_AT = "2026-05-28T00:00:00.000Z";
   const anonymizedItem: CoachScheduleLessonItem = {
     ...privateItem,
@@ -214,10 +209,6 @@ describe("CoachLessonRow — anonymized (deleted-family) row", () => {
   });
 
   it("does not show the Approve/Decline buttons for an anonymized pending-looking row", () => {
-    // Defensive: anonymized rows are always status='canceled' per the
-    // engine, but if one ever slipped through as 'pending', the row
-    // must not expose coach actions that would hit a non-existent
-    // household.
     renderRow({
       ...anonymizedItem,
       lesson: { ...anonymizedItem.lesson, status: "pending" },
@@ -227,17 +218,11 @@ describe("CoachLessonRow — anonymized (deleted-family) row", () => {
   });
 
   it("does not render a 'Declined' action-rail label for an anonymized completed row", () => {
-    // Regression: the action-rail fallback used to be binary ("Canceled"
-    // vs. "Declined"), so an anonymized past-completed row (showEvaluate
-    // false because swimmers=[]) rendered the status badge as
-    // "Completed" and the action rail as "Declined" at the same time.
     renderRow({
       ...anonymizedItem,
       lesson: { ...anonymizedItem.lesson, status: "completed" },
     });
     expect(screen.queryByText("Declined")).toBeNull();
-    // Evaluate is hidden too (anonymized), so the rail area is empty
-    // apart from the Open-lesson link on the right.
     expect(screen.queryByRole("link", { name: /^Evaluate / })).toBeNull();
   });
 
@@ -255,5 +240,123 @@ describe("CoachLessonRow — Open lesson link", () => {
     renderRow(privateItem);
     const link = screen.getByRole("link", { name: "Open lesson" });
     expect(link).toHaveAttribute("href", `/coach/lessons/${LESSON_ID}`);
+  });
+});
+
+describe("CoachLessonRow — Last Focus (new)", () => {
+  // The sched3 rewrite surfaces each swimmer's most recent non-null
+  // coaching_priority (plus that session date) in a Last Focus box on the
+  // row. Solo lessons render just the priority; family lessons render one
+  // line per swimmer with the first-name label. Swimmers with no evals
+  // are skipped; the box is hidden when nobody has one.
+  it("renders the priority for a solo lesson with lastFocus set", () => {
+    const withFocus: CoachScheduleLessonItem = {
+      ...privateItem,
+      lesson: {
+        ...privateItem.lesson,
+        swimmers: [
+          {
+            swimmerId: SWIMMER_A_ID,
+            firstName: "Morgan",
+            lastName: "Lee",
+            clubName: null,
+            lastFocus: {
+              coachingPriority: "Lead arm out front on right-side breath",
+              sessionDate: "2026-05-23",
+            },
+          },
+        ],
+      },
+    };
+    renderRow(withFocus);
+    expect(
+      screen.getByText("Lead arm out front on right-side breath"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Last focus/i)).toBeInTheDocument();
+    expect(screen.getByText(/May 23/)).toBeInTheDocument();
+  });
+
+  it("renders one line per swimmer for a family lesson with per-swimmer priorities", () => {
+    const familyWithFocus: CoachScheduleLessonItem = {
+      ...familyItem,
+      lesson: {
+        ...familyItem.lesson,
+        swimmers: [
+          {
+            ...familyItem.lesson.swimmers[0]!,
+            lastFocus: {
+              coachingPriority: "Kick from the hips, not the knees",
+              sessionDate: "2026-06-01",
+            },
+          },
+          {
+            ...familyItem.lesson.swimmers[1]!,
+            lastFocus: {
+              coachingPriority: "Streamline off the wall, hold 3 seconds",
+              sessionDate: "2026-06-01",
+            },
+          },
+        ],
+      },
+    };
+    renderRow(familyWithFocus);
+    expect(
+      screen.getByText("Kick from the hips, not the knees"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Streamline off the wall, hold 3 seconds"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows 'No focus set yet' when the only swimmer on a solo lesson has no priority set", () => {
+    // Fix 4: solo lessons used to hide the whole box when the single
+    // swimmer had no priority. The box now always paints so the coach
+    // sees which swimmers are owed a focus.
+    const withNoFocus: CoachScheduleLessonItem = {
+      ...privateItem,
+      lesson: {
+        ...privateItem.lesson,
+        swimmers: [
+          {
+            swimmerId: SWIMMER_A_ID,
+            firstName: "Morgan",
+            lastName: "Lee",
+            clubName: null,
+            lastFocus: null,
+          },
+        ],
+      },
+    };
+    renderRow(withNoFocus);
+    expect(screen.getByText(/Last focus/i)).toBeInTheDocument();
+    expect(screen.getByText("No focus set yet")).toBeInTheDocument();
+  });
+
+  it("renders 'No focus set yet' lines for swimmers without a priority on a family lesson", () => {
+    // Family lesson: one swimmer has a priority, the other doesn't.
+    // The one without still gets a labeled row with the placeholder so
+    // the coach knows that swimmer is owed a focus.
+    const familyMixed: CoachScheduleLessonItem = {
+      ...familyItem,
+      lesson: {
+        ...familyItem.lesson,
+        swimmers: [
+          {
+            ...familyItem.lesson.swimmers[0]!,
+            lastFocus: {
+              coachingPriority: "Kick wider",
+              sessionDate: "2026-06-01",
+            },
+          },
+          {
+            ...familyItem.lesson.swimmers[1]!,
+            lastFocus: null,
+          },
+        ],
+      },
+    };
+    renderRow(familyMixed);
+    expect(screen.getByText("Kick wider")).toBeInTheDocument();
+    expect(screen.getByText("No focus set yet")).toBeInTheDocument();
   });
 });

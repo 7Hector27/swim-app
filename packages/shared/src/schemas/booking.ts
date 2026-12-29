@@ -1057,8 +1057,22 @@ export type CopyNextYearResponse = z.infer<typeof CopyNextYearResponseSchema>;
 
 // ── Coach schedule types ──────────────────────────────────────────────────────
 
+// Latest coaching focus for a swimmer — the most recent non-null
+// `coaching_priority` from evaluation_sessions plus that session's LA date.
+// Populated only on the coach schedule payload (coach-only data). `null` when
+// the swimmer has no evaluation session with a priority yet.
+export const LastFocusSchema = z.object({
+  coachingPriority: z.string(),
+  sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export type LastFocus = z.infer<typeof LastFocusSchema>;
+
 export const CoachLessonSwimmerSchema = LessonSwimmerSchema.extend({
   clubName: z.string().nullable(),
+  // Coach schedule only. Omitted elsewhere (CoachLessonDetail reuses this
+  // schema and simply leaves the field absent — the day/week /coach/schedule
+  // handlers are the only writers).
+  lastFocus: LastFocusSchema.nullable().optional(),
 });
 export type CoachLessonSwimmer = z.infer<typeof CoachLessonSwimmerSchema>;
 
@@ -1211,6 +1225,10 @@ export type CoachWeekScheduleQuery = z.infer<typeof CoachWeekScheduleQuerySchema
 export const CoachWeekScheduleDaySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   items: CoachScheduleLessonItemSchema.array(),
+  // Coach's teaching hours for this LA calendar day (post-overrides).
+  // Empty = day off. The week grid reads this for "Not available" shading
+  // and for computing open blocks (teaching windows minus lessons, ≥60 min).
+  teachingWindows: z.array(TeachingWindowSchema),
 });
 export type CoachWeekScheduleDay = z.infer<typeof CoachWeekScheduleDaySchema>;
 
