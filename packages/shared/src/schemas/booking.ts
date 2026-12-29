@@ -1076,6 +1076,98 @@ export const CoachLessonSwimmerSchema = LessonSwimmerSchema.extend({
 });
 export type CoachLessonSwimmer = z.infer<typeof CoachLessonSwimmerSchema>;
 
+// ── Coach lesson detail per-swimmer stats (schedule → detail page) ────────────
+
+// Per-swimmer "last lesson" summary rendered in the lesson-detail Swimmer card.
+// "Last" = the most recent approved/completed lesson that happened strictly
+// BEFORE the lesson being viewed. Returns the pool name used for that lesson
+// so the detail can show "Wed, Dec 23 · Swallows Park".
+export const CoachLessonDetailSwimmerLastLessonSchema = z.object({
+  startsAt: z.string().datetime({ offset: true }),
+  poolName: z.string().nullable(),
+});
+export type CoachLessonDetailSwimmerLastLesson = z.infer<
+  typeof CoachLessonDetailSwimmerLastLessonSchema
+>;
+
+// Per-swimmer "last eval" summary. `sessionDate` is the LA calendar date of
+// the most recent evaluation session; `overallLevel` is the rounded average
+// of the non-void skill-rating grades on that session, clamped to 1..5. Null
+// `overallLevel` only when the session has no graded ratings (very rare); the
+// UI falls back to the date alone in that case.
+export const CoachLessonDetailSwimmerLastEvalSchema = z.object({
+  sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  overallLevel: z.number().int().min(1).max(5).nullable(),
+});
+export type CoachLessonDetailSwimmerLastEval = z.infer<
+  typeof CoachLessonDetailSwimmerLastEvalSchema
+>;
+
+// Per-swimmer lifetime-with-Jason totals surfaced on the lesson-detail Swimmer
+// card. `totalCount` counts every approved/completed lesson for the swimmer
+// (regardless of whether it's before/after this one) so Jason sees the full
+// history tally. `firstLessonAt` is the LA calendar date of that earliest
+// lesson, and null when the swimmer has none yet.
+export const CoachLessonDetailSwimmerStatsSchema = z.object({
+  lastLesson: CoachLessonDetailSwimmerLastLessonSchema.nullable(),
+  lastEval: CoachLessonDetailSwimmerLastEvalSchema.nullable(),
+  totalCount: z.number().int().nonnegative(),
+  firstLessonAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+});
+export type CoachLessonDetailSwimmerStats = z.infer<
+  typeof CoachLessonDetailSwimmerStatsSchema
+>;
+
+// CoachLessonSwimmer + the per-swimmer stats + lastFocus. The detail route
+// hydrates each swimmer with these; the schedule routes stay on the lean
+// CoachLessonSwimmerSchema (no stats, lastFocus on the schedule flavor).
+export const CoachLessonDetailSwimmerSchema = CoachLessonSwimmerSchema.extend({
+  // Age in LA today. Computed in SQL from birth_date so a raw birthdate
+  // never crosses the wire (matches the coach swimmer list convention).
+  age: z.number().int().nonnegative(),
+  lastLesson: CoachLessonDetailSwimmerLastLessonSchema.nullable(),
+  lastEval: CoachLessonDetailSwimmerLastEvalSchema.nullable(),
+  totalCount: z.number().int().nonnegative(),
+  firstLessonAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  lastFocus: LastFocusSchema.nullable(),
+});
+export type CoachLessonDetailSwimmer = z.infer<
+  typeof CoachLessonDetailSwimmerSchema
+>;
+
+// ── Coach lesson detail family + booking panels ──────────────────────────────
+
+// Owner contact snapshot rendered in the Family card on the lesson-detail
+// page. Phone and email come from the owner's profile row; null when the
+// owner hasn't set them or on anonymized rows.
+export const CoachLessonDetailFamilySchema = z.object({
+  householdId: z.string().uuid(),
+  householdName: z.string(),
+  ownerFullName: z.string().nullable(),
+  ownerEmail: z.string().email().nullable(),
+  ownerPhone: z.string().nullable(),
+  balanceCents: z.number().int(),
+  approximatePrivateHours: z.number().nonnegative(),
+});
+export type CoachLessonDetailFamily = z.infer<
+  typeof CoachLessonDetailFamilySchema
+>;
+
+// "Booked by" panel on the lesson-detail page: who requested the lesson, when
+// they submitted it (LA calendar date of createdAt), and the current
+// outstanding charge from the household balance ledger. `chargedCents` is
+// null for free lessons (Jason-granted coach bookings); the UI drops the
+// "Charged" row entirely in that case. `bookedByName` is null on anonymized
+// rows or when the requester's profile has since been scrubbed.
+export const CoachLessonDetailBookingSchema = z.object({
+  bookedByName: z.string().nullable(),
+  bookedOnDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  chargedCents: z.number().int().nonnegative().nullable(),
+});
+export type CoachLessonDetailBooking = z.infer<
+  typeof CoachLessonDetailBookingSchema
+>;
+
 export const CoachLessonResponseSchema = LessonResponseSchema.extend({
   swimmers: z.array(CoachLessonSwimmerSchema),
 });
@@ -1135,7 +1227,7 @@ export const CoachLessonDetailSchema = z.object({
   durationMinutes: LessonDurationMinutesSchema,
   type: LessonTypeSchema,
   status: LessonStatusSchema,
-  swimmers: z.array(CoachLessonSwimmerSchema),
+  swimmers: z.array(CoachLessonDetailSwimmerSchema),
   expiresAt: z.string().datetime({ offset: true }).nullable(),
   approvedAt: z.string().datetime({ offset: true }).nullable(),
   declinedAt: z.string().datetime({ offset: true }).nullable(),
@@ -1143,6 +1235,12 @@ export const CoachLessonDetailSchema = z.object({
   movedAt: z.string().datetime({ offset: true }).nullable(),
   previousStartsAt: z.string().datetime({ offset: true }).nullable(),
   createdAt: z.string().datetime({ offset: true }),
+  // Family + booking panels for the lesson-detail page. Both are null on
+  // anonymized rows (ADR 034) — the Family/Booking cards on the client
+  // hide when they're missing. `family` also carries the derived
+  // approximatePrivateHours so the client does zero pricing math.
+  family: CoachLessonDetailFamilySchema.nullable(),
+  booking: CoachLessonDetailBookingSchema.nullable(),
   // Anonymization markers (ADR 034). Non-null on rows whose household was
   // deleted. When set, householdName is "Deleted family", locationName is
   // the coarse snapshot ("Home pool" or named-pool name), swimmers is [],

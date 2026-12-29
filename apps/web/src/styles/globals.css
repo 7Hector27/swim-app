@@ -96,6 +96,10 @@
   --color-families-list-bg: var(--color-families-list-bg);
   --color-families-row-bg: var(--color-families-row-bg);
   --color-families-row-edge: var(--color-families-row-edge);
+  --color-card-raised-bg: var(--color-card-raised-bg);
+  --color-card-raised-border: var(--color-card-raised-border);
+  --color-card-raised-top-edge: var(--color-card-raised-top-edge);
+  --color-card-inset-bg: var(--color-card-inset-bg);
   --color-pending: var(--color-pending);
   --color-pending-text: var(--color-pending-text);
   --color-pending-soft: var(--color-pending-soft);

@@ -10,6 +10,9 @@ import type {
   CoachHouseholdSearchResult,
   CoachHouseholdSearchSwimmer,
   CoachLessonDetail,
+  CoachLessonDetailBooking,
+  CoachLessonDetailFamily,
+  CoachLessonDetailSwimmer,
   CoachLessonSwimmer,
   CoachListLessonsQuery,
   CoachNoteResponse,
@@ -32,7 +35,9 @@ import {
   DeclineLessonBodySchema,
   MarkNoShowBodySchema,
   UndoNoShowBodySchema,
+  approximatePrivateHours,
   closureCoversDate,
+  hourlyRateCents,
   yearlyClosureCoversDate,
   priceForLesson,
   type LessonDurationMinutes,
@@ -40,6 +45,7 @@ import {
 } from "@swim-app/shared";
 import { db } from "../db/client";
 import { requireLiveLessonFields, requireLiveLocationId } from "../db/liveLesson";
+import { loadHouseholdPricing } from "../lib/householdPricing";
 import {
   availabilityConfig,
   availabilityOverrides,
@@ -59,6 +65,7 @@ import {
   lessons,
   poolDriveTimes,
   profiles,
+  skillRatings,
   swimmers,
   swimmerClubs,
 } from "../db/schema";
@@ -1664,6 +1671,8 @@ coachLessonsRouter.get(
     if (lessonRow.anonymizedAt != null) {
       // Anonymized row: identity columns are null, swimmers are gone with
       // their household. Surface "Deleted family" + the location snapshot.
+      // The family/booking panels drop to null — the client hides their
+      // cards in that state.
       const anonymizedBody: CoachLessonDetail = {
         id: lessonRow.id,
         householdId: null,
@@ -1693,6 +1702,8 @@ coachLessonsRouter.get(
         // Anonymized rows have no live household balance to refund to;
         // the coach-side confirmations never render a refund line here.
         chargeAmountCents: null,
+        family: null,
+        booking: null,
       };
       res.json(anonymizedBody);
       return;
@@ -1702,12 +1713,26 @@ coachLessonsRouter.get(
     // detail assembly.
     const liveLesson = requireLiveLessonFields(lessonRow);
 
+    // Fetch the requester + base row first; the booked-by display name
+    // comes from this profile (scrubbed → null).
+    const requesterRow = await db
+      .select({
+        requestedBy: lessons.requestedBy,
+      })
+      .from(lessons)
+      .where(eq(lessons.id, id))
+      .limit(1);
+    const requestedById = requesterRow[0]?.requestedBy ?? null;
+
     const [rawSwimmerRows, chargeAmountCents] = await Promise.all([
       db
         .select({
           swimmerId: lessonSwimmers.swimmerId,
           firstName: swimmers.firstName,
           lastName: swimmers.lastName,
+          // Age in LA today — mirrors the coach swimmer-list convention so
+          // the detail page never receives the raw birth_date.
+          age: sql<number>`EXTRACT(YEAR FROM AGE((now() AT TIME ZONE 'America/Los_Angeles')::date, ${swimmers.birthDate}))::int`,
           clubName: clubs.name,
           otherClubName: swimmerClubs.otherClubName,
         })
@@ -1724,27 +1749,109 @@ coachLessonsRouter.get(
       getLessonOutstandingChargeCents(id, liveLesson.householdId),
     ]);
 
-    const swimmerMap = new Map<string, CoachLessonSwimmer>();
+    // Deduplicate swimmers and lock order so the UI renders them the
+    // same way the schedule row does (first-added first). `age` tags
+    // along because the detail-swimmer payload surfaces it alongside
+    // the base CoachLessonSwimmer fields.
+    const seenSwimmerIds = new Set<string>();
+    const baseSwimmers: (CoachLessonSwimmer & { age: number })[] = [];
     for (const row of rawSwimmerRows) {
-      if (!swimmerMap.has(row.swimmerId)) {
-        swimmerMap.set(row.swimmerId, {
-          swimmerId: row.swimmerId,
-          firstName: row.firstName,
-          lastName: row.lastName,
-          clubName: row.clubName ?? row.otherClubName ?? null,
-        });
-      }
+      if (seenSwimmerIds.has(row.swimmerId)) continue;
+      seenSwimmerIds.add(row.swimmerId);
+      baseSwimmers.push({
+        swimmerId: row.swimmerId,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        age: Number(row.age),
+        clubName: row.clubName ?? row.otherClubName ?? null,
+      });
     }
+    const swimmerIds = baseSwimmers.map((swimmer) => swimmer.swimmerId);
 
-    // Pick a display name from the first non-disabled member in
-    // owner → manager → viewer, join order. A scrubbed profile (ADR 034)
-    // has `disabled_at` set and `full_name = NULL`, so skipping disabled
-    // profiles avoids surfacing `null` to the UI when a member has been
-    // deleted but the household still exists (e.g. a manager left via the
-    // "delete" leave path while the owner remains). The
-    // deletion engine prevents the owner from self-deleting while another
-    // owner/manager remains, so for a live household at least one of the
-    // first two priority tiers still has a live member.
+    // Fan out all per-swimmer, family, and booking lookups in parallel.
+    // Each loader is independently scoped to the lesson's household or
+    // the lesson's own swimmers — no join reaches outside the lesson's
+    // family, so Jason can't see another family's balance or history.
+    const [
+      lastLessonMap,
+      lastEvalMap,
+      totalsMap,
+      lastFocusRows,
+      householdPricing,
+      balanceCents,
+      ownerRows,
+      bookedByRow,
+    ] = await Promise.all([
+      fetchLessonDetailLastLessons(swimmerIds, liveLesson.startsAt),
+      fetchLessonDetailLastEvals(swimmerIds),
+      fetchLessonDetailLessonTotals(swimmerIds),
+      fetchLatestFocus(swimmerIds),
+      loadHouseholdPricing(liveLesson.householdId),
+      getHouseholdBalance(liveLesson.householdId),
+      // Picks the household's owner (role='owner') with the oldest
+      // joined_at — matches the parent's "primary contact" convention
+      // used on the household settings page. Filters scrubbed profiles
+      // so a deleted owner never surfaces null fields; the fallback
+      // picker below walks the owner → manager → viewer tiers to pick
+      // a display name when no owner remains.
+      db
+        .select({
+          fullName: profiles.fullName,
+          phone: profiles.phone,
+          email: profiles.email,
+        })
+        .from(householdMembers)
+        .innerJoin(profiles, eq(householdMembers.profileId, profiles.id))
+        .where(
+          and(
+            eq(householdMembers.householdId, liveLesson.householdId),
+            eq(householdMembers.role, "owner"),
+            sql`${profiles.disabledAt} IS NULL`,
+          ),
+        )
+        .orderBy(asc(householdMembers.joinedAt))
+        .limit(1),
+      // Booked-by display name — reads from the requester's profile.
+      // Scrubbed profiles (ADR 034) return a null fullName; the client
+      // renders "—" in that case.
+      requestedById !== null
+        ? db
+            .select({ fullName: profiles.fullName })
+            .from(profiles)
+            .where(eq(profiles.id, requestedById))
+            .limit(1)
+        : Promise.resolve([] as { fullName: string | null }[]),
+    ]);
+
+    const focusBySwimmer = new Map(
+      lastFocusRows.map((row) => [row.swimmerId, row] as const),
+    );
+
+    const detailSwimmers: CoachLessonDetailSwimmer[] = baseSwimmers.map(
+      (swimmer) => {
+        const focus = focusBySwimmer.get(swimmer.swimmerId);
+        return {
+          ...swimmer,
+          lastLesson: lastLessonMap.get(swimmer.swimmerId) ?? null,
+          lastEval: lastEvalMap.get(swimmer.swimmerId) ?? null,
+          totalCount: totalsMap.get(swimmer.swimmerId)?.totalCount ?? 0,
+          firstLessonAt: totalsMap.get(swimmer.swimmerId)?.firstLessonAt ?? null,
+          lastFocus: focus
+            ? {
+                coachingPriority: focus.coachingPriority,
+                sessionDate: focus.sessionDate,
+              }
+            : null,
+        };
+      },
+    );
+
+    // Owner data for the Family card. When no owner exists (every
+    // owner profile was scrubbed), fall back to the same owner →
+    // manager → viewer picker used today for householdName so the
+    // page still shows the family name without surfacing nulls.
+    const ownerRow = ownerRows[0] ?? null;
+
     const memberRows = await db
       .select({ fullName: profiles.fullName })
       .from(householdMembers)
@@ -1763,6 +1870,27 @@ coachLessonsRouter.get(
 
     const householdName = memberRows[0]?.fullName ?? null;
 
+    const family: CoachLessonDetailFamily | null = householdName === null
+      ? null
+      : {
+          householdId: liveLesson.householdId,
+          householdName,
+          ownerFullName: ownerRow?.fullName ?? null,
+          ownerEmail: ownerRow?.email ?? null,
+          ownerPhone: ownerRow?.phone ?? null,
+          balanceCents,
+          approximatePrivateHours: approximatePrivateHours(
+            balanceCents,
+            hourlyRateCents(householdPricing.effectiveUsualGroupSize),
+          ),
+        };
+
+    const booking: CoachLessonDetailBooking = {
+      bookedByName: bookedByRow[0]?.fullName ?? null,
+      bookedOnDate: toLADate(liveLesson.createdAt),
+      chargedCents: chargeAmountCents,
+    };
+
     const body: CoachLessonDetail = {
       id: liveLesson.id,
       householdId: liveLesson.householdId,
@@ -1778,7 +1906,7 @@ coachLessonsRouter.get(
       durationMinutes: liveLesson.durationMinutes as 30 | 45 | 60,
       type: liveLesson.type,
       status: liveLesson.status,
-      swimmers: [...swimmerMap.values()],
+      swimmers: detailSwimmers,
       expiresAt: liveLesson.expiresAt?.toISOString() ?? null,
       approvedAt: liveLesson.approvedAt?.toISOString() ?? null,
       declinedAt: liveLesson.declinedAt?.toISOString() ?? null,
@@ -1790,11 +1918,170 @@ coachLessonsRouter.get(
       locationSnapshot: null,
       swimmerCount: null,
       chargeAmountCents,
+      family,
+      booking,
     };
 
     res.json(body);
   }),
 );
+
+// LA calendar date (YYYY-MM-DD) for any Date. Used for "booked on" + the
+// per-swimmer eval / first-lesson fields — the client needs the LA
+// calendar day to match Jason's own clock, not UTC.
+function toLADate(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+// Per-swimmer most recent approved/completed lesson that happened strictly
+// BEFORE the lesson being viewed — "last lesson before this one". Powers
+// the Swimmer card's LAST LESSON cell. Returns the pool name used for that
+// lesson so the detail shows "Wed, Dec 23 · Swallows Park".
+async function fetchLessonDetailLastLessons(
+  swimmerIds: string[],
+  beforeStartsAt: Date,
+): Promise<
+  Map<string, { startsAt: string; poolName: string | null }>
+> {
+  const out = new Map<string, { startsAt: string; poolName: string | null }>();
+  if (swimmerIds.length === 0) return out;
+  const rows = await db.execute<{
+    swimmer_id: string;
+    starts_at: Date;
+    pool_name: string | null;
+  }>(sql`
+    SELECT DISTINCT ON (${lessonSwimmers.swimmerId})
+      ${lessonSwimmers.swimmerId} AS swimmer_id,
+      ${lessons.startsAt} AS starts_at,
+      ${lessonLocations.name} AS pool_name
+    FROM ${lessonSwimmers}
+    INNER JOIN ${lessons} ON ${lessons.id} = ${lessonSwimmers.lessonId}
+    LEFT JOIN ${lessonLocations} ON ${lessonLocations.id} = ${lessons.locationId}
+    WHERE ${lessonSwimmers.swimmerId} IN (${sql.join(
+      swimmerIds.map((swimmerIdValue) => sql`${swimmerIdValue}::uuid`),
+      sql`, `,
+    )})
+      AND ${lessons.startsAt} < ${beforeStartsAt.toISOString()}::timestamptz
+      AND ${lessons.status} IN ('approved', 'completed')
+    ORDER BY ${lessonSwimmers.swimmerId}, ${lessons.startsAt} DESC
+  `);
+  for (const row of rows) {
+    const startsAt = row.starts_at instanceof Date
+      ? row.starts_at
+      : new Date(row.starts_at);
+    out.set(row.swimmer_id, {
+      startsAt: startsAt.toISOString(),
+      poolName: row.pool_name,
+    });
+  }
+  return out;
+}
+
+// Per-swimmer most recent evaluation session. `overallLevel` = rounded
+// average of grades across non-void skill_ratings on that session, clamped
+// to 1..5. Null `overallLevel` when the session has no graded ratings.
+async function fetchLessonDetailLastEvals(
+  swimmerIds: string[],
+): Promise<
+  Map<string, { sessionDate: string; overallLevel: number | null }>
+> {
+  const out = new Map<
+    string,
+    { sessionDate: string; overallLevel: number | null }
+  >();
+  if (swimmerIds.length === 0) return out;
+  const rows = await db.execute<{
+    swimmer_id: string;
+    session_date: string;
+    overall_level: string | null;
+  }>(sql`
+    WITH latest AS (
+      SELECT DISTINCT ON (${evaluationSessions.swimmerId})
+        ${evaluationSessions.id} AS session_id,
+        ${evaluationSessions.swimmerId} AS swimmer_id,
+        to_char(${evaluationSessions.sessionDate}, 'YYYY-MM-DD') AS session_date
+      FROM ${evaluationSessions}
+      WHERE ${evaluationSessions.swimmerId} IN (${sql.join(
+        swimmerIds.map((swimmerIdValue) => sql`${swimmerIdValue}::uuid`),
+        sql`, `,
+      )})
+      ORDER BY
+        ${evaluationSessions.swimmerId},
+        ${evaluationSessions.sessionDate} DESC,
+        ${evaluationSessions.createdAt} DESC,
+        ${evaluationSessions.id} DESC
+    )
+    SELECT
+      latest.swimmer_id,
+      latest.session_date,
+      ROUND(AVG(${skillRatings.grade})) AS overall_level
+    FROM latest
+    LEFT JOIN ${skillRatings}
+      ON ${skillRatings.sessionId} = latest.session_id
+     AND ${skillRatings.grade} IS NOT NULL
+     AND ${skillRatings.voidedAt} IS NULL
+    GROUP BY latest.swimmer_id, latest.session_date
+  `);
+  for (const row of rows) {
+    const raw = row.overall_level === null ? null : Number(row.overall_level);
+    const overallLevel =
+      raw === null || Number.isNaN(raw)
+        ? null
+        : Math.min(5, Math.max(1, Math.round(raw)));
+    out.set(row.swimmer_id, {
+      sessionDate: row.session_date,
+      overallLevel,
+    });
+  }
+  return out;
+}
+
+// Per-swimmer lifetime totals: count of approved/completed lessons and
+// the LA calendar date of the earliest such lesson. "Lifetime" here is
+// not scoped to a household — Jason's view of a swimmer spans every
+// family they've been part of, matching the Swimmer page's totals.
+async function fetchLessonDetailLessonTotals(
+  swimmerIds: string[],
+): Promise<Map<string, { totalCount: number; firstLessonAt: string | null }>> {
+  const out = new Map<
+    string,
+    { totalCount: number; firstLessonAt: string | null }
+  >();
+  if (swimmerIds.length === 0) return out;
+  const rows = await db.execute<{
+    swimmer_id: string;
+    total_count: string;
+    first_lesson_at: string | null;
+  }>(sql`
+    SELECT
+      ${lessonSwimmers.swimmerId} AS swimmer_id,
+      COUNT(*)::text AS total_count,
+      to_char(
+        MIN(${lessons.startsAt}) AT TIME ZONE 'America/Los_Angeles',
+        'YYYY-MM-DD'
+      ) AS first_lesson_at
+    FROM ${lessonSwimmers}
+    INNER JOIN ${lessons} ON ${lessons.id} = ${lessonSwimmers.lessonId}
+    WHERE ${lessonSwimmers.swimmerId} IN (${sql.join(
+      swimmerIds.map((swimmerIdValue) => sql`${swimmerIdValue}::uuid`),
+      sql`, `,
+    )})
+      AND ${lessons.status} IN ('approved', 'completed')
+    GROUP BY ${lessonSwimmers.swimmerId}
+  `);
+  for (const row of rows) {
+    out.set(row.swimmer_id, {
+      totalCount: Number(row.total_count),
+      firstLessonAt: row.first_lesson_at,
+    });
+  }
+  return out;
+}
 
 // ── GET /coach/lessons/:id/notes ──────────────────────────────────────────────
 

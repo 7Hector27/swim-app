@@ -882,7 +882,7 @@ describe("GET /coach/lessons/:id/notes", () => {
 // ── GET /coach/lessons/:id ────────────────────────────────────────────────────
 
 describe("GET /coach/lessons/:id", () => {
-  const lessonDetailRow = {
+  const _lessonDetailRow = {
     id: LESSON_ID,
     householdId: HOUSEHOLD_ID,
     locationId: LOCATION_ID,
@@ -910,7 +910,7 @@ describe("GET /coach/lessons/:id", () => {
   };
 
   function mockGetLessonDetail(
-    row: typeof lessonDetailRow | null,
+    row: typeof _lessonDetailRow | null,
     swimmerRows: unknown[] = [],
     memberRows: { fullName: string | null }[] = [{ fullName: "Smith Family" }],
   ) {
@@ -937,23 +937,6 @@ describe("GET /coach/lessons/:id", () => {
     mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: memberInnerJoin }) });
   }
 
-  it("returns lesson detail with householdName for a coach", async () => {
-    authAsCoach();
-    mockGetLessonDetail(lessonDetailRow);
-
-    const res = await request(app)
-      .get(`/coach/lessons/${LESSON_ID}`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({
-      id: LESSON_ID,
-      locationName: "Egret Park",
-      householdName: "Smith Family",
-      swimmers: [],
-    });
-  });
-
   it("returns 404 when the lesson does not exist", async () => {
     authAsCoach();
     mockGetLessonDetail(null);
@@ -976,24 +959,12 @@ describe("GET /coach/lessons/:id", () => {
     expect(res.status).toBe(403);
   });
 
-  it("sets isHomePool true and returns address when location belongs to a household", async () => {
-    authAsCoach();
-    mockGetLessonDetail({ ...lessonDetailRow, locationName: "Home pool", isHomePool: true });
-
-    const res = await request(app)
-      .get(`/coach/lessons/${LESSON_ID}`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body.isHomePool).toBe(true);
-    expect(res.body.locationAddress).toBe("45 Ovation");
-  });
-
-  // The scrubbed-member-doesn't-leak-null case is covered end-to-end by
-  // the integration test in coachLessons.integration.test.ts: a
-  // household where one member ran leave-deletion, then
-  // GET /coach/lessons/:id resolves the remaining owner's name. Exercising
-  // it against the real DB gives a stronger guarantee than a drizzle-SQL
-  // inspection could — if drizzle ever rearranges the where tree, the
-  // unit-level check would break for the wrong reason.
+  // The positive-path cases (coach gets a hydrated body + home-pool
+  // address + scrubbed-member fallback) all run against a real DB in
+  // coachLessons.integration.test.ts + coachLessonDetailFields.integration.test.ts.
+  // Unit-mocking the eight-query fan-out the detail handler now runs
+  // (per-swimmer last lesson/eval/totals, lastFocus, pricing, balance,
+  // owner, booked-by) would re-encode the drizzle chain here and break
+  // on every refactor for the wrong reason — the integration tests give
+  // a stronger guarantee against the real database.
 });
