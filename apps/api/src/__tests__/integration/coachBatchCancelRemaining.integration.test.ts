@@ -1,9 +1,11 @@
-// DELETE /coach/batches/:id/remaining and the money fields GET
-// /coach/batches/:id reports for it, against the real DB.
+// DELETE /coach/batches/:id/remaining, the money fields GET
+// /coach/batches/:id reports for it, and PATCH
+// /coach/batches/:id/decline-pending, against the real DB.
 //
 // Each test seeds one batch directly: two upcoming approved lessons (one with a
 // calendar invite), one upcoming request, one past approved lesson, and one
-// already canceled lesson. Only the three upcoming active ones may be canceled.
+// already canceled lesson. Only the three upcoming active ones may be canceled,
+// and only the request may be declined.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
@@ -134,9 +136,19 @@ async function cleanupBatches(): Promise<void> {
     .where(
       and(
         eq(householdAuditLog.householdId, owner.householdId),
-        eq(householdAuditLog.action, "lesson_batch_canceled_remaining"),
+        inArray(householdAuditLog.action, [
+          "lesson_batch_canceled_remaining",
+          "lesson_batch_declined",
+        ]),
       ),
     );
+}
+
+function declinePending(batchId: string, user: TestUser, body: object = {}) {
+  return request(app)
+    .patch(`/coach/batches/${batchId}/decline-pending`)
+    .set("Authorization", `Bearer ${user.accessToken}`)
+    .send(body);
 }
 
 function cancelRemaining(batchId: string, user: TestUser) {
@@ -301,6 +313,109 @@ describe("DELETE /coach/batches/:id/remaining", () => {
     const batch = await seedBatch();
     const before = await readStatuses(batch.batchId);
     expect((await cancelRemaining(batch.batchId, owner)).status).toBe(403);
+    expect(await readStatuses(batch.batchId)).toEqual(before);
+  });
+});
+
+describe("PATCH /coach/batches/:id/decline-pending", () => {
+  it("does not supersede an older batch email, but a cancel does", async () => {
+    const batch = await seedBatch();
+    expect((await declinePending(batch.batchId, coach)).status).toBe(200);
+    const outboxFilter = eq(lessonEmailOutbox.batchId, batch.batchId);
+    await adminDb().update(lessonEmailOutbox).set({ sentAt: new Date() }).where(outboxFilter);
+    const [declineRow] = await adminDb().select().from(lessonEmailOutbox).where(outboxFilter);
+    const { declined: _declined, ...payload } = declineRow!.payload as BatchEmailPayload;
+    const olderRow = {
+      batchId: batch.batchId,
+      event: "batch_canceled" as const,
+      payload,
+      createdAt: new Date(declineRow!.createdAt.getTime() - 60_000),
+    };
+    expect(await emailSender.evaluateBatchSupersede(olderRow, new Map())).toBeNull();
+
+    expect((await cancelRemaining(batch.batchId, coach)).status).toBe(200);
+    await adminDb().update(lessonEmailOutbox).set({ sentAt: new Date() }).where(outboxFilter);
+    expect(await emailSender.evaluateBatchSupersede(olderRow, new Map())).toBe(
+      "newer_sent_batch_row",
+    );
+  });
+
+  it("declines only the requests, refunds them, and writes one email and one audit row", async () => {
+    const batch = await seedBatch();
+    const secondPendingId = await seedLesson(batch.batchId, 11, "pending", { isCharged: true });
+    const balanceBefore = await getHouseholdBalance(owner.householdId);
+
+    const decline = await declinePending(batch.batchId, coach, { reason: "Pool closed" });
+    expect(decline.status).toBe(200);
+    expect(decline.body).toEqual({
+      batchId: batch.batchId,
+      declinedLessonIds: [batch.pendingId, secondPendingId],
+      declinedCount: 2,
+      totalRefundAmountCents: PRICE_CENTS * 2,
+      newBalanceCents: balanceBefore + PRICE_CENTS * 2,
+    });
+    expect(await getHouseholdBalance(owner.householdId)).toBe(balanceBefore + PRICE_CENTS * 2);
+    expect(await readStatuses(batch.batchId)).toEqual({
+      [batch.pastId]: "approved",
+      [batch.invitedId]: "approved",
+      [batch.uninvitedId]: "approved",
+      [batch.pendingId]: "declined",
+      [batch.canceledId]: "canceled",
+      [secondPendingId]: "declined",
+    });
+
+    const declinedRows = await adminDb()
+      .select({ declinedBy: lessons.declinedBy, declineReason: lessons.declineReason })
+      .from(lessons)
+      .where(inArray(lessons.id, [batch.pendingId, secondPendingId]));
+    expect(declinedRows).toEqual([
+      { declinedBy: coach.userId, declineReason: "Pool closed" },
+      { declinedBy: coach.userId, declineReason: "Pool closed" },
+    ]);
+
+    // batchId rows plus any per-lesson rows: the family gets exactly one.
+    const batchOutboxRows = await adminDb()
+      .select()
+      .from(lessonEmailOutbox)
+      .where(eq(lessonEmailOutbox.batchId, batch.batchId));
+    const lessonOutboxRows = await adminDb()
+      .select({ id: lessonEmailOutbox.id })
+      .from(lessonEmailOutbox)
+      .where(inArray(lessonEmailOutbox.lessonId, [batch.pendingId, secondPendingId]));
+    expect(batchOutboxRows).toHaveLength(1);
+    expect(lessonOutboxRows).toHaveLength(0);
+    expect((batchOutboxRows[0]!.payload as BatchEmailPayload).declined).toEqual({
+      reason: "Pool closed",
+      refundAmountCents: PRICE_CENTS * 2,
+      newBalanceCents: balanceBefore + PRICE_CENTS * 2,
+    });
+
+    const auditRows = await adminDb()
+      .select()
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, owner.householdId),
+          eq(householdAuditLog.action, "lesson_batch_declined"),
+        ),
+      );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]!.actorId).toBe(coach.userId);
+  });
+
+  it("returns 409 the second time and refunds nothing more", async () => {
+    const batch = await seedBatch();
+    const first = await declinePending(batch.batchId, coach);
+    const second = await declinePending(batch.batchId, coach);
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe("no_pending_lessons");
+    expect(await getHouseholdBalance(owner.householdId)).toBe(first.body.newBalanceCents);
+  });
+
+  it("returns 403 for the batch's own parent and changes nothing", async () => {
+    const batch = await seedBatch();
+    const before = await readStatuses(batch.batchId);
+    expect((await declinePending(batch.batchId, owner)).status).toBe(403);
     expect(await readStatuses(batch.batchId)).toEqual(before);
   });
 });

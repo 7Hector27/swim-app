@@ -23,12 +23,14 @@ const {
   mockGetHouseholdBalance,
   mockGetLessonCharge,
   mockCancelRemaining,
+  mockDeclinePending,
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
   mockGetHouseholdBalance: vi.fn(),
   mockGetLessonCharge: vi.fn(),
   mockCancelRemaining: vi.fn(),
+  mockDeclinePending: vi.fn(),
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -51,9 +53,10 @@ vi.mock("../services/balance", async (importOriginal) => ({
   getLessonOutstandingChargeCents: mockGetLessonCharge,
 }));
 
-vi.mock("../lib/coachBatchCancel", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../lib/coachBatchCancel")>()),
+vi.mock("../lib/coachBatchClose", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/coachBatchClose")>()),
   cancelRemainingBatchLessons: mockCancelRemaining,
+  declinePendingBatchLessons: mockDeclinePending,
 }));
 
 vi.mock("../services/googleCalendarSync", async (importOriginal) => ({
@@ -391,8 +394,8 @@ describe("DELETE /coach/batches/:id/remaining", () => {
     authAs(coachProfile);
     mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
     mockCancelRemaining.mockResolvedValue({
-      kind: "canceled",
-      canceledLessonIds: [LESSON_A, LESSON_B],
+      kind: "closed",
+      lessonIds: [LESSON_A, LESSON_B],
       outboxId: "outbox",
       totalRefundAmountCents: 12000,
       newBalanceCents: 55000,
@@ -430,5 +433,58 @@ describe("DELETE /coach/batches/:id/remaining", () => {
     mockDbSelect.mockReturnValueOnce(requireUserSelect(profile));
     expect((await cancelRemaining()).status).toBe(403);
     expect(mockCancelRemaining).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /coach/batches/:id/decline-pending", () => {
+  function declinePending(body: object = {}) {
+    return request(app)
+      .patch(`/coach/batches/${BATCH_ID}/decline-pending`)
+      .set("Authorization", "Bearer token")
+      .send(body);
+  }
+
+  it("declines as the signed-in coach, passing the reason", async () => {
+    authAs(coachProfile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
+    mockDeclinePending.mockResolvedValue({
+      kind: "closed",
+      lessonIds: [LESSON_A],
+      outboxId: "outbox",
+      totalRefundAmountCents: 6000,
+      newBalanceCents: 49000,
+    });
+
+    const res = await declinePending({ reason: "Pool closed" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      batchId: BATCH_ID,
+      declinedLessonIds: [LESSON_A],
+      declinedCount: 1,
+      totalRefundAmountCents: 6000,
+      newBalanceCents: 49000,
+    });
+    expect(mockDeclinePending).toHaveBeenCalledWith(
+      { batchId: BATCH_ID, coachProfileId: COACH_PROFILE_ID, nowUtc: now },
+      "Pool closed",
+    );
+  });
+
+  it.each([
+    ["not_found", 404],
+    ["none", 409],
+  ])("maps %s to %i", async (kind, status) => {
+    authAs(coachProfile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(coachProfile));
+    mockDeclinePending.mockResolvedValue({ kind });
+    expect((await declinePending()).status).toBe(status);
+  });
+
+  it.each([parentProfile, viewerProfile])("returns 403 for a $role", async (profile) => {
+    authAs(profile);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(profile));
+    expect((await declinePending()).status).toBe(403);
+    expect(mockDeclinePending).not.toHaveBeenCalled();
   });
 });

@@ -155,11 +155,7 @@ export default function CoachBatchDetailContent({ batch }: Props) {
         title={
           pendingCount === 1 ? "Decline this request?" : `Decline all ${pendingCount} requests?`
         }
-        description={
-          pendingCount === 1
-            ? "The family gets an email. You can leave a reason."
-            : "The family gets an email for each lesson. You can leave a reason."
-        }
+        description="The family gets one email. You can leave a reason."
         formId={DECLINE_FORM_ID}
         confirmLabel={pendingCount === 1 ? "Decline" : "Decline all"}
         confirmDanger
@@ -372,7 +368,7 @@ function BookingCard({ batch, isRequested, pendingCount }: BookingCardProps) {
           {pendingCount === 1
             ? "This needs your OK before it is confirmed."
             : "These need your OK before they are confirmed."}
-          {sumCharges(batch.lessons) > 0 && " Declining returns the money to their balance."}
+          {" The family gets one email either way."}
         </p>
       )}
     </RaisedCard>

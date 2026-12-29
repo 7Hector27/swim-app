@@ -2,11 +2,13 @@ import { Router } from "express";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type {
   BatchCancelRemainingResponse,
+  CoachBatchDeclineResponse,
   CoachBatchDetail,
   CoachBatchLesson,
   CoachBatchPreviewBody,
   CoachBatchPreviewResponse,
   CoachBatchSubmitBody,
+  DeclineLessonBody,
   LessonDurationMinutes,
   LessonSwimmer,
   ResolvableClosure,
@@ -16,6 +18,7 @@ import type {
 import {
   CoachBatchPreviewBodySchema,
   CoachBatchSubmitBodySchema,
+  DeclineLessonBodySchema,
   closureCoversDate,
   resolveDefaultPool,
   yearlyClosureCoversDate,
@@ -47,11 +50,15 @@ import {
 } from "../lib/availabilityQueries";
 import { getDateInLA } from "../lib/slots";
 import { nowUtc as getNowUtc } from "../lib/clock";
-import { cancelRemainingBatchLessons, isCancelableLesson } from "../lib/coachBatchCancel";
+import {
+  cancelRemainingBatchLessons,
+  declinePendingBatchLessons,
+  isCancelableLesson,
+} from "../lib/coachBatchClose";
 import { getHouseholdBalance, getLessonOutstandingChargeCents } from "../services/balance";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
-import { queueCoachNotificationSend } from "../lib/lessonApproval";
+import { notifyLessonDeclined, queueCoachNotificationSend } from "../lib/lessonApproval";
 
 export const coachBatchesRouter = Router();
 
@@ -243,7 +250,7 @@ coachBatchesRouter.delete(
       return;
     }
 
-    for (const lessonId of result.canceledLessonIds) {
+    for (const lessonId of result.lessonIds) {
       queueMicrotask(() => {
         void syncLessonToGoogle(lessonId);
       });
@@ -254,8 +261,54 @@ coachBatchesRouter.delete(
 
     const body: BatchCancelRemainingResponse = {
       batchId: id,
-      canceledLessonIds: result.canceledLessonIds,
-      canceledCount: result.canceledLessonIds.length,
+      canceledLessonIds: result.lessonIds,
+      canceledCount: result.lessonIds.length,
+      totalRefundAmountCents: result.totalRefundAmountCents,
+      newBalanceCents: result.newBalanceCents,
+    };
+    res.json(body);
+  }),
+);
+
+// ── PATCH /coach/batches/:id/decline-pending ─────────────────────────────────
+// Declines every pending lesson in the batch, refunds each charge, and sends
+// the family one email. The single-lesson decline emails per lesson.
+
+coachBatchesRouter.patch(
+  "/batches/:id/decline-pending",
+  validate({ params: BatchIdParamsSchema, body: DeclineLessonBodySchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const { reason } = req.body as DeclineLessonBody;
+
+    const result = await declinePendingBatchLessons(
+      { batchId: id, coachProfileId: req.profile.id, nowUtc: getNowUtc() },
+      reason ?? null,
+    );
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Batch not found" });
+      return;
+    }
+    if (result.kind === "none") {
+      res.status(409).json({ error: "no_pending_lessons" });
+      return;
+    }
+
+    for (const lessonId of result.lessonIds) {
+      notifyLessonDeclined(lessonId);
+      queueMicrotask(() => {
+        void syncLessonToGoogle(lessonId);
+      });
+    }
+    queueMicrotask(() => {
+      void sendLessonEmailOutboxRow(result.outboxId);
+    });
+
+    const body: CoachBatchDeclineResponse = {
+      batchId: id,
+      declinedLessonIds: result.lessonIds,
+      declinedCount: result.lessonIds.length,
       totalRefundAmountCents: result.totalRefundAmountCents,
       newBalanceCents: result.newBalanceCents,
     };

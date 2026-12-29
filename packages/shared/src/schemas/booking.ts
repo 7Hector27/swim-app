@@ -1783,6 +1783,17 @@ export const CoachBatchApproveResponseSchema = z.object({
 });
 export type CoachBatchApproveResponse = z.infer<typeof CoachBatchApproveResponseSchema>;
 
+// PATCH /coach/batches/:id/decline-pending declines every pending lesson in
+// the batch, refunds each charge, and sends the family one email.
+export const CoachBatchDeclineResponseSchema = z.object({
+  batchId: z.string().uuid(),
+  declinedLessonIds: z.array(z.string().uuid()),
+  declinedCount: z.number().int().nonnegative(),
+  totalRefundAmountCents: z.number().int().nonnegative(),
+  newBalanceCents: z.number().int(),
+});
+export type CoachBatchDeclineResponse = z.infer<typeof CoachBatchDeclineResponseSchema>;
+
 // ── Parent cancel-remaining (ADR 030 phase 3) ─────────────────────────────
 //
 // DELETE /lessons/batch/:batchId/remaining cancels every future-dated

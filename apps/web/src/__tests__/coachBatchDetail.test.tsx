@@ -208,6 +208,7 @@ describe("booking card", () => {
     expect(screen.getByText("Requested on")).toBeInTheDocument();
     expect(screen.getByText("Total")).toBeInTheDocument();
     expect(screen.getByText("$180.00 held from balance")).toBeInTheDocument();
+    expect(screen.getByText(/The family gets one email either way\./)).toBeInTheDocument();
   });
 });
 

@@ -111,3 +111,9 @@ Nothing in phases 1–3 requires a backfill or a destructive migration.
 - The outbox retention scrub (ADR 028, 30-day payload nullification on terminal rows) applies to batch rows without changes: the payload on a terminal batch row is nulled at the 30-day mark alongside its per-lesson siblings.
 - No reminders, no unsubscribe link, no price-lock changes — all deferred (reminders out of scope; unsubscribe inappropriate for transactional email per ADR 028; price lock lives in the payments plan). Archived swimmers behave as in single-lesson booking (lesson rows retain their `swimmer_ids`). Season changes surface through the preview's existing flags (`outside_hours`, `day_closed`) rather than any batch-specific logic.
 - The recurring-lessons plan at `docs/plans/recurring-lessons.md` stays **shelved** by this ADR as a reference for the open-ended series shape.
+
+## Amendment (2026-12-29): coach cancel-all and decline-all
+
+The coach batch page can cancel every upcoming lesson (`DELETE /coach/batches/:id/remaining`) or decline every request (`PATCH /coach/batches/:id/decline-pending`). Each writes its refunds, one audit row, and one outbox row in a single transaction.
+
+Decline-all reuses the `batch_canceled` outbox event with a `declined` object in the payload. The sender and template use it to word the email as a decline. A separate `batch_declined` event would be cleaner but needs a migration to widen the CHECK on `event`. Decline rows are left out of the "newer row already sent" supersede check in both directions, because they cover only the declined requests. Any query that counts `batch_canceled` rows must check `payload.declined` to tell the two apart.

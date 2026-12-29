@@ -1,8 +1,8 @@
-// Coach "cancel all" for a booking batch. Follows the parent
-// DELETE /lessons/batch/:batchId/remaining rules (ADR 030, ADR 036 §4): only
-// upcoming pending or approved lessons, refunds and the audit row in the same
-// transaction, one batch_canceled email. The coach is the actor, so no coach
-// alert is written.
+// Coach "cancel all" and "decline all" for a booking batch. Both close a set
+// of lessons, refund them, and write one audit row and one email row in a
+// single transaction. Cancel follows the parent
+// DELETE /lessons/batch/:batchId/remaining rules (ADR 030, ADR 036 §4). The
+// coach is the actor, so no coach alert is written.
 
 import { and, asc, eq, gt, inArray, isNull, max, sql } from "drizzle-orm";
 import { db } from "../db/client";
@@ -24,24 +24,26 @@ type LessonRow = typeof lessons.$inferSelect;
 
 const CANCELABLE_STATUSES: LessonRow["status"][] = ["pending", "approved"];
 
-interface CancelRemainingArgs {
+interface CloseBatchArgs {
   batchId: string;
   coachProfileId: string;
   nowUtc: Date;
 }
 
-export type CancelRemainingResult =
+type CloseAction = { type: "cancel" } | { type: "decline"; reason: string | null };
+
+export type CloseBatchResult =
   | { kind: "not_found" }
   | { kind: "none" }
   | {
-      kind: "canceled";
-      canceledLessonIds: string[];
+      kind: "closed";
+      lessonIds: string[];
       outboxId: string;
       totalRefundAmountCents: number;
       newBalanceCents: number;
     };
 
-// Must match the WHERE clause in cancelRemainingBatchLessons, so the count and
+// Must match the cancel WHERE clause in closeBatchLessons, so the count and
 // refund the coach confirms are the ones the cancel applies.
 export function isCancelableLesson(
   lesson: Pick<LessonRow, "status" | "startsAt">,
@@ -50,11 +52,21 @@ export function isCancelableLesson(
   return CANCELABLE_STATUSES.includes(lesson.status) && lesson.startsAt > nowUtc;
 }
 
-export async function cancelRemainingBatchLessons({
-  batchId,
-  coachProfileId,
-  nowUtc,
-}: CancelRemainingArgs): Promise<CancelRemainingResult> {
+export async function cancelRemainingBatchLessons(args: CloseBatchArgs): Promise<CloseBatchResult> {
+  return closeBatchLessons(args, { type: "cancel" });
+}
+
+export async function declinePendingBatchLessons(
+  args: CloseBatchArgs,
+  reason: string | null,
+): Promise<CloseBatchResult> {
+  return closeBatchLessons(args, { type: "decline", reason });
+}
+
+async function closeBatchLessons(
+  { batchId, coachProfileId, nowUtc }: CloseBatchArgs,
+  action: CloseAction,
+): Promise<CloseBatchResult> {
   return db.transaction(async (tx) => {
     const batchRows = await tx
       .select()
@@ -66,33 +78,39 @@ export async function cancelRemainingBatchLessons({
 
     // Lock the rows so a concurrent approve, decline, or cancel can't flip
     // them between this read and the update.
-    const lessonsToCancel = (
+    const lessonsToClose = (
       await tx
         .select()
         .from(lessons)
         .where(
           and(
             eq(lessons.batchId, batchId),
-            inArray(lessons.status, CANCELABLE_STATUSES),
-            gt(lessons.startsAt, nowUtc),
+            action.type === "cancel"
+              ? and(inArray(lessons.status, CANCELABLE_STATUSES), gt(lessons.startsAt, nowUtc))
+              : eq(lessons.status, "pending"),
           ),
         )
         .orderBy(asc(lessons.startsAt))
         .for("update")
     ).map(requireLiveLessonFields);
-    const firstLesson = lessonsToCancel[0];
+    const firstLesson = lessonsToClose[0];
     if (!firstLesson) return { kind: "none" as const };
 
-    const lessonIds = lessonsToCancel.map((lesson) => lesson.id);
+    const lessonIds = lessonsToClose.map((lesson) => lesson.id);
 
     // Every lesson is bumped, invited or not: the sender only keeps lessons
     // whose live sequence is the payload's value + 1.
     await tx
       .update(lessons)
       .set({
-        status: "canceled",
-        canceledAt: nowUtc,
-        canceledBy: coachProfileId,
+        ...(action.type === "cancel"
+          ? { status: "canceled" as const, canceledAt: nowUtc, canceledBy: coachProfileId }
+          : {
+              status: "declined" as const,
+              declinedAt: nowUtc,
+              declinedBy: coachProfileId,
+              declineReason: action.reason,
+            }),
         calendarSequence: sql`${lessons.calendarSequence} + 1`,
       })
       .where(inArray(lessons.id, lessonIds));
@@ -138,7 +156,7 @@ export async function cancelRemainingBatchLessons({
       .where(eq(lessonLocations.id, firstLesson.locationId))
       .limit(1);
     const location = locationRows[0];
-    if (!location) throw new Error("cancelRemainingBatchLessons: lesson location not found");
+    if (!location) throw new Error("closeBatchLessons: lesson location not found");
 
     const payload: BatchEmailPayload = {
       batchId,
@@ -167,17 +185,24 @@ export async function cancelRemainingBatchLessons({
       swimmerFirstNames: Array.from(new Set(swimmerRows.map((row) => row.firstName))).sort(
         (first, second) => first.localeCompare(second),
       ),
-      lessons: lessonsToCancel.map((lesson) => ({
+      lessons: lessonsToClose.map((lesson) => ({
         lessonId: lesson.id,
         startsAtUtc: lesson.startsAt.toISOString(),
         durationMinutes: lesson.durationMinutes as 30 | 45 | 60,
-        status: "canceled" as const,
+        status: action.type === "cancel" ? ("canceled" as const) : ("declined" as const),
         swimmerFirstNames: swimmerRows
           .filter((row) => row.lessonId === lesson.id)
           .map((row) => row.firstName),
         calendarSequence: lesson.calendarSequence,
         wasInvited: lesson.calendarInviteSentAt !== null,
       })),
+      ...(action.type === "decline" && {
+        declined: {
+          reason: action.reason,
+          refundAmountCents: totalRefundAmountCents > 0 ? totalRefundAmountCents : null,
+          newBalanceCents: totalRefundAmountCents > 0 ? newBalanceCents : null,
+        },
+      }),
     };
 
     const sequenceRows = await tx
@@ -207,19 +232,26 @@ export async function cancelRemainingBatchLessons({
     await tx.insert(householdAuditLog).values({
       householdId: batch.householdId,
       actorId: coachProfileId,
-      action: "lesson_batch_canceled_remaining",
-      payload: {
-        batchId,
-        canceledLessonIds: lessonIds,
-        invitedLessonIds: lessonsToCancel
-          .filter((lesson) => lesson.calendarInviteSentAt !== null)
-          .map((lesson) => lesson.id),
-      },
+      ...(action.type === "cancel"
+        ? {
+            action: "lesson_batch_canceled_remaining",
+            payload: {
+              batchId,
+              canceledLessonIds: lessonIds,
+              invitedLessonIds: lessonsToClose
+                .filter((lesson) => lesson.calendarInviteSentAt !== null)
+                .map((lesson) => lesson.id),
+            },
+          }
+        : {
+            action: "lesson_batch_declined",
+            payload: { batchId, declinedLessonIds: lessonIds },
+          }),
     });
 
     return {
-      kind: "canceled" as const,
-      canceledLessonIds: lessonIds,
+      kind: "closed" as const,
+      lessonIds,
       outboxId: outboxRows[0]!.id,
       totalRefundAmountCents,
       newBalanceCents,
