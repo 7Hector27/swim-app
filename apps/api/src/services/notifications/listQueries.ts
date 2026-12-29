@@ -15,6 +15,8 @@ import type { NotificationContext, NotificationRow } from "./listItem";
 // or pool, or the batch row when the lesson was requested as part of a batch.
 // A batch lesson the family moved after the batch request leaves the batch row
 // and is flagged on its own "Lesson moved" row instead.
+// A pool hidden while pending keeps that status, so is_active is checked too,
+// the same rule as the dashboard's Pool requests card.
 //
 // Columns are spelled out as text: drizzle drops the table prefix from
 // interpolated columns in a select list, which would bind them to the
@@ -28,6 +30,7 @@ const NEEDS_APPROVAL = sql<boolean>`(
         SELECT 1 FROM lesson_locations AS pool
         WHERE pool.id::text = coach_notifications.payload->>'poolId'
           AND pool.approval_status = 'pending'
+          AND pool.is_active
       )
       AND NOT EXISTS (
         SELECT 1 FROM coach_notifications AS newer

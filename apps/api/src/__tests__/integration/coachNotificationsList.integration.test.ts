@@ -1,7 +1,7 @@
 // GET /coach/notifications: filters, live "needs your OK" status, counts,
 // mark-as-read, and per-coach scoping.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
 import { eq, inArray } from "drizzle-orm";
@@ -15,6 +15,7 @@ import { adminDb, closeAdminDb, createTestUser, type TestUser } from "./helpers"
 import {
   bookingBatches,
   coachNotifications,
+  lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
   lessons,
@@ -251,6 +252,78 @@ describe("GET /coach/notifications titles and approval status", () => {
       1,
     );
     expect((await list()).items[0]!.title).toBe("2 lessons canceled");
+  });
+});
+
+describe("GET /coach/notifications home pool requests", () => {
+  let poolId: string;
+
+  beforeEach(async () => {
+    const poolRows = await adminDb()
+      .insert(lessonLocations)
+      .values({
+        name: "Test Home Pool",
+        address: "1 Test St",
+        city: "Testville",
+        zip: "90000",
+        householdId: owner.householdId,
+        approvalStatus: "pending",
+      })
+      .returning({ id: lessonLocations.id });
+    poolId = poolRows[0]!.id;
+    // Same row shape the parent home-pool route writes.
+    await adminDb().insert(coachNotifications).values({
+      profileId: coach.userId,
+      category: "parent_pool_added",
+      urgency: "standard",
+      payload: {
+        kind: "parent_pool_added",
+        listTitle: "Home pool needs approval",
+        householdId: owner.householdId,
+        poolId,
+        poolName: "Test Home Pool",
+        status: "pending",
+        driveMinutes: 12,
+      },
+      clickUrl: `/coach/families/${owner.householdId}`,
+      tag: `parent-pool-added:${poolId}`,
+    });
+  });
+
+  afterEach(async () => {
+    // Approving or rejecting a pool queues an email to the family.
+    await adminDb()
+      .delete(lessonEmailOutbox)
+      .where(eq(lessonEmailOutbox.householdId, owner.householdId));
+    await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, poolId));
+  });
+
+  async function expectNoLongerWaiting(): Promise<void> {
+    const { items, needsApprovalCount } = await list();
+    expect(needsApprovalCount).toBe(0);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ title: "Home pool request", icon: "other", needsApproval: false });
+    expect((await list("&filter=needs_approval")).items).toEqual([]);
+  }
+
+  it("needs the coach's OK while the pool is pending", async () => {
+    const { items, needsApprovalCount } = await list("&filter=needs_approval");
+    expect(needsApprovalCount).toBe(1);
+    expect(items[0]).toMatchObject({ title: "Home pool needs approval", icon: "request", needsApproval: true });
+  });
+
+  it.each(["approve", "reject"])("stops once the coach uses %s", async (decision) => {
+    const response = await request(app)
+      .post(`/coach/households/${owner.householdId}/home-pools/${poolId}/${decision}`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({ reason: "Test reason" });
+    expect(response.status).toBe(200);
+    await expectNoLongerWaiting();
+  });
+
+  it("stops when the pool is hidden, even though its status stays pending", async () => {
+    await adminDb().update(lessonLocations).set({ isActive: false }).where(eq(lessonLocations.id, poolId));
+    await expectNoLongerWaiting();
   });
 });
 
