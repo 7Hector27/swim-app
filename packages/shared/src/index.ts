@@ -49,6 +49,7 @@ export type {
   CoachHouseholdBalanceSummary,
   CoachHouseholdBalanceSummaryResponse,
   CoachHouseholdBalanceListResponse,
+  CoachHouseholdListSwimmer,
   CoachFamiliesPageQuery,
   CoachFamiliesSortKey,
   CoachAdjustBalanceBody,
@@ -76,6 +77,7 @@ export {
   CoachHouseholdBalanceSummarySchema,
   CoachHouseholdBalanceSummaryResponseSchema,
   CoachHouseholdBalanceListResponseSchema,
+  CoachHouseholdListSwimmerSchema,
   CoachFamiliesPageQuerySchema,
   COACH_FAMILIES_SORT_KEYS,
   COACH_FAMILIES_PAGE_SIZE,
@@ -571,6 +573,7 @@ export type {
   CoachWeekScheduleQuery,
   CoachWeekScheduleDay,
   CoachWeekScheduleResponse,
+  LastFocus,
 } from "./schemas/booking";
 export {
   SlotStateSchema,
@@ -606,6 +609,7 @@ export {
   CoachWeekScheduleQuerySchema,
   CoachWeekScheduleDaySchema,
   CoachWeekScheduleResponseSchema,
+  LastFocusSchema,
 } from "./schemas/booking";
 
 export type {

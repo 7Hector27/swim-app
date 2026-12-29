@@ -222,15 +222,39 @@ export type BalanceHistoryQuery = z.infer<typeof BalanceHistoryQuerySchema>;
 // happened (so a long-silent family is visibly different from an
 // active one). Server filters + sorts + paginates so the UI can
 // reflect the roster scale without pulling thousands of rows up front.
+// Minimal swimmer tag shown as a chip on the coach families list. First
+// name + id only, capped to the first few on the server so one 20-row
+// page doesn't balloon when a household has 6 kids. The list card hides
+// nothing — any household with >4 swimmers renders a "+N" overflow chip.
+export const CoachHouseholdListSwimmerSchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string(),
+});
+export type CoachHouseholdListSwimmer = z.infer<
+  typeof CoachHouseholdListSwimmerSchema
+>;
+
 export const CoachHouseholdBalanceSummarySchema = z.object({
   householdId: z.string().uuid(),
   householdName: z.string(),
   memberFullNames: z.array(z.string()),
+  // Owner (role = owner) profile name, surfaced so the list can show
+  // "<parent> · Owner" without the client joining on member order.
+  // Null for households where no owner row exists (scrubbed profile).
+  ownerFullName: z.string().nullable(),
   activeSwimmerCount: z.number().int().nonnegative(),
+  // Active-swimmer first names + ids for the chip row. Capped at 4; the
+  // client renders a "+N" overflow if `activeSwimmerCount` exceeds
+  // `activeSwimmers.length`.
+  activeSwimmers: z.array(CoachHouseholdListSwimmerSchema),
   balanceCents: z.number().int(),
   // Null when the household has no ledger rows at all — the client renders
   // "—" rather than guessing an epoch date.
   lastActivityAt: z.string().datetime({ offset: true }).nullable(),
+  // Entry type of the newest ledger row, so the list can render a short
+  // human label ("Lesson booked" / "Funds added" / …) without a second
+  // fetch per row. Null when `lastActivityAt` is null.
+  lastActivityType: BalanceEntryTypeSchema.nullable(),
 });
 export type CoachHouseholdBalanceSummary = z.infer<
   typeof CoachHouseholdBalanceSummarySchema
@@ -279,11 +303,16 @@ export type CoachHouseholdBalanceListResponse = z.infer<
 
 export const COACH_FAMILIES_PAGE_SIZE = 20;
 
-// Single-household summary used by the family detail page — same shape
-// as a list row but served by id so the detail page doesn't need to
-// scan the paged roster to find it.
+// Single-household summary used by the family detail page — a superset
+// of the list row with the owner's contact fields (email, phone)
+// surfaced so the coach's family-detail header can show them without
+// a second fetch. Coach-only: these come from an owner profile row the
+// parent view never exposes directly.
 export const CoachHouseholdBalanceSummaryResponseSchema =
-  CoachHouseholdBalanceSummarySchema;
+  CoachHouseholdBalanceSummarySchema.extend({
+    ownerEmail: z.string().email().nullable(),
+    ownerPhone: z.string().nullable(),
+  });
 export type CoachHouseholdBalanceSummaryResponse = z.infer<
   typeof CoachHouseholdBalanceSummaryResponseSchema
 >;

@@ -93,6 +93,9 @@
   --color-pill-countdown-text: var(--color-pill-countdown-text);
   --color-pill-pending-background: var(--color-pill-pending-background);
   --color-pill-pending-text: var(--color-pill-pending-text);
+  --color-families-list-bg: var(--color-families-list-bg);
+  --color-families-row-bg: var(--color-families-row-bg);
+  --color-families-row-edge: var(--color-families-row-edge);
   --color-pending: var(--color-pending);
   --color-pending-text: var(--color-pending-text);
   --color-pending-soft: var(--color-pending-soft);
@@ -195,5 +198,24 @@ details[open]::details-content {
   :focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
+  }
+
+  /* Tailwind v4 removed the default pointer cursor on buttons. Restore
+     it site-wide for every interactive element, and show
+     cursor: not-allowed on disabled ones. */
+  button,
+  [role="button"],
+  summary,
+  label[for],
+  select,
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled,
+  a[href][aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }

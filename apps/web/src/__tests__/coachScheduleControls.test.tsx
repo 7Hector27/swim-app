@@ -25,7 +25,7 @@ const NEXT_WEEK_MONDAY = "2026-10-26";
 const TODAY = "2026-10-20";
 const TODAY_MONDAY = "2026-10-19";
 
-function renderControls(view: "day" | "week" = "day") {
+function renderControls(view: "day" | "week" = "day", showCanceled = false) {
   return render(
     <CoachScheduleControls
       date={view === "day" ? DAY : WEEK_MONDAY}
@@ -37,6 +37,7 @@ function renderControls(view: "day" | "week" = "day") {
       nextDay={NEXT_DAY}
       prevWeekMonday={PREV_WEEK_MONDAY}
       nextWeekMonday={NEXT_WEEK_MONDAY}
+      showCanceled={showCanceled}
     >
       <div data-testid="schedule-content">lessons here</div>
     </CoachScheduleControls>,
@@ -48,7 +49,7 @@ beforeEach(() => {
   mockPrefetch.mockReset();
 });
 
-describe("CoachScheduleControls", () => {
+describe("CoachScheduleControls — view toggle + prefetch", () => {
   it("renders Day as the active toggle on day view", () => {
     renderControls("day");
     const dayLink = screen.getByRole("link", { name: "Day" });
@@ -74,7 +75,6 @@ describe("CoachScheduleControls", () => {
   });
 
   it("flips aria-current to Week immediately when Week is clicked, before navigation resolves", async () => {
-    // Make router.push suspend so useTransition stays pending.
     let resolvePush: (() => void) | undefined;
     mockPush.mockImplementation(
       () => new Promise<void>((resolve) => { resolvePush = resolve; }),
@@ -160,5 +160,33 @@ describe("CoachScheduleControls", () => {
 
     fireEvent.click(weekLink, { metaKey: true });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("CoachScheduleControls — show-canceled toggle", () => {
+  // New in the sched3 rebuild: the toolbar carries a Show-canceled toggle
+  // that mirrors into a `canceled=1` URL param, off by default. The
+  // button's aria-pressed reflects the current state; clicking it links
+  // to the inverse value while keeping view/date pinned.
+  it("renders aria-pressed=false when showCanceled is off", () => {
+    renderControls("day", false);
+    const toggle = screen.getByRole("link", { name: /Show canceled/i });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveAttribute("href", `?view=day&date=${DAY}&canceled=1`);
+  });
+
+  it("renders aria-pressed=true and drops the flag when showCanceled is on", () => {
+    renderControls("day", true);
+    const toggle = screen.getByRole("link", { name: /Show canceled/i });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAttribute("href", `?view=day&date=${DAY}`);
+  });
+
+  it("carries canceled=1 through prev/next navigation so the toggle survives arrows", async () => {
+    renderControls("day", true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("link", { name: "Next day" }));
+    });
+    expect(mockPush).toHaveBeenCalledWith(`?view=day&date=${NEXT_DAY}&canceled=1`);
   });
 });

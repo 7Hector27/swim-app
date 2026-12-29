@@ -6,6 +6,7 @@ import type {
   HouseholdBillingSummary,
 } from "@swim-app/shared";
 
+import ToggleSwitch from "@/components/ToggleSwitch";
 import { patchFamilyBillingAction } from "./actions";
 
 // ADR 043 — Billing settings card on the coach family detail page.
@@ -127,51 +128,29 @@ export default function BillingSettingsCard({ householdId, initial }: Props) {
         ) : null}
       </div>
 
-      <label className="flex items-center justify-between gap-3 cursor-pointer">
-        <span className="flex flex-col gap-0.5">
-          <span className="text-sm font-semibold text-text">Allow 4-kid lessons</span>
-          <span className="text-xs text-text-secondary">
-            Parents can book 4-swimmer lessons and buy the 4-swimmer package.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          checked={draft.allowFourKidLessons}
-          onChange={(event) =>
-            setDraft((prev) => ({
-              ...prev,
-              allowFourKidLessons: event.target.checked,
-            }))
-          }
-          disabled={pending}
-          data-testid="family-billing-allow-four-kid"
-          className="h-5 w-5 shrink-0"
-        />
-      </label>
+      <ToggleSwitch
+        checked={draft.allowFourKidLessons}
+        onChange={(next) => {
+          setDraft((prev) => ({ ...prev, allowFourKidLessons: next }));
+          setSaved(false);
+        }}
+        disabled={pending}
+        data-testid="family-billing-allow-four-kid"
+        label="Allow 4-kid lessons"
+        description="Parents can book 4-swimmer lessons and buy the 4-swimmer package."
+      />
 
-      <label className="flex items-center justify-between gap-3 cursor-pointer">
-        <span className="flex flex-col gap-0.5">
-          <span className="text-sm font-semibold text-text">
-            Always charge 1-kid rate
-          </span>
-          <span className="text-xs text-text-secondary">
-            Every lesson for this family is priced at $120/hr regardless of how many swimmers are in the slot.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          checked={draft.alwaysChargeOneKidRate}
-          onChange={(event) =>
-            setDraft((prev) => ({
-              ...prev,
-              alwaysChargeOneKidRate: event.target.checked,
-            }))
-          }
-          disabled={pending}
-          data-testid="family-billing-always-one-kid"
-          className="h-5 w-5 shrink-0"
-        />
-      </label>
+      <ToggleSwitch
+        checked={draft.alwaysChargeOneKidRate}
+        onChange={(next) => {
+          setDraft((prev) => ({ ...prev, alwaysChargeOneKidRate: next }));
+          setSaved(false);
+        }}
+        disabled={pending}
+        data-testid="family-billing-always-one-kid"
+        label="Always charge 1-kid rate"
+        description="Every lesson for this family is priced at $120/hr regardless of how many swimmers are in the slot."
+      />
 
       {error ? (
         <p role="alert" className="text-sm text-danger">

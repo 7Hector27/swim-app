@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 
 import { COACH_FAMILIES_SORT_KEYS, type CoachFamiliesSortKey } from "@swim-app/shared";
 
+import CoachPageHeader from "@/components/CoachPageHeader";
 import CoachFamiliesContent from "@/content/CoachFamiliesContent";
+import { formatDollars } from "@/lib/formatDollars";
 import {
   fetchCoachFamilies,
   fetchCoachNeedsAttention,
@@ -60,10 +62,35 @@ export default async function CoachFamiliesPage(props: {
     ? needsAttentionResult.data.jobs
     : [];
 
+  // Headline meta line under the hero title: total families · balances
+  // sum in dollars · low-on-funds count. `balanceSumCents` is computed
+  // across the whole filtered set so the number doesn't drift as the
+  // coach pages.
+  const balanceSumCents = familiesResult.data.items.reduce(
+    (acc, family) => acc + family.balanceCents,
+    0,
+  );
+  const familyCount = familiesResult.data.total;
+  const lowCount = familiesResult.data.lowBalanceCount;
+  const meta = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>
+        {familyCount} {familyCount === 1 ? "family" : "families"}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span className="tabular-nums">
+        {formatDollars(balanceSumCents)} in balances
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{lowCount} low on funds</span>
+    </div>
+  );
+
   return (
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-24">
+        <CoachPageHeader eyebrow="HOUSEHOLDS" title="Families" meta={meta} />
+        <div className="mx-auto max-w-content px-page pt-6 pb-tab-safe tablet:pt-8 tablet:pb-24">
           <CoachFamiliesContent
             page={familiesResult.data}
             sort={sort}

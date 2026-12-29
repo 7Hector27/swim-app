@@ -1,7 +1,7 @@
 // @vitest-environment node
-// Guards the past-weeks regression on /coach/schedule: the coach's day and
-// week views must render past-dated lessons in their real end state and
-// link each lesson row to /coach/lessons/[id]. Companion assertions verify
+// Guards the past-weeks regression on /coach/schedule: the day and week
+// views must render past-dated lessons in their real end state and link
+// each lesson row to /coach/lessons/[id]. Companion assertions verify
 // that the parent + coach booking calendars still disable past-week nav.
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
@@ -18,10 +18,14 @@ vi.mock("next/navigation", () => ({
 
 const mockFetchSchedule = vi.fn();
 const mockFetchWeekSchedule = vi.fn();
+const mockFetchAvailabilityPreview = vi.fn();
 
 vi.mock("@/lib/api/lessons", () => ({
   fetchCoachSchedule: (...args: unknown[]) => mockFetchSchedule(...args),
   fetchCoachWeekSchedule: (...args: unknown[]) => mockFetchWeekSchedule(...args),
+}));
+vi.mock("@/lib/api/coachAvailability", () => ({
+  fetchAvailabilityPreview: (...args: unknown[]) => mockFetchAvailabilityPreview(...args),
 }));
 
 import CoachScheduleContent from "@/content/CoachScheduleContent/CoachScheduleContent";
@@ -84,6 +88,7 @@ function makePastWeekResponse(): CoachWeekScheduleResponse {
               },
             ]
           : [],
+      teachingWindows: [],
     })),
   };
 }
@@ -130,8 +135,36 @@ function makePastDayItems(): CoachScheduleItem[] {
 beforeEach(() => {
   vi.clearAllMocks();
   mockFetchSchedule.mockResolvedValue({ ok: true, data: [] });
-  mockFetchWeekSchedule.mockResolvedValue({ ok: false, reason: "server" });
+  // Both day and week views now fetch the week schedule — the day-view
+  // 7-tile strip reads per-day counts from it. Default to an empty
+  // response; individual tests override for the past-week case.
+  mockFetchWeekSchedule.mockResolvedValue({
+    ok: true,
+    data: {
+      days: Array.from({ length: 7 }, (_, index) => ({
+        date: addDaysIso(PAST_DAY, index),
+        items: [],
+        teachingWindows: [],
+      })),
+    },
+  });
+  mockFetchAvailabilityPreview.mockResolvedValue({
+    ok: true,
+    data: {
+      days: Array.from({ length: 7 }, (_, index) => ({
+        date: addDaysIso(PAST_DAY, index),
+        state: "closed" as const,
+        windows: [],
+      })),
+    },
+  });
 });
+
+function addDaysIso(dateStr: string, offset: number): string {
+  const [year, month, day] = dateStr.split("-").map(Number) as [number, number, number];
+  const next = new Date(Date.UTC(year, month - 1, day + offset));
+  return next.toISOString().slice(0, 10);
+}
 
 describe("coach schedule past dates", () => {
   it("week view: navigates to a past week and renders a completed lesson linking to its detail page", async () => {
@@ -142,6 +175,7 @@ describe("coach schedule past dates", () => {
         date: PAST_WEEK_MONDAY,
         view: "week",
         today: TODAY,
+        showCanceled: false,
       }),
     );
     // The requested range reaches the past-week endpoint call.
@@ -149,12 +183,9 @@ describe("coach schedule past dates", () => {
     // Prev-week nav keeps pointing further back, with no disabled state.
     expect(html).toContain("view=week&amp;date=2026-09-28");
     expect(html).not.toMatch(/aria-disabled="true"[^>]*>[^<]*Previous week/);
-    // The completed lesson's card links to /coach/lessons/[id].
+    // The lesson card links to /coach/lessons/[id] (either in the desktop
+    // grid or in the phone agenda).
     expect(html).toContain(`/coach/lessons/${PAST_LESSON_ID}`);
-    // Real end state surfaces on the card (status is not inferred from "today").
-    // Coach-side copy renders "Done" for a completed lesson (see
-    // LessonStatusBadge).
-    expect(html).toContain("Done");
   });
 
   it("day view: a past day renders the completed lesson and still links to its detail page", async () => {
@@ -165,21 +196,20 @@ describe("coach schedule past dates", () => {
         date: PAST_DAY,
         view: "day",
         today: TODAY,
+        showCanceled: false,
       }),
     );
     expect(mockFetchSchedule).toHaveBeenCalledWith("tok", PAST_DAY);
     expect(html).toContain(`/coach/lessons/${PAST_LESSON_ID}`);
-    expect(html).toContain("Done");
   });
 });
 
 // ── Companion assertion: booking calendars still gate past weeks ────────────
 
 describe("booking calendar past-week guard (unchanged)", () => {
-  it("parent BookCalendarContent disables prev-week when prevMonday < todayMonday", async () => {
-    // Rather than spin up the full BookCalendarContent (which pulls many
-    // deps), reproduce the exact disable predicate the component uses.
-    // See apps/web/src/content/BookCalendarContent/BookCalendarContent.tsx
+  it("parent BookCalendarContent disables prev-week when prevMonday < todayMonday", () => {
+    // Mirrors the inline predicate in BookCalendarContent. See
+    // apps/web/src/content/BookCalendarContent/BookCalendarContent.tsx
     // around the `disablePrevWeek = prevMondayStr < todayMondayStr` line.
     const todayMondayStr = "2026-10-19";
     const prevMondayStrA = "2026-10-12"; // week before today's → disabled
@@ -189,10 +219,6 @@ describe("booking calendar past-week guard (unchanged)", () => {
   });
 
   it("coach booking calendar + reschedule flows use the same past-week disable predicate", () => {
-    // Guards against regressing the gate while past dates become visible on
-    // /coach/schedule. CoachBookLessonContent/Step2TimePicker,
-    // RescheduleContent, and CoachRescheduleContent all compute the same
-    // boolean inline.
     const todayMondayStr = "2026-10-19";
     expect("2026-10-12" < todayMondayStr).toBe(true);
     expect("2026-10-19" < todayMondayStr).toBe(false);

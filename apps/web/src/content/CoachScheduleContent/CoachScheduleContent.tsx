@@ -1,55 +1,118 @@
 import Link from "next/link";
-import type { CoachScheduleItem, CoachWeekScheduleDay } from "@swim-app/shared";
+import type {
+  AvailabilityPreviewDay,
+  CoachScheduleItem,
+  CoachScheduleLessonItem,
+  CoachWeekScheduleDay,
+  TeachingWindow,
+} from "@swim-app/shared";
 import { fetchCoachSchedule, fetchCoachWeekSchedule } from "@/lib/api/lessons";
-import {
-  addDays,
-  mondayOf,
-  shortDayLabel,
-  weekDates,
-} from "@/lib/calendarDate";
+import { fetchAvailabilityPreview } from "@/lib/api/coachAvailability";
+import { addDays, mondayOf } from "@/lib/calendarDate";
+import CoachPageHeader from "@/components/CoachPageHeader";
 import CoachLessonRow from "@/components/CoachLessonRow";
-import CoachWeekLessonCard from "@/components/CoachWeekLessonCard";
 import CoachScheduleControls from "./CoachScheduleControls";
+import DayView from "./DayView";
+import WeekView from "./WeekView";
+import {
+  bookedMinutes,
+  formatDuration,
+  pickLessonItems,
+  teachingMinutes,
+} from "./helpers";
 
 interface Props {
   accessToken: string;
   date: string;
   view: "day" | "week";
   today: string;
+  showCanceled: boolean;
 }
 
-export default async function CoachScheduleContent({ accessToken, date, view, today }: Props) {
-  const [dayResult, weekResult] = await Promise.all([
+export default async function CoachScheduleContent({
+  accessToken,
+  date,
+  view,
+  today,
+  showCanceled,
+}: Props) {
+  const weekMonday = view === "week" ? date : mondayOf(date);
+
+  // Both views fetch the week schedule so the day view's 7-day strip can
+  // show real per-day lesson counts (otherwise every strip tile reads
+  // "None"). Week preview gives per-day teaching windows for both views.
+  // Day-view skips the single-day schedule fetch when the day-strip's
+  // week pull already covers the selected day.
+  const [dayResult, weekResult, weekPreview] = await Promise.all([
     view === "day" ? fetchCoachSchedule(accessToken, date) : Promise.resolve(null),
-    view === "week" ? fetchCoachWeekSchedule(accessToken, date) : Promise.resolve(null),
+    fetchCoachWeekSchedule(accessToken, weekMonday),
+    fetchAvailabilityPreview(accessToken, weekMonday, 7),
   ]);
 
-  // Primary — the schedule view is the coach's main data. If the fetch for
-  // the current view fails, throw so the route error boundary renders.
   if (view === "day" && dayResult !== null && !dayResult.ok) {
     throw new Error(`Failed to load schedule (${dayResult.reason})`);
   }
-  if (view === "week" && weekResult !== null && !weekResult.ok) {
+  if (!weekResult.ok) {
     throw new Error(`Failed to load schedule (${weekResult.reason})`);
   }
-  const dayItems: CoachScheduleItem[] = dayResult !== null && dayResult.ok ? dayResult.data : [];
 
-  const weekMonday = view === "week" ? date : mondayOf(date);
+  const dayItems: CoachScheduleItem[] =
+    dayResult !== null && dayResult.ok ? dayResult.data : [];
+  const dayLessons: CoachScheduleLessonItem[] = pickLessonItems(dayItems);
+
+  const weekDays: CoachWeekScheduleDay[] = weekResult.data.days;
+
+  // Preview windows (post-overrides) are the source of truth the
+  // Availability lane edits against; overlay them onto the week-schedule
+  // response. When the preview fetch failed, fall back to whatever the
+  // schedule endpoint reported.
+  const previewByDate = new Map<string, AvailabilityPreviewDay>();
+  if (weekPreview.ok) {
+    for (const previewDay of weekPreview.data.days) {
+      previewByDate.set(previewDay.date, previewDay);
+    }
+  }
+  const weekDaysWithWindows = weekDays.map((day) => {
+    const preview = previewByDate.get(day.date);
+    return preview
+      ? { ...day, teachingWindows: preview.windows }
+      : day;
+  });
+
+  const dayTeachingWindows: TeachingWindow[] =
+    weekDaysWithWindows.find((day) => day.date === date)?.teachingWindows ?? [];
+
+  // Header meta. Day view counts the day's items; week view sums across
+  // the whole range.
+  const dayMeta = view === "day" ? buildDayMeta(dayLessons, dayTeachingWindows) : null;
+  const weekMeta = view === "week" ? buildWeekMeta(weekDaysWithWindows) : null;
+
+  const todayMonday = mondayOf(today);
   const prevDay = addDays(date, -1);
   const nextDay = addDays(date, 1);
   const prevWeekMonday = addDays(weekMonday, -7);
   const nextWeekMonday = addDays(weekMonday, 7);
-  const todayMonday = mondayOf(today);
 
-  const weekDays: CoachWeekScheduleDay[] =
-    weekResult !== null && weekResult.ok
-      ? weekResult.data.days
-      : weekDates(weekMonday).map((d) => ({ date: d, items: [] }));
+  const eyebrow =
+    view === "day" ? formatDayEyebrow(date, today) : formatWeekEyebrow(weekMonday);
 
   return (
     <div className="flex flex-col flex-1 bg-background">
+      <CoachPageHeader
+        eyebrow={eyebrow}
+        title="Schedule"
+        meta={view === "day" ? dayMeta : weekMeta}
+        rightSlot={
+          <HeaderActions
+            view={view}
+            date={date}
+            weekMonday={weekMonday}
+            today={today}
+          />
+        }
+      />
       <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-8 pb-20 tablet:pt-12 tablet:pb-32 flex flex-col gap-6">
+        <div className="relative z-[2] mx-auto max-w-content px-page -mt-14 pb-20 tablet:-mt-24 tablet:pb-32 desktop:-mt-28 flex flex-col gap-4">
           <CoachScheduleControls
             date={date}
             view={view}
@@ -60,11 +123,23 @@ export default async function CoachScheduleContent({ accessToken, date, view, to
             nextDay={nextDay}
             prevWeekMonday={prevWeekMonday}
             nextWeekMonday={nextWeekMonday}
+            showCanceled={showCanceled}
           >
             {view === "day" ? (
-              <DayContent items={dayItems} />
+              <DayView
+                date={date}
+                today={today}
+                items={dayItems}
+                teachingWindows={dayTeachingWindows}
+                weekDays={weekDaysWithWindows}
+                showCanceled={showCanceled}
+              />
             ) : (
-              <WeekContent days={weekDays} today={today} />
+              <WeekView
+                weekDays={weekDaysWithWindows}
+                today={today}
+                showCanceled={showCanceled}
+              />
             )}
           </CoachScheduleControls>
         </div>
@@ -73,167 +148,171 @@ export default async function CoachScheduleContent({ accessToken, date, view, to
   );
 }
 
-// ── Day view ──────────────────────────────────────────────────────────────────
+// ── Header bits ──────────────────────────────────────────────────────────────
 
-function DayContent({ items }: { items: CoachScheduleItem[] }) {
-  const visibleItems = items.filter((item) => item.type !== "open_slot");
-  if (visibleItems.length === 0) {
-    return (
-      <div className="rounded-card border border-border">
-        <p className="px-5 py-10 text-sm text-text-secondary text-center">
-          No lessons for this day.
-        </p>
-      </div>
-    );
-  }
+function HeaderActions({
+  view,
+  date,
+  weekMonday,
+  today,
+}: {
+  view: "day" | "week";
+  date: string;
+  weekMonday: string;
+  today: string;
+}) {
+  const bulkAnchor =
+    view === "day" ? date : today <= weekMonday ? weekMonday : today;
   return (
-    <div className="flex flex-col gap-3">
-      {visibleItems.map((item) => (
-        <ScheduleRow
-          key={item.type === "lesson" ? item.lesson.id : `${item.type}-${item.startsAt}`}
-          item={item}
-        />
-      ))}
+    <div className="flex flex-wrap gap-3 tablet:justify-end">
+      <Link
+        href="/coach/book"
+        className="inline-flex items-center gap-2 h-12 px-5 rounded-button bg-accent-on-section text-section text-sm font-extrabold transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 active:scale-[0.97]"
+      >
+        <CalendarPlusIcon />
+        Book lesson
+      </Link>
+      <Link
+        href={`/coach/schedule/bulk-cancel?startDate=${bulkAnchor}&endDate=${bulkAnchor}`}
+        className="inline-flex items-center h-12 px-5 rounded-button border-[1.5px] border-divider-section text-text-on-section text-sm font-bold transition-colors duration-150 motion-reduce:transition-none hover:border-text-on-section active:scale-[0.97]"
+      >
+        Cancel lessons
+      </Link>
     </div>
   );
 }
 
-function ScheduleRow({ item }: { item: CoachScheduleItem }) {
-  if (item.type === "lesson") {
-    return <CoachLessonRow item={item} />;
-  }
-
-  if (item.type === "travel_buffer") {
-    const startLabel = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/Los_Angeles",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date(item.startsAt));
-    const durationMin = Math.round(
-      (new Date(item.endsAt).getTime() - new Date(item.startsAt).getTime()) / 60_000,
-    );
-    return (
-      <div className="rounded-card border border-border overflow-hidden">
-        <div className="flex items-center gap-4 px-5 py-4 bg-surface-soft">
-          <div className="flex-shrink-0 w-[72px]">
-            <p className="text-xs font-semibold text-text-secondary tabular-nums">{startLabel}</p>
-          </div>
-          <div className="flex-1 min-w-0 flex items-center gap-2">
-            <TravelIcon />
-            <div>
-              <p className="text-sm font-semibold text-text">Travel buffer, {durationMin} min</p>
-              <p className="text-xs text-text-secondary mt-0.5">
-                {item.fromLocationName} &rarr; {item.toLocationName}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return null;
-}
-
-// ── Week view ─────────────────────────────────────────────────────────────────
-
-function WeekContent({ days, today }: { days: CoachWeekScheduleDay[]; today: string }) {
+function CalendarPlusIcon() {
   return (
-    <>
-      {/* Desktop: 7-column grid */}
-      <div className="hidden tablet:grid tablet:grid-cols-7 border border-border rounded-card overflow-hidden">
-        {days.map((day) => (
-          <DayColumn key={day.date} day={day} today={today} />
-        ))}
-      </div>
-
-      {/* Phone: stacked sections */}
-      <div className="tablet:hidden flex flex-col gap-4">
-        {days.map((day) => (
-          <DaySection key={day.date} day={day} today={today} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function DayColumn({ day, today }: { day: CoachWeekScheduleDay; today: string }) {
-  const isToday = day.date === today;
-  return (
-    <div className="flex flex-col border-r border-border last:border-r-0">
-      {/* Column header */}
-      <Link
-        href={`?view=day&date=${day.date}`}
-        className={`px-2 py-3 text-center text-xs font-semibold border-b border-border hover:bg-surface-soft transition-colors duration-100 ${
-          isToday ? "text-accent bg-accent/5" : "text-text-secondary"
-        }`}
-      >
-        {shortDayLabel(day.date)}
-        {isToday && <span className="sr-only"> (today)</span>}
-      </Link>
-      {/* Lessons (tablet+ week columns use the compact week card, not the day-view row) */}
-      <div className="flex-1 flex flex-col gap-1.5 p-1.5">
-        {day.items.length === 0 ? (
-          <p className="text-xs italic text-text-secondary/70 text-center py-4">No lessons.</p>
-        ) : (
-          day.items.map((item) => (
-            <CoachWeekLessonCard key={item.lesson.id} item={item} />
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-function DaySection({ day, today }: { day: CoachWeekScheduleDay; today: string }) {
-  const isToday = day.date === today;
-  return (
-    <section aria-labelledby={`day-heading-${day.date}`}>
-      <Link
-        href={`?view=day&date=${day.date}`}
-        id={`day-heading-${day.date}`}
-        className={`block text-sm font-semibold mb-2 hover:underline ${
-          isToday ? "text-accent" : "text-heading"
-        }`}
-      >
-        {shortDayLabel(day.date)}
-        {isToday && <span className="sr-only"> (today)</span>}
-      </Link>
-      <div className="flex flex-col gap-2">
-        {day.items.length === 0 ? (
-          <div className="rounded-card border border-border">
-            <p className="px-5 py-4 text-sm text-text-secondary">No lessons.</p>
-          </div>
-        ) : (
-          day.items.map((item) => (
-            <CoachLessonRow key={item.lesson.id} item={item} />
-          ))
-        )}
-      </div>
-    </section>
-  );
-}
-
-// ── Icons ─────────────────────────────────────────────────────────────────────
-
-function TravelIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="flex-shrink-0 text-text-secondary"
-      aria-hidden="true"
-    >
-      <rect x="1" y="3" width="15" height="13" rx="2" />
-      <path d="M16 8h4l3 3v5h-7V8z" />
-      <circle cx="5.5" cy="18.5" r="2.5" />
-      <circle cx="18.5" cy="18.5" r="2.5" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="3"
+        y="5"
+        width="18"
+        height="16"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 10h18M8 3v4M16 3v4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
+
+// ── Meta lines ──────────────────────────────────────────────────────────────
+
+function buildDayMeta(
+  lessons: CoachScheduleLessonItem[],
+  teachingWindows: TeachingWindow[],
+): React.ReactNode {
+  const confirmedCount = lessons.filter((item) => item.lesson.status === "approved").length;
+  const pendingCount = lessons.filter((item) => item.lesson.status === "pending").length;
+  const canceledCount = lessons.filter(
+    (item) => item.lesson.status === "canceled" || item.lesson.status === "declined",
+  ).length;
+  const lessonCountLabel =
+    confirmedCount + pendingCount === 1
+      ? "1 lesson"
+      : `${confirmedCount + pendingCount} lessons`;
+  const parts = [lessonCountLabel];
+  if (pendingCount > 0) {
+    parts.push(pendingCount === 1 ? "1 request" : `${pendingCount} requests`);
+  }
+  if (canceledCount > 0) {
+    parts.push(canceledCount === 1 ? "1 canceled" : `${canceledCount} canceled`);
+  }
+  if (teachingWindows.length === 0) {
+    parts.push("Day off");
+  }
+  return <MetaLine parts={parts} />;
+}
+
+function buildWeekMeta(weekDays: CoachWeekScheduleDay[]): React.ReactNode {
+  let confirmed = 0;
+  let pending = 0;
+  let canceled = 0;
+  let booked = 0;
+  for (const day of weekDays) {
+    for (const item of day.items) {
+      if (item.lesson.status === "approved") {
+        confirmed += 1;
+        booked += item.lesson.durationMinutes;
+      } else if (item.lesson.status === "pending") {
+        pending += 1;
+        booked += item.lesson.durationMinutes;
+      } else if (item.lesson.status === "canceled" || item.lesson.status === "declined") {
+        canceled += 1;
+      }
+    }
+  }
+  const totalTeachingMinutes = weekDays.reduce(
+    (sum, day) => sum + teachingMinutes(day.teachingWindows),
+    0,
+  );
+  const openMinutes = Math.max(0, totalTeachingMinutes - booked);
+  const lessonTotal = confirmed + pending;
+  const parts = [
+    lessonTotal === 1 ? "1 lesson" : `${lessonTotal} lessons`,
+    `${formatDuration(booked)} booked · ${formatDuration(openMinutes)} open`,
+  ];
+  if (pending > 0) {
+    parts.push(pending === 1 ? "1 request" : `${pending} requests`);
+  }
+  if (canceled > 0) {
+    parts.push(canceled === 1 ? "1 canceled" : `${canceled} canceled`);
+  }
+  return <MetaLine parts={parts} />;
+}
+
+function MetaLine({ parts }: { parts: string[] }) {
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1 text-base text-text-secondary-on-section">
+      {parts.map((part, index) => (
+        <span key={part} className="inline-flex items-center gap-3">
+          {index > 0 && (
+            <span aria-hidden="true" className="text-text-secondary-on-section/60">
+              ·
+            </span>
+          )}
+          <span>{part}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// Day eyebrow: "WEDNESDAY, DEC 30". Week eyebrow: "WEEK OF DEC 28".
+function formatDayEyebrow(date: string, today: string): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const dateFmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+  const suffix = date === today ? " · TODAY" : "";
+  return `${dateFmt.toUpperCase()}${suffix}`;
+}
+
+function formatWeekEyebrow(monday: string): string {
+  const [year, month, day] = monday.split("-").map(Number) as [number, number, number];
+  const label = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+  return `WEEK OF ${label.toUpperCase()}`;
+}
+
+// Re-export so consumers don't need to know the content folder layout.
+export { bookedMinutes, teachingMinutes };
+// Marker import for the day-view skeleton's CoachLessonRow — kept so IDE
+// "find usages" lands on this file, not the barrel.
+const _coachLessonRowRef = CoachLessonRow;
+void _coachLessonRowRef;

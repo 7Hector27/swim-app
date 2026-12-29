@@ -1,11 +1,11 @@
 .dialog {
   width: 100%;
-  max-width: min(90vw, 460px);
-  border-radius: var(--radius-card);
-  background: var(--color-background);
+  max-width: 520px;
+  border-radius: 22px;
+  background: var(--color-surface-raised);
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  padding: 1.5rem;
+  padding: 1.5rem 1.75rem 1.75rem;
   margin: auto;
 
   transition:
@@ -41,6 +41,24 @@
   }
 }
 
+@media (max-width: 768px) {
+  .dialog {
+    max-width: none;
+    max-height: 96vh;
+    margin: 0;
+    margin-top: auto;
+    border-radius: 22px 22px 0 0;
+    padding: 0.625rem 1.125rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+  }
+  @starting-style {
+    .dialog[open] {
+      transform: translateY(100%);
+      opacity: 1;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dialog,
   .dialog::backdrop {
@@ -52,6 +70,20 @@
       transform: none;
       opacity: 0;
     }
+  }
+}
+
+.sheetGrip {
+  display: block;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-border);
+  margin: 0 auto 0.875rem;
+}
+@media (min-width: 769px) {
+  .sheetGrip {
+    display: none;
   }
 }
 

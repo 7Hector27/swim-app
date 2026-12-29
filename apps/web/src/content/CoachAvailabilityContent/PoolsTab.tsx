@@ -11,6 +11,7 @@ interface Props {
   today: string;
   initialMaxFamilyPoolDriveMinutes: number;
   initialDriveTimeBufferMinutes: number;
+  openAddPoolNonce?: number;
 }
 
 export default function PoolsTab(props: Props) {

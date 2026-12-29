@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 
 import type { CoachSwimmer } from "@swim-app/shared";
 
+import SwimmerAvatar, {
+  type SwimmerAvatarTone,
+} from "@/components/SwimmerAvatar";
 import {
   countByFilter,
   formatNextLessonDateTime,
@@ -93,10 +96,6 @@ function SearchIcon() {
   );
 }
 
-function initialOf(name: string): string {
-  return name.trim().charAt(0).toUpperCase() || "?";
-}
-
 function sectionCountPill(count: number) {
   return (
     <span className="inline-flex items-center rounded-button bg-surface-soft px-2.5 py-0.5 text-xs font-extrabold text-text-secondary">
@@ -171,22 +170,7 @@ function DesktopLessonsCell({
   );
 }
 
-function AvatarCircle({ name, tone }: { name: string; tone: "warm" | "cool" }) {
-  const palette =
-    tone === "warm"
-      ? "bg-[color:var(--color-pending-soft)] text-[color:var(--color-pending-text)]"
-      : "bg-[color:var(--color-pill-countdown-background)] text-[color:var(--color-pill-countdown-text)]";
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex h-9 w-9 flex-none items-center justify-center rounded-button text-sm font-extrabold ${palette}`}
-    >
-      {initialOf(name)}
-    </span>
-  );
-}
-
-function avatarTone(swimmer: CoachSwimmer): "warm" | "cool" {
+function avatarTone(swimmer: CoachSwimmer): SwimmerAvatarTone {
   return swimmer.sex === "female" ? "cool" : "warm";
 }
 
@@ -209,7 +193,7 @@ function DesktopRow({
       className="grid grid-cols-[1.3fr_0.9fr_1.2fr_1.3fr_32px] items-center gap-4 border-t border-border py-3.5 transition-colors hover:bg-surface-soft"
     >
       <div className="flex min-w-0 items-center gap-3">
-        <AvatarCircle name={swimmer.firstName} tone={avatarTone(swimmer)} />
+        <SwimmerAvatar name={swimmer.firstName} tone={avatarTone(swimmer)} />
         <div className="min-w-0">
           <div className="truncate text-base font-extrabold text-heading">
             {swimmer.firstName} {swimmer.lastName}
@@ -256,7 +240,7 @@ function PhoneRow({
       href={`/coach/swimmers/${swimmer.id}`}
       className="flex gap-3 border-t border-border py-3.5 transition-colors hover:bg-surface-soft"
     >
-      <AvatarCircle name={swimmer.firstName} tone={avatarTone(swimmer)} />
+      <SwimmerAvatar name={swimmer.firstName} tone={avatarTone(swimmer)} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="truncate text-base font-extrabold text-heading">

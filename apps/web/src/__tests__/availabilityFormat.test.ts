@@ -1,11 +1,31 @@
 import { describe, it, expect } from "vitest";
+import type { AvailabilitySeason } from "@swim-app/shared";
 import {
   isValidDateIso,
   formatMonthDay,
   formatMonthDayYear,
   weekdayShort,
   addDaysIso,
+  withIsCurrent,
 } from "../content/CoachAvailabilityContent/availabilityFormat";
+
+function season(partial: Partial<AvailabilitySeason>): AvailabilitySeason {
+  return {
+    id: "s-1",
+    name: "Season",
+    startDate: "2026-09-01",
+    endDate: "2026-12-05",
+    teachesDays: [1, 2, 3, 4, 5],
+    weekdayStartTime: "16:00",
+    weekdayEndTime: "20:00",
+    weekendStartTime: null,
+    weekendEndTime: null,
+    startsAtDst: false,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...partial,
+  };
+}
 
 describe("isValidDateIso", () => {
   it("accepts a valid date", () => {
@@ -87,5 +107,78 @@ describe("addDaysIso", () => {
   });
   it("returns empty string for invalid input", () => {
     expect(addDaysIso("not-a-date", 1)).toBe("");
+  });
+});
+
+// withIsCurrent is a thin wrapper over @swim-app/shared's findActiveSeasonId
+// (which has its own boundary tests). These cases cover the wrapper's
+// contract: isCurrent is set on exactly the row matching the shared
+// helper's result and cleared on every other row.
+describe("withIsCurrent", () => {
+  it("flags the season that straddles today as Current", () => {
+    const seasons = [
+      season({ id: "fall", startDate: "2026-09-01", endDate: "2026-12-05" }),
+      season({ id: "spring", startDate: "2027-03-01", endDate: "2027-05-31" }),
+    ];
+    const out = withIsCurrent(seasons, "2026-10-20");
+    expect(out.find((s) => s.id === "fall")?.isCurrent).toBe(true);
+    expect(out.find((s) => s.id === "spring")?.isCurrent).toBe(false);
+  });
+
+  it("flags an upcoming season as not Current", () => {
+    const seasons = [
+      season({ id: "spring", startDate: "2027-03-01", endDate: "2027-05-31" }),
+    ];
+    const out = withIsCurrent(seasons, "2026-12-28");
+    expect(out[0]?.isCurrent).toBe(false);
+  });
+
+  it("flags an ended season as not Current, even when it's the latest one that started", () => {
+    // Regression: the server would mark this season Current because its
+    // startDate <= today and nothing started after. withIsCurrent should
+    // see that today > endDate and clear the flag.
+    const seasons = [
+      season({
+        id: "nov-early-dec",
+        name: "November to early December",
+        startDate: "2026-11-08",
+        endDate: "2026-12-05",
+      }),
+    ];
+    const out = withIsCurrent(seasons, "2026-12-28");
+    expect(out[0]?.isCurrent).toBe(false);
+  });
+
+  it("treats the last day of the season as still Current", () => {
+    const seasons = [
+      season({
+        id: "fall",
+        startDate: "2026-09-01",
+        endDate: "2026-12-05",
+      }),
+    ];
+    const out = withIsCurrent(seasons, "2026-12-05");
+    expect(out[0]?.isCurrent).toBe(true);
+  });
+
+  it("treats the first day of the season as already Current", () => {
+    const seasons = [
+      season({
+        id: "fall",
+        startDate: "2026-09-01",
+        endDate: "2026-12-05",
+      }),
+    ];
+    const out = withIsCurrent(seasons, "2026-09-01");
+    expect(out[0]?.isCurrent).toBe(true);
+  });
+
+  it("never marks more than one season Current when ranges don't overlap", () => {
+    const seasons = [
+      season({ id: "fall", startDate: "2026-09-01", endDate: "2026-12-05" }),
+      season({ id: "winter", startDate: "2026-12-10", endDate: "2027-02-28" }),
+    ];
+    const out = withIsCurrent(seasons, "2026-12-07");
+    expect(out.every((s) => !s.isCurrent)).toBe(true);
   });
 });

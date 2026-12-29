@@ -40,6 +40,7 @@ const {
   mockDbInsert,
   mockDbUpdate,
   mockDbTransaction,
+  mockDbExecute,
   mockComputeSlots,
   mockMergeSlotWindows,
   mockGetHouseholdBalance,
@@ -53,6 +54,11 @@ const {
   mockDbInsert: vi.fn(),
   mockDbUpdate: vi.fn(),
   mockDbTransaction: vi.fn(),
+  // db.execute() is a raw SQL fallthrough used by fetchLatestFocus (the
+  // coach-schedule last-focus loader). Defaulted to an empty row set so
+  // the schedule routes land on "no focus yet" in unit tests. Integration
+  // tests cover the real DISTINCT ON scan.
+  mockDbExecute: vi.fn().mockResolvedValue([]),
   mockComputeSlots: vi.fn(),
   mockMergeSlotWindows: vi.fn(),
   // ADR 036 Phase 4 balance service — mocked at the module boundary so
@@ -79,6 +85,7 @@ vi.mock("../db/client", () => ({
     insert: mockDbInsert,
     update: mockDbUpdate,
     transaction: mockDbTransaction,
+    execute: mockDbExecute,
   },
 }));
 
@@ -107,9 +114,12 @@ vi.mock("../services/emails/outbox", () => ({
 }));
 
 // Keep the post-commit email sender from running in unit tests — it would
-// try to hit the DB on a microtask after each response.
+// try to hit the DB on a microtask after each response. redactEmails is
+// imported by the error handler; keep the real behavior by passing the
+// message through unchanged for test output.
 vi.mock("../services/emails/sender", () => ({
   sendLessonEmailOutboxRow: vi.fn().mockResolvedValue(undefined),
+  redactEmails: (value: string) => value,
 }));
 
 // The cron tick calls the outbox drain + scrub; stub them so the unit
@@ -223,7 +233,7 @@ const configRow = {
 
 // Season covering Mon/Tue/Wed/Fri (teachesDays [1,2,3,5]) with 16:30 start,
 // 20:30 end. Dates in the past so it always applies for ANCHOR_NOW onward.
-const schoolYearSeason = {
+const _schoolYearSeason = {
   id: "season-sy-01",
   name: "School year",
   startDate: "2020-01-01",
@@ -280,6 +290,10 @@ beforeEach(() => {
     reason: "no_charge",
   });
   mockRefundLessonsForStatusChange.mockResolvedValue(new Map());
+  // db.execute defaults to an empty row set so routes with raw-SQL helpers
+  // (e.g. fetchLatestFocus on the coach schedule) don't crash on an
+  // undefined return after resetAllMocks wipes the hoisted default.
+  mockDbExecute.mockResolvedValue([]);
 });
 
 // ── GET /coach/lessons ────────────────────────────────────────────────────────
@@ -620,7 +634,7 @@ describe("lazy expiry in GET /coach/lessons", () => {
 // ── GET /coach/schedule ───────────────────────────────────────────────────────
 
 describe("GET /coach/schedule", () => {
-  it("returns lesson, travel_buffer, and open_slot items", async () => {
+  it("returns lesson and travel_buffer items", async () => {
     authAsCoach();
 
     const lessonA = {
@@ -672,37 +686,12 @@ describe("GET /coach/schedule", () => {
     const swimmerInnerJoin = vi.fn().mockReturnValue({ leftJoin: swimmerLeftJoin1 });
     mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ innerJoin: swimmerInnerJoin }) });
 
-    // 3. Promise.all of 6 selects: [configRows, bufferRows, blockedRows, existingLessonRows, seasonRows, overrideRows]
-    // configRows
+    // 3. Promise.all of 2 db.select() loaders plus fetchPoolClosures +
+    // fetchLatestFocus (both mocked at the module boundary):
+    //   configRows, bufferRows
     const configLimit = vi.fn().mockResolvedValue([configRow]);
     mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: configLimit }) });
-    // travelBufferOverrides
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
-    // blockedTimes
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
-    // existingLessonRows with .where()
-    const existingWhere = vi.fn().mockResolvedValue([
-      { startsAt: lessonA.startsAt, durationMinutes: 30, locationId: LOCATION_ID },
-      { startsAt: lessonB.startsAt, durationMinutes: 30, locationId: LOCATION_ID_B },
-    ]);
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: existingWhere }) });
-    // availabilitySeasons
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) });
-    // availabilityOverrides
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
-
-    // 4. namedPoolRows for open slot computation
-    const poolWhere = vi.fn().mockResolvedValue([{ id: LOCATION_ID }, { id: LOCATION_ID_B }]);
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: poolWhere }) });
-
-    // computeAvailableSlots returns one slot per pool
-    const openSlot1 = { startsAt: new Date("2025-09-16T00:00:00.000Z"), endsAt: new Date("2025-09-16T00:30:00.000Z") };
-    const openSlot2 = { startsAt: new Date("2025-09-16T01:00:00.000Z"), endsAt: new Date("2025-09-16T01:30:00.000Z") };
-    mockComputeSlots
-      .mockReturnValueOnce([openSlot1])
-      .mockReturnValueOnce([openSlot2]);
-    // mergeSlotWindows returns the combined slots
-    mockMergeSlotWindows.mockReturnValueOnce([openSlot1, openSlot2]);
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // travelBufferOverrides
 
     const res = await request(app)
       .get("/coach/schedule?date=2025-09-15")
@@ -714,7 +703,6 @@ describe("GET /coach/schedule", () => {
     const types = res.body.map((item: { type: string }) => item.type);
     expect(types).toContain("lesson");
     expect(types).toContain("travel_buffer");
-    expect(types).toContain("open_slot");
 
     const lessonItems = res.body.filter((item: { type: string }) => item.type === "lesson");
     expect(lessonItems).toHaveLength(2);
@@ -803,19 +791,6 @@ describe("GET /coach/schedule", () => {
     const configLimit = vi.fn().mockResolvedValue([configRow]);
     mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: configLimit }) });
     mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // travelBufferOverrides
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // blockedTimes
-    const existingWhere = vi.fn().mockResolvedValue([
-      { startsAt: lessonA.startsAt, durationMinutes: 30, locationId: LOCATION_ID },
-    ]);
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: existingWhere }) });
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // availabilitySeasons
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // availabilityOverrides
-
-    const poolWhere = vi.fn().mockResolvedValue([]);
-    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: poolWhere }) });
-
-    mockComputeSlots.mockReturnValue([]);
-    mockMergeSlotWindows.mockReturnValue([]);
 
     const res = await request(app)
       .get("/coach/schedule?date=2025-09-15")

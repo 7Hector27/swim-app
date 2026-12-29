@@ -53,33 +53,52 @@ const FAMILIES: CoachHouseholdBalanceSummary[] = [
     householdId: "11111111-1111-1111-1111-111111111111",
     householdName: "Smith household",
     memberFullNames: ["Jane Smith", "Dana Smith"],
+    ownerFullName: "Jane Smith",
     activeSwimmerCount: 2,
+    activeSwimmers: [
+      { id: "aaa11111-1111-1111-1111-111111111111", firstName: "Lily" },
+      { id: "aaa22222-2222-2222-2222-222222222222", firstName: "Timmy" },
+    ],
     balanceCents: 2000, // $20 → under one-lesson threshold → "Low"
     lastActivityAt: "2026-11-01T12:00:00.000Z",
+    lastActivityType: "lesson_charge",
   },
   {
     householdId: "22222222-2222-2222-2222-222222222222",
     householdName: "Garcia household",
     memberFullNames: ["Rosa Garcia"],
+    ownerFullName: "Rosa Garcia",
     activeSwimmerCount: 1,
+    activeSwimmers: [
+      { id: "bbb11111-1111-1111-1111-111111111111", firstName: "Mia" },
+    ],
     balanceCents: 15000, // $150 → not low
     lastActivityAt: "2026-11-03T12:00:00.000Z",
+    lastActivityType: "card_topup",
   },
   {
     householdId: "33333333-3333-3333-3333-333333333333",
     householdName: "Nguyen household",
     memberFullNames: ["Minh Nguyen"],
+    ownerFullName: "Minh Nguyen",
     activeSwimmerCount: 1,
+    activeSwimmers: [
+      { id: "ccc11111-1111-1111-1111-111111111111", firstName: "Sofia" },
+    ],
     balanceCents: 108000, // $1,080 → not low
     lastActivityAt: "2026-11-02T12:00:00.000Z",
+    lastActivityType: "package_purchase",
   },
   {
     householdId: "44444444-4444-4444-4444-444444444444",
     householdName: "Okafor household",
     memberFullNames: [],
+    ownerFullName: null,
     activeSwimmerCount: 0,
+    activeSwimmers: [],
     balanceCents: 0, // $0 → low
     lastActivityAt: null,
+    lastActivityType: null,
   },
 ];
 
@@ -116,7 +135,7 @@ describe("CoachFamiliesContent", () => {
     expect(screen.queryByTestId("families-low-callout")).toBeNull();
   });
 
-  it("badges low-balance rows with the 'Low' pill (and skips it for non-low rows)", () => {
+  it("badges low-balance rows with the 'Low on funds' label (and skips it for non-low rows)", () => {
     render(
       <CoachFamiliesContent
         page={makePage(FAMILIES)}
@@ -132,8 +151,8 @@ describe("CoachFamiliesContent", () => {
     const garciaRow = rows.find((row) =>
       row.textContent?.includes("Garcia household"),
     )!;
-    expect(within(smithRow).getByText(/^low$/i)).toBeInTheDocument();
-    expect(within(garciaRow).queryByText(/^low$/i)).toBeNull();
+    expect(within(smithRow).getAllByText(/low on funds/i).length).toBeGreaterThan(0);
+    expect(within(garciaRow).queryByText(/low on funds/i)).toBeNull();
   });
 
   // Sort + search now round-trip through the URL — the server re-renders
@@ -234,9 +253,11 @@ describe("CoachFamiliesContent", () => {
     );
   });
 
-  it("disables Previous on page 1 and Next on the last page", () => {
-    // 4 rows at pageSize=20 → totalPages=1 → the pager doesn't render,
-    // so pad the response to span 3 pages and exercise both boundaries.
+  it("renders 'Show N more' only when more pages exist, and omits it on the last page", () => {
+    // 4 rows at pageSize=20 → totalPages=1 → no "Show more" link.
+    // Pad the response so there are three pages and exercise both
+    // boundaries of the Show-more affordance (replaces the old numbered
+    // pager).
     const threePages = {
       items: FAMILIES,
       page: 1,
@@ -252,9 +273,9 @@ describe("CoachFamiliesContent", () => {
         initialNeedsAttention={[]}
       />,
     );
-    // Page 1 — Previous disabled, Next enabled.
-    expect(screen.getByTestId("families-pager-prev")).toBeDisabled();
-    expect(screen.getByTestId("families-pager-next")).not.toBeDisabled();
+    // Page 1 of 3 → 4 more rows to show.
+    const showMore = screen.getByTestId("families-show-more");
+    expect(showMore.textContent).toMatch(/show\s+2\s+more/i);
 
     rerender(
       <CoachFamiliesContent
@@ -264,9 +285,8 @@ describe("CoachFamiliesContent", () => {
         initialNeedsAttention={[]}
       />,
     );
-    // Last page — Previous enabled, Next disabled.
-    expect(screen.getByTestId("families-pager-prev")).not.toBeDisabled();
-    expect(screen.getByTestId("families-pager-next")).toBeDisabled();
+    // Last page → no Show-more affordance.
+    expect(screen.queryByTestId("families-show-more")).toBeNull();
   });
 
   it("renders rows in the exact order the server returned (no client-side sort)", () => {

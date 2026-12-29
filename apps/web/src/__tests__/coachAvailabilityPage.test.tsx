@@ -9,6 +9,13 @@ beforeEach(() => {
     this.removeAttribute("open");
   });
   vi.clearAllMocks();
+  // Delete-from-modal does a dry-run against the API first so warnings
+  // render before confirm is enabled. Each test can override with its own
+  // warnings; the default is an empty list so the confirm button enables.
+  mockFetchSeasonDeleteImpact.mockResolvedValue({
+    ok: true,
+    data: { warnings: [] },
+  });
 });
 
 vi.mock("next/navigation", () => ({
@@ -20,7 +27,7 @@ vi.mock("next/navigation", () => ({
 const mockCreateSeason = vi.fn();
 const mockPatchSeason = vi.fn();
 const mockDeleteSeason = vi.fn();
-const mockCopyNextYear = vi.fn();
+const mockFetchSeasonDeleteImpact = vi.fn();
 const mockCreateOverride = vi.fn();
 const mockPatchOverride = vi.fn();
 const mockDeleteOverride = vi.fn();
@@ -32,7 +39,8 @@ vi.mock("@/content/CoachAvailabilityContent/actions", () => ({
   createSeasonAction: (...args: unknown[]) => mockCreateSeason(...args),
   patchSeasonAction: (...args: unknown[]) => mockPatchSeason(...args),
   deleteSeasonAction: (...args: unknown[]) => mockDeleteSeason(...args),
-  copyNextYearAction: (...args: unknown[]) => mockCopyNextYear(...args),
+  fetchSeasonDeleteImpactAction: (...args: unknown[]) =>
+    mockFetchSeasonDeleteImpact(...args),
   createOverrideAction: (...args: unknown[]) => mockCreateOverride(...args),
   patchOverrideAction: (...args: unknown[]) => mockPatchOverride(...args),
   deleteOverrideAction: (...args: unknown[]) => mockDeleteOverride(...args),
@@ -124,6 +132,7 @@ function renderPage(overrides: {
   overrides?: AvailabilityOverride[];
   preview?: AvailabilityPreviewResponse;
   config?: AvailabilityConfig;
+  today?: string;
 } = {}) {
   const seasons = overrides.seasons ?? [
     season({ id: "s-oct", name: "Mid-Oct", startDate: "2026-10-15", isCurrent: true }),
@@ -145,28 +154,59 @@ function renderPage(overrides: {
       initialPreview={overrides.preview ?? basePreview}
       initialWeekStart={WEEK_START}
       initialConfig={overrides.config ?? baseConfig}
-      today={TODAY}
+      today={overrides.today ?? TODAY}
     />,
   );
 }
 
-describe("CoachAvailabilityContent — seasons table", () => {
-  it("renders seasons in start-date order", () => {
+// Helpers for the new Seasons card layout. Each season renders as a button
+// (whole-card click = edit). The Seasons section has its own "Add" link that
+// opens the add-season modal, and the hero-level "+ Add time off" is a
+// different button (opens the override modal), so we scope by the heading.
+function seasonsSection(): HTMLElement {
+  const heading = screen.getByRole("heading", { name: "Seasons" });
+  const section = heading.closest("section");
+  if (!section) throw new Error("Seasons section not found");
+  return section as HTMLElement;
+}
+
+function openAddSeason() {
+  const section = seasonsSection();
+  const inSection = within(section);
+  fireEvent.click(inSection.getByRole("button", { name: /Add season for/ }));
+}
+
+function openEditSeason(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
+}
+
+describe("CoachAvailabilityContent — seasons list", () => {
+  it("renders every seeded season by name", () => {
     renderPage();
-    // Exclude gap rows (identified by "Default hours" text).
-    const rows = screen
-      .getAllByRole("row")
-      .slice(1)
-      .filter((row) => !row.textContent?.includes("Default hours"));
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("Mid-Oct");
-    expect(rows[1]).toHaveTextContent("Nov");
+    expect(seasonsSection().textContent).toContain("Mid-Oct");
+    expect(seasonsSection().textContent).toContain("Nov");
   });
 
-  it("marks the weekend start when it differs from the weekday start", () => {
-    renderPage();
-    // Nov row differs (14:30 weekday vs 13:00 weekend); Mid-Oct does not.
-    expect(screen.getByLabelText("Weekend start differs from weekdays")).toBeInTheDocument();
+  it("shows the weekend hour line only when the season teaches weekends", () => {
+    renderPage({
+      seasons: [
+        season({
+          id: "with-sat",
+          name: "With Sat",
+          teachesDays: [1, 2, 3, 4, 5, 6],
+          weekdayStartTime: "15:00",
+          weekdayEndTime: "19:00",
+          weekendStartTime: "09:00",
+          weekendEndTime: "13:00",
+        }),
+      ],
+    });
+    // The hour-group labels use the actual run of days ("Mon to Fri" for
+    // a 5-day contiguous run, "Sat" for the single Saturday). Scope to the
+    // Seasons card because WeekPreview also renders day letters.
+    const section = within(seasonsSection());
+    expect(section.getByText("Mon to Fri")).toBeInTheDocument();
+    expect(section.getByText("Sat")).toBeInTheDocument();
   });
 
   it("opens the add-season modal and submits a new season", async () => {
@@ -185,23 +225,30 @@ describe("CoachAvailabilityContent — seasons table", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /\+ Add season/ })[0]!);
+    openAddSeason();
 
     const nameInput = await screen.findByLabelText("Name");
     expect(nameInput).toBeInTheDocument();
-
-    // Scope to the season form dialog to avoid collisions with other dialogs on page.
     const dialog = nameInput.closest("dialog") as HTMLDialogElement;
     const inDialog = within(dialog);
 
     fireEvent.change(nameInput, { target: { value: "Early Dec" } });
-    fireEvent.change(inDialog.getByLabelText("Start date"), { target: { value: "2026-12-01" } });
-    fireEvent.change(inDialog.getByLabelText("End date"), { target: { value: "2026-12-31" } });
-    // Default teaching days are Tue–Fri (weekdays only), so only the weekday section is visible.
-    fireEvent.change(inDialog.getByLabelText("Start"), { target: { value: "14:30" } });
-    fireEvent.change(inDialog.getByLabelText("End"), { target: { value: "17:30" } });
+    fireEvent.change(inDialog.getAllByLabelText("Starts")[0]!, {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(inDialog.getAllByLabelText("Ends")[0]!, {
+      target: { value: "2026-12-31" },
+    });
+    // Default teaching days are Tue–Fri (weekdays only), so only the
+    // weekday hour box is visible. Its Starts/Ends TimeSelects live
+    // inside the "Mon to Fri" HourBox — two Starts+Ends pairs exist
+    // (date and hour), scope by the hour section label.
+    const starts = inDialog.getAllByLabelText("Starts")[1]!;
+    const ends = inDialog.getAllByLabelText("Ends")[1]!;
+    fireEvent.change(starts, { target: { value: "14:30" } });
+    fireEvent.change(ends, { target: { value: "17:30" } });
 
-    fireEvent.click(inDialog.getByRole("button", { name: "Add season" }));
+    fireEvent.click(inDialog.getAllByRole("button", { name: /Save season/ })[0]!);
 
     await waitFor(() => expect(mockCreateSeason).toHaveBeenCalledTimes(1));
     expect(mockCreateSeason).toHaveBeenCalledWith(
@@ -210,7 +257,7 @@ describe("CoachAvailabilityContent — seasons table", () => {
     await waitFor(() => expect(screen.getByText("Early Dec")).toBeInTheDocument());
   });
 
-  it("adding a future season keeps both seasons in the table", async () => {
+  it("adding a future season keeps both seasons in the list", async () => {
     mockCreateSeason.mockResolvedValue({
       ok: true,
       data: {
@@ -226,28 +273,28 @@ describe("CoachAvailabilityContent — seasons table", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /\+ Add season/ })[0]!);
+    openAddSeason();
     const addName = await screen.findByLabelText("Name");
     const addDialog = addName.closest("dialog") as HTMLDialogElement;
     const inAddDialog = within(addDialog);
     fireEvent.change(addName, { target: { value: "Early Dec" } });
-    fireEvent.change(inAddDialog.getByLabelText("Start date"), { target: { value: "2026-12-01" } });
-    fireEvent.change(inAddDialog.getByLabelText("End date"), { target: { value: "2026-12-31" } });
-    fireEvent.change(inAddDialog.getByLabelText("Start"), { target: { value: "14:30" } });
-    fireEvent.change(inAddDialog.getByLabelText("End"), { target: { value: "17:30" } });
-
-    fireEvent.click(inAddDialog.getByRole("button", { name: "Add season" }));
+    fireEvent.change(inAddDialog.getAllByLabelText("Starts")[0]!, {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(inAddDialog.getAllByLabelText("Ends")[0]!, {
+      target: { value: "2026-12-31" },
+    });
+    const starts = inAddDialog.getAllByLabelText("Starts")[1]!;
+    const ends = inAddDialog.getAllByLabelText("Ends")[1]!;
+    fireEvent.change(starts, { target: { value: "14:30" } });
+    fireEvent.change(ends, { target: { value: "17:30" } });
+    fireEvent.click(inAddDialog.getAllByRole("button", { name: /Save season/ })[0]!);
 
     await waitFor(() => expect(screen.getByText("Early Dec")).toBeInTheDocument());
 
-    const rows = screen
-      .getAllByRole("row")
-      .slice(1)
-      .filter((row) => !row.textContent?.includes("Default hours"));
-    const midOctRow = rows.find((row) => row.textContent?.includes("Mid-Oct"));
-    const earlyDecRow = rows.find((row) => row.textContent?.includes("Early Dec"));
-    expect(midOctRow).toBeDefined();
-    expect(earlyDecRow).toBeDefined();
+    const section = seasonsSection();
+    expect(section.textContent).toContain("Mid-Oct");
+    expect(section.textContent).toContain("Early Dec");
   });
 
   it("surfaces the impact warning modal when creating a season returns warnings", async () => {
@@ -274,17 +321,22 @@ describe("CoachAvailabilityContent — seasons table", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /\+ Add season/ })[0]!);
+    openAddSeason();
     const warnName = await screen.findByLabelText("Name");
     const warnDialog = warnName.closest("dialog") as HTMLDialogElement;
     const inWarnDialog = within(warnDialog);
     fireEvent.change(warnName, { target: { value: "Early Dec" } });
-    fireEvent.change(inWarnDialog.getByLabelText("Start date"), { target: { value: "2026-12-01" } });
-    fireEvent.change(inWarnDialog.getByLabelText("End date"), { target: { value: "2026-12-31" } });
-    fireEvent.change(inWarnDialog.getByLabelText("Start"), { target: { value: "14:30" } });
-    fireEvent.change(inWarnDialog.getByLabelText("End"), { target: { value: "17:30" } });
-
-    fireEvent.click(inWarnDialog.getByRole("button", { name: "Add season" }));
+    fireEvent.change(inWarnDialog.getAllByLabelText("Starts")[0]!, {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(inWarnDialog.getAllByLabelText("Ends")[0]!, {
+      target: { value: "2026-12-31" },
+    });
+    const starts = inWarnDialog.getAllByLabelText("Starts")[1]!;
+    const ends = inWarnDialog.getAllByLabelText("Ends")[1]!;
+    fireEvent.change(starts, { target: { value: "14:30" } });
+    fireEvent.change(ends, { target: { value: "17:30" } });
+    fireEvent.click(inWarnDialog.getAllByRole("button", { name: /Save season/ })[0]!);
 
     await waitFor(() => expect(mockCreateSeason).toHaveBeenCalled());
     const warningDialog = await screen.findByRole("heading", {
@@ -296,30 +348,43 @@ describe("CoachAvailabilityContent — seasons table", () => {
     expect(screen.getByText(/Egret Park/)).toBeInTheDocument();
   });
 
-  it("closes the confirm dialog and removes the row when delete succeeds with no warnings", async () => {
+  it("deletes a season through the confirm step and removes it from the list", async () => {
     mockDeleteSeason.mockResolvedValue({ ok: true, data: { warnings: [] } });
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    const table = screen.getByRole("table");
-    expect(within(table).getByText("Mid-Oct")).toBeInTheDocument();
+    expect(seasonsSection().textContent).toContain("Mid-Oct");
+    openEditSeason("Mid-Oct");
 
-    fireEvent.click(within(table).getByRole("button", { name: "Delete Mid-Oct" }));
+    // The Edit modal's quiet "Delete season" link opens the confirm step.
+    const editDeletes = await screen.findAllByRole("button", {
+      name: "Delete season",
+    });
+    fireEvent.click(editDeletes[0]!);
 
-    const confirmButton = await screen.findByRole("button", { name: "Delete", hidden: true });
-    const confirmDialog = confirmButton.closest("dialog");
-    expect(confirmDialog).toHaveAttribute("open");
-    fireEvent.click(confirmButton);
+    // DeleteSeasonConfirmModal → the final red Delete season button.
+    await screen.findByRole("heading", { name: "Delete Mid-Oct?" });
+    const confirmButtons = screen.getAllByRole("button", { name: "Delete season" });
+    // The last "Delete season" button is the confirm (bg-danger) one.
+    const confirm = confirmButtons.find((button) =>
+      button.className.includes("bg-danger"),
+    );
+    expect(confirm).toBeDefined();
+    fireEvent.click(confirm!);
 
     await waitFor(() => expect(mockDeleteSeason).toHaveBeenCalledWith("s-oct"));
-    await waitFor(() => expect(confirmDialog).not.toHaveAttribute("open"));
-    expect(within(table).queryByText("Mid-Oct")).not.toBeInTheDocument();
-    // The other seeded season should still be in the table.
-    expect(within(table).getByText("Nov")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(seasonsSection().textContent).not.toContain("Mid-Oct"),
+    );
+    expect(seasonsSection().textContent).toContain("Nov");
   });
 
-  it("deletes a season through the confirm dialog and surfaces impact warnings", async () => {
-    mockDeleteSeason.mockResolvedValue({
+  it("previews impact warnings in the confirm step before the delete fires", async () => {
+    // Delete-from-modal does a dry-run against GET /seasons/:id/delete-impact
+    // and shows the resulting warnings inside the confirm step. The actual
+    // DELETE is skipped here; we only care that the warnings land in front
+    // of the coach before they confirm.
+    mockFetchSeasonDeleteImpact.mockResolvedValueOnce({
       ok: true,
       data: {
         warnings: [
@@ -336,59 +401,65 @@ describe("CoachAvailabilityContent — seasons table", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete Mid-Oct" }));
-
-    // ConfirmDialog opens — click its Delete button.
-    const confirmButton = await screen.findByRole("button", { name: "Delete", hidden: true });
-    fireEvent.click(confirmButton);
-
-    await waitFor(() => expect(mockDeleteSeason).toHaveBeenCalled());
-    const warningDialog = await screen.findByRole("heading", {
-      name: /fall outside/i,
-      hidden: true,
+    openEditSeason("Mid-Oct");
+    const editDeletes = await screen.findAllByRole("button", {
+      name: "Delete season",
     });
-    expect(warningDialog).toBeInTheDocument();
-    expect(screen.getByText(/Ava and Max/)).toBeInTheDocument();
-    expect(screen.getByText(/Egret Park/)).toBeInTheDocument();
+    fireEvent.click(editDeletes[0]!);
+
+    // The dry-run resolves and the confirm step lists each warning inline.
+    await screen.findByRole("heading", { name: "Delete Mid-Oct?" });
+    await waitFor(() =>
+      expect(screen.getByText(/Ava and Max · Egret Park/)).toBeInTheDocument(),
+    );
   });
 });
 
 describe("CoachAvailabilityContent — edit season", () => {
   it("edit button opens the form prefilled with the season's data", async () => {
     renderPage();
-    const table = screen.getByRole("table");
-    fireEvent.click(within(table).getByRole("button", { name: "Edit Mid-Oct" }));
+    openEditSeason("Mid-Oct");
 
     const nameInput = (await screen.findByLabelText("Name")) as HTMLInputElement;
     expect(nameInput.value).toBe("Mid-Oct");
 
     const dialog = nameInput.closest("dialog") as HTMLDialogElement;
     const inDialog = within(dialog);
-    expect((inDialog.getByLabelText("Start date") as HTMLInputElement).value).toBe("2026-10-15");
-    expect(inDialog.getByRole("heading", { name: "Edit season" })).toBeInTheDocument();
-    expect(inDialog.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(
+      (inDialog.getAllByLabelText("Starts")[0]! as HTMLInputElement).value,
+    ).toBe("2026-10-15");
+    expect(
+      inDialog.getByRole("heading", { name: "Edit season" }),
+    ).toBeInTheDocument();
+    expect(
+      inDialog.getAllByRole("button", { name: /Save season/ }).length,
+    ).toBeGreaterThan(0);
   });
 
-  it("saving an edited season updates the row in the table", async () => {
+  it("saving an edited season updates the card in the list", async () => {
     mockPatchSeason.mockResolvedValue({
       ok: true,
       data: {
-        season: season({ id: "s-oct", name: "Mid-Oct Revised", startDate: "2026-10-15", isCurrent: true }),
+        season: season({
+          id: "s-oct",
+          name: "Mid-Oct Revised",
+          startDate: "2026-10-15",
+          isCurrent: true,
+        }),
         warnings: [],
       },
     });
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    const table = screen.getByRole("table");
-    fireEvent.click(within(table).getByRole("button", { name: "Edit Mid-Oct" }));
-
+    openEditSeason("Mid-Oct");
     const nameInput = (await screen.findByLabelText("Name")) as HTMLInputElement;
     const dialog = nameInput.closest("dialog") as HTMLDialogElement;
     const inDialog = within(dialog);
 
     fireEvent.change(nameInput, { target: { value: "Mid-Oct Revised" } });
-    fireEvent.click(inDialog.getByRole("button", { name: "Save" }));
+    const saveButtons = inDialog.getAllByRole("button", { name: /Save season/ });
+    fireEvent.click(saveButtons[0]!);
 
     await waitFor(() =>
       expect(mockPatchSeason).toHaveBeenCalledWith(
@@ -397,26 +468,35 @@ describe("CoachAvailabilityContent — edit season", () => {
       ),
     );
     await waitFor(() =>
-      expect(within(table).getByText("Mid-Oct Revised")).toBeInTheDocument(),
+      expect(seasonsSection().textContent).toContain("Mid-Oct Revised"),
     );
   });
 
   it("shows a validation error in the form when all teaching days are deselected", async () => {
     renderPage();
-    const table = screen.getByRole("table");
-    fireEvent.click(within(table).getByRole("button", { name: "Edit Mid-Oct" }));
+    openEditSeason("Mid-Oct");
 
     const nameInput = await screen.findByLabelText("Name");
     const dialog = nameInput.closest("dialog") as HTMLDialogElement;
     const inDialog = within(dialog);
 
-    for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+    // Day buttons use full-day aria-labels; the visible glyph is one letter.
+    for (const day of [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ]) {
       fireEvent.click(inDialog.getByRole("button", { name: day }));
     }
-    fireEvent.click(inDialog.getByRole("button", { name: "Save" }));
+    const saveButtons = inDialog.getAllByRole("button", { name: /Save season/ });
+    fireEvent.click(saveButtons[0]!);
 
     expect(
-      inDialog.getByText("Pick at least one day Jason teaches this season."),
+      inDialog.getByText("Pick at least one day you teach this season."),
     ).toBeInTheDocument();
     expect(mockPatchSeason).not.toHaveBeenCalled();
   });
@@ -425,7 +505,12 @@ describe("CoachAvailabilityContent — edit season", () => {
     mockPatchSeason.mockResolvedValue({
       ok: true,
       data: {
-        season: season({ id: "s-oct", name: "Mid-Oct", startDate: "2026-10-15", isCurrent: true }),
+        season: season({
+          id: "s-oct",
+          name: "Mid-Oct",
+          startDate: "2026-10-15",
+          isCurrent: true,
+        }),
         warnings: [
           {
             lessonId: "lesson-1",
@@ -440,14 +525,12 @@ describe("CoachAvailabilityContent — edit season", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage();
 
-    const table = screen.getByRole("table");
-    fireEvent.click(within(table).getByRole("button", { name: "Edit Mid-Oct" }));
-
+    openEditSeason("Mid-Oct");
     const nameInput = await screen.findByLabelText("Name");
     const dialog = nameInput.closest("dialog") as HTMLDialogElement;
     const inDialog = within(dialog);
-
-    fireEvent.click(inDialog.getByRole("button", { name: "Save" }));
+    const saveButtons = inDialog.getAllByRole("button", { name: /Save season/ });
+    fireEvent.click(saveButtons[0]!);
 
     await waitFor(() => expect(mockPatchSeason).toHaveBeenCalled());
     const warningHeading = await screen.findByRole("heading", {
@@ -457,36 +540,6 @@ describe("CoachAvailabilityContent — edit season", () => {
     expect(warningHeading).toBeInTheDocument();
     expect(screen.getByText(/Lily/)).toBeInTheDocument();
     expect(screen.getByText(/Sunrise Pool/)).toBeInTheDocument();
-  });
-
-  it("shows the correct year range in the desktop seasons heading", () => {
-    renderPage({
-      seasons: [
-        season({ id: "s1", name: "Fall", startDate: "2026-10-01", endDate: "2026-12-31" }),
-        season({ id: "s2", name: "Winter", startDate: "2026-12-15", endDate: "2027-01-31" }),
-      ],
-    });
-    expect(screen.getByRole("heading", { name: "2026 to 27 seasons" })).toBeInTheDocument();
-  });
-});
-
-describe("CoachAvailabilityContent — copy to next year", () => {
-  it("prompts, calls the route, shows inserted count", async () => {
-    mockCopyNextYear.mockResolvedValue({
-      ok: true,
-      data: { inserted: [season({ id: "n1", startDate: "2027-10-15" }), season({ id: "n2", startDate: "2027-11-01" })] },
-    });
-    mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: /Copy to 2027/ }));
-    const confirmButton = await screen.findByRole("button", { name: "Copy seasons", hidden: true });
-    fireEvent.click(confirmButton);
-
-    await waitFor(() => expect(mockCopyNextYear).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(screen.getByText(/Added 2 seasons for/)).toBeInTheDocument(),
-    );
   });
 });
 
@@ -505,9 +558,8 @@ describe("CoachAvailabilityContent — overrides", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage({ overrides: [override({})] });
 
-    // Two "Add" buttons exist (phone card + desktop section); click the first.
     fireEvent.click(
-      screen.getAllByRole("button", { name: /\+ Add a day off or custom hours/ })[0]!,
+      screen.getByRole("button", { name: /Add a day off or custom hours/ }),
     );
 
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-10-24" } });
@@ -524,8 +576,7 @@ describe("CoachAvailabilityContent — overrides", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage({ overrides: [override({ note: "Vacation" })] });
 
-    // Two delete buttons exist (phone card + desktop section); click the first.
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete one-off change" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Delete one-off change" }));
 
     const confirmButton = await screen.findByRole("button", { name: "Delete", hidden: true });
     fireEvent.click(confirmButton);
@@ -562,8 +613,7 @@ describe("CoachAvailabilityContent — overrides", () => {
     mockFetchPreview.mockResolvedValue({ ok: true, data: basePreview });
     renderPage({ overrides: [existing] });
 
-    // Two edit buttons exist (phone card + desktop section); click the first.
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit one-off change" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Edit one-off change" }));
 
     const title = await screen.findByRole("heading", {
       name: /Edit one-off change/i,
@@ -598,39 +648,113 @@ describe("CoachAvailabilityContent — overrides", () => {
   });
 });
 
-describe("CoachAvailabilityContent — phone layout", () => {
-  it("renders all four sections without tab controls", () => {
+describe("CoachAvailabilityContent — layout", () => {
+  it("renders every top-level section once, with no pressed tab controls", () => {
     renderPage();
-    // Tabs are gone — no pressed tab buttons
-    expect(screen.queryByRole("button", { name: "Seasons", pressed: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "One-off changes" })).not.toBeInTheDocument();
-    // Seasons card heading and current-season edit button are present
+    // No old sub-tab buttons
+    expect(
+      screen.queryByRole("button", { name: "Seasons", pressed: true }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "One-off changes" }),
+    ).not.toBeInTheDocument();
+    // Seasons card heading and per-season edit button are present
     expect(screen.getByRole("heading", { name: "Seasons" })).toBeInTheDocument();
-    // Both phone card and desktop table render an "Edit Mid-Oct" button.
-    expect(screen.getAllByRole("button", { name: "Edit Mid-Oct" }).length).toBeGreaterThan(0);
-    // One-off changes heading present
-    const offHeadings = screen.getAllByRole("heading", { name: "One-off changes" });
-    expect(offHeadings.length).toBeGreaterThanOrEqual(1);
-    // Week preview present
-    expect(screen.getAllByText("What parents see").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "Edit Mid-Oct" })).toBeInTheDocument();
+    // New headings (replacing One-off changes)
+    expect(
+      screen.getByRole("heading", { name: "Time off and changes" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "What parents see" }),
+    ).toBeInTheDocument();
   });
 });
 
 describe("CoachAvailabilityContent — robustness", () => {
   it("renders without crashing when a season has an empty endDate", () => {
-    // Guards against stale API responses missing end_date.
+    // Guards against stale API responses missing end_date. The season
+    // still renders — classified as ended (empty string < today) and
+    // reachable via the Past seasons reveal, not the default list.
     renderPage({
-      seasons: [season({ endDate: "" as string })],
+      seasons: [season({ endDate: "" as string, name: "Legacy Fall" })],
     });
-    expect(screen.getAllByText("Season").length).toBeGreaterThan(0);
+    expect(
+      within(seasonsSection()).queryByText("Legacy Fall"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Past seasons/ }));
+    expect(
+      within(seasonsSection()).getByText("Legacy Fall"),
+    ).toBeInTheDocument();
   });
 
-  it("does not show the after-end-date helper text while end date is partially typed", async () => {
-    renderPage();
-    fireEvent.click(screen.getAllByRole("button", { name: /\+ Add season/ })[0]!);
-    const endDateInput = await screen.findByLabelText("End date");
-    fireEvent.change(endDateInput, { target: { value: "2026-12" } });
-    expect(screen.queryByText(/After/)).not.toBeInTheDocument();
+  it("marks a season as Current only on days inside its start-to-end range", () => {
+    // Regression for the "November to early Dec (Nov 8 to Dec 5)" row
+    // showing as Current when today is Dec 28. The server flags isCurrent
+    // on startDate only; withIsCurrent in the content layer recomputes.
+    renderPage({
+      today: "2026-12-28",
+      seasons: [
+        season({
+          id: "nov",
+          name: "November to early December",
+          startDate: "2026-11-08",
+          endDate: "2026-12-05",
+          isCurrent: true,
+        }),
+      ],
+      config: baseConfig,
+    });
+    // The season's status pill reads "Ended", not "Current".
+    expect(
+      within(seasonsSection()).queryByText("November to early December"),
+    ).not.toBeInTheDocument();
+    // And it's reachable via Past seasons, pilled as "Ended".
+    fireEvent.click(screen.getByRole("button", { name: /Past seasons/ }));
+    const row = within(seasonsSection()).getByText(
+      "November to early December",
+    );
+    expect(row).toBeInTheDocument();
+    // The matching card contains the Ended pill.
+    const card = row.closest("button");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("Ended")).toBeInTheDocument();
+  });
+
+  it("hides the Past seasons button when every season is current or upcoming", () => {
+    renderPage({
+      seasons: [
+        season({
+          id: "fall",
+          name: "Fall",
+          startDate: "2026-09-01",
+          endDate: "2099-12-31",
+        }),
+      ],
+    });
+    expect(
+      screen.queryByRole("button", { name: /Past seasons/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a season Current on its last day", () => {
+    // Boundary case: today === endDate. The hero and the card both
+    // treat it as still Current, not Ended.
+    renderPage({
+      today: "2026-10-20",
+      seasons: [
+        season({
+          id: "fall",
+          name: "Fall",
+          startDate: "2026-09-01",
+          endDate: "2026-10-20",
+          isCurrent: true,
+        }),
+      ],
+    });
+    const card = within(seasonsSection()).getByText("Fall").closest("button");
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText("Current")).toBeInTheDocument();
   });
 });
 
