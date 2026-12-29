@@ -49,13 +49,13 @@ export default function BookConfirmBar({
       role="region"
       aria-label="Booking selection"
       className={
-        "desktop:hidden sticky bottom-0 z-10" +
+        "desktop:hidden sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px))] tablet:bottom-0 z-10" +
         " -mx-[var(--page-padding)]" +
         " transition-transform duration-[200ms] [transition-timing-function:var(--ease-out)] motion-reduce:transition-none" +
         (slideIn ? " translate-y-0" : " translate-y-full")
       }
     >
-      <div className="bg-surface-raised border-t border-border px-page py-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))]">
+      <div className="bg-surface-raised border-t border-border px-page py-3 tablet:pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p
