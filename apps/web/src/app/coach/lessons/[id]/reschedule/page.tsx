@@ -76,10 +76,16 @@ export default async function CoachLessonReschedulePage({ params }: PageProps) {
     throw new Error(`Failed to load home pools (${homePoolsResult.reason})`);
   }
 
+  // Home pools that aren't approved can't take a moved lesson. The lesson's own
+  // pool stays, so its time can still change there.
   const homePools: LessonLocation[] =
     homePoolsResult !== null && "ok" in homePoolsResult && homePoolsResult.ok
       ? homePoolsResult.data
-          .filter((pool) => pool.isActive && pool.approvalStatus === "approved")
+          .filter(
+            (pool) =>
+              pool.isActive &&
+              (pool.approvalStatus === "approved" || pool.id === lessonResult.lesson.locationId),
+          )
           .map((pool) => ({
             id: pool.id,
             name: pool.name,

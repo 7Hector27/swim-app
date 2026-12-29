@@ -155,7 +155,10 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-function routeMockFetch(lesson: ReturnType<typeof makeCoachLesson>) {
+function routeMockFetch(
+  lesson: ReturnType<typeof makeCoachLesson>,
+  homePoolStatus: "approved" | "pending" | "rejected" = "approved",
+) {
   mockFetch.mockImplementation((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     // Strip the API base so the match tests just the path.
@@ -175,7 +178,7 @@ function routeMockFetch(lesson: ReturnType<typeof makeCoachLesson>) {
       return Promise.resolve(jsonResponse(200, []));
     }
     if (path === `/coach/households/${HOUSEHOLD_ID}/home-pools`) {
-      return Promise.resolve(jsonResponse(200, [homePool]));
+      return Promise.resolve(jsonResponse(200, [{ ...homePool, approvalStatus: homePoolStatus }]));
     }
 
     // Parent-only endpoints — 403 for coaches, matching the real API. The
@@ -251,5 +254,41 @@ describe("coach reschedule page — parent-only routes 403 for coaches", () => {
 
     expect(props.locations.some((location) => location.id === HOME_POOL_ID)).toBe(true);
     expect(props.locations.some((location) => location.id === SHARED_POOL_ID)).toBe(true);
+  });
+
+  it.each(["pending", "rejected"] as const)(
+    "keeps the lesson's own %s home pool, so its time can change there",
+    async (status) => {
+      routeMockFetch(
+        makeCoachLesson({
+          locationId: HOME_POOL_ID,
+          isHomePool: true,
+          locationName: "Smith backyard",
+        }),
+        status,
+      );
+
+      const props = await renderPage();
+
+      expect(props.locations.map((location) => location.id)).toEqual([
+        HOME_POOL_ID,
+        SHARED_POOL_ID,
+      ]);
+    },
+  );
+
+  it("doesn't offer a pending home pool to a lesson somewhere else", async () => {
+    routeMockFetch(
+      makeCoachLesson({
+        locationId: SHARED_POOL_ID,
+        isHomePool: false,
+        locationName: "Egret Park",
+      }),
+      "pending",
+    );
+
+    const props = await renderPage();
+
+    expect(props.locations.map((location) => location.id)).toEqual([SHARED_POOL_ID]);
   });
 });
