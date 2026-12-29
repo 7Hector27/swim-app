@@ -193,6 +193,48 @@ describe("AccountPoolsContent — empty state", () => {
 });
 
 describe("AccountPoolsContent — add flow", () => {
+  function addDefaultPool() {
+    fireEvent.click(screen.getByTestId("account-pools-add-open"));
+    const form = within(screen.getByTestId("account-pools-form"));
+    fireEvent.change(form.getByLabelText("Pool name"), { target: { value: "Grandma" } });
+    fireEvent.change(form.getByLabelText("Street address"), { target: { value: "1 Test St" } });
+    fireEvent.change(form.getByLabelText("City"), { target: { value: "Irvine" } });
+    fireEvent.change(form.getByLabelText("State"), { target: { value: "CA" } });
+    fireEvent.change(form.getByLabelText("Zip"), { target: { value: "92604" } });
+    fireEvent.click(form.getByLabelText(/Make this my default/));
+    fireEvent.click(form.getByTestId("account-pools-submit"));
+  }
+
+  it.each([
+    ["keeps the approved default and says so", false, /Carbajal Home Pool/],
+    ["moves the Default chip when the server made the new pool the default", true, /Grandma/],
+  ])("%s", async (_title, isNewDefault, defaultRow) => {
+    mockCreate.mockResolvedValue({
+      kind: "ok",
+      data: {
+        pool: pool({
+          id: "b",
+          name: "Grandma",
+          approvalStatus: "pending",
+          isDefaultHomePool: isNewDefault,
+        }),
+        driveMinutesToNearestSharedPool: 10,
+      },
+    });
+    render(<AccountPoolsContent initialPools={[pool({ id: "a", isDefaultHomePool: true })]} />);
+    addDefaultPool();
+
+    const message = await screen.findByTestId("account-pools-created");
+    const chips = screen.getAllByTestId("account-pools-default-chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]!.closest('[data-testid="account-pools-row"]')).toHaveTextContent(defaultRow);
+    if (isNewDefault) {
+      expect(message).not.toHaveTextContent("stays your default");
+    } else {
+      expect(message).toHaveTextContent("Carbajal Home Pool stays your default for now.");
+    }
+  });
+
   it("opens the add form when the dashed Add a home pool card is clicked", () => {
     render(<AccountPoolsContent initialPools={[pool()]} />);
     fireEvent.click(screen.getByTestId("account-pools-add-open"));

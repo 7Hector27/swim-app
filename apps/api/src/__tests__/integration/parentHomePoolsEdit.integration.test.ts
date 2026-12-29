@@ -405,6 +405,105 @@ describe("Parent PATCH /households/me/home-pools/:poolId — address change", ()
   });
 });
 
+describe("Asking for an unapproved pool as the default", () => {
+  const NEW_POOL = {
+    name: "New pool",
+    address: "2 Seed Ave",
+    city: "Irvine",
+    state: "CA",
+    zip: "92618",
+    isDefault: true,
+  };
+
+  async function defaultPoolIds(): Promise<string[]> {
+    const rows = await adminDb()
+      .select({ id: lessonLocations.id })
+      .from(lessonLocations)
+      .where(
+        and(
+          eq(lessonLocations.householdId, familyA.householdId),
+          eq(lessonLocations.isDefaultHomePool, true),
+        ),
+      );
+    return rows.map((row) => row.id);
+  }
+
+  async function seedDefault(approvalStatus: "approved" | "pending"): Promise<string> {
+    const poolId = await seedPool(familyA, "Current default");
+    await adminDb()
+      .update(lessonLocations)
+      .set({ approvalStatus, isDefaultHomePool: true })
+      .where(eq(lessonLocations.id, poolId));
+    return poolId;
+  }
+
+  function addNewPool() {
+    return request(app)
+      .post("/households/me/home-pools")
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send(NEW_POOL);
+  }
+
+  function editPool(poolId: string, body: object) {
+    return request(app)
+      .patch(`/households/me/home-pools/${poolId}`)
+      .set("Authorization", `Bearer ${familyA.accessToken}`)
+      .send(body);
+  }
+
+  it("keeps the approved default when a new pool is added as default", async () => {
+    const currentId = await seedDefault("approved");
+    const res = await addNewPool();
+    expect(res.status).toBe(201);
+    expect(res.body.pool.isDefaultHomePool).toBe(false);
+    expect(await defaultPoolIds()).toEqual([currentId]);
+  });
+
+  it.each([
+    ["a default-only edit", { isDefault: true }],
+    ["an address edit", { isDefault: true, address: "3 Seed Ave" }],
+  ])("keeps the approved default on %s of a pending pool", async (_label, body) => {
+    const currentId = await seedDefault("approved");
+    const pendingId = await seedPool(familyA, "Pending pool");
+    const res = await editPool(pendingId, body);
+    expect(res.status).toBe(200);
+    expect(res.body.isDefaultHomePool).toBe(false);
+    expect(await defaultPoolIds()).toEqual([currentId]);
+
+    const auditRows = await adminDb()
+      .select({ payload: householdAuditLog.payload })
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, familyA.householdId),
+          eq(householdAuditLog.action, "parent_home_pool_updated"),
+        ),
+      );
+    const { fieldsChanged } = auditRows[0]!.payload as { fieldsChanged: string[] };
+    expect(fieldsChanged).not.toContain("isDefault");
+  });
+
+  it("lets the family switch once the new pool is approved", async () => {
+    await seedDefault("approved");
+    const newPoolId = (await addNewPool()).body.pool.id as string;
+    await adminDb()
+      .update(lessonLocations)
+      .set({ approvalStatus: "approved" })
+      .where(eq(lessonLocations.id, newPoolId));
+    const res = await editPool(newPoolId, { isDefault: true });
+    expect(res.status).toBe(200);
+    expect(await defaultPoolIds()).toEqual([newPoolId]);
+  });
+
+  it("replaces a default that isn't approved either", async () => {
+    await seedDefault("pending");
+    const res = await addNewPool();
+    expect(res.status).toBe(201);
+    expect(res.body.pool.isDefaultHomePool).toBe(true);
+    expect(await defaultPoolIds()).toEqual([res.body.pool.id]);
+  });
+});
+
 describe("Parent DELETE /households/me/home-pools/:poolId", () => {
   it("hard-deletes a pool with no lessons and writes a parent_home_pool_deleted audit row", async () => {
     const poolId = await seedPool(familyA, "Delete me");

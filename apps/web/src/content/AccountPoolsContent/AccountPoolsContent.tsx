@@ -29,6 +29,9 @@ interface Props {
 interface CreateOutcome {
   pool: LessonLocation;
   driveMinutesToNearestSharedPool: number | null;
+  // Set when the family asked for a new default but an approved one stays
+  // until the coach approves this pool.
+  keptDefaultName: string | null;
 }
 
 type ActiveModal =
@@ -47,6 +50,11 @@ export default function AccountPoolsContent({ initialPools }: Props) {
   const [savingDefaultForId, setSavingDefaultForId] = useState<string | null>(null);
 
   const activePools = pools.filter((pool) => pool.isActive);
+
+  function keptDefaultNameFor(savedPool: LessonLocation, wantedDefault: boolean): string | null {
+    if (!wantedDefault || savedPool.isDefaultHomePool) return null;
+    return activePools.find((pool) => pool.isDefaultHomePool)?.name ?? null;
+  }
 
   function openAdd() {
     setForm(EMPTY_FORM);
@@ -88,10 +96,17 @@ export default function AccountPoolsContent({ initialPools }: Props) {
     const result = await createParentHomePoolAction(trimmed);
     setSubmitting(false);
     if (result.kind === "ok") {
-      setPools((prev) => [...prev, result.data.pool]);
+      const newPool = result.data.pool;
+      setPools((prev) => [
+        ...prev.map((row) =>
+          newPool.isDefaultHomePool ? { ...row, isDefaultHomePool: false } : row,
+        ),
+        newPool,
+      ]);
       setLastCreated({
-        pool: result.data.pool,
+        pool: newPool,
         driveMinutesToNearestSharedPool: result.data.driveMinutesToNearestSharedPool,
+        keptDefaultName: keptDefaultNameFor(newPool, trimmed.isDefault),
       });
       setForm(EMPTY_FORM);
       setModal(null);
@@ -155,6 +170,7 @@ export default function AccountPoolsContent({ initialPools }: Props) {
       setLastCreated({
         pool: result.data,
         driveMinutesToNearestSharedPool: null,
+        keptDefaultName: keptDefaultNameFor(result.data, trimmed.isDefault),
       });
       setModal(null);
       return;
@@ -261,6 +277,12 @@ export default function AccountPoolsContent({ initialPools }: Props) {
                   {lastCreated.driveMinutesToNearestSharedPool !== null &&
                     ` About ${lastCreated.driveMinutesToNearestSharedPool} min from the nearest named pool.`}{" "}
                   You&apos;ll get an email when it&apos;s decided.
+                </p>
+              )}
+              {lastCreated.keptDefaultName !== null && (
+                <p className="mt-1">
+                  <strong>{lastCreated.keptDefaultName}</strong> stays your default for now.
+                  You can switch once Jason approves this pool.
                 </p>
               )}
             </div>

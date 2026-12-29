@@ -33,6 +33,7 @@ import type {
   LessonLocation,
   ParentHomePoolCreateResponse,
   PatchParentHomePoolBody,
+  PoolApprovalStatus,
 } from "@swim-app/shared";
 import {
   CreateParentHomePoolBodySchema,
@@ -62,6 +63,31 @@ import type { MatrixCell } from "../services/driveTimes/types";
 export const parentHomePoolsRouter = Router();
 
 const PoolIdParamsSchema = z.object({ poolId: z.string().uuid() });
+
+type HomePoolTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// A pool the coach hasn't approved can't be booked, so it never replaces an
+// approved default. The family can switch once it's approved.
+async function canBecomeDefault(
+  tx: HomePoolTx,
+  pool: { id: string; householdId: string; approvalStatus: PoolApprovalStatus },
+): Promise<boolean> {
+  if (pool.approvalStatus === "approved") return true;
+  const approvedDefaults = await tx
+    .select({ id: lessonLocations.id })
+    .from(lessonLocations)
+    .where(
+      and(
+        eq(lessonLocations.householdId, pool.householdId),
+        eq(lessonLocations.isDefaultHomePool, true),
+        eq(lessonLocations.isActive, true),
+        eq(lessonLocations.approvalStatus, "approved"),
+        ne(lessonLocations.id, pool.id),
+      ),
+    )
+    .limit(1);
+  return approvedDefaults.length === 0;
+}
 
 function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
   return {
@@ -234,7 +260,10 @@ parentHomePoolsRouter.post(
     const approvalStatus = "pending" as const;
 
     const { inserted, coachCount } = await db.transaction(async (tx) => {
-      if (body.isDefault) {
+      const isDefault =
+        body.isDefault &&
+        (await canBecomeDefault(tx, { id: newPoolId, householdId, approvalStatus }));
+      if (isDefault) {
         // The partial unique index requires at most one active default
         // per household. Flip the prior default off in the same tx so the
         // insert doesn't violate the constraint.
@@ -262,7 +291,7 @@ parentHomePoolsRouter.post(
           householdId,
           isActive: true,
           priority: 999,
-          isDefaultHomePool: body.isDefault,
+          isDefaultHomePool: isDefault,
           approvalStatus,
           ...(driveTimeComputeFailed && {
             driveTimeFailedAt: new Date(),
@@ -405,14 +434,17 @@ parentHomePoolsRouter.patch(
       // that matched the existing row (addressChanged already proved
       // they didn't actually change) — filter it out here.
       const nameChanged = body.name !== undefined && body.name !== existing.name;
-      const defaultChanged =
-        body.isDefault !== undefined && body.isDefault !== existing.isDefaultHomePool;
-      const fieldsChanged: string[] = [];
-      if (nameChanged) fieldsChanged.push("name");
-      if (defaultChanged) fieldsChanged.push("isDefault");
 
       const updated = await db.transaction(async (tx) => {
-        if (body.isDefault === true) {
+        const keepsCurrentDefault =
+          body.isDefault === true && !(await canBecomeDefault(tx, { ...existing, householdId }));
+        const nextIsDefault = keepsCurrentDefault ? undefined : body.isDefault;
+        const fieldsChanged: string[] = [];
+        if (nameChanged) fieldsChanged.push("name");
+        if (nextIsDefault !== undefined && nextIsDefault !== existing.isDefaultHomePool) {
+          fieldsChanged.push("isDefault");
+        }
+        if (nextIsDefault === true) {
           await tx
             .update(lessonLocations)
             .set({ isDefaultHomePool: false })
@@ -427,8 +459,9 @@ parentHomePoolsRouter.patch(
         const rows = await tx
           .update(lessonLocations)
           .set({
-            ...(body.name !== undefined && { name: body.name }),
-            ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
+            // Always set, so an edit that changes nothing is still a valid UPDATE.
+            name: body.name ?? existing.name,
+            ...(nextIsDefault !== undefined && { isDefaultHomePool: nextIsDefault }),
           })
           .where(
             and(
@@ -541,7 +574,15 @@ parentHomePoolsRouter.patch(
       outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
 
     const { updated, coachCount } = await db.transaction(async (tx) => {
-      if (body.isDefault === true) {
+      const keepsCurrentDefault =
+        body.isDefault === true &&
+        !(await canBecomeDefault(tx, {
+          id: poolId,
+          householdId,
+          approvalStatus: nextApprovalStatus,
+        }));
+      const nextIsDefault = keepsCurrentDefault ? undefined : body.isDefault;
+      if (nextIsDefault === true) {
         await tx
           .update(lessonLocations)
           .set({ isDefaultHomePool: false })
@@ -569,7 +610,7 @@ parentHomePoolsRouter.patch(
         .update(lessonLocations)
         .set({
           ...(body.name !== undefined && { name: body.name }),
-          ...(body.isDefault !== undefined && { isDefaultHomePool: body.isDefault }),
+          ...(nextIsDefault !== undefined && { isDefaultHomePool: nextIsDefault }),
           address: nextAddress,
           city: nextCity,
           state: nextState,
@@ -607,10 +648,7 @@ parentHomePoolsRouter.patch(
       if (body.name !== undefined && body.name !== existing.name) {
         fieldsChanged.push("name");
       }
-      if (
-        body.isDefault !== undefined &&
-        body.isDefault !== existing.isDefaultHomePool
-      ) {
+      if (nextIsDefault !== undefined && nextIsDefault !== existing.isDefaultHomePool) {
         fieldsChanged.push("isDefault");
       }
       await tx.insert(householdAuditLog).values({
