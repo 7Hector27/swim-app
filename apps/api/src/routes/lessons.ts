@@ -2033,7 +2033,7 @@ lessonsRouter.patch(
         res.status(404).json({ error: "Location not found" });
         return;
       }
-      if (!isCoach && isUnapprovedHomePool(location)) {
+      if (isUnapprovedHomePool(location)) {
         res.status(422).json({ error: "home_pool_not_approved" });
         return;
       }

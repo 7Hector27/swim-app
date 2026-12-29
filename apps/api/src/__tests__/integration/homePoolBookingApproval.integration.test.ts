@@ -1,5 +1,6 @@
-// Families can't book a home pool until the coach approves it (ADR 044).
-// Coach bookings are not limited by the pool's approval status.
+// Families can't book a home pool until the coach approves it, and neither
+// families nor the coach can move a lesson into one (ADR 044). New bookings
+// made by the coach are not limited by the pool's approval status.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
@@ -190,8 +191,42 @@ describe("family bookings at a home pool the coach hasn't approved", () => {
     expect(response.body.error).not.toBe(NOT_APPROVED.error);
   });
 
-  it("doesn't limit the coach", async () => {
+  it("doesn't limit the coach's own new bookings", async () => {
     const response = await send("post", "/coach/batches/preview", coach, batchBody());
     expect(response.status).toBe(200);
+  });
+});
+
+describe("moving a lesson into a home pool", () => {
+  async function moveToHomePool(role: "family" | "coach") {
+    const lessonId = await seedLesson(sharedPoolId);
+    const response = await send("patch", `/lessons/${lessonId}`, role === "coach" ? coach : owner, {
+      locationId: homePoolId,
+    });
+    const savedLessons = await adminDb()
+      .select({ locationId: lessons.locationId })
+      .from(lessons)
+      .where(eq(lessons.id, lessonId));
+    return { response, savedLocationId: savedLessons[0]!.locationId };
+  }
+
+  it.each([
+    ["family", "pending"],
+    ["family", "rejected"],
+    ["coach", "pending"],
+    ["coach", "rejected"],
+  ] as const)("refuses the %s when the pool is %s", async (role, status) => {
+    await setPoolStatus(status);
+    const { response, savedLocationId } = await moveToHomePool(role);
+    expect(response.status).toBe(422);
+    expect(response.body).toEqual(NOT_APPROVED);
+    expect(savedLocationId).toBe(sharedPoolId);
+  });
+
+  it.each(["family", "coach"] as const)("allows the %s once the pool is approved", async (role) => {
+    await setPoolStatus("approved");
+    const { response } = await moveToHomePool(role);
+    // The time itself may be closed on the coach's calendar.
+    expect(response.body.error).not.toBe(NOT_APPROVED.error);
   });
 });

@@ -1,7 +1,7 @@
 const MESSAGES: Record<string, string> = {
   slot_unavailable: "That time isn't available anymore. Pick another one.",
   pool_closed: "This pool is closed on that date. Pick another day or pool.",
-  home_pool_not_approved: "Coach Jason hasn't approved this pool yet. Pick another pool.",
+  home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
   pool_closures_named_pools_only: "Closures only apply to named pools, not home pools.",
   not_a_lesson_day: "Jason doesn't teach on that day.",
   too_far: "That time is more than 10 weeks away.",
