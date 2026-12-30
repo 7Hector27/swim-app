@@ -1,13 +1,19 @@
 import Link from "next/link";
-import type { SkillInsightEvaluation, SkillInsightLevel, SkillInsightSkill } from "@swim-app/shared";
+import type {
+  SkillInsightEvaluation,
+  SkillInsightLevel,
+  SkillInsightSession,
+  SkillInsightSkill,
+} from "@swim-app/shared";
 
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
-import { CARD, EYEBROW, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import DateTile from "../DateTile";
-import { formatDayMonth } from "../helpers";
+import { SECTION_HEADING } from "../cardStyles";
+import { formatWeekdayMonth } from "../helpers";
 import { SwimmerIcon } from "../icons";
-import { contextLabel, gradeLabel, skillDisplayName } from "../skillWording";
+import { contextLabel, skillDisplayName } from "../skillWording";
 import { swimmerTabHref } from "../swimmerTabs";
+import MovedUpTile from "./MovedUpTile";
+import { noteFont } from "./noteFont";
 
 interface LastWorkedOnProps {
   swimmerId: string;
@@ -16,80 +22,107 @@ interface LastWorkedOnProps {
   levels: SkillInsightLevel[];
 }
 
+interface RatedSkill {
+  skill: SkillInsightSkill;
+  session: SkillInsightSession;
+}
+
 const MOVED_UP_LIMIT = 4;
+const LABEL = "m-0 font-body text-sm font-normal text-text-secondary-on-section";
+// The same Fraunces settings the page headings get.
+const SOFT_SERIF = "[font-variation-settings:'SOFT'_100,'WONK'_0]";
+const LINK =
+  "inline-flex min-h-11 items-center gap-1 text-sm font-bold text-accent-on-section no-underline hover:text-text-on-section";
+
+// A note on the skill in focus first, then any other note from that day.
+function noteFor(rated: RatedSkill[], priority: string | null): string | null {
+  const withNotes = rated.filter(({ session }) => session.notes.length > 0);
+  const onFocus = withNotes.find(({ skill }) =>
+    priority?.toLowerCase().includes(skill.name.toLowerCase()),
+  );
+  return (onFocus ?? withNotes[0])?.session.notes[0] ?? null;
+}
 
 export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: LastWorkedOnProps) {
-  const rated = skills.flatMap((skill) => {
+  const rated = skills.flatMap((skill): RatedSkill[] => {
     const session = skill.sessions.find((entry) => entry.sessionId === evaluation.sessionId);
     return session && !skill.isComposite ? [{ skill, session }] : [];
   });
   const movedUp = rated.filter(({ session }) => session.change === "up");
-  const note = rated.flatMap(({ session }) => session.notes)[0] ?? null;
+  const note = noteFor(rated, evaluation.coachingPriority);
   const hiddenCount = movedUp.length - MOVED_UP_LIMIT;
+  const evaluationHref = evaluationEditHref(
+    { swimmerId, returnTo: swimmerTabHref(swimmerId, "overview") },
+    evaluation.sessionId,
+  );
 
   return (
     <section aria-labelledby="overview-last-heading" className="flex flex-col gap-3">
       <h2 id="overview-last-heading" className={SECTION_HEADING}>
         Last worked on
       </h2>
-      <div
-        className={`${CARD} grid gap-6 tablet:grid-cols-[minmax(0,1fr)_minmax(0,320px)] tablet:gap-8`}
-      >
-        <div className="flex items-start gap-4">
-          <DateTile date={evaluation.sessionDate} size="large" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-text-secondary">
-              {formatDayMonth(evaluation.sessionDate)} · {evaluation.groupName} evaluation ·{" "}
+      <div className="rounded-card border border-divider-section bg-section p-5 text-text-on-section tablet:p-8">
+        <div className="flex items-center gap-4 border-b border-divider-section pb-5 tablet:pb-6">
+          <span
+            className={`${SOFT_SERIF} font-heading text-5xl leading-none font-semibold tabular-nums tablet:text-6xl`}
+          >
+            {Number(evaluation.sessionDate.slice(8))}
+          </span>
+          <p className="min-w-0 text-sm text-text-secondary-on-section">
+            {formatWeekdayMonth(evaluation.sessionDate)}
+            <span className="block">
+              <b className="text-text-on-section">{evaluation.groupName} evaluation</b>,{" "}
               {contextLabel(evaluation.context)}
-            </p>
-            <p className={`${EYEBROW} mt-3`}>Focus</p>
-            <p className="mt-0.5 text-base font-bold break-words text-heading">
-              {evaluation.coachingPriority ?? "No focus set"}
-            </p>
-            {note !== null && (
-              <p className="mt-3 rounded-xl bg-surface-soft px-4 py-3 text-sm break-words text-text">
-                &ldquo;{note}&rdquo;
-              </p>
-            )}
-          </div>
+            </span>
+          </p>
         </div>
 
-        <div className="flex flex-col border-t border-border pt-5 tablet:border-t-0 tablet:border-l tablet:pt-0 tablet:pl-8">
-          <h3 className={`${EYEBROW} font-body`}>Moved up that day</h3>
-          {movedUp.length === 0 ? (
-            <p className="mt-2 text-sm text-text-secondary">Nothing moved up in this evaluation.</p>
-          ) : (
-            <ul className="mt-1">
-              {movedUp.slice(0, MOVED_UP_LIMIT).map(({ skill, session }) => (
-                <li
-                  key={skill.slug}
-                  className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0"
-                >
-                  <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-pill-countdown-background text-pill-countdown-text">
-                    <SwimmerIcon name="arrowUp" size={13} />
-                  </span>
-                  <span className="min-w-0 flex-1 text-sm font-bold text-heading">
-                    {skillDisplayName(skill)}
-                  </span>
-                  <span className="flex-none text-sm text-text-secondary">
-                    now {gradeLabel(session.grade, levels)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+        <div className="grid gap-4 py-5 tablet:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] tablet:items-center tablet:gap-8 tablet:py-6">
+          <div className={note === null ? "tablet:col-span-2" : ""}>
+            <h3 className={LABEL}>Focus for next time</h3>
+            <p
+              className={`${SOFT_SERIF} mt-1 font-heading text-2xl leading-tight font-semibold break-words tablet:text-3xl`}
+            >
+              {evaluation.coachingPriority ?? "No focus set"}
+            </p>
+          </div>
+          {note !== null && (
+            <p
+              className={`${noteFont.className} ${SOFT_SERIF} border-l-3 border-accent-on-section pl-4 text-lg break-words whitespace-pre-line`}
+            >
+              {note}
+            </p>
           )}
-          {hiddenCount > 0 && <p className="text-sm text-text-secondary">and {hiddenCount} more</p>}
-          <Link
-            href={evaluationEditHref(
-              { swimmerId, returnTo: swimmerTabHref(swimmerId, "overview") },
-              evaluation.sessionId,
-            )}
-            className={`${TEXT_LINK} mt-1`}
-          >
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <h3 className={LABEL}>Moved up that day</h3>
+          <Link href={evaluationHref} className={LINK}>
             Open evaluation
             <SwimmerIcon name="chevronRight" size={14} />
           </Link>
         </div>
+        {movedUp.length === 0 ? (
+          <p className="text-sm text-text-secondary-on-section">No skills moved up that day.</p>
+        ) : (
+          <ul className="mt-1 grid grid-cols-2 gap-3 desktop:grid-cols-4">
+            {movedUp.slice(0, MOVED_UP_LIMIT).map(({ skill, session }) => (
+              <MovedUpTile
+                key={skill.slug}
+                skillName={skillDisplayName(skill)}
+                fromGrade={session.previousGrade}
+                toGrade={session.grade}
+                levels={levels}
+              />
+            ))}
+          </ul>
+        )}
+        {hiddenCount > 0 && (
+          <Link href={evaluationHref} className={`${LINK} mt-2 -mb-3`}>
+            +{hiddenCount} more
+            <span className="sr-only"> moved up, open evaluation</span>
+          </Link>
+        )}
       </div>
     </section>
   );

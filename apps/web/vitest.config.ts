@@ -12,6 +12,8 @@ export default defineConfig({
       // which catches stray client imports there, but tests need a no-op
       // or every file that touches a server module fails to load.
       "server-only": path.resolve(__dirname, "./src/__tests__/stubs/server-only.ts"),
+      // next/font only works through the Next compiler.
+      "next/font/google": path.resolve(__dirname, "./src/__tests__/stubs/next-font-google.ts"),
     },
   },
   test: {

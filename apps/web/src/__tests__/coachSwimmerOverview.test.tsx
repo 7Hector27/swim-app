@@ -27,15 +27,64 @@ describe("OverviewTab", () => {
   it("shows the latest evaluation with its focus, note and what moved up", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     const last = section("Last worked on");
-    expect(last.getByText("Dec 16 · Fundamentals evaluation · Practice")).toBeInTheDocument();
+    expect(last.getByText("16")).toBeInTheDocument();
+    expect(last.getByText(/^Wednesday, December/)).toHaveTextContent(
+      "Wednesday, DecemberFundamentals evaluation, Practice",
+    );
+    expect(last.getByText("Focus for next time")).toBeInTheDocument();
     expect(last.getByText("Static streamline")).toBeInTheDocument();
     expect(last.getByText(/Eyes down on the push off/)).toBeInTheDocument();
-    expect(last.getByText("Core stability")).toBeInTheDocument();
-    expect(last.getByText("now Advanced")).toBeInTheDocument();
+    const tile = last.getByRole("listitem");
+    expect(tile).toHaveTextContent("Core stabilityDeveloping to Advanced");
+    const steps = [...tile.querySelectorAll("[data-step]")].map((step) =>
+      step.getAttribute("data-step"),
+    );
+    expect(steps).toEqual(["before", "before", "gained", "gained", "empty"]);
+    expect(last.queryByText(/slipped|same|corrected/i)).toBeNull();
     expect(last.getByRole("link", { name: "Open evaluation" })).toHaveAttribute(
       "href",
       expect.stringContaining("editSession="),
     );
+  });
+
+  it("prefers the note on the skill in focus", () => {
+    const base = makeInsights();
+    const skills = base.skills.map((skill) =>
+      skill.slug === "static-streamline"
+        ? {
+            ...skill,
+            sessions: skill.sessions.map((entry) => ({ ...entry, notes: ["Squeeze the ears."] })),
+          }
+        : skill,
+    );
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
+    const last = section("Last worked on");
+    expect(last.getByText("Squeeze the ears.")).toBeInTheDocument();
+    expect(last.queryByText(/Eyes down on the push off/)).toBeNull();
+  });
+
+  it("shows four skills that moved up and links to the rest", () => {
+    const skills = Array.from({ length: 6 }, (_, index) =>
+      makeSkill(`skill-${index}`, `Skill ${index}`, [
+        makeSession(16, 2, { change: "up", previousGrade: 1 }),
+      ]),
+    );
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
+    const last = section("Last worked on");
+    expect(last.getAllByRole("listitem")).toHaveLength(4);
+    expect(last.getByRole("link", { name: /^\+2 more/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("editSession="),
+    );
+  });
+
+  it("says so when nothing moved up", () => {
+    const skills = makeInsights().skills.filter((skill) => skill.slug !== "core-stability");
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
+    const last = section("Last worked on");
+    expect(last.getByText("No skills moved up that day.")).toBeInTheDocument();
+    expect(last.queryByRole("listitem")).toBeNull();
+    expect(last.getByRole("link", { name: "Open evaluation" })).toBeInTheDocument();
   });
 
   it("says what the next level takes", () => {

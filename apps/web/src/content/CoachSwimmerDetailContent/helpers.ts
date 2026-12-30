@@ -87,6 +87,15 @@ export function formatLongDay(date: string): string {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
+// "Wednesday, December", or with the year outside the current one. Goes next to
+// a day number.
+export function formatWeekdayMonth(date: string): string {
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "long" }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+  return `${weekday}, ${formatMonthName(date, !isCurrentYear(date))}`;
+}
+
 // "Dec 6", or "12/6/25" outside the current year. For chart axes, where the
 // full year doesn't fit.
 export function formatAxisDate(date: string): string {
