@@ -125,8 +125,16 @@ export default function Snapshot({ swimmerId, firstName, insights }: SnapshotPro
   );
 }
 
-function groupChange({ changeSinceFirst }: RatedGroup): number | null {
-  return changeSinceFirst === null ? null : Math.round(changeSinceFirst * 10) / 10;
+function groupChange({ ratedInBoth }: RatedGroup): number | null {
+  if (ratedInBoth === null) return null;
+  return Math.round((ratedInBoth.latestAverage - ratedInBoth.firstAverage) * 10) / 10;
+}
+
+// Where the tick goes: the same skills the change is measured on. After a
+// single evaluation the start is also the current average.
+function startAverage({ ratedInBoth, evaluationCount, firstAverage }: RatedGroup): number | null {
+  if (ratedInBoth !== null) return ratedInBoth.firstAverage;
+  return evaluationCount === 1 ? firstAverage : null;
 }
 
 function changeLabel(change: number): string {
@@ -136,6 +144,7 @@ function changeLabel(change: number): string {
 
 function GroupRow({ group, levelCount }: { group: RatedGroup; levelCount: number }) {
   const change = groupChange(group);
+  const start = startAverage(group);
   const percent = (average: number) => `${(average / levelCount) * 100}%`;
   return (
     <li className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2rem_4.5rem] items-center gap-3 text-sm tablet:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_2rem_5.5rem]">
@@ -145,10 +154,11 @@ function GroupRow({ group, levelCount }: { group: RatedGroup; levelCount: number
           className="absolute inset-y-0 left-0 rounded-full bg-accent"
           style={{ width: percent(group.average) }}
         />
-        {group.firstAverage !== null && (
+        {start !== null && (
           <span
+            data-start-tick
             className="absolute -inset-y-1 w-0.5 bg-heading"
-            style={{ left: percent(group.firstAverage) }}
+            style={{ left: percent(start) }}
           />
         )}
       </span>

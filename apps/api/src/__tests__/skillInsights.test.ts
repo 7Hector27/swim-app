@@ -141,7 +141,7 @@ describe("buildSkillInsights", () => {
     expect(groupOf(result, "fundamentals")).toMatchObject({
       average: 3,
       firstAverage: 1,
-      changeSinceFirst: 3,
+      ratedInBoth: { firstAverage: 1, latestAverage: 4 },
       evaluationCount: 2,
       ratedCount: 2,
     });
@@ -158,17 +158,17 @@ describe("buildSkillInsights", () => {
     ]);
     const group = groupOf(result, "fundamentals");
     expect(group.average).toBeLessThan(group.firstAverage!);
-    expect(group.changeSinceFirst).toBe(0);
+    expect(group.ratedInBoth).toEqual({ firstAverage: 2, latestAverage: 2 });
   });
 
   it("has no change when no skill was rated in both the first and latest evaluations", () => {
     const result = insights([rating("core-stability", 10, 4), rating("breath-control", 16, 1)]);
     expect(groupOf(result, "fundamentals")).toMatchObject({
       evaluationCount: 2,
-      changeSinceFirst: null,
+      ratedInBoth: null,
     });
     const once = insights([rating("core-stability", 10, 4)]);
-    expect(groupOf(once, "fundamentals").changeSinceFirst).toBeNull();
+    expect(groupOf(once, "fundamentals").ratedInBoth).toBeNull();
   });
 
   it("marks a start's drop only in the evaluation that caused it", () => {

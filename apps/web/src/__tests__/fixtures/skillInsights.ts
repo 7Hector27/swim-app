@@ -76,7 +76,7 @@ export function makeGroup(
     totalCount: 5,
     average: null,
     firstAverage: null,
-    changeSinceFirst: null,
+    ratedInBoth: null,
     evaluationCount: 0,
     ...overrides,
   };
@@ -155,7 +155,7 @@ export function makeInsights(
         totalCount: 3,
         average: 2.7,
         firstAverage: 2.3,
-        changeSinceFirst: 0.33,
+        ratedInBoth: { firstAverage: 2.33, latestAverage: 2.67 },
         evaluationCount: 2,
       }),
       makeGroup("freestyle", "Freestyle"),

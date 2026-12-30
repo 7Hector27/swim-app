@@ -340,20 +340,20 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       totalCount: skillSlugs.length,
       average,
       firstAverage: averageGrades(skillSlugs.map((slug) => firstGrades[slug] ?? null)).average,
-      changeSinceFirst: changeBetween(skillSlugs, firstIndex, sessionIndexes.at(-1)),
+      ratedInBoth: averagesInBoth(skillSlugs, firstIndex, sessionIndexes.at(-1)),
       evaluationCount: sessionIndexes.length,
     };
   });
 
   // Skills rated only once would skew this: a low first rating of a new skill
   // looks like a drop.
-  function changeBetween(
+  function averagesInBoth(
     skillSlugs: string[],
     firstIndex: number | undefined,
     latestIndex: number | undefined,
-  ): number | null {
+  ): SkillInsightGroup["ratedInBoth"] {
     if (firstIndex === latestIndex) return null;
-    const ratedInBoth = skillSlugs.flatMap((slug) => {
+    const grades = skillSlugs.flatMap((slug) => {
       const gradeAt = (index: number | undefined) =>
         (sessionsBySlug[slug] ?? []).find(
           (session) => evaluationIndex.get(session.sessionId) === index,
@@ -362,9 +362,9 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       const latest = gradeAt(latestIndex);
       return isRatedGrade(first) && isRatedGrade(latest) ? [{ first, latest }] : [];
     });
-    const first = averageGrades(ratedInBoth.map((skill) => skill.first)).average;
-    const latest = averageGrades(ratedInBoth.map((skill) => skill.latest)).average;
-    return first === null || latest === null ? null : latest - first;
+    const firstAverage = averageGrades(grades.map((skill) => skill.first)).average;
+    const latestAverage = averageGrades(grades.map((skill) => skill.latest)).average;
+    return firstAverage === null || latestAverage === null ? null : { firstAverage, latestAverage };
   }
 
   const groupedSlugs = new Set(groups.flatMap((group) => group.skillSlugs));

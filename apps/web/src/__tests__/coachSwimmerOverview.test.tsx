@@ -110,15 +110,20 @@ describe("OverviewTab", () => {
 
   it("shows a group's change only when skills were rated in both evaluations", () => {
     const groups = [
-      makeGroup("freestyle", "Freestyle", { average: 1.4, firstAverage: 2, changeSinceFirst: 0, evaluationCount: 5 }),
+      makeGroup("freestyle", "Freestyle", { average: 1.4, firstAverage: 2, ratedInBoth: { firstAverage: 1.5, latestAverage: 1.5 }, evaluationCount: 5 }),
       makeGroup("racing", "Racing", { average: 1.2, firstAverage: 2, evaluationCount: 2 }),
-      makeGroup("butterfly", "Butterfly", { average: 2.2, firstAverage: 2, changeSinceFirst: -0.5, evaluationCount: 2 }),
+      makeGroup("butterfly", "Butterfly", { average: 2.2, firstAverage: 2, ratedInBoth: { firstAverage: 3, latestAverage: 2.5 }, evaluationCount: 2 }),
     ];
     render(<OverviewTab swimmer={swimmer} insights={makeInsights({ groups })} />);
     const row = (name: string) => section("Snapshot").getByText(name, { selector: "li > span" }).closest("li");
     expect(row("Freestyle")).toHaveTextContent(/^Freestyle1\.4Same$/);
     expect(row("Racing")).toHaveTextContent(/^Racing1\.2$/);
     expect(row("Butterfly")).toHaveTextContent(/^Butterfly2\.2Down 0\.5$/);
+    // The tick starts from the same skills as the label.
+    const tick = (name: string) => row(name)!.querySelector<HTMLElement>("[data-start-tick]");
+    expect(tick("Freestyle")!.style.left).toBe("30%");
+    expect(tick("Racing")).toBeNull();
+    expect(tick("Butterfly")!.style.left).toBe("60%");
   });
 
   it("offers to add a focus when none was set", () => {
