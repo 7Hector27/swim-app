@@ -672,6 +672,8 @@ const SWIMMER_DETAIL: CoachSwimmerDetail = {
   homePool: null,
   lastEvaluatedAt: null,
   nextLesson: null,
+  lessonStats: { completedCount: 0, firstLessonAt: null },
+  recentBests: null,
 };
 
 const TEST_SCREENS: ScreensResponse = [

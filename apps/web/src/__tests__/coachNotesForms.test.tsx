@@ -26,9 +26,6 @@ vi.mock("@/components/ConfirmDialog", () => ({
 }));
 
 vi.mock("@/components/SiteNav", () => ({ default: () => <nav /> }));
-vi.mock("@/content/CoachSwimmerDetailContent/HidePublicButton", () => ({
-  default: () => <button>Hide</button>,
-}));
 vi.mock("@/content/CoachSwimmerDetailContent/SwimmerSkillsHistory", () => ({
   default: () => <div data-testid="skills-history" />,
 }));

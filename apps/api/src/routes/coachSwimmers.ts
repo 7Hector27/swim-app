@@ -35,6 +35,7 @@ type DbOrTx =
   | Parameters<Parameters<typeof db.transaction>[0]>[0];
 import { getEnv } from "../lib/env";
 import { computeTimesView } from "../lib/timesView";
+import { fetchLessonStats, fetchRecentBests } from "../lib/coachSwimmerProfile";
 import { enqueueCoachLinkedSwimmerEmail } from "../services/emails/coachLinkedSwimmerOutbox";
 import { nowUtc } from "../lib/clock";
 import {
@@ -1232,6 +1233,8 @@ coachSwimmersRouter.get(
       lastLessonBySwimmer,
       lastEvaluationRows,
       nextLessonRows,
+      lessonStats,
+      recentBests,
     ] = await Promise.all([
       db
         .select({
@@ -1314,6 +1317,8 @@ coachSwimmersRouter.get(
         )
         .orderBy(asc(lessons.startsAt))
         .limit(1),
+      fetchLessonStats(swimmerId, now),
+      fetchRecentBests(swimmerId),
     ]);
 
     const homePool = homePoolRows[0] ?? null;
@@ -1354,6 +1359,8 @@ coachSwimmersRouter.get(
               poolName: nextLessonRaw.poolName,
             }
           : null,
+      lessonStats,
+      recentBests,
     };
 
     res.json(result);

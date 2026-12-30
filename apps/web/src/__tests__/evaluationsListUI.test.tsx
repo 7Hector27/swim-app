@@ -20,7 +20,7 @@ vi.mock("@/content/CoachSwimmerDetailContent/SwimmerTimeline", () => ({
 }));
 
 import EvaluationsList from "../components/EvaluationsList";
-import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
+import EvaluationsTab from "../content/CoachSwimmerDetailContent/tabs/EvaluationsTab";
 import CoachEvaluationsContent from "../content/CoachEvaluationsContent/CoachEvaluationsContent";
 import { fetchSwimmerEvaluations } from "../lib/api/evaluations";
 
@@ -47,6 +47,8 @@ const SWIMMER: CoachSwimmerDetail = {
   homePool: null,
   lastEvaluatedAt: null,
   nextLesson: null,
+  lessonStats: { completedCount: 0, firstLessonAt: null },
+  recentBests: null,
 };
 
 function makeItem(options: {
@@ -116,31 +118,15 @@ describe("EvaluationsList", () => {
   });
 });
 
-// ── CoachSwimmerDetailContent — Evaluations section ────────────────────────────
+// ── Evaluations tab ────────────────────────────
 
-describe("CoachSwimmerDetailContent — Evaluations section", () => {
-  function baseProps() {
-    return {
-      swimmer: SWIMMER,
-      grades: {},
-      startGrades: {},
-      coachingPriorities: [],
-      categories: [],
-      timelineItems: [],
-      swims: [],
-      personalBests: [],
-      meets: [],
-      drafts: [],
-      golfScoreTrends: [],
-    };
-  }
-
+describe("Evaluations tab", () => {
   it("renders the Evaluations section with the list when evaluations exist", () => {
     const items = [
       makeItem({ sessionId: "11111111-1111-1111-1111-111111111111" }),
       makeItem({ sessionId: "22222222-2222-2222-2222-222222222222", sessionDate: "2026-10-11", edited: true }),
     ];
-    render(<CoachSwimmerDetailContent {...baseProps()} evaluationsResult={{ ok: true, data: items }} />);
+    render(<EvaluationsTab swimmerId={SWIMMER_ID} evaluations={items} drafts={[]} />);
     const section = screen.getByTestId("coach-detail-evaluations-section");
     expect(within(section).getByRole("heading", { name: /evaluations/i })).toBeInTheDocument();
     expect(within(section).getAllByTestId("evaluations-list-row")).toHaveLength(2);
@@ -149,14 +135,14 @@ describe("CoachSwimmerDetailContent — Evaluations section", () => {
   });
 
   it("shows an empty state and hides the See all link when evaluations is empty", () => {
-    render(<CoachSwimmerDetailContent {...baseProps()} />);
+    render(<EvaluationsTab swimmerId={SWIMMER_ID} evaluations={[]} drafts={[]} />);
     const section = screen.getByTestId("coach-detail-evaluations-section");
     expect(within(section).getByText(/no evaluations yet/i)).toBeInTheDocument();
     expect(within(section).queryByTestId("coach-detail-see-all-evaluations")).toBeNull();
   });
 
   it("shows an inline error (not the empty state) when the evaluations fetch failed", () => {
-    render(<CoachSwimmerDetailContent {...baseProps()} evaluationsResult={{ ok: false }} />);
+    render(<EvaluationsTab swimmerId={SWIMMER_ID} evaluations={null} drafts={[]} />);
     const section = screen.getByTestId("coach-detail-evaluations-section");
     // The failure branch replaces the empty-state copy with a role="alert"
     // — this is the audit's bug class: a 500 must never look like "nothing
@@ -170,7 +156,7 @@ describe("CoachSwimmerDetailContent — Evaluations section", () => {
 
   it("shows the empty-state copy (not the error) when evaluations fetched successfully but is empty", () => {
     render(
-      <CoachSwimmerDetailContent {...baseProps()} evaluationsResult={{ ok: true, data: [] }} />,
+      <EvaluationsTab swimmerId={SWIMMER_ID} evaluations={[]} drafts={[]} />,
     );
     const section = screen.getByTestId("coach-detail-evaluations-section");
     expect(within(section).getByText(/no evaluations yet/i)).toBeInTheDocument();
@@ -179,10 +165,15 @@ describe("CoachSwimmerDetailContent — Evaluations section", () => {
 
   it("Edit links in the detail list carry a returnTo back to the swimmer page", () => {
     const items = [makeItem({ sessionId: "11111111-1111-1111-1111-111111111111" })];
-    render(<CoachSwimmerDetailContent {...baseProps()} evaluationsResult={{ ok: true, data: items }} />);
+    render(<EvaluationsTab swimmerId={SWIMMER_ID} evaluations={items} drafts={[]} />);
     const link = screen.getByTestId("evaluations-list-edit-link");
     const href = link.getAttribute("href") ?? "";
-    expect(href).toContain(`returnTo=${encodeURIComponent(`/coach/swimmers/${SWIMMER_ID}`)}`);
+    expect(href).toContain(`returnTo=${encodeURIComponent(`/coach/swimmers/${SWIMMER_ID}?tab=evaluations`)}`);
+  });
+
+  it("shows an error, not silence, when drafts failed to load", () => {
+    render(<EvaluationsTab swimmerId={SWIMMER_ID} evaluations={[]} drafts={null} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load drafts/i);
   });
 });
 

@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 // mockUseActionState lets individual tests inject a specific action state.
 // All other tests get the idle default set in beforeEach.
@@ -32,7 +32,7 @@ vi.mock("@/content/CoachMeetsContent/actions", async () => {
 // straight at the panel so the tests don't have to supply fixtures for the
 // other three tabs' data.
 import MeetsPanel from "../content/CoachMeetsContent/MeetsPanel";
-import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
+import TimesTab from "../content/CoachSwimmerDetailContent/tabs/TimesTab";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
 vi.mock("@/content/CoachSwimmerDetailContent/HidePublicButton", () => ({
@@ -95,29 +95,6 @@ const testPersonalBest = {
   swimId: SWIM_ID,
 };
 
-const testSwimmer = {
-  id: SWIMMER_ID,
-  firstName: "Alex",
-  lastName: "Smith",
-  age: 12,
-  sex: "male" as const,
-  isPublic: false,
-  birthDate: "2013-01-01",
-  householdId: "00000000-0000-0000-0000-000000000ff0",
-  currentLeagues: [],
-  clubs: [],
-  members: [],
-  memberNames: [],
-  lastLesson: null,
-  householdName: "Smith",
-  birthMonthYear: "2013-01",
-  homePool: null,
-  lastEvaluatedAt: null,
-  nextLesson: null,
-  createdAt: now,
-  updatedAt: now,
-};
-
 // ── CoachMeetsContent ─────────────────────────────────────────────────────────
 
 describe("CoachMeetsContent", () => {
@@ -147,97 +124,50 @@ describe("CoachMeetsContent", () => {
   });
 });
 
-// ── CoachSwimmerDetailContent — times section ─────────────────────────────────
+// ── Swimmer page Times tab ────────────────────────────────────────────────────
 
-describe("CoachSwimmerDetailContent — times", () => {
-  const baseProps = {
-    swimmer: testSwimmer,
-    grades: {},
-    startGrades: {},
-    coachingPriorities: [],
-    categories: [],
-    timelineItems: [],
-    meets: [],
-    drafts: [],
-    golfScoreTrends: [],
-  };
-
-  // The times section lives inside the "Times" tab in the new layout
-  // (the section heading inside is still "Best times"). This helper
-  // opens that tab before each assertion so the tests are still scoped
-  // to visible content, not the entire DOM tree.
-  function openTimesTab() {
-    fireEvent.click(screen.getByRole("tab", { name: /^times$/i }));
+describe("Swimmer page Times tab", () => {
+  function renderTab(overrides: Partial<React.ComponentProps<typeof TimesTab>> = {}) {
+    render(
+      <TimesTab
+        swimmerId={SWIMMER_ID}
+        swimmerName="Alex"
+        swims={[]}
+        personalBests={[]}
+        meets={[]}
+        timesView={null}
+        timesViewFailed={false}
+        startAdding={false}
+        swimsFailed={false}
+        meetsFailed={false}
+        {...overrides}
+      />,
+    );
   }
 
-  it("renders Best times heading", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
-  });
-
-  it("renders 'No times recorded yet' when swims is empty", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
+  it("shows an empty state and the add button with no swims", () => {
+    renderTab();
     expect(screen.getByText(/no times recorded yet/i)).toBeInTheDocument();
-  });
-
-  it("renders a swim row with formatted time", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[testSwim]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByText("58.30")).toBeInTheDocument();
-  });
-
-  it("shows PB badge on the personal-best swim", () => {
-    render(
-      <CoachSwimmerDetailContent
-        {...baseProps}
-        swims={[testSwim]}
-        personalBests={[testPersonalBest]}
-      />,
-    );
-    openTimesTab();
-    expect(screen.getByText("PB")).toBeInTheDocument();
-  });
-
-  it("renders personal bests table when PBs are present", () => {
-    render(
-      <CoachSwimmerDetailContent
-        {...baseProps}
-        swims={[testSwim]}
-        personalBests={[testPersonalBest]}
-      />,
-    );
-    openTimesTab();
-    expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
-  });
-
-  it("renders the Add meet time button inside the Times tab", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
     expect(screen.getByRole("button", { name: /add meet time/i })).toBeInTheDocument();
   });
 
-  it("header 'Add time' button jumps to the Times tab and opens the meet form", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    expect(screen.queryByRole("button", { name: /^\+ add meet time$/i })).toBeNull();
+  it("marks the personal-best swim", () => {
+    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    expect(screen.getAllByText("58.30").length).toBeGreaterThan(0);
+    expect(screen.getByText("PB")).toBeInTheDocument();
+    expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: /^add time$/i }));
+  it("shows DQ swims as the server sends them, never as a best", () => {
+    renderTab({
+      swims: [{ ...testSwim, isDq: true, timeString: "DQ · 34.12", timeHundredths: 3412 }],
+    });
+    expect(screen.getByText("DQ · 34.12")).toBeInTheDocument();
+    expect(screen.queryByText(/^PB$/)).toBeNull();
+  });
 
-    expect(
-      screen.getByRole("tab", { name: /^times$/i }),
-    ).toHaveAttribute("aria-selected", "true");
-    // New AddSwimForm uses "Save time" as its submit action (no review step).
+  it("opens the form right away when asked to", () => {
+    renderTab({ startAdding: true });
     expect(screen.getByRole("button", { name: /save time/i })).toBeInTheDocument();
   });
 });

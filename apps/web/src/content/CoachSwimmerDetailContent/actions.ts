@@ -41,10 +41,7 @@ export async function voidRatingAction(
   return voidRating(ratingId, reason, token);
 }
 
-export async function hideSwimmer(
-  swimmerId: string,
-  _prev: HideSwimmerState,
-): Promise<HideSwimmerState> {
+export async function hideSwimmer(swimmerId: string): Promise<HideSwimmerState> {
   const supabase = await createClient();
   // getSession is called only to extract the raw access token for forwarding to
   // the API. The API's requireUser middleware verifies the token independently.
@@ -68,9 +65,7 @@ export async function hideSwimmer(
     },
   );
 
-  if (response.status === 204) {
-    redirect(`/coach/swimmers/${swimmerId}`);
-  }
+  if (response.status === 204) revalidatePath(`/coach/swimmers/${swimmerId}`);
 
   return mapHideApiResponse(response.status);
 }

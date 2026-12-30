@@ -39,6 +39,8 @@ const swimmer: CoachSwimmerDetail = {
   homePool: null,
   lastEvaluatedAt: null,
   nextLesson: null,
+  lessonStats: { completedCount: 0, firstLessonAt: null },
+  recentBests: null,
 };
 
 const emptyProgress: SwimmerProgressResponse = {
@@ -360,7 +362,6 @@ describe("SwimmerProgressContent — sections", () => {
 
   it("renders every top-level section", () => {
     renderPage({ progress, scoreHistory, golfScore });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Maya.*Progress/);
     expect(screen.getByRole("heading", { name: /what to work on next/i })).toBeInTheDocument();
     // The Head position overall hero chart was removed.
     expect(screen.queryByText(/head position overall/i)).toBeNull();
@@ -407,12 +408,6 @@ describe("SwimmerProgressContent — sections", () => {
       "href",
       `/coach/swimmers/${SWIMMER_ID}/evaluate?skill=free-kick`,
     );
-  });
-
-  it("Evaluate top button links to the plain evaluate route", () => {
-    renderPage({ progress, scoreHistory, golfScore });
-    const btn = screen.getByRole("link", { name: /^evaluate$/i });
-    expect(btn).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_ID}/evaluate`);
   });
 
   it("priority chain entries flagged notAssessed get a '(check this)' hint", () => {
@@ -600,7 +595,7 @@ describe("SwimmerProgressContent — Edit affordances (ADR 032)", () => {
     expect(hrefs.some((href) => href.includes(`editSession=${SESSION_B}`))).toBe(true);
     for (const href of hrefs) {
       expect(href).toContain("skill=free-kick");
-      expect(href).toContain(`returnTo=${encodeURIComponent(`/coach/swimmers/${SWIMMER_ID}/progress`)}`);
+      expect(href).toContain(`returnTo=${encodeURIComponent(`/coach/swimmers/${SWIMMER_ID}?tab=skills`)}`);
     }
   });
 });

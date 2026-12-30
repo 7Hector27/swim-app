@@ -1,298 +1,286 @@
-import { vi, describe, it, expect } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { CoachSwimmerDetail } from "@swim-app/shared";
 
-vi.mock("@/components/SiteNav", () => ({ default: () => <nav /> }));
-vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
-vi.mock("@/content/CoachSwimmerDetailContent/HidePublicButton", () => ({
-  default: () => <button>Hide</button>,
+const { push, hideSwimmer } = vi.hoisted(() => ({ push: vi.fn(), hideSwimmer: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("../content/CoachSwimmerDetailContent/actions", () => ({ hideSwimmer }));
+vi.mock("../content/CoachSwimmerDetailContent/NotLinkedCard", () => ({
+  default: () => <div data-testid="not-linked-card" />,
 }));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerSkillsHistory", () => ({
-  default: (props: { swimmerId: string }) => (
-    <div data-testid="skills-history" data-swimmer-id={props.swimmerId} />
-  ),
-}));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerTimeline", () => ({
-  default: (props: { swimmerId: string }) => (
-    <div data-testid="swimmer-timeline" data-swimmer-id={props.swimmerId} />
-  ),
+// The panel is an async server component; each tab has its own tests.
+vi.mock("../content/CoachSwimmerDetailContent/SwimmerTabPanel", () => ({
+  default: (props: { activeTab: string }) => <div data-testid="tab-body">{props.activeTab}</div>,
 }));
 
-import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
-
-// ── Fixtures ──────────────────────────────────────────────────────────────────
+import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent";
+import type { SwimmerFamily } from "../content/CoachSwimmerDetailContent/ProfileDetails";
+import { parseSwimmerTab, type SwimmerTab } from "../content/CoachSwimmerDetailContent/swimmerTabs";
+import { makeCoachSwimmerDetail } from "./fixtures/coachSwimmerDetail";
 
 const SWIMMER_ID = "00000000-0000-0000-aaaa-000000000001";
+const HOUSEHOLD_ID = "00000000-0000-0000-0000-000000000ff0";
 
-const TEST_SWIMMER = {
-  id: SWIMMER_ID,
-  firstName: "Alex",
-  lastName: "Smith",
-  age: 12,
-  sex: "male" as const,
-  isPublic: false,
-  birthDate: "2013-01-01",
-  householdId: "00000000-0000-0000-0000-000000000ff0",
-  currentLeagues: [],
-  clubs: [],
-  members: [{ fullName: "Jane Smith", phone: "555-1234" }],
-  memberNames: ["Jane Smith"],
-  lastLesson: null,
-  householdName: "Smith",
-  birthMonthYear: "2013-01",
-  homePool: null,
-  lastEvaluatedAt: null,
-  nextLesson: null,
-  createdAt: "2024-01-01T00:00:00Z",
-  updatedAt: "2024-01-01T00:00:00Z",
+const FAMILY: SwimmerFamily = {
+  householdId: HOUSEHOLD_ID,
+  householdName: "Smith family",
+  ownerFullName: "Jane Smith",
+  summary: { balanceCents: 12_345, activeSwimmerCount: 2 },
 };
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
+interface PageOptions {
+  swimmer?: Partial<CoachSwimmerDetail>;
+  family?: SwimmerFamily | null;
+  activeTab?: SwimmerTab;
+  showAddedConfirmation?: boolean;
+}
 
-describe("CoachSwimmerDetailContent", () => {
-  it("renders the Evaluate link pointing to the evaluate route", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    const link = screen.getByRole("link", { name: /evaluate alex/i });
-    expect(link).toHaveAttribute(
+function renderPage({
+  swimmer = {},
+  family = FAMILY,
+  activeTab = "overview",
+  showAddedConfirmation = false,
+}: PageOptions = {}) {
+  return render(
+    <CoachSwimmerDetailContent
+      swimmer={makeCoachSwimmerDetail({ id: SWIMMER_ID, householdId: HOUSEHOLD_ID, ...swimmer })}
+      family={family}
+      initialClaimLink={null}
+      activeTab={activeTab}
+      startAdding={false}
+      showAddedConfirmation={showAddedConfirmation}
+      accessToken="token"
+    />,
+  );
+}
+
+function openDetails(): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: "Profile details" }));
+  return screen.getByTestId("profile-details");
+}
+
+beforeEach(() => {
+  push.mockReset();
+  hideSwimmer.mockReset();
+  // jsdom has no modal support on <dialog>.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.open = false;
+  };
+});
+
+describe("Coach swimmer page: header", () => {
+  it("shows name, age, club and next lesson", () => {
+    renderPage({
+      swimmer: {
+        nextLesson: {
+          id: "00000000-0000-0000-0000-00000000aaaa",
+          startsAt: "2026-12-31T18:00:00Z",
+          status: "approved",
+          poolName: null,
+        },
+        clubs: [
+          {
+            id: "00000000-0000-0000-0000-0000000000c1",
+            swimmerId: SWIMMER_ID,
+            clubId: null,
+            clubName: null,
+            otherClubName: "Lagoon Swim Team",
+            createdAt: "2024-01-01T00:00:00Z",
+            updatedAt: "2024-01-01T00:00:00Z",
+          },
+        ],
+      },
+    });
+    const header = screen.getByRole("region", { name: "Swimmer summary" });
+    expect(within(header).getByRole("heading", { name: "Alex Smith" })).toBeInTheDocument();
+    expect(header).toHaveTextContent("Age 12");
+    expect(header).toHaveTextContent("Lagoon Swim Team");
+    expect(header).toHaveTextContent("Next lesson Thu, Dec 31");
+  });
+
+  it("links to the evaluate and booking flows", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: "Evaluate swimmer" })).toHaveAttribute(
       "href",
       `/coach/swimmers/${SWIMMER_ID}/evaluate`,
     );
+    expect(screen.getByRole("link", { name: "Book lesson" })).toHaveAttribute(
+      "href",
+      `/coach/book?household=${HOUSEHOLD_ID}&swimmer=${SWIMMER_ID}`,
+    );
   });
 
-  it("surfaces the Household contacts under the Details card (never 'Guardians')", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    // Household + Clubs are merged into a single "Details" card on the left
-    // rail; the guardian name still renders inside it, and "Guardians" (the
-    // pre-rework label) must never resurface.
-    const details = screen.getByRole("region", { name: /details/i });
-    expect(within(details).getByText("Household")).toBeInTheDocument();
-    expect(within(details).getByText("Jane Smith")).toBeInTheDocument();
-    expect(screen.queryByText("Guardians")).toBeNull();
+  it("hides booking for a swimmer with no family, since they can't be booked", () => {
+    renderPage({ swimmer: { householdId: null }, family: null });
+    expect(screen.queryByRole("link", { name: "Book lesson" })).toBeNull();
   });
 
-  it("renders the resolved club name, not the club id", () => {
-    const CLUB_ID = "00000000-0000-0000-dddd-000000000001";
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={{
-          ...TEST_SWIMMER,
-          clubs: [
-            {
-              id: "00000000-0000-0000-eeee-000000000001",
-              swimmerId: SWIMMER_ID,
-              clubId: CLUB_ID,
-              clubName: "Terrapins",
-              otherClubName: null,
-              createdAt: "2024-01-01T00:00:00Z",
-              updatedAt: "2024-01-01T00:00:00Z",
-            },
-          ],
-        }}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    expect(screen.getByText("Terrapins")).toBeInTheDocument();
-    expect(screen.queryByText(CLUB_ID)).toBeNull();
+  it("shows the gold card only when there are recent bests", () => {
+    const { unmount } = renderPage();
+    expect(screen.queryByTestId("coach-swimmer-recent-bests")).toBeNull();
+    unmount();
+    renderPage({
+      swimmer: {
+        recentBests: {
+          count: 1,
+          meetId: "00000000-0000-0000-0000-00000000bbbb",
+          meetName: "Winter Classic",
+          swumOn: "2026-12-06",
+        },
+      },
+    });
+    const card = screen.getByTestId("coach-swimmer-recent-bests");
+    expect(card).toHaveTextContent("1 personal best");
+    expect(card).toHaveTextContent("Winter Classic · Dec 6");
+    expect(card).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_ID}?tab=times`);
   });
 
-  it("renders otherClubName when provided", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={{
-          ...TEST_SWIMMER,
-          clubs: [
-            {
-              id: "00000000-0000-0000-eeee-000000000002",
-              swimmerId: SWIMMER_ID,
-              clubId: null,
-              clubName: null,
-              otherClubName: "Backyard Pool Crew",
-              createdAt: "2024-01-01T00:00:00Z",
-              updatedAt: "2024-01-01T00:00:00Z",
-            },
-          ],
-        }}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    expect(screen.getByText("Backyard Pool Crew")).toBeInTheDocument();
+  it("opens the more menu, moves focus in, and closes on Escape", () => {
+    renderPage();
+    const trigger = screen.getByRole("button", { name: "More actions" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Add a meet time",
+      "Write a note",
+      "Open family",
+    ]);
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("confirms a swimmer that was just added", () => {
+    renderPage({ showAddedConfirmation: true });
+    expect(screen.getByTestId("coach-swimmer-added-banner")).toHaveTextContent("Alex Smith added.");
   });
 });
 
-// The audit's drafts rule: a failed drafts fetch must never collapse to
-// "no drafts," or Jason starts a second evaluation on top of one that's
-// in-progress server-side. The draftsResult is not a dedicated prop — we
-// surface the failure through the `sectionFailures.drafts` flag so the
-// right-rail slot renders an inline error instead of hiding the section.
-describe("CoachSwimmerDetailContent — drafts failure", () => {
-  it("renders an inline error (not an empty slot) when drafts failed to load", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-        sectionFailures={{ drafts: true }}
-      />,
+describe("Coach swimmer page: tabs", () => {
+  it("has six linkable tabs with the open one selected", () => {
+    renderPage({ activeTab: "notes" });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Overview",
+      "Skills",
+      "Times",
+      "Evaluations",
+      "Notes",
+      "Achievements",
+    ]);
+    expect(screen.getByRole("tab", { name: "Notes" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${SWIMMER_ID}`,
     );
-    const draftsRegion = screen.getByRole("region", { name: /drafts/i });
-    expect(draftsRegion).toBeInTheDocument();
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(/couldn't load drafts/i);
-    // Must not render any Resume-draft button.
-    expect(screen.queryByRole("link", { name: /resume/i })).toBeNull();
+    expect(screen.getByTestId("tab-body")).toHaveTextContent("notes");
   });
 
-  it("renders nothing in the drafts slot when drafts is empty and the fetch did succeed", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    expect(screen.queryByRole("region", { name: /drafts/i })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+  it("puts the tab in the URL on click and on arrow keys", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Skills" }));
+    expect(push).toHaveBeenLastCalledWith(`/coach/swimmers/${SWIMMER_ID}?tab=skills`, {
+      scroll: false,
+    });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Overview" }), { key: "ArrowLeft" });
+    expect(push).toHaveBeenLastCalledWith(`/coach/swimmers/${SWIMMER_ID}?tab=achievements`, {
+      scroll: false,
+    });
+  });
+
+  it("falls back to Overview for a missing or unknown tab", () => {
+    expect(parseSwimmerTab(undefined)).toBe("overview");
+    expect(parseSwimmerTab("starts")).toBe("overview");
+    expect(parseSwimmerTab(["times", "notes"])).toBe("times");
   });
 });
 
-describe("CoachSwimmerDetailContent — Best times tab DQ display", () => {
-  // Server sets `timeString` to "DQ" or "DQ · 34.12" for DQ swims; the tab
-  // must render it verbatim so coaches don't confuse DQ with an outlier time.
-  it("renders DQ swims as 'DQ' or 'DQ · 34.12' in the Best times tab list", () => {
-    const dqNoTime = {
-      id: "swim-dq-1",
-      swimmerId: SWIMMER_ID,
-      swimType: "meet" as const,
-      meetId: "meet-1",
-      meetName: "Spring Invite",
-      meetStartDate: "2025-06-01",
-      eventDistance: 100,
-      eventStroke: "free" as const,
-      course: "scy" as const,
-      timeHundredths: null,
-      timeString: "DQ",
-      isDq: true,
-      swumOn: "2025-06-01",
-      createdAt: "2025-06-01T00:00:00Z",
-    };
-    const dqWithTime = {
-      ...dqNoTime,
-      id: "swim-dq-2",
-      eventDistance: 50,
-      timeHundredths: 3412,
-      timeString: "DQ · 34.12",
-    };
-
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[dqNoTime, dqWithTime]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
+describe("Coach swimmer page: profile details", () => {
+  it("shows the family, balance and contact numbers", () => {
+    renderPage({ swimmer: { members: [{ fullName: "Jane Smith", phone: "555-1234" }] } });
+    const details = openDetails();
+    const card = within(details).getByTestId("coach-swimmer-family-balance");
+    expect(card).toHaveTextContent("Smith family");
+    expect(card).toHaveTextContent("Jane Smith · 2 swimmers");
+    expect(card).toHaveTextContent("$123.45");
+    expect(within(card).getByRole("link", { name: "Open family" })).toHaveAttribute(
+      "href",
+      `/coach/families/${HOUSEHOLD_ID}`,
     );
-
-    // Switch to the Times tab (tab label; the section heading inside is
-    // still "Best times").
-    const timesTab = screen.getByRole("tab", { name: /^times$/i });
-    fireEvent.click(timesTab);
-
-    expect(screen.getByText("DQ")).toBeInTheDocument();
-    expect(screen.getByText("DQ · 34.12")).toBeInTheDocument();
-    // Neither DQ row should carry a PB badge — the server excludes DQs from
-    // personalBests, and nothing else here should synthesize one.
-    expect(screen.queryByText(/^PB$/)).toBeNull();
-  });
-});
-
-describe("CoachSwimmerDetailContent — initialTab deep link", () => {
-  // Driven by ?tab=times from the /coach/meets Times tab. The default
-  // lands on Evaluations; the Times board should open the Times tab
-  // directly so the coach sees the thing they tapped on.
-  it("renders with the Times tab selected when initialTab=times", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-        initialTab="times"
-      />,
+    expect(within(details).getByRole("link", { name: "555-1234" })).toHaveAttribute(
+      "href",
+      "tel:555-1234",
     );
-    expect(screen.getByRole("tab", { name: /^times$/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
   });
 
-  it("falls back to the Evaluations tab when no initialTab is provided", () => {
-    render(
-      <CoachSwimmerDetailContent
-        swimmer={TEST_SWIMMER}
-        coachingPriorities={[]}
-        categories={[]}
-        timelineItems={[]}
-        swims={[]}
-        personalBests={[]}
-        meets={[]}
-        drafts={[]}
-      />,
-    );
-    expect(screen.getByRole("tab", { name: /^evaluations$/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+  it("marks a balance as low only under $60", () => {
+    const withBalance = (balanceCents: number) => ({
+      ...FAMILY,
+      summary: { balanceCents, activeSwimmerCount: 2 },
+    });
+    const { unmount } = renderPage({ family: withBalance(5_999) });
+    expect(within(openDetails()).getByText("Low")).toBeInTheDocument();
+    unmount();
+    renderPage({ family: withBalance(6_000) });
+    expect(within(openDetails()).queryByText("Low")).toBeNull();
+  });
+
+  it("says so when the balance couldn't load", () => {
+    renderPage({ family: { ...FAMILY, summary: null } });
+    const card = within(openDetails()).getByTestId("coach-swimmer-family-balance");
+    expect(card).toHaveTextContent("Couldn't load");
+    expect(within(card).queryByText("Low")).toBeNull();
+  });
+
+  it("shows when lessons started and how many there have been", () => {
+    renderPage({
+      swimmer: { lessonStats: { completedCount: 14, firstLessonAt: "2026-10-05T17:00:00Z" } },
+    });
+    const details = openDetails();
+    expect(details).toHaveTextContent("Swimming with you sinceOct 2026");
+    expect(details).toHaveTextContent("14 so far");
+  });
+
+  it("offers merge only for swimmers with no family", () => {
+    const { unmount } = renderPage();
+    expect(within(openDetails()).queryByText("Merge with another swimmer")).toBeNull();
+    unmount();
+    renderPage({ swimmer: { householdId: null }, family: null });
+    expect(
+      within(openDetails()).getByRole("link", { name: "Merge with another swimmer" }),
+    ).toHaveAttribute("href", `/coach/swimmers/${SWIMMER_ID}/merge`);
+  });
+
+  it("locks the visibility switch once the swimmer is hidden", () => {
+    renderPage({ swimmer: { isPublic: false } });
+    const toggle = within(openDetails()).getByRole("switch", { name: /Hide from public/ });
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText("Only the family can turn this back on.")).toBeInTheDocument();
+  });
+
+  it("asks before hiding, then hides", async () => {
+    hideSwimmer.mockResolvedValue({ status: "idle" });
+    renderPage({ swimmer: { isPublic: true } });
+    fireEvent.click(within(openDetails()).getByRole("switch", { name: /Hide from public/ }));
+    expect(hideSwimmer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await waitFor(() => expect(hideSwimmer).toHaveBeenCalledWith(SWIMMER_ID));
+  });
+
+  it("keeps the dialog open with a message when hiding fails", async () => {
+    hideSwimmer.mockResolvedValue({ status: "error", message: "Something went wrong." });
+    renderPage({ swimmer: { isPublic: true } });
+    fireEvent.click(within(openDetails()).getByRole("switch", { name: /Hide from public/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
   });
 });

@@ -90,7 +90,7 @@ export default function SwimmerProgressContent({
   // evaluationEditHref().
   const editContext = {
     swimmerId: swimmer.id,
-    returnTo: `/coach/swimmers/${swimmer.id}/progress`,
+    returnTo: `/coach/swimmers/${swimmer.id}?tab=skills`,
   };
 
   const hasAnyData =
@@ -149,11 +149,9 @@ export default function SwimmerProgressContent({
   );
 
   return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-6 tablet:py-10">
-        <div className="@container/progress mx-auto max-w-content flex flex-col gap-6 tablet:gap-10">
-          <PageHeader swimmer={swimmer} />
-
+    <div>
+      <div>
+        <div className="@container/progress flex flex-col gap-6 tablet:gap-10">
           {failedSections.length > 0 && (
             <InlineError
               message={`Couldn't load ${failedSections.join(", ")}. The rest of the page is current.`}
@@ -306,47 +304,16 @@ export default function SwimmerProgressContent({
             )
           )}
         </div>
-      </main>
-    </div>
-  );
-}
-
-function PageHeader({ swimmer }: { swimmer: CoachSwimmerDetail }) {
-  return (
-    <header className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
-      <div className="flex flex-col gap-1">
-        <a
-          href={`/coach/swimmers/${swimmer.id}`}
-          className="text-xs hover:underline"
-          style={{ color: "var(--color-link)" }}
-        >
-          ‹ {swimmer.firstName} {swimmer.lastName}
-        </a>
-        <h1 className="text-3xl tablet:text-5xl font-heading text-heading">
-          {swimmer.firstName}&apos;s Progress
-        </h1>
       </div>
-      <a
-        href={`/coach/swimmers/${swimmer.id}/evaluate`}
-        className="min-h-[52px] inline-flex items-center justify-center px-6 rounded-[var(--radius-button)] text-sm font-bold transition-transform duration-150 active:scale-[0.97]"
-        style={{
-          backgroundColor: "var(--color-button-primary-background)",
-          color: "var(--color-button-primary-text)",
-          transitionTimingFunction: "cubic-bezier(0.23, 1, 0.32, 1)",
-        }}
-      >
-        Evaluate
-      </a>
-    </header>
+    </div>
   );
 }
 
 function EmptyState({ swimmer }: { swimmer: CoachSwimmerDetail }) {
   return (
-    <div className="flex flex-col flex-1">
-      <main className="flex-1 px-page py-10">
-        <div className="mx-auto max-w-content flex flex-col gap-6">
-          <PageHeader swimmer={swimmer} />
+    <div>
+      <div>
+        <div className="flex flex-col gap-6">
           <div
             className="flex flex-col items-center gap-3 py-12 px-4 rounded-[var(--radius-card)] border text-center"
             style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface-soft)" }}
@@ -377,7 +344,7 @@ function EmptyState({ swimmer }: { swimmer: CoachSwimmerDetail }) {
             </a>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
