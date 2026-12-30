@@ -191,6 +191,16 @@ describe("OverviewTab", () => {
     expect(dots(card)).toEqual(["reached", "reached", "current", "ahead", "previous"]);
   });
 
+  it("gives each track its own arrowhead", () => {
+    renderSlips([SLIP, SLIP]);
+    const arrows = [...document.querySelectorAll("[data-slip-arrow]")];
+    const markerIds = arrows.map((arrow) => arrow.closest("svg")!.querySelector("marker")!.id);
+    expect(new Set(markerIds).size).toBe(2);
+    expect(arrows.map((arrow) => arrow.getAttribute("marker-start"))).toEqual(
+      markerIds.map((markerId) => `url(#${markerId})`),
+    );
+  });
+
   it("has no current dot for a grade below the scale", () => {
     renderSlips([{ ...SLIP, fromGrade: 2, toGrade: "not_legal", nowGrade: "not_legal", lowestGrade: "not_legal" }]);
     const card = section("Needs attention").getByRole("listitem");
