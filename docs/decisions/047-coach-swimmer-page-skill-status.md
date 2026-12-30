@@ -47,8 +47,8 @@ most.
 **Change since the first evaluation.** A group's up or down compares only the
 skills rated in both its first and latest evaluations. New skills often start
 low, and would look like a drop. With no skill in both, nothing is shown.
-The start tick in the Snapshot uses the same skills. The bar is the current
-average of every rated skill.
+The Snapshot bar is the current average of every rated skill, so it shows no
+starting point: the two would cover different skills.
 
 **Cuts.** The Times tab and Achievements share `reachedCutIndex` and the same
 ladder: the cuts valid today, for the swimmer's age group today. Achievements

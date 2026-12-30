@@ -119,11 +119,6 @@ describe("OverviewTab", () => {
     expect(row("Freestyle")).toHaveTextContent(/^Freestyle1\.4Same$/);
     expect(row("Racing")).toHaveTextContent(/^Racing1\.2$/);
     expect(row("Butterfly")).toHaveTextContent(/^Butterfly2\.2Down 0\.5$/);
-    // The tick starts from the same skills as the label.
-    const tick = (name: string) => row(name)!.querySelector<HTMLElement>("[data-start-tick]");
-    expect(tick("Freestyle")!.style.left).toBe("30%");
-    expect(tick("Racing")).toBeNull();
-    expect(tick("Butterfly")!.style.left).toBe("60%");
   });
 
   it("offers to add a focus when none was set", () => {
@@ -148,7 +143,7 @@ describe("OverviewTab", () => {
   it("uses the swimmer's name instead of pronouns", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     expect(
-      screen.getByText(`Bar is the current average. The tick is where ${swimmer.firstName} started.`),
+      screen.getByText(/^Bar is the current average\. Up or down compares skills rated in both/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\b(he|she|they|his|her|their)\b/i);
   });

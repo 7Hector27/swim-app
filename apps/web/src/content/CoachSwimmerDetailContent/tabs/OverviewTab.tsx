@@ -45,7 +45,7 @@ export default function OverviewTab({ swimmer, insights }: OverviewTabProps) {
       />
       <WorkingOnNext nextSkills={nextSkills(insights)} levels={insights.levels} />
       <NeedsAttention swimmerId={swimmer.id} insights={insights} />
-      <Snapshot swimmerId={swimmer.id} firstName={swimmer.firstName} insights={insights} />
+      <Snapshot swimmerId={swimmer.id} insights={insights} />
       <SeasonCard firstName={swimmer.firstName} insights={insights} />
     </>
   );

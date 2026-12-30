@@ -9,7 +9,6 @@ import { swimmerTabHref } from "../swimmerTabs";
 
 interface SnapshotProps {
   swimmerId: string;
-  firstName: string;
   insights: SkillInsightsResponse;
 }
 
@@ -17,7 +16,7 @@ type RatedGroup = SkillInsightGroup & { average: number };
 
 const TILE = "rounded-xl bg-surface-soft px-4 py-3";
 
-export default function Snapshot({ swimmerId, firstName, insights }: SnapshotProps) {
+export default function Snapshot({ swimmerId, insights }: SnapshotProps) {
   const { groups } = insights;
   const rated = groups
     .filter((group): group is RatedGroup => group.average !== null)
@@ -112,7 +111,8 @@ export default function Snapshot({ swimmerId, firstName, insights }: SnapshotPro
 
           <div>
             <p className="text-xs text-text-secondary">
-              Bar is the current average. The tick is where {firstName} started.
+              Bar is the current average. Up or down compares skills rated in both the first and latest
+              evaluations.
             </p>
             <Link href={swimmerTabHref(swimmerId, "skills")} className={TEXT_LINK}>
               See all skills
@@ -130,13 +130,6 @@ function groupChange({ ratedInBoth }: RatedGroup): number | null {
   return Math.round((ratedInBoth.latestAverage - ratedInBoth.firstAverage) * 10) / 10;
 }
 
-// Where the tick goes: the same skills the change is measured on. After a
-// single evaluation the start is also the current average.
-function startAverage({ ratedInBoth, evaluationCount, firstAverage }: RatedGroup): number | null {
-  if (ratedInBoth !== null) return ratedInBoth.firstAverage;
-  return evaluationCount === 1 ? firstAverage : null;
-}
-
 function changeLabel(change: number): string {
   if (change === 0) return "Same";
   return `${change > 0 ? "Up" : "Down"} ${Math.abs(change).toFixed(1)}`;
@@ -144,23 +137,14 @@ function changeLabel(change: number): string {
 
 function GroupRow({ group, levelCount }: { group: RatedGroup; levelCount: number }) {
   const change = groupChange(group);
-  const start = startAverage(group);
-  const percent = (average: number) => `${(average / levelCount) * 100}%`;
   return (
     <li className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_2rem_4.5rem] items-center gap-3 text-sm tablet:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_2rem_5.5rem]">
       <span className="font-bold text-heading">{group.name}</span>
       <span aria-hidden="true" className="relative h-2 rounded-full bg-surface-soft">
         <span
           className="absolute inset-y-0 left-0 rounded-full bg-accent"
-          style={{ width: percent(group.average) }}
+          style={{ width: `${(group.average / levelCount) * 100}%` }}
         />
-        {start !== null && (
-          <span
-            data-start-tick
-            className="absolute -inset-y-1 w-0.5 bg-heading"
-            style={{ left: percent(start) }}
-          />
-        )}
       </span>
       <span className="text-right font-bold tabular-nums text-heading">
         {group.average.toFixed(1)}
