@@ -9,7 +9,6 @@ import type {
 import {
   buildAchievements,
   type AchievementsInput,
-  type AchievementSwim,
 } from "../lib/achievements";
 import { buildSkillInsights, type InsightRating } from "../lib/skillInsights";
 
@@ -110,21 +109,15 @@ const CUTS: Record<string, number> = {
 const STANDARDS: AchievementsInput["standards"] = [USA_SET, LEAGUE_SET].map((set) => ({
   set,
   name: set === USA_SET ? "USA" : "League Champs",
-  validFrom: "2024-01-01",
-  validTo: "2027-12-31",
-  cuts: { get: (key) => CUTS[`${key.ageGroupId}|${key.levelId}`] },
 }));
 
-function swim(overrides: Partial<AchievementSwim> = {}): AchievementSwim {
-  return {
-    eventDistance: 25,
-    eventStroke: "free",
-    course: "scy",
-    swumOn: "2026-12-06",
-    timeHundredths: 2180,
-    meetName: "Winter Classic",
-    ...overrides,
-  };
+interface TestEvent {
+  stroke: "free" | "back";
+  best: number;
+  ageGroupId?: string;
+  withLeague?: boolean;
+  // Oldest first. One swim at the best time when left out.
+  swims?: { swumOn: string; timeHundredths: number; isDq?: boolean }[];
 }
 
 function ladderFor(ageGroupId: string, set: ResolvedSet) {
@@ -136,14 +129,12 @@ function ladderFor(ageGroupId: string, set: ResolvedSet) {
 }
 
 // Only what buildAchievements reads.
-function timesViewFor(
-  events: { stroke: "free" | "back"; best: number; ageGroupId?: string; withLeague?: boolean }[],
-): TimesViewResponse {
+function timesViewFor(events: TestEvent[]): TimesViewResponse {
   return {
     courses: [
       {
         course: "scy",
-        events: events.map(({ stroke, best, ageGroupId = "young", withLeague = false }) => ({
+        events: events.map(({ stroke, best, ageGroupId = "young", withLeague = false, swims }) => ({
           eventDistance: 25,
           eventStroke: stroke,
           course: "scy",
@@ -154,9 +145,15 @@ function timesViewFor(
               ? [{ setId: "league", setKind: "qualifying", ladder: ladderFor("all", LEAGUE_SET) }]
               : []),
           ],
-          history: [
-            { meetId: "meet-1", meetName: "Winter Classic", swumOn: "2026-12-06", isPb: true },
-          ],
+          history: (swims ?? [{ swumOn: "2026-12-06", timeHundredths: best }])
+            .map((swim) => ({
+              isDq: false,
+              isPb: true,
+              meetId: "meet-1",
+              meetName: "Winter Classic",
+              ...swim,
+            }))
+            .reverse(),
         })),
       },
     ],
@@ -165,8 +162,6 @@ function timesViewFor(
 
 function build(overrides: Partial<AchievementsInput> = {}) {
   return buildAchievements({
-    swimmer: { sex: "male", birthDate: "2020-01-01" },
-    swims: [],
     standards: STANDARDS,
     timesView: timesViewFor([]),
     insights: insightsFrom([]),
@@ -191,7 +186,6 @@ describe("buildAchievements", () => {
 
   it("leads with the nearest cut and measures from the last one made", () => {
     const result = build({
-      swims: [swim({ timeHundredths: 2100 }), swim({ eventStroke: "back", timeHundredths: 2300 })],
       timesView: timesViewFor([
         { stroke: "back", best: 2300 },
         { stroke: "free", best: 2050 },
@@ -218,37 +212,71 @@ describe("buildAchievements", () => {
     ).toMatchObject({ levelName: "B", previous: null });
   });
 
-  it("lists a cut level once, and keeps it after the swimmer moves up an age group", () => {
-    const result = build({
-      swimmer: { sex: "male", birthDate: "2017-12-10" },
-      swims: [
-        swim({ timeHundredths: 2180, swumOn: "2026-12-06" }),
-        swim({ timeHundredths: 2170, swumOn: "2026-12-07" }),
-        // Now nine, so this only makes B.
-        swim({ timeHundredths: 1950, swumOn: "2026-12-20" }),
-      ],
-      timesView: timesViewFor([{ stroke: "free", best: 1950, ageGroupId: "older" }]),
-    });
+  it("lists a cut level once, on the day it was first made", () => {
+    const swims = [
+      { swumOn: "2026-12-05", timeHundredths: 2100, isDq: true },
+      { swumOn: "2026-12-06", timeHundredths: 2180 },
+      { swumOn: "2026-12-07", timeHundredths: 2170 },
+    ];
+    const result = build({ timesView: timesViewFor([{ stroke: "free", best: 2170, swims }]) });
     expect(earnedOf(result, "first_cut").map((item) => [item.levelName, item.earnedOn])).toEqual([
       ["BB", "2026-12-06"],
     ]);
-    expect(result.closest).toMatchObject({ levelName: "BB", isFirst: false });
   });
 
-  it("groups qualifying times by meet and stops calling them the first", () => {
+  it("agrees with the Times tab about a swim from before the cuts were published", () => {
+    const swims = [{ swumOn: "2019-03-02", timeHundredths: 2180 }];
     const result = build({
-      swims: [
-        swim({ timeHundredths: 2140 }),
-        swim({ timeHundredths: 2130, eventStroke: "back" }),
-        swim({ timeHundredths: 2120, swumOn: "2026-12-20" }),
-      ],
-      timesView: timesViewFor([{ stroke: "free", best: 2160, withLeague: true }]),
+      timesView: timesViewFor([
+        { stroke: "free", best: 2140, withLeague: true, swims: [{ ...swims[0]!, timeHundredths: 2140 }] },
+        { stroke: "back", best: 2210, withLeague: true },
+      ]),
+    });
+    const goals = [result.closest, ...result.upNext].filter((goal) => goal?.type === "cut");
+    // Free already has BB and the league time, so back's would not be the first.
+    expect(goals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ levelName: "BB", isFirst: false }),
+        expect.objectContaining({ levelName: "League Champs", isFirst: false }),
+        expect.objectContaining({ levelName: "A", isFirst: true }),
+      ]),
+    );
+  });
+
+  it("uses the cuts for the swimmer's age group today, like the Times tab", () => {
+    // 21.80 is BB for 8 and under. At nine it makes nothing, and 19.50 makes B.
+    const swims = [
+      { swumOn: "2026-12-06", timeHundredths: 2180 },
+      { swumOn: "2026-12-20", timeHundredths: 1950 },
+    ];
+    const result = build({
+      timesView: timesViewFor([{ stroke: "free", best: 1950, ageGroupId: "older", swims }]),
+    });
+    expect(earnedOf(result, "first_cut").map((item) => [item.levelName, item.earnedOn])).toEqual([
+      ["B", "2026-12-20"],
+    ]);
+    expect(result.closest).toMatchObject({ levelName: "BB", isFirst: true });
+  });
+
+  it("groups qualifying times by meet", () => {
+    const result = build({
+      timesView: timesViewFor([
+        {
+          stroke: "free",
+          best: 2120,
+          withLeague: true,
+          swims: [
+            { swumOn: "2026-12-06", timeHundredths: 2140 },
+            { swumOn: "2026-12-20", timeHundredths: 2120 },
+          ],
+        },
+        { stroke: "back", best: 2130, withLeague: true },
+      ]),
     });
     const qualifying = earnedOf(result, "qualifying_time");
     expect(qualifying).toHaveLength(1);
     expect(qualifying[0]).toMatchObject({ levelName: "League Champs", earnedOn: "2026-12-06" });
     expect(qualifying[0]!.events).toHaveLength(2);
-    expect(result.closest).toMatchObject({ setKind: "qualifying", isFirst: false });
   });
 
   it("counts personal bests in one meet from two up", () => {

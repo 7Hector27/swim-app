@@ -902,6 +902,7 @@ export {
   ageGroupForSwimmer,
   cutsForLevelsSet,
   cutsForQualifyingSet,
+  reachedCutIndex,
   focusEventsForSwimmer,
   agingUpSoon,
 } from "./lib/cuts";

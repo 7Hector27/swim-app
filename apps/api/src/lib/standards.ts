@@ -31,8 +31,8 @@ export function makeEventKey(
   return `${ageGroupId}|${distance}|${stroke}|${course}|${sex}`;
 }
 
-// The stored time standards that are valid today, or every stored set.
-export async function loadStandards(scope: "today" | "all" = "today") {
+// The stored time standards that are valid today.
+export async function loadStandards() {
   const today = todayLA();
   const setRows = await db
     .select({
@@ -44,11 +44,7 @@ export async function loadStandards(scope: "today" | "all" = "today") {
       validTo: standardSets.validTo,
     })
     .from(standardSets)
-    .where(
-      scope === "all"
-        ? undefined
-        : sql`${today} between ${standardSets.validFrom} and ${standardSets.validTo}`,
-    )
+    .where(sql`${today} between ${standardSets.validFrom} and ${standardSets.validTo}`)
     .orderBy(asc(standardSets.name));
 
   const setIds = setRows.map((row) => row.id);

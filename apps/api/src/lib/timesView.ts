@@ -5,6 +5,7 @@ import {
   cutsForLevelsSet,
   cutsForQualifyingSet,
   focusEventsForSwimmer,
+  reachedCutIndex,
   todayLA,
   type Course,
   type Sex,
@@ -231,29 +232,19 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
                     },
                   ];
             });
+            const reachedIndex = reachedCutIndex(chip.ladder, pbHundredths);
+            const reachedCut = chip.ladder[reachedIndex] ?? null;
             if (set.kind === "levels") {
               const result = cutsForLevelsSet(common);
-              chip.reachedLevelName = result.reached?.name ?? null;
+              chip.reachedLevelName = reachedCut?.levelName ?? null;
               if (result.next !== null) {
                 chip.nextLevelName = result.next.level.name;
                 chip.nextLevelCutHundredths = result.next.cutHundredths;
                 chip.nextLevelCutString = formatSwimTime(result.next.cutHundredths);
                 chip.secondsAwayToNext = result.next.secondsAway;
               }
-              if (result.reached !== null) {
-                const prevCut = lookup.get({
-                  ageGroupId: ageGroupToday.id,
-                  eventDistance,
-                  eventStroke,
-                  course,
-                  sex,
-                  levelId: result.reached.id,
-                });
-                if (prevCut !== undefined) {
-                  chip.previousLevelCutHundredths = prevCut;
-                  chip.previousLevelCutString = formatSwimTime(prevCut);
-                }
-              }
+              chip.previousLevelCutHundredths = reachedCut?.cutHundredths ?? null;
+              chip.previousLevelCutString = reachedCut?.cutString ?? null;
               if (
                 chip.previousLevelCutHundredths !== null &&
                 chip.nextLevelCutHundredths !== null &&
@@ -267,14 +258,11 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
 
               // Chart cut lines: reached + up to 2 above. If nothing
               // reached, take the three slowest cuts that exist.
-              const reachedIndex = chip.ladder.findIndex(
-                (line) => line.levelName === result.reached?.name,
-              );
               chip.chartCutLines = chip.ladder.slice(Math.max(reachedIndex, 0)).slice(0, 3);
             } else {
               const result = cutsForQualifyingSet(common);
               if (result.cut !== null) {
-                if (result.qualified) {
+                if (reachedCut !== null) {
                   chip.qualifiedLevelName = result.cut.level.name;
                   chip.qualifiedCutHundredths = result.cut.cutHundredths;
                   chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
@@ -300,19 +288,11 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
 
       const history: TimesViewHistoryRow[] = [];
       let runningBest: number | null = null;
-      let runningHighestLevelOrder = 0;
+      // Slowest cut first, for the age group the swimmer is in today.
+      const primaryLadder =
+        perSet.find((chip) => chip.setId === primaryLevelsSet?.id)?.ladder ?? [];
+      let bestCutIndex = -1;
       const oldestFirst = [...eventRows].reverse();
-      const primaryContext =
-        primaryLevelsSet !== null ? perSetContext.get(primaryLevelsSet.id) : null;
-      const primaryAgeGroup = primaryContext?.ageGroupToday ?? null;
-      const primaryLookup =
-        primaryLevelsSet !== null ? cutsBySetLookup.get(primaryLevelsSet.id) ?? null : null;
-      const primaryHasCut =
-        primaryLevelsSet !== null && primaryAgeGroup !== null
-          ? hasCutByEvent
-              .get(primaryLevelsSet.id)!
-              .has(makeEventKey(primaryAgeGroup.id, eventDistance, eventStroke, course, sex))
-          : false;
 
       const perSwimRow: Array<{ row: SwimRow; isPb: boolean; newCutLabel: string | null }> = [];
       for (const row of oldestFirst) {
@@ -323,27 +303,10 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
             runningBest = row.timeHundredths;
             isPb = true;
           }
-          if (
-            primaryLevelsSet !== null &&
-            primaryAgeGroup !== null &&
-            primaryLookup !== null &&
-            primaryHasCut
-          ) {
-            const result = cutsForLevelsSet({
-              pbHundredths: row.timeHundredths,
-              ageGroup: primaryAgeGroup,
-              eventDistance,
-              eventStroke,
-              course,
-              sex,
-              set: primaryLevelsSet,
-              cuts: primaryLookup,
-            });
-            const reachedOrder = result.reached?.displayOrder ?? 0;
-            if (reachedOrder > runningHighestLevelOrder) {
-              newCutLabel = result.reached?.name ?? null;
-              runningHighestLevelOrder = reachedOrder;
-            }
+          const cutIndex = reachedCutIndex(primaryLadder, row.timeHundredths);
+          if (cutIndex > bestCutIndex) {
+            newCutLabel = primaryLadder[cutIndex]!.levelName;
+            bestCutIndex = cutIndex;
           }
         }
         perSwimRow.push({ row, isPb, newCutLabel });

@@ -2,20 +2,15 @@
 // evaluations and lessons, so there is nothing to enter or store. Only
 // routes/coachAchievements.ts uses this file, so the tab can be removed whole.
 
-import { and, asc, eq, isNotNull } from "drizzle-orm";
 import {
-  ageGroupForSwimmer,
-  cutsForLevelsSet,
-  cutsForQualifyingSet,
   gradeRank,
+  reachedCutIndex,
   type AchievementEvent,
   type AchievementGoal,
   type AchievementsResponse,
   type CutGoal,
-  type CutLookup,
   type EarnedAchievement,
   type ResolvedSet,
-  type Sex,
   type SkillGrade,
   type SkillInsightLevel,
   type SkillInsightSkill,
@@ -23,8 +18,6 @@ import {
   type TimesViewResponse,
 } from "@swim-app/shared";
 
-import { db } from "../db/client";
-import { meetSwims, meets } from "../db/schema";
 import { nowUtc } from "./clock";
 import { fetchLessonStarts } from "./coachSwimmerProfile";
 import { computeSkillInsights } from "./skillInsights";
@@ -41,24 +34,12 @@ const CUT_RANGE_PERCENT = 10;
 const MAX_UP_NEXT = 5;
 const MAX_CUT_GOALS = 3;
 
-export interface AchievementSwim extends AchievementEvent {
-  swumOn: string;
-  timeHundredths: number;
-  meetName: string | null;
-}
-
 export interface AchievementStandardSet {
   set: ResolvedSet;
   name: string;
-  validFrom: string;
-  validTo: string;
-  cuts: CutLookup;
 }
 
 export interface AchievementsInput {
-  swimmer: { sex: Sex; birthDate: string };
-  // Meet swims that count (no DQs), oldest first.
-  swims: AchievementSwim[];
   standards: AchievementStandardSet[];
   timesView: TimesViewResponse;
   insights: SkillInsightsResponse;
@@ -108,54 +89,65 @@ function personalBestMeets(timesView: TimesViewResponse): EarnedAchievement[] {
 
 interface CutHistory {
   earned: EarnedAchievement[];
-  // Highest level ever reached in any event, as a displayOrder.
-  bestLevelOrder: number;
-  // Ids of the qualifying sets met at least once.
-  qualifiedSetIds: Set<string>;
+  // Highest level reached in any event, as a displayOrder, per set.
+  bestLevelOrder: ReadonlyMap<string, number>;
 }
 
-// Each swim is checked against the standards and age group of its own day, so
-// an achievement stays earned after a birthday or a new season's times.
-function cutHistory(input: AchievementsInput): CutHistory {
-  const { sex, birthDate } = input.swimmer;
+function levelOrder(set: ResolvedSet, levelName: string): number {
+  return set.levels.find((level) => level.name === levelName)?.displayOrder ?? 0;
+}
+
+// Every swim that counts, oldest first, with its event.
+function countedSwims(timesView: TimesViewResponse) {
+  return timesView.courses
+    .flatMap(({ events }) => events)
+    .flatMap((event) =>
+      [...event.history].reverse().flatMap(({ isDq, timeHundredths, swumOn, meetName }) =>
+        isDq || timeHundredths === null ? [] : [{ event, timeHundredths, swumOn, meetName }],
+      ),
+    )
+    .sort((swimA, swimB) => swimA.swumOn.localeCompare(swimB.swumOn));
+}
+
+// The same rule as the Times tab: every swim is checked against the cuts that
+// apply to the swimmer today, whenever it was swum.
+function cutHistory({ timesView, standards }: AchievementsInput): CutHistory {
+  const setById = new Map(standards.map(({ set }) => [set.id, set]));
   const earned: EarnedAchievement[] = [];
-  const qualifiedSetIds = new Set<string>();
+  const bestLevelOrder = new Map<string, number>();
   const qualifiedEvents = new Set<string>();
   const qualifyingByMeet = new Map<
     string,
     Extract<EarnedAchievement, { type: "qualifying_time" }>
   >();
-  let bestLevelOrder = 0;
 
-  for (const swim of input.swims) {
-    const event = pickEvent(swim);
-    for (const { set, validFrom, validTo, cuts } of input.standards) {
-      if (swim.swumOn < validFrom || swim.swumOn > validTo) continue;
-      const ageGroup = ageGroupForSwimmer(birthDate, swim.swumOn, set);
-      if (ageGroup === null) continue;
-      const lookup = { ...event, pbHundredths: swim.timeHundredths, ageGroup, sex, set, cuts };
+  for (const { event: card, timeHundredths, swumOn, meetName } of countedSwims(timesView)) {
+    const event = pickEvent(card);
+    for (const { setId, setKind, ladder } of card.perSet) {
+      const set = setById.get(setId);
+      const cut = ladder[reachedCutIndex(ladder, timeHundredths)];
+      if (set === undefined || cut === undefined) continue;
+      const order = levelOrder(set, cut.levelName);
+      const isNewLevel = order > (bestLevelOrder.get(setId) ?? -Infinity);
+      if (isNewLevel) bestLevelOrder.set(setId, order);
 
-      if (set.kind === "levels") {
-        const { reached } = cutsForLevelsSet(lookup);
-        if (reached === null || reached.displayOrder <= bestLevelOrder) continue;
-        bestLevelOrder = reached.displayOrder;
+      if (setKind === "levels") {
+        if (!isNewLevel) continue;
         earned.push({
           type: "first_cut",
-          earnedOn: swim.swumOn,
-          levelName: reached.name,
+          earnedOn: swumOn,
+          levelName: cut.levelName,
           event,
-          timeHundredths: swim.timeHundredths,
-          meetName: swim.meetName,
+          timeHundredths,
+          meetName,
         });
         continue;
       }
 
-      const eventKey = `${set.id}|${swim.eventDistance}|${swim.eventStroke}|${swim.course}`;
-      const { cut, qualified } = cutsForQualifyingSet(lookup);
-      if (cut === null || !qualified || qualifiedEvents.has(eventKey)) continue;
+      const eventKey = `${setId}|${event.eventDistance}|${event.eventStroke}|${event.course}`;
+      if (qualifiedEvents.has(eventKey)) continue;
       qualifiedEvents.add(eventKey);
-      qualifiedSetIds.add(set.id);
-      const meetKey = `${set.id}|${swim.swumOn}|${swim.meetName}`;
+      const meetKey = `${setId}|${swumOn}|${meetName}`;
       const existing = qualifyingByMeet.get(meetKey);
       if (existing) {
         existing.events.push(event);
@@ -163,16 +155,16 @@ function cutHistory(input: AchievementsInput): CutHistory {
       }
       const achievement = {
         type: "qualifying_time" as const,
-        earnedOn: swim.swumOn,
-        levelName: cut.level.name,
+        earnedOn: swumOn,
+        levelName: cut.levelName,
         events: [event],
-        meetName: swim.meetName,
+        meetName,
       };
       qualifyingByMeet.set(meetKey, achievement);
       earned.push(achievement);
     }
   }
-  return { earned, bestLevelOrder, qualifiedSetIds };
+  return { earned, bestLevelOrder };
 }
 
 // The next cut in every event, nearest first.
@@ -185,8 +177,7 @@ function cutGoals(input: AchievementsInput, history: CutHistory): CutGoal[] {
       if (bestHundredths === null) continue;
       for (const chip of event.perSet) {
         const standard = standardById.get(chip.setId);
-        // Slowest first, so the first cut not made yet is the next one.
-        const nextIndex = chip.ladder.findIndex((cut) => bestHundredths > cut.cutHundredths);
+        const nextIndex = reachedCutIndex(chip.ladder, bestHundredths) + 1;
         const next = chip.ladder[nextIndex];
         if (standard === undefined || next === undefined) continue;
         const previous = chip.ladder[nextIndex - 1];
@@ -197,8 +188,6 @@ function cutGoals(input: AchievementsInput, history: CutHistory): CutGoal[] {
             : (previous.cutHundredths - bestHundredths) /
               (previous.cutHundredths - next.cutHundredths);
         if (previous === undefined && progress <= 0) continue;
-        const order =
-          standard.set.levels.find((level) => level.name === next.levelName)?.displayOrder ?? 0;
         goals.push({
           percentAway,
           goal: {
@@ -208,9 +197,8 @@ function cutGoals(input: AchievementsInput, history: CutHistory): CutGoal[] {
             setName: standard.name,
             levelName: next.levelName,
             isFirst:
-              chip.setKind === "levels"
-                ? order > history.bestLevelOrder
-                : !history.qualifiedSetIds.has(chip.setId),
+              levelOrder(standard.set, next.levelName) >
+              (history.bestLevelOrder.get(chip.setId) ?? -Infinity),
             event: pickEvent(event),
             bestHundredths,
             cutHundredths: next.cutHundredths,
@@ -454,46 +442,19 @@ export function buildAchievements(input: AchievementsInput): AchievementsRespons
 export async function computeAchievements(
   swimmer: TimesViewSwimmer,
 ): Promise<AchievementsResponse> {
-  const [timesView, insights, lessonStarts, standards, swims] = await Promise.all([
+  const [timesView, insights, lessonStarts, standards] = await Promise.all([
     computeTimesView(swimmer),
     computeSkillInsights(swimmer.id),
     fetchLessonStarts(swimmer.id, nowUtc()),
-    loadStandards("all"),
-    db
-      .select({
-        eventDistance: meetSwims.eventDistance,
-        eventStroke: meetSwims.eventStroke,
-        course: meetSwims.course,
-        timeHundredths: meetSwims.timeHundredths,
-        swumOn: meetSwims.swumOn,
-        meetName: meets.name,
-      })
-      .from(meetSwims)
-      .leftJoin(meets, eq(meets.id, meetSwims.meetId))
-      .where(
-        and(
-          eq(meetSwims.swimmerId, swimmer.id),
-          eq(meetSwims.swimType, "meet"),
-          eq(meetSwims.isDq, false),
-          isNotNull(meetSwims.timeHundredths),
-        ),
-      )
-      .orderBy(asc(meetSwims.swumOn), asc(meetSwims.createdAt)),
+    loadStandards(),
   ]);
 
   const setById = new Map(standards.resolvedSets.map((set) => [set.id, set]));
   const losAngelesDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" });
   return buildAchievements({
-    swimmer,
-    swims: swims.flatMap((swim) =>
-      swim.timeHundredths === null ? [] : [{ ...swim, timeHundredths: swim.timeHundredths }],
-    ),
     standards: standards.setRows.map((row) => ({
       set: setById.get(row.id)!,
       name: row.name,
-      validFrom: row.validFrom,
-      validTo: row.validTo,
-      cuts: standards.cutsBySetLookup.get(row.id)!,
     })),
     timesView,
     insights,
