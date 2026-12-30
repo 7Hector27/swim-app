@@ -18,6 +18,8 @@ export const usaSetSummary: TimesViewSetSummary = {
   key: "usa-swimming",
   name: "USA Swimming",
   kind: "levels",
+  validFrom: "2024-09-01",
+  validTo: "2028-08-31",
   ageGroupKey: "10-under",
   ageGroupLabel: "Girls 10 & under",
   agingUp: null,
@@ -39,6 +41,12 @@ const usaChip50Free: TimesViewEventSetChip = {
   qualifiedCutHundredths: null,
   qualifiedCutString: null,
   secondsAwayToQualify: null,
+  ladder: [
+    { levelName: "B", cutHundredths: 3600, cutString: "36.00" },
+    { levelName: "BB", cutHundredths: 3400, cutString: "34.00" },
+    { levelName: "A", cutHundredths: 3200, cutString: "32.00" },
+    { levelName: "AA", cutHundredths: 3100, cutString: "31.00" },
+  ],
   chartCutLines: [
     { levelName: "B", cutHundredths: 3600, cutString: "36.00" },
     { levelName: "BB", cutHundredths: 3400, cutString: "34.00" },

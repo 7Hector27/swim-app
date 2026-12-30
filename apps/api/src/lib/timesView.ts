@@ -14,6 +14,7 @@ import {
   type StandardAgeGroup,
   type SwimStroke,
   type TimesViewCourseBlock,
+  type TimesViewCutLine,
   type TimesViewEventCard,
   type TimesViewEventSetChip,
   type TimesViewFocusEvent,
@@ -91,6 +92,8 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
       key: standardSets.key,
       name: standardSets.name,
       kind: standardSets.kind,
+      validFrom: standardSets.validFrom,
+      validTo: standardSets.validTo,
     })
     .from(standardSets)
     .where(sql`${today} between ${standardSets.validFrom} and ${standardSets.validTo}`)
@@ -240,6 +243,7 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
   const defaultCourse: Course = courseCounts[0]?.course ?? "scy";
 
   const setNameById = new Map(setRows.map((row) => [row.id, row.name]));
+  const setRowById = new Map(setRows.map((row) => [row.id, row]));
   const courses: TimesViewCourseBlock[] = [];
 
   for (const [course, rows] of byCourse.entries()) {
@@ -310,6 +314,7 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
             qualifiedCutHundredths: null,
             qualifiedCutString: null,
             secondsAwayToQualify: null,
+            ladder: [],
             chartCutLines: [],
           };
 
@@ -324,6 +329,25 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
               set,
               cuts: lookup,
             };
+            chip.ladder = set.levels.flatMap((level): TimesViewCutLine[] => {
+              const cutHundredths = lookup.get({
+                ageGroupId: ageGroupToday.id,
+                eventDistance,
+                eventStroke,
+                course,
+                sex,
+                levelId: level.id,
+              });
+              return cutHundredths === undefined
+                ? []
+                : [
+                    {
+                      levelName: level.name,
+                      cutHundredths,
+                      cutString: formatSwimTime(cutHundredths),
+                    },
+                  ];
+            });
             if (set.kind === "levels") {
               const result = cutsForLevelsSet(common);
               chip.reachedLevelName = result.reached?.name ?? null;
@@ -360,31 +384,10 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
 
               // Chart cut lines: reached + up to 2 above. If nothing
               // reached, take the three slowest cuts that exist.
-              const reachedOrder = result.reached?.displayOrder ?? 0;
-              const chartCuts: Array<{
-                levelName: string;
-                cutHundredths: number;
-                cutString: string;
-              }> = [];
-              for (const level of set.levels) {
-                if (level.displayOrder < reachedOrder) continue;
-                const cutValue = lookup.get({
-                  ageGroupId: ageGroupToday.id,
-                  eventDistance,
-                  eventStroke,
-                  course,
-                  sex,
-                  levelId: level.id,
-                });
-                if (cutValue === undefined) continue;
-                chartCuts.push({
-                  levelName: level.name,
-                  cutHundredths: cutValue,
-                  cutString: formatSwimTime(cutValue),
-                });
-                if (chartCuts.length >= 3) break;
-              }
-              chip.chartCutLines = chartCuts;
+              const reachedIndex = chip.ladder.findIndex(
+                (line) => line.levelName === result.reached?.name,
+              );
+              chip.chartCutLines = chip.ladder.slice(Math.max(reachedIndex, 0)).slice(0, 3);
             } else {
               const result = cutsForQualifyingSet(common);
               if (result.cut !== null) {
@@ -527,11 +530,14 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
     for (const set of resolvedSets) {
       const ctx = perSetContext.get(set.id);
       const ageGroupToday = ctx?.ageGroupToday ?? null;
+      const setRow = setRowById.get(set.id)!;
       setsOut.push({
         id: set.id,
         key: set.key,
-        name: setNameById.get(set.id) ?? set.key,
+        name: setRow.name,
         kind: set.kind,
+        validFrom: setRow.validFrom,
+        validTo: setRow.validTo,
         ageGroupKey: ageGroupToday?.key ?? null,
         ageGroupLabel:
           ageGroupToday !== null ? sexAgeGroupLabel(sex, ageGroupToday.label) : null,

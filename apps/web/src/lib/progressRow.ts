@@ -55,8 +55,7 @@ export function formatSessionDateShort(sessionDate: string): string {
 }
 
 // Human-friendly "rated X ago" using the given `now` for deterministic
-// rendering. Null for an undefined session date. Pulled out of
-// SwimmerProgressContent/helpers.ts so the parent page can import it too.
+// rendering. Null for an undefined session date.
 export function formatRecency(sessionDate: string | undefined, now: Date = new Date()): string | null {
   if (!sessionDate) return null;
   const [year, month, day] = sessionDate.split("-").map(Number);

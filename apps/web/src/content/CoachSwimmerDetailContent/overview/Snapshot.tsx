@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { SkillInsightGroup, SkillInsightsResponse } from "@swim-app/shared";
 
-import CategoryRadar from "@/content/SwimmerProgressContent/charts/CategoryRadar";
+import CategoryRadar from "@/components/CategoryRadar";
 import { CARD, EYEBROW, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
 import { SwimmerIcon } from "../icons";
 import { swimmerTabHref } from "../swimmerTabs";

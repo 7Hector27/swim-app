@@ -267,6 +267,8 @@ describe("GET /coach/swimmers/:id/times-view", () => {
             key: string;
             name: string;
             kind: "levels" | "qualifying";
+            validFrom: string;
+            validTo: string;
             ageGroupLabel: string | null;
             agingUp: { nextAgeGroupLabel: string; birthday: string } | null;
           }>;
@@ -289,6 +291,8 @@ describe("GET /coach/swimmers/:id/times-view", () => {
               progressPercent: number | null;
               qualifiedLevelName: string | null;
               secondsAwayToQualify: number | null;
+              ladder: Array<{ levelName: string }>;
+              chartCutLines: Array<{ levelName: string }>;
             }>;
             history: Array<{ swimId: string; isPb: boolean; isDq: boolean; newCutLabel: string | null }>;
           }>;
@@ -322,6 +326,7 @@ describe("GET /coach/swimmers/:id/times-view", () => {
       expect(usaSet).toBeDefined();
       expect(usaSet!.ageGroupLabel).toBe("Girls 10 & under");
       expect(usaSet!.kind).toBe("levels");
+      expect(usaSet!.validFrom <= usaSet!.validTo).toBe(true);
       // Aging-up chip: today is 2026-12-18, birthday is 2027-02-01 — 45
       // days away, inside the 60-day window. The chip reports the next
       // age group label.
@@ -343,6 +348,9 @@ describe("GET /coach/swimmers/:id/times-view", () => {
       expect(usaChip!.hasCut).toBe(true);
       expect(usaChip!.reachedLevelName).toBe("B");
       expect(usaChip!.nextLevelName).toBe("BB");
+      // The full ladder, slowest first, not just the lines near the best time.
+      expect(usaChip!.ladder.map((line) => line.levelName).slice(0, 2)).toEqual(["B", "BB"]);
+      expect(usaChip!.chartCutLines).toEqual(usaChip!.ladder.slice(0, 3));
       expect(usaChip!.secondsAwayToNext).toBeCloseTo(0.12, 2);
       // Progress bar: (3600 - 3412) dropped of (3600 - 3400) gap = 94%.
       expect(usaChip!.progressPercent).toBeCloseTo(94, 0);

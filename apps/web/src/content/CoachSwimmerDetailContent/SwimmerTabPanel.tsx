@@ -4,6 +4,7 @@ import InlineError from "@/components/InlineError";
 import { fetchSwimmerTimeline } from "@/lib/api/coachSwimmers";
 import { fetchSwimmerDrafts } from "@/lib/api/drafts";
 import {
+  fetchGolfScoreTrends,
   fetchSkillCategories,
   fetchSwimmerEvaluations,
 } from "@/lib/api/evaluations";
@@ -69,23 +70,24 @@ async function TimesLoader({
   accessToken,
   startAdding,
 }: TabLoaderProps & { startAdding: boolean }) {
-  const [swims, meets, timesView] = await Promise.all([
+  const [swims, meets, timesView, golf] = await Promise.all([
     fetchSwimmerMeetSwims(swimmer.id, accessToken),
     fetchMeets(accessToken),
     fetchSwimmerTimesView(swimmer.id, accessToken),
+    fetchGolfScoreTrends(swimmer.id, accessToken),
   ]);
   return (
     <TimesTab
-      swimmerId={swimmer.id}
-      swimmerName={swimmer.firstName}
+      swimmer={{ id: swimmer.id, firstName: swimmer.firstName, sex: swimmer.sex }}
       swims={swims.ok ? swims.data.swims : []}
       personalBests={swims.ok ? swims.data.personalBests : []}
       meets={meets.ok ? meets.meets : []}
       timesView={timesView.ok ? timesView.data : null}
-      timesViewFailed={!timesView.ok}
+      golfTrends={golf.ok ? golf.data.trends : []}
       startAdding={startAdding}
       swimsFailed={!swims.ok}
       meetsFailed={!meets.ok}
+      golfFailed={!golf.ok}
     />
   );
 }

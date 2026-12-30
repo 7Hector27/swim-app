@@ -7,6 +7,7 @@ import type { SkillInsightsResponse } from "@swim-app/shared";
 import SegmentedControl from "@/components/SegmentedControl";
 import { CARD, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
 import { SwimmerIcon } from "../icons";
+import PillSelect from "../PillSelect";
 import GroupFirstVsNow from "./GroupFirstVsNow";
 import GroupHeatmap from "./GroupHeatmap";
 import GroupPace from "./GroupPace";
@@ -59,27 +60,16 @@ export default function SkillsExplorer({ swimmerId, insights }: SkillsExplorerPr
         <h2 id="skills-all-heading" className={SECTION_HEADING}>
           All skills
         </h2>
-        <label className="relative inline-flex items-center rounded-full border border-border bg-surface-raised text-sm font-bold text-heading has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring">
-          <span className="pl-4">Show:</span>
-          <select
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as SkillFilter)}
-            className="min-h-11 appearance-none bg-transparent pr-10 pl-1.5 font-bold outline-none"
-          >
-            {SKILL_FILTERS.map((option) => (
-              <option
-                key={option.value}
-                value={option.value}
-                className="bg-surface-raised text-text"
-              >
-                {option.label} {counts[option.value]}
-              </option>
-            ))}
-          </select>
-          <span className="pointer-events-none absolute right-4">
-            <SwimmerIcon name="chevronDown" size={14} />
-          </span>
-        </label>
+        <PillSelect
+          label="Show:"
+          showLabel
+          options={SKILL_FILTERS.map((option) => ({
+            value: option.value,
+            label: `${option.label} ${counts[option.value]}`,
+          }))}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
 
       {active === undefined ? (

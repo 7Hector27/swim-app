@@ -338,6 +338,8 @@ export const TimesViewSetSummarySchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1),
   kind: StandardSetKindSchema,
+  validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   ageGroupKey: z.string().min(1).nullable(),
   // Rendered label for the chip strip: "Girls 10 & under" or "Boys 11-12";
   // null when the swimmer's age today falls outside every bracket in the
@@ -363,6 +365,13 @@ export type TimesViewSetSummary = z.infer<typeof TimesViewSetSummarySchema>;
 //   kind === "qualifying"         → `qualifiedLevelName` XOR `secondsAwayToQualify`
 // `progressPercent` already clamps 0..100 so the client can style the bar
 // without computing anything.
+export const TimesViewCutLineSchema = z.object({
+  levelName: z.string(),
+  cutHundredths: z.number().int(),
+  cutString: z.string(),
+});
+export type TimesViewCutLine = z.infer<typeof TimesViewCutLineSchema>;
+
 export const TimesViewEventSetChipSchema = z.object({
   setId: z.string().uuid(),
   setKind: StandardSetKindSchema,
@@ -390,6 +399,10 @@ export const TimesViewEventSetChipSchema = z.object({
   qualifiedCutHundredths: z.number().int().nullable(),
   qualifiedCutString: z.string().nullable(),
   secondsAwayToQualify: z.number().nullable(),
+
+  // Every cut this set has for the event, slowest first. Feeds the time
+  // standards drawer.
+  ladder: z.array(TimesViewCutLineSchema),
 
   // Horizontal cut lines for the progress chart. Pre-computed on the
   // server so the client renders without re-running cut logic:

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import CategoryRadar, { __TEST__ } from "../content/SwimmerProgressContent/charts/CategoryRadar";
+import CategoryRadar, { __TEST__ } from "../components/CategoryRadar/CategoryRadar";
 
 // Real category names from the skills catalog. Any wrapping/padding fix
 // has to handle the longest ones ("Starts, Turns & Underwaters",

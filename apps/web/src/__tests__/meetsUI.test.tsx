@@ -130,13 +130,13 @@ describe("Swimmer page Times tab", () => {
   function renderTab(overrides: Partial<React.ComponentProps<typeof TimesTab>> = {}) {
     render(
       <TimesTab
-        swimmerId={SWIMMER_ID}
-        swimmerName="Alex"
+        swimmer={{ id: SWIMMER_ID, firstName: "Alex", sex: "male" }}
         swims={[]}
         personalBests={[]}
         meets={[]}
         timesView={null}
-        timesViewFailed={false}
+        golfTrends={[]}
+        golfFailed={false}
         startAdding={false}
         swimsFailed={false}
         meetsFailed={false}
@@ -147,8 +147,8 @@ describe("Swimmer page Times tab", () => {
 
   it("shows an empty state and the add button with no swims", () => {
     renderTab();
-    expect(screen.getByText(/no times recorded yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /add meet time/i })).toBeInTheDocument();
+    expect(screen.getByText(/no meet times yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add time/i })).toBeInTheDocument();
   });
 
   it("marks the personal-best swim", () => {
@@ -158,11 +158,12 @@ describe("Swimmer page Times tab", () => {
     expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
   });
 
-  it("shows DQ swims as the server sends them, never as a best", () => {
+  it("tags DQ swims, never as a best", () => {
     renderTab({
       swims: [{ ...testSwim, isDq: true, timeString: "DQ · 34.12", timeHundredths: 3412 }],
     });
-    expect(screen.getByText("DQ · 34.12")).toBeInTheDocument();
+    expect(screen.getByText("DQ")).toBeInTheDocument();
+    expect(screen.getByText("34.12")).toBeInTheDocument();
     expect(screen.queryByText(/^PB$/)).toBeNull();
   });
 

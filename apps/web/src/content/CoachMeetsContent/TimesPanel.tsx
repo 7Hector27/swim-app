@@ -140,7 +140,7 @@ function BoardBody({ data }: BoardBodyProps) {
             href="/coach/meets?tab=cuts"
             className="text-xs font-semibold text-link hover:text-link-hover"
           >
-            Edit time standards &rsaquo;
+            View time standards &rsaquo;
           </Link>
         </div>
       </div>
