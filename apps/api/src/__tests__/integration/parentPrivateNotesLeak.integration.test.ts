@@ -11,7 +11,10 @@ import pino from "pino";
 import request from "supertest";
 
 import { createApp } from "../../app";
+import { createCalendarToken } from "../../lib/calendarToken";
 import {
+  bookingBatches,
+  coachAuditLog,
   coachNotes,
   evaluationSessions,
   lessonSwimmers,
@@ -21,6 +24,7 @@ import {
   ratingFaultTags,
   skillRatings,
   skills,
+  swimmerClaimLinks,
   swimmers,
 } from "../../db/schema";
 import {
@@ -53,8 +57,14 @@ const PARENT_PATHS = [
   "/lessons",
   "/lessons/:lessonId",
   "/lessons/:lessonId/calendar.ics",
+  "/lessons/batch/:batchId",
+  "/calendar/:calendarToken.ics",
+  "/claim/:claimToken",
+  "/me",
   "/parent/categories",
   "/households/mine",
+  "/households/mine/invites",
+  "/households/me/home-pools",
   "/me/balance",
   "/me/balance/history",
   "/leaderboard/club",
@@ -71,6 +81,9 @@ const COACH_ONLY_PATHS = [
   "/coach/swimmers/:swimmerId/evaluations",
   "/coach/swimmers/:swimmerId/drafts",
   "/coach/swimmers/:swimmerId/progress",
+  "/coach/swimmers/:swimmerId/skills/:skillId/ratings",
+  "/coach/lessons/:lessonId",
+  "/coach/lessons/:lessonId/notes",
   "/coach/sessions/:sessionId",
   "/coach/evaluations-to-finish",
 ];
@@ -81,12 +94,29 @@ let swimmerId: string;
 let lessonId: string;
 let sessionId: string;
 let meetId: string;
+let skillId: string;
+let batchId: string;
+let calendarToken: string;
+// Claim links only exist for swimmers with no family, so this one is separate.
+let unlinkedSwimmerId: string;
+let claimToken: string;
+
+// Recent, so it stays inside the windows some endpoints look at (fault trends
+// cover the last 90 days).
+const EVALUATED_AT = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+const EVALUATION_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Los_Angeles",
+}).format(EVALUATED_AT);
 
 function fillPath(path: string): string {
   return path
     .replace(":swimmerId", swimmerId)
     .replace(":lessonId", lessonId)
-    .replace(":sessionId", sessionId);
+    .replace(":sessionId", sessionId)
+    .replace(":skillId", skillId)
+    .replace(":batchId", batchId)
+    .replace(":calendarToken", calendarToken)
+    .replace(":claimToken", claimToken);
 }
 
 function getAs(user: TestUser, path: string) {
@@ -116,6 +146,11 @@ beforeAll(async () => {
   swimmerId = swimmer!.id;
 
   const [locationId] = await pickActiveSharedLocationIds(1);
+  const [batch] = await adminDb()
+    .insert(bookingBatches)
+    .values({ householdId: parent.householdId, createdBy: parent.userId, mode: "manual" })
+    .returning({ id: bookingBatches.id });
+  batchId = batch!.id;
   const [lesson] = await adminDb()
     .insert(lessons)
     .values({
@@ -126,9 +161,14 @@ beforeAll(async () => {
       type: "private",
       status: "approved",
       approvedAt: new Date(),
+      batchId,
     })
     .returning({ id: lessons.id });
   lessonId = lesson!.id;
+  calendarToken = createCalendarToken({
+    lessonIds: [lessonId],
+    expiresAtMs: Date.now() + 24 * 60 * 60 * 1000,
+  });
   await adminDb().insert(lessonSwimmers).values({ lessonId, swimmerId });
 
   const [session] = await adminDb()
@@ -137,7 +177,7 @@ beforeAll(async () => {
       swimmerId,
       coachId: coach.userId,
       screenSlug: "fundamentals",
-      sessionDate: "2026-12-20",
+      sessionDate: EVALUATION_DATE,
       context: "practice",
       coachingPriority: "Shared focus",
       lessonId,
@@ -149,16 +189,17 @@ beforeAll(async () => {
     .select({ id: skills.id })
     .from(skills)
     .where(eq(skills.slug, "core-stability"));
+  skillId = skill!.id;
   const [rating] = await adminDb()
     .insert(skillRatings)
     .values({
       sessionId,
       swimmerId,
-      skillId: skill!.id,
+      skillId,
       coachId: coach.userId,
       grade: 2,
       note: RATING_NOTE,
-      ratedAt: new Date("2026-12-20T18:00:00.000Z"),
+      ratedAt: EVALUATED_AT,
     })
     .returning({ id: skillRatings.id });
   await adminDb().insert(ratingFaultTags).values({ ratingId: rating!.id, faultTag: FAULT_TAG });
@@ -169,10 +210,25 @@ beforeAll(async () => {
       swimmerId,
       sessionId,
       lessonId,
-      skillId: skill!.id,
+      skillId,
       body: COACH_NOTE,
       createdBy: coach.userId,
     });
+
+  const unlinked = await request(app)
+    .post("/coach/swimmers")
+    .set("Authorization", `Bearer ${coach.accessToken}`)
+    .send({ firstName: "Unlinked", lastName: "Leak", birthDate: "2015-03-03", sex: "female" });
+  if (unlinked.status !== 201) throw new Error(JSON.stringify(unlinked.body));
+  unlinkedSwimmerId = (unlinked.body as { id: string }).id;
+  await adminDb()
+    .insert(coachNotes)
+    .values({ swimmerId: unlinkedSwimmerId, body: COACH_NOTE, createdBy: coach.userId });
+  const claimLink = await request(app)
+    .post(`/coach/swimmers/${unlinkedSwimmerId}/claim-link`)
+    .set("Authorization", `Bearer ${coach.accessToken}`);
+  if (claimLink.status !== 201) throw new Error(JSON.stringify(claimLink.body));
+  claimToken = (claimLink.body as { url: string }).url.split("/claim/")[1]!;
 
   const meet = await request(app)
     .post("/coach/meets")
@@ -207,7 +263,16 @@ afterAll(async () => {
   await adminDb().delete(evaluationSessions).where(eq(evaluationSessions.swimmerId, swimmerId));
   await adminDb().delete(lessonSwimmers).where(eq(lessonSwimmers.lessonId, lessonId));
   await adminDb().delete(lessons).where(eq(lessons.id, lessonId));
+  await adminDb().delete(bookingBatches).where(eq(bookingBatches.id, batchId));
   await hardDeleteSwimmer(swimmerId);
+  if (unlinkedSwimmerId) {
+    await adminDb().delete(coachNotes).where(eq(coachNotes.swimmerId, unlinkedSwimmerId));
+    await adminDb()
+      .delete(swimmerClaimLinks)
+      .where(eq(swimmerClaimLinks.swimmerId, unlinkedSwimmerId));
+    await adminDb().delete(coachAuditLog).where(eq(coachAuditLog.coachId, coach.userId));
+    await hardDeleteSwimmer(unlinkedSwimmerId);
+  }
   if (meetId) await adminDb().delete(meets).where(eq(meets.id, meetId));
   await Promise.all([coach.cleanup(), parent.cleanup()]);
   await closeAdminDb();
