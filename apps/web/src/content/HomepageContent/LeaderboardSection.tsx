@@ -39,7 +39,7 @@ export default async function LeaderboardSection() {
           initialBoardId={firstBoard.id}
           heading={
             <>
-              <h2 className="max-w-64 text-[1.875rem] text-text-on-section tablet:max-w-80 tablet:text-[2.5rem]">
+              <h2 className="max-w-56 text-[1.875rem] text-text-on-section tablet:max-w-80 tablet:text-[2.5rem]">
                 Who&apos;s leading the pool
               </h2>
               <p className="mt-3 text-base text-text-secondary-on-section">
