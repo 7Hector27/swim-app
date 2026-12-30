@@ -1146,3 +1146,4 @@ export {
 } from "./schemas/coachAlerts";
 
 export * from "./schemas/skillInsights";
+export * from "./schemas/achievements";

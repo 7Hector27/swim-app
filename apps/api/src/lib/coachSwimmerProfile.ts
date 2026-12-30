@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNotNull, lte, min } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, lte, min } from "drizzle-orm";
 import type { CoachSwimmerLessonStats, CoachSwimmerRecentBests } from "@swim-app/shared";
 
 import { db } from "../db/client";
@@ -49,6 +49,25 @@ export function newestMeetWithPersonalBests(
 
 // Lessons that have already started and weren't called off. Matches the
 // "last lesson" rule in coachSwimmerList.ts so the two never disagree.
+function countedLessonsWhere(swimmerId: string, now: Date) {
+  return and(
+    eq(lessonSwimmers.swimmerId, swimmerId),
+    lte(lessons.startsAt, now),
+    inArray(lessons.status, ["approved", "completed"]),
+  );
+}
+
+// When each of those lessons started, oldest first.
+export async function fetchLessonStarts(swimmerId: string, now: Date): Promise<Date[]> {
+  const rows = await db
+    .select({ startsAt: lessons.startsAt })
+    .from(lessonSwimmers)
+    .innerJoin(lessons, eq(lessons.id, lessonSwimmers.lessonId))
+    .where(countedLessonsWhere(swimmerId, now))
+    .orderBy(asc(lessons.startsAt));
+  return rows.map((row) => row.startsAt);
+}
+
 export async function fetchLessonStats(
   swimmerId: string,
   now: Date,
@@ -57,13 +76,7 @@ export async function fetchLessonStats(
     .select({ total: count(), firstStartsAt: min(lessons.startsAt) })
     .from(lessonSwimmers)
     .innerJoin(lessons, eq(lessons.id, lessonSwimmers.lessonId))
-    .where(
-      and(
-        eq(lessonSwimmers.swimmerId, swimmerId),
-        lte(lessons.startsAt, now),
-        inArray(lessons.status, ["approved", "completed"]),
-      ),
-    );
+    .where(countedLessonsWhere(swimmerId, now));
   const row = rows[0];
   return {
     completedCount: row?.total ?? 0,

@@ -1,6 +1,7 @@
 import type { CoachSwimmerDetail } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
+import { fetchAchievements } from "@/lib/api/achievements";
 import { fetchSwimmerTimeline } from "@/lib/api/coachSwimmers";
 import { fetchCoachEvaluationsToFinish } from "@/lib/api/coachEvaluationsToFinish";
 import { fetchSwimmerDrafts } from "@/lib/api/drafts";
@@ -12,6 +13,7 @@ import { fetchSkillInsights } from "@/lib/api/skillInsights";
 import { fetchMeets, fetchSwimmerMeetSwims, fetchSwimmerTimesView } from "@/lib/api/meets";
 import { todayInLosAngeles } from "./helpers";
 import type { SwimmerTab } from "./swimmerTabs";
+import AchievementsTab from "./achievements/AchievementsTab";
 import EvaluationsTab from "./tabs/EvaluationsTab";
 import NotesTab from "./tabs/NotesTab";
 import OverviewTab from "./tabs/OverviewTab";
@@ -50,7 +52,7 @@ export default function SwimmerTabPanel({
     case "overview":
       return <OverviewLoader {...loaderProps} />;
     case "achievements":
-      return <p className="text-sm text-text-secondary">Coming in the next step.</p>;
+      return <AchievementsLoader {...loaderProps} />;
   }
 }
 
@@ -125,6 +127,20 @@ async function NotesLoader({ swimmer, accessToken }: TabLoaderProps) {
       }}
       categories={categories.ok ? categories.categories : null}
       timeline={timeline.ok ? timeline.items : null}
+      today={todayInLosAngeles()}
+    />
+  );
+}
+
+async function AchievementsLoader({ swimmer, accessToken }: TabLoaderProps) {
+  const achievements = await fetchAchievements(swimmer.id, accessToken);
+  if (!achievements.ok) {
+    return <InlineError message="Couldn't load achievements." reloadOnRetry />;
+  }
+  return (
+    <AchievementsTab
+      swimmer={{ firstName: swimmer.firstName, sex: swimmer.sex }}
+      achievements={achievements.data}
       today={todayInLosAngeles()}
     />
   );

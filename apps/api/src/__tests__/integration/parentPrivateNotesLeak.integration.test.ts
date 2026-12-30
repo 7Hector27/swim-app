@@ -67,6 +67,7 @@ const COACH_ONLY_PATHS = [
   "/coach/swimmers/:swimmerId",
   "/coach/swimmers/:swimmerId/timeline",
   "/coach/swimmers/:swimmerId/skill-insights",
+  "/coach/swimmers/:swimmerId/achievements",
   "/coach/swimmers/:swimmerId/evaluations",
   "/coach/swimmers/:swimmerId/drafts",
   "/coach/swimmers/:swimmerId/progress",
