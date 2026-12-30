@@ -892,17 +892,17 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
           {rows.map((row, index) => (
             <div
               key={row.swimId}
-              className={`flex justify-between items-center py-3 text-sm ${
+              className={`flex flex-wrap justify-between items-center gap-x-3 gap-y-1 py-3 text-sm ${
                 index === 0 ? "" : "border-t border-border"
               }`}
             >
               <span className="text-heading font-semibold">
                 {row.meetName ?? "Meet"}{" "}
-                <span className="text-text-secondary font-normal">
+                <span className="text-text-secondary font-normal whitespace-nowrap">
                   · {formatShortMonthDay(row.swumOn)}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-2">
+              <span className="ml-auto inline-flex items-center gap-2">
                 {row.isPb && (
                   <span className="text-[11px] font-extrabold text-[color:var(--color-lane-amber)] uppercase">
                     PB
@@ -910,7 +910,7 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
                 )}
                 {row.isDq && (
                   <>
-                    <span className="text-xs text-text-secondary">not counted</span>
+                    <span className="text-xs text-text-secondary whitespace-nowrap">not counted</span>
                     <SwimTag tone="dq">DQ</SwimTag>
                   </>
                 )}
