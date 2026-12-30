@@ -95,7 +95,7 @@ export const fiftyFreeCard: TimesViewEventCard = {
       timeHundredths: 3680,
       timeString: "36.80",
       isDq: false,
-      isPb: true,
+      isPb: false,
       newCutLabel: null,
     },
   ],

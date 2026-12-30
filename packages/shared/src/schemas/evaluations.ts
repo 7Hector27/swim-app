@@ -734,7 +734,7 @@ export const ScoreHistoryMilestoneSchema = z.discriminatedUnion("type", [
   }),
   // A new personal best from a meet swim. One milestone per (eventDistance,
   // eventStroke, course) tuple each time a faster meet time is recorded; the
-  // first meet time for a tuple also qualifies as a PB.
+  // first meet time for a tuple is not a PB.
   z.object({
     type: z.literal("personal_best"),
     sessionDate: z.string().date(),

@@ -416,9 +416,8 @@ export const TimesViewHistoryRowSchema = z.object({
   timeHundredths: z.number().int().nullable(),
   timeString: z.string(),
   isDq: z.boolean(),
-  // True when this swim was the swimmer's best for this (event, course) up
-  // to AND including this swim (DQs excluded, obviously). Older rows stop
-  // being a PB once a faster swim lands; the server recomputes every time.
+  // True when this swim beat every earlier one in this event and course. DQs
+  // are left out, and a first swim is never a PB because it beat nothing.
   isPb: z.boolean(),
   // "BB", "A", etc. — a single new-cut label earned on this swim relative
   // to the swimmer's prior swims in the primary levels set. Null if none.

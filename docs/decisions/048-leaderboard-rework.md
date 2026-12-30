@@ -52,8 +52,10 @@ publish, and the final club names aren't confirmed.
 - "PB" and "new cut" for a meet compare only with swims before that meet's first
   day. Adding an older meet later can change its counts.
 - A first swim in an event and course is not a PB, because there was nothing to
-  beat. The Meets screens and the Times tab count it as a "first swim" instead. It
-  can still earn a new cut. The swimmer times history and achievements still flag
-  first swims as PBs.
+  beat. This holds everywhere: meets, the Times tab, swimmer history (coach and
+  parent), achievements and milestones. The Meets screens count it as a "first
+  swim" instead. It can still earn a new cut. History compares with every earlier
+  swim, so a faster second swim at the same meet is a PB there, while the Meets
+  screens compare only with swims before the meet.
 - Swimmers with a saved swim at a meet can't be taken off its list. The API refuses
   the whole save, so the edit dialog locks them. Their swims have to be deleted first.

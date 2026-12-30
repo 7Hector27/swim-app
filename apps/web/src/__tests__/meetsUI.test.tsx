@@ -147,10 +147,32 @@ describe("Swimmer page Times tab", () => {
   });
 
   it("marks the personal-best swim", () => {
-    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    const slowerBefore = {
+      ...testSwim,
+      id: "33333333-0000-0000-0000-000000000002",
+      swumOn: "2024-11-02",
+      timeHundredths: 6010,
+      timeString: "1:00.10",
+    };
+    renderTab({ swims: [testSwim, slowerBefore], personalBests: [testPersonalBest] });
     expect(screen.getAllByText("58.30").length).toBeGreaterThan(0);
     expect(screen.getByText("PB")).toBeInTheDocument();
     expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
+  });
+
+  it("doesn't call a first swim a PB", () => {
+    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    expect(screen.queryByText("PB")).toBeNull();
+  });
+
+  it("doesn't call a tie with the first swim a PB", () => {
+    const sameTimeBefore = {
+      ...testSwim,
+      id: "33333333-0000-0000-0000-000000000002",
+      swumOn: "2024-11-02",
+    };
+    renderTab({ swims: [testSwim, sameTimeBefore], personalBests: [testPersonalBest] });
+    expect(screen.queryByText("PB")).toBeNull();
   });
 
   it("tags DQ swims, never as a best", () => {

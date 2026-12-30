@@ -571,7 +571,7 @@ export async function computeScoreHistory(
 
   // Personal bests: walk meet swims chronologically and emit on every new
   // minimum per (eventDistance, eventStroke, course). The first time an
-  // event is swum counts as a PB — there's no earlier time to beat.
+  // event is swum isn't a PB: there's no earlier time to beat.
   const meetSwimRows = await db
     .select({
       eventDistance: meetSwims.eventDistance,
@@ -604,6 +604,7 @@ export async function computeScoreHistory(
     const previous = bestTimeByEvent.get(key);
     if (previous === undefined || time < previous) {
       bestTimeByEvent.set(key, time);
+      if (previous === undefined) continue;
       milestones.push({
         type: "personal_best",
         sessionDate: row.swumOn,

@@ -242,7 +242,7 @@ export const CoachSwimmerLessonStatsSchema = z.object({
 export type CoachSwimmerLessonStats = z.infer<typeof CoachSwimmerLessonStatsSchema>;
 
 // The newest meet that holds at least one current personal best, and how
-// many it holds. Feeds the gold card in the coach swimmer header.
+// many it holds. A first swim in an event doesn't count. Feeds the gold card in the coach swimmer header.
 export const CoachSwimmerRecentBestsSchema = z.object({
   count: z.number().int().positive(),
   meetId: z.string().uuid(),

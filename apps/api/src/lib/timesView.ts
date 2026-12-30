@@ -300,8 +300,9 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
         let newCutLabel: string | null = null;
         if (!row.isDq && row.timeHundredths !== null) {
           if (runningBest === null || row.timeHundredths < runningBest) {
+            // A first swim has nothing to beat, so it isn't a PB.
+            isPb = runningBest !== null;
             runningBest = row.timeHundredths;
-            isPb = true;
           }
           const cutIndex = reachedCutIndex(primaryLadder, row.timeHundredths);
           if (cutIndex > bestCutIndex) {
