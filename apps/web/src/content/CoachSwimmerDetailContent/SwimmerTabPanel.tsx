@@ -1,15 +1,11 @@
 import type { CoachSwimmerDetail } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
-import SwimmerProgressContent from "@/content/SwimmerProgressContent";
 import { fetchSwimmerTimeline } from "@/lib/api/coachSwimmers";
 import { fetchSwimmerDrafts } from "@/lib/api/drafts";
 import {
-  fetchGolfScoreTrends,
-  fetchScoreHistory,
   fetchSkillCategories,
   fetchSwimmerEvaluations,
-  fetchSwimmerProgress,
 } from "@/lib/api/evaluations";
 import { fetchSkillInsights } from "@/lib/api/skillInsights";
 import { fetchMeets, fetchSwimmerMeetSwims, fetchSwimmerTimesView } from "@/lib/api/meets";
@@ -17,6 +13,7 @@ import type { SwimmerTab } from "./swimmerTabs";
 import EvaluationsTab from "./tabs/EvaluationsTab";
 import NotesTab from "./tabs/NotesTab";
 import OverviewTab from "./tabs/OverviewTab";
+import SkillsTab from "./tabs/SkillsTab";
 import TimesTab from "./tabs/TimesTab";
 
 interface SwimmerTabPanelProps {
@@ -62,42 +59,9 @@ async function OverviewLoader({ swimmer, accessToken }: TabLoaderProps) {
 }
 
 async function SkillsLoader({ swimmer, accessToken }: TabLoaderProps) {
-  const [progress, categories, scoreHistory, golfScore, timesView] = await Promise.all([
-    fetchSwimmerProgress(swimmer.id, accessToken),
-    fetchSkillCategories(accessToken),
-    fetchScoreHistory(swimmer.id, accessToken),
-    fetchGolfScoreTrends(swimmer.id, accessToken),
-    fetchSwimmerTimesView(swimmer.id, accessToken),
-  ]);
-  if (!progress.ok) return <InlineError message="Couldn't load skills." reloadOnRetry />;
-  return (
-    <SwimmerProgressContent
-      swimmer={swimmer}
-      progress={progress.data}
-      categories={categories.ok ? categories.categories : []}
-      scoreHistory={
-        scoreHistory.ok
-          ? scoreHistory.data
-          : {
-              points: [],
-              recentChanges: [],
-              milestones: [],
-              faultTrends: [],
-              measurements: [],
-              seasonSummary: null,
-            }
-      }
-      golfScore={golfScore.ok ? golfScore.data : { trends: [] }}
-      timesView={timesView.ok ? timesView.data : null}
-      nowIso={new Date().toISOString()}
-      sectionFailures={{
-        categories: !categories.ok,
-        scoreHistory: !scoreHistory.ok,
-        golfScore: !golfScore.ok,
-        timesView: !timesView.ok,
-      }}
-    />
-  );
+  const insights = await fetchSkillInsights(swimmer.id, accessToken);
+  if (!insights.ok) return <InlineError message="Couldn't load skills." reloadOnRetry />;
+  return <SkillsTab swimmer={swimmer} insights={insights.data} />;
 }
 
 async function TimesLoader({

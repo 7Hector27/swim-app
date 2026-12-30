@@ -1,0 +1,130 @@
+import {
+  gradeRank,
+  skillPace,
+  type MeasurementUnit,
+  type SkillGrade,
+  type SkillInsightEvaluation,
+  type SkillInsightGroup,
+  type SkillInsightSkill,
+  type SkillPace,
+} from "@swim-app/shared";
+
+export type SkillFilter = "all" | "slipped" | "holding" | "waiting" | "movedUp" | "notRated";
+
+export const SKILL_FILTERS: { value: SkillFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "slipped", label: "Slipped" },
+  { value: "holding", label: "Holding" },
+  { value: "waiting", label: "Waiting" },
+  { value: "movedUp", label: "Moved up" },
+  { value: "notRated", label: "Not rated" },
+];
+
+// How many evaluations the heatmap shows before "Show older evaluations".
+export const RECENT_COLUMNS = 6;
+export const RECENT_COLUMNS_PHONE = 4;
+
+export function latestSession(skill: SkillInsightSkill) {
+  return skill.sessions[skill.sessions.length - 1];
+}
+
+export function isRated(skill: SkillInsightSkill): boolean {
+  return skill.sessions.length > 0;
+}
+
+// "All" means every rated skill. The unrated ones have their own filter.
+export function matchesFilter(skill: SkillInsightSkill, filter: SkillFilter): boolean {
+  switch (filter) {
+    case "all":
+      return isRated(skill);
+    case "notRated":
+      return !isRated(skill);
+    case "movedUp":
+      return latestSession(skill)?.change === "up";
+    default:
+      return skill.status?.kind === filter;
+  }
+}
+
+export function countByFilter(skills: SkillInsightSkill[]): Record<SkillFilter, number> {
+  const counts = { all: 0, slipped: 0, holding: 0, waiting: 0, movedUp: 0, notRated: 0 };
+  for (const { value } of SKILL_FILTERS) {
+    counts[value] = skills.filter((skill) => matchesFilter(skill, value)).length;
+  }
+  return counts;
+}
+
+// The group's skills in the order the evaluate screen lists them.
+export function skillsInGroup(
+  group: SkillInsightGroup,
+  skills: SkillInsightSkill[],
+): SkillInsightSkill[] {
+  const bySlug = new Map(skills.map((skill) => [skill.slug, skill]));
+  return group.skillSlugs.flatMap((slug) => bySlug.get(slug) ?? []);
+}
+
+// Evaluations that rated at least one of these skills, oldest first.
+export function evaluationsFor(
+  skills: SkillInsightSkill[],
+  evaluations: SkillInsightEvaluation[],
+): SkillInsightEvaluation[] {
+  const sessionIds = new Set(
+    skills.flatMap((skill) => skill.sessions.map((session) => session.sessionId)),
+  );
+  return evaluations.filter((evaluation) => sessionIds.has(evaluation.sessionId));
+}
+
+// Levels gained or lost since the first rating. Null with fewer than two.
+export function changeSinceFirst(skill: SkillInsightSkill): number | null {
+  if (skill.sessions.length < 2) return null;
+  const first = gradeRank(skill.sessions[0]!.grade);
+  const latest = gradeRank(latestSession(skill)!.grade);
+  return first === null || latest === null ? null : latest - first;
+}
+
+export function formatChange(change: number): string {
+  if (change === 0) return "0";
+  return change > 0 ? `+${change}` : `-${Math.abs(change)}`;
+}
+
+export function changeTone(change: number | null): string {
+  if (change === null || change === 0) return "text-text-secondary";
+  return change > 0 ? "text-success" : "text-danger";
+}
+
+export interface PacedSkill {
+  skill: SkillInsightSkill;
+  pace: SkillPace;
+}
+
+export function skillsByPace(skills: SkillInsightSkill[]): PacedSkill[] {
+  return skills
+    .flatMap((skill) => {
+      const pace = skillPace(skill.sessions);
+      return pace === null ? [] : [{ skill, pace }];
+    })
+    .sort((entryA, entryB) => entryB.pace.levelsPerEvaluation - entryA.pace.levelsPerEvaluation);
+}
+
+const UNIT_LABEL: Record<MeasurementUnit, string> = {
+  seconds: "s",
+  feet: "ft",
+  stroke_count: "strokes per length",
+  stroke_cycles_per_minute: "cycles per minute",
+  kicks_per_minute: "kicks per minute",
+};
+
+export function formatMeasurement(measurement: { value: number; unit: MeasurementUnit }): string {
+  return `${measurement.value} ${UNIT_LABEL[measurement.unit]}`;
+}
+
+export function measurementUnitLabel(unit: MeasurementUnit): string {
+  return UNIT_LABEL[unit];
+}
+
+// What fits in a heatmap square.
+export function shortGrade(grade: SkillGrade): string {
+  if (grade === "not_legal") return "NL";
+  if (grade === "no_concept") return "NC";
+  return grade === null ? "" : String(grade);
+}
