@@ -136,18 +136,25 @@ beforeEach(() => {
 // ── GET /coach/meets ──────────────────────────────────────────────────────────
 
 describe("GET /coach/meets", () => {
-  it("returns meets list with swimCount for coach", async () => {
+  it("returns the meet list the loader builds", async () => {
     authAs(profileCoach);
-    const orderBy = vi.fn().mockResolvedValue([baseMeetRow]);
-    const meetsFrom = vi.fn().mockReturnValue({ orderBy });
-    const groupBy = vi.fn().mockResolvedValue([{ meetId: MEET_ID, count: 3 }]);
-    const countsWhere = vi.fn().mockReturnValue({ groupBy });
-    const countsInnerJoin = vi.fn().mockReturnValue({ where: countsWhere });
-    const countsFrom = vi.fn().mockReturnValue({ innerJoin: countsInnerJoin });
+    const where = (rows: unknown[]) => vi.fn().mockResolvedValue(rows);
+    const joined = (rows: unknown[]) => ({
+      from: vi.fn().mockReturnValue({ innerJoin: vi.fn().mockReturnValue({ where: where(rows) }) }),
+    });
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(profileCoach))
-      .mockReturnValueOnce({ from: meetsFrom })
-      .mockReturnValueOnce({ from: countsFrom });
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ orderBy: vi.fn().mockResolvedValue([baseMeetRow]) }),
+      })
+      .mockReturnValueOnce(joined([{ ...baseSwimRow, birthDate: "2015-01-01", sex: "female" }]))
+      .mockReturnValueOnce(joined([]))
+      // No standard sets, so the level, age-group and cut queries never run.
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ orderBy: vi.fn().mockResolvedValue([]) }),
+        }),
+      });
 
     const res = await request(app)
       .get("/coach/meets")
@@ -155,7 +162,14 @@ describe("GET /coach/meets", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(1);
-    expect(res.body[0]).toMatchObject({ id: MEET_ID, name: "Summer Champs", swimCount: 3 });
+    expect(res.body[0]).toMatchObject({
+      id: MEET_ID,
+      name: "Summer Champs",
+      swimCount: 1,
+      swimmerCount: 1,
+      enteredCount: 1,
+    });
+    expect(JSON.stringify(res.body)).not.toContain("2015-01-01");
   });
 
   it("returns empty array and skips count query when no meets", async () => {
@@ -183,6 +197,48 @@ describe("GET /coach/meets", () => {
       .set("Authorization", "Bearer token");
 
     expect(res.status).toBe(403);
+  });
+});
+
+// ── DELETE /coach/meets/:id/entries/:swimmerId ────────────────────────────────
+
+describe("DELETE /coach/meets/:id/entries/:swimmerId", () => {
+  function setUpEntry(options: { recordedSwims: unknown[]; removed: unknown[] }) {
+    authAs(profileCoach);
+    mockDbSelect.mockReturnValueOnce(requireUserSelect(profileCoach));
+    const returning = vi.fn().mockResolvedValue(options.removed);
+    const remove = vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning }) });
+    const limit = vi.fn().mockResolvedValue(options.recordedSwims);
+    const select = vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit }) }),
+    });
+    mockDbTransaction.mockImplementation((run: (tx: unknown) => unknown) =>
+      Promise.resolve(run({ select, delete: remove })),
+    );
+    return { remove };
+  }
+
+  const skip = () =>
+    request(app)
+      .delete(`/coach/meets/${MEET_ID}/entries/${SWIMMER_ID}`)
+      .set("Authorization", "Bearer token");
+
+  it("takes a swimmer who didn't swim off the meet", async () => {
+    setUpEntry({ recordedSwims: [], removed: [{ id: SWIM_ID }] });
+    expect((await skip()).status).toBe(204);
+  });
+
+  it("refuses when the swimmer already has a swim, and deletes nothing", async () => {
+    const { remove } = setUpEntry({ recordedSwims: [{ id: SWIM_ID }], removed: [] });
+    const res = await skip();
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "swimmer_has_swims" });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the swimmer isn't on the meet", async () => {
+    setUpEntry({ recordedSwims: [], removed: [] });
+    expect((await skip()).status).toBe(404);
   });
 });
 

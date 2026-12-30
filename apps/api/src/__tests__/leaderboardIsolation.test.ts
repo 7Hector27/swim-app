@@ -7,6 +7,7 @@ const REPO_ROOT = join(__dirname, "../../../../");
 const LEADERBOARD_FILES = [
   "apps/api/src/routes/leaderboard.ts",
   "apps/api/src/routes/coachLeaderboard.ts",
+  "apps/api/src/lib/leaderboardBoards.ts",
 ];
 
 const GOLF_SCORE_SYMBOLS = [

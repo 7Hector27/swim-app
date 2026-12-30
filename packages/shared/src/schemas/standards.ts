@@ -125,6 +125,13 @@ export type MeetSwimmerAgeGroupsResponse = z.infer<typeof MeetSwimmerAgeGroupsRe
 export const PbsBeforeMeetRowSchema = z.object({
   swimmerId: z.string().uuid(),
   personalBests: z.array(PersonalBestSchema),
+  // Events from the swimmer's previous meet, for the "Swam last time" buttons.
+  lastMeetEvents: z.array(
+    z.object({
+      eventDistance: z.number().int().positive(),
+      eventStroke: SwimStrokeSchema,
+    }),
+  ),
 });
 export type PbsBeforeMeetRow = z.infer<typeof PbsBeforeMeetRowSchema>;
 

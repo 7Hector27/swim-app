@@ -76,6 +76,7 @@ const PARENT_PATHS = [
   "/leaderboard/isl",
   "/leaderboard/master",
   "/leaderboard/summary",
+  "/leaderboard/boards",
 ];
 
 const COACH_ONLY_PATHS = [
