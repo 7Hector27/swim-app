@@ -44,6 +44,8 @@ export const MIN_VISIBLE_EVALUATIONS = 7;
 const CHANGE_ORDER: SkillChange[] = ["up", "slipped", "same", "new"];
 
 // Newest first. Starts are left out because their parts are already listed.
+// A row's "slipped" counts the drops made in that session, by the shared rule
+// that opens a slip. Overview lists the ones still open.
 export function summarizeEvaluations(
   evaluations: SkillInsightEvaluation[],
   skills: SkillInsightSkill[],
@@ -148,11 +150,6 @@ export function changeWord(session: SkillInsightSession): string {
     case "new":
       return "New";
   }
-}
-
-// Whole calendar days between two dates with no time.
-export function daysBetween(fromDate: string, toDate: string): number {
-  return Math.round((Date.parse(toDate) - Date.parse(fromDate)) / 86_400_000);
 }
 
 // Counts the way the evaluate screen does: a start counts once all of its parts

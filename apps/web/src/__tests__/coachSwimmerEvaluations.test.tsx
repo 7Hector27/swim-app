@@ -16,7 +16,6 @@ vi.mock("../content/CoachSwimmerDetailContent/actions", () => ({
 }));
 
 import {
-  daysBetween,
   draftProgress,
   groupByMonth,
   summarizeEvaluations,
@@ -163,10 +162,10 @@ beforeEach(() => {
 });
 
 describe("EvaluationsTab", () => {
-  it("sums up the evaluations", () => {
-    renderTab();
-    expect(screen.getByText("2 of 3")).toBeInTheDocument();
-    expect(screen.getByText("13 days")).toBeInTheDocument();
+  it("starts with the To finish card", () => {
+    renderTab({ drafts: [DRAFT] });
+    expect(screen.getAllByRole("heading")[0]).toHaveTextContent("To finish");
+    expect(screen.queryByText(/evaluations? so far|groups covered|since last/i)).toBeNull();
   });
 
   it("describes each evaluation and opens what changed", () => {
@@ -279,9 +278,5 @@ describe("evaluation views", () => {
     const full = { ...draft, payload: { [partIds[0]!]: draftEntry(3), [partIds[1]!]: draftEntry(3) } };
     expect(draftProgress(half, skills)).toMatchObject({ ratedCount: 0, totalCount: 1 });
     expect(draftProgress(full, skills).ratedCount).toBe(1);
-  });
-
-  it("counts calendar days", () => {
-    expect(daysBetween("2026-12-16", "2026-12-29")).toBe(13);
   });
 });

@@ -2,7 +2,6 @@ import type { EvaluationDraft, EvaluationToFinish, SkillInsightsResponse } from 
 
 import InlineError from "@/components/InlineError";
 import EvaluationHistory from "../evaluations/EvaluationHistory";
-import EvaluationStrip from "../evaluations/EvaluationStrip";
 import ToFinish from "../evaluations/ToFinish";
 
 interface EvaluationsTabProps {
@@ -25,7 +24,6 @@ export default function EvaluationsTab({
   const { evaluations, skills, groups, levels } = insights;
   return (
     <>
-      <EvaluationStrip insights={insights} today={today} />
       {(lessons === null || drafts === null) && (
         <InlineError message="Couldn't load everything left to finish." reloadOnRetry />
       )}

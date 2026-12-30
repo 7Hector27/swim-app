@@ -218,6 +218,52 @@ describe("classifySkill: slipped", () => {
   });
 });
 
+// The Evaluations tab counts sessions whose change is "slipped". Overview lists
+// skills whose status is. This walks every history of four ratings.
+describe("slipped sessions and open slips agree", () => {
+  const options = ([1, 2, 3] as const).flatMap((grade) =>
+    (["drill", "practice"] as const).map((context) => ({ grade, context })),
+  );
+  const histories = options.flatMap((first) =>
+    options.flatMap((second) =>
+      options.flatMap((third) => options.map((fourth) => [first, second, third, fourth])),
+    ),
+  );
+  const checked = histories.map((history) => {
+    const ratings = history.map(({ grade, context }, index) => rate(10 + index, grade, { context }));
+    return { sessions: sessionsOf(...ratings), status: statusOf(ratings) };
+  });
+
+  it("gives every recent drop that hasn't recovered a slipped status", () => {
+    const unrecovered = checked.filter(({ sessions }) =>
+      sessions.some(
+        (session, index) =>
+          session.change === "slipped" &&
+          !sessions
+            .slice(index + 1)
+            .some(
+              (later) =>
+                later.context === session.context &&
+                Number(later.grade) >= Number(session.previousGrade),
+            ),
+      ),
+    );
+    expect(unrecovered.length).toBeGreaterThan(0);
+    expect(unrecovered.filter(({ status }) => status?.kind !== "slipped")).toEqual([]);
+  });
+
+  it("only calls a skill slipped when one of its sessions counted the drop", () => {
+    const slipped = checked.flatMap(({ sessions, status }) =>
+      status?.kind === "slipped" ? [{ sessions, status }] : [],
+    );
+    expect(slipped.length).toBeGreaterThan(0);
+    for (const { sessions, status } of slipped) {
+      const drop = sessions.find((session) => session.sessionDate === status.toDate);
+      expect(drop).toMatchObject({ change: "slipped", context: status.context });
+    }
+  });
+});
+
 describe("classifySkill: waiting", () => {
   const graph: BuiltOnGraph = { skill: ["base"], base: ["root"] };
 
