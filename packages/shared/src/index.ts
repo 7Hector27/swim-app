@@ -1091,7 +1091,6 @@ export type {
   SwimmerProgressResponse,
   ParentProgressRatingPoint,
   ParentSkillProgress,
-  ParentCoachingNote,
   LatestCoachingPriority,
   ParentSwimmerProgressResponse,
 } from "./schemas/evaluations";
@@ -1106,7 +1105,6 @@ export {
   SwimmerProgressResponseSchema,
   ParentProgressRatingPointSchema,
   ParentSkillProgressSchema,
-  ParentCoachingNoteSchema,
   LatestCoachingPrioritySchema,
   ParentSwimmerProgressResponseSchema,
 } from "./schemas/evaluations";

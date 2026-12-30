@@ -158,7 +158,7 @@ Parent route: `GET /parent/swimmers/:id/progress` → `ParentSwimmerProgressResp
 Difference vs the coach response (`SwimmerProgressResponseSchema.omit(...)`, `evaluations.ts:425` area):
 - **`faultTags` is omitted from history** (and skipped at compute time when `audience !== "coach"`, `progressCalculation.ts:242`).
 - Everything else is the same shape, including `not_legal` / `no_concept` states, voided-filtered history, start grades, head-position overall, and coaching priorities.
-- Added for parents: `levelDescriptors` (plain-English rubric text per grade) + `latestCoachingNotes` + `latestCoachingPriority`.
+- Added for parents: `levelDescriptors` (plain-English rubric text per grade) + `latestCoachingPriority` (the newest one from an evaluation that isn't fully voided).
 - Parent golf-score trends are not currently exposed — the endpoint is coach-only.
 - Access control: `requireParent` + `requireHouseholdMember` middleware.
 

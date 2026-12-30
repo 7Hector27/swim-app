@@ -118,7 +118,6 @@ function buildFixture(): {
     startProgress: [],
     headPositionOverall: 3,
     coachingPriorities: [],
-    latestCoachingNotes: [],
     latestCoachingPriority: null,
   };
 
@@ -242,7 +241,6 @@ describe("SkillsPanel pill filter", () => {
       startProgress: [],
       headPositionOverall: 3,
       coachingPriorities: [],
-      latestCoachingNotes: [],
       latestCoachingPriority: null,
     };
 

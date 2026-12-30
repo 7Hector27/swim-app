@@ -1077,14 +1077,6 @@ export const ParentSkillProgressSchema = SkillProgressSchema.extend({
 });
 export type ParentSkillProgress = z.infer<typeof ParentSkillProgressSchema>;
 
-export const ParentCoachingNoteSchema = z.object({
-  screenSlug: z.string(),
-  screenName: z.string(),
-  text: z.string(),
-  sessionDate: z.string(),
-});
-export type ParentCoachingNote = z.infer<typeof ParentCoachingNoteSchema>;
-
 // Single-latest priority surfaced in the parent progress view and the swimmer
 // profile's current-focus card. Null when the swimmer has never had a priority
 // written on any session with at least one non-voided rating.
@@ -1110,7 +1102,6 @@ export type LatestCoachingPriority = z.infer<typeof LatestCoachingPrioritySchema
 // without being affected.
 export const ParentSwimmerProgressResponseSchema = SwimmerProgressResponseSchema.extend({
   skills: z.array(ParentSkillProgressSchema),
-  latestCoachingNotes: z.array(ParentCoachingNoteSchema),
   latestCoachingPriority: LatestCoachingPrioritySchema.nullable(),
 }).strict();
 export type ParentSwimmerProgressResponse = z.infer<typeof ParentSwimmerProgressResponseSchema>;

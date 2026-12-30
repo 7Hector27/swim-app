@@ -35,10 +35,8 @@ import {
   ParentScoreHistoryResponseSchema,
   ParentSwimmerProgressResponseSchema,
   ParentSwimmerSummariesResponseSchema,
-  SCREEN_NAMES,
   type IdParams,
   type LatestCoachingPriority,
-  type ParentCoachingNote,
   type ParentGolfScoreTrendsResponse,
   type ParentPersonalBest,
   type ParentPersonalBestsResponse,
@@ -70,28 +68,19 @@ parentProgressRouter.get(
 
     const displayedSkillIds = full.skills.map((skill) => skill.skillId);
 
-    // Fetch level descriptors, coaching-note sessions, and the single-latest
-    // non-empty / non-voided priority in parallel.
+    // Fetch level descriptors and the single-latest non-empty / non-voided
+    // priority in parallel.
     //
     // The "non-voided evaluation" rule: a session counts only when it has at
     // least one skill_ratings row with voidedAt IS NULL. A session whose every
     // rating has been voided is treated as a voided evaluation and skipped.
-    const [descriptorRows, sessionRows, latestPriorityRows] = await Promise.all([
+    const [descriptorRows, latestPriorityRows] = await Promise.all([
       displayedSkillIds.length > 0
         ? db
             .select({ skillId: skillLevelDescriptors.skillId, level: skillLevelDescriptors.level, text: skillLevelDescriptors.text })
             .from(skillLevelDescriptors)
             .where(inArray(skillLevelDescriptors.skillId, displayedSkillIds))
         : Promise.resolve([]),
-      db
-        .select({
-          screenSlug: evaluationSessions.screenSlug,
-          sessionDate: evaluationSessions.sessionDate,
-          coachingPriority: evaluationSessions.coachingPriority,
-        })
-        .from(evaluationSessions)
-        .where(eq(evaluationSessions.swimmerId, swimmerId))
-        .orderBy(desc(evaluationSessions.sessionDate), desc(evaluationSessions.createdAt)),
       db
         .select({
           sessionDate: evaluationSessions.sessionDate,
@@ -143,25 +132,6 @@ parentProgressRouter.get(
       descriptorMap.set(row.skillId, existing);
     }
 
-    // Latest coaching note per screen. We only consider sessions with a
-    // non-null priority — empty priorities aren't shown. First row per screen
-    // wins since sessionRows are ordered by date DESC. (Voided-session
-    // filtering is added below, at the single-latest-priority step.)
-    const seenScreens = new Set<string>();
-    const latestCoachingNotes: ParentCoachingNote[] = [];
-    for (const row of sessionRows) {
-      if (row.screenSlug === null) continue;
-      if (row.coachingPriority === null) continue;
-      if (seenScreens.has(row.screenSlug)) continue;
-      seenScreens.add(row.screenSlug);
-      latestCoachingNotes.push({
-        screenSlug: row.screenSlug,
-        screenName: SCREEN_NAMES[row.screenSlug] ?? row.screenSlug,
-        text: row.coachingPriority,
-        sessionDate: row.sessionDate,
-      });
-    }
-
     // Attach level descriptors per skill
     const parentSkills = full.skills.map((skill) => ({
       ...skill,
@@ -173,7 +143,6 @@ parentProgressRouter.get(
       startProgress: full.startProgress,
       headPositionOverall: full.headPositionOverall,
       coachingPriorities: full.coachingPriorities,
-      latestCoachingNotes,
       latestCoachingPriority,
     });
 
