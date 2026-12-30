@@ -487,6 +487,12 @@ export const EvaluationToFinishSchema = z.object({
 });
 export type EvaluationToFinish = z.infer<typeof EvaluationToFinishSchema>;
 
+export const EvaluationsToFinishQuerySchema = z.object({
+  // Only this swimmer's lessons. Everyone's when left out.
+  swimmerId: z.string().uuid().optional(),
+});
+export type EvaluationsToFinishQuery = z.infer<typeof EvaluationsToFinishQuerySchema>;
+
 export const EvaluationsToFinishResponseSchema = z.object({
   items: z.array(EvaluationToFinishSchema),
 });
@@ -784,15 +790,19 @@ export type ScoreHistoryMeasurementSeries = z.infer<typeof ScoreHistoryMeasureme
 // up since November"). `startDate` is the later of this school year's Sept 1
 // and the swimmer's first session date. `startDateLabel` is the month name
 // of startDate ("September", "November"), pre-formatted so the UI never has
-// to re-derive it. `skillsMovedUpCount` is the count of distinct skill slugs
-// whose collapsed numeric grade is strictly greater now than it was at the
-// start of the window (unrated / not_legal / no_concept all compare as 0).
+// to re-derive it. Each skill counts once at most:
+// - `skillsMovedUpCount`: rated higher now than at the start of the window, or
+//   than its first rating if that came later. A first rating alone never counts.
+// - `skillsFirstRatedCount`: first rated in this window and not moved up since.
+// not_legal and no_concept both compare as 0.
 // null when the swimmer has no sessions yet — the UI then hides the headline
 // entirely rather than showing "0 skills moved up since September".
 export const SeasonSummarySchema = z.object({
   startDate: z.string().date(),
   startDateLabel: z.string().min(1),
   skillsMovedUpCount: z.number().int().nonnegative(),
+  // Defaulted so the family's page still loads if web deploys before the api.
+  skillsFirstRatedCount: z.number().int().nonnegative().default(0),
 });
 export type SeasonSummary = z.infer<typeof SeasonSummarySchema>;
 
@@ -1067,14 +1077,6 @@ export const ParentSkillProgressSchema = SkillProgressSchema.extend({
 });
 export type ParentSkillProgress = z.infer<typeof ParentSkillProgressSchema>;
 
-export const ParentCoachingNoteSchema = z.object({
-  screenSlug: z.string(),
-  screenName: z.string(),
-  text: z.string(),
-  sessionDate: z.string(),
-});
-export type ParentCoachingNote = z.infer<typeof ParentCoachingNoteSchema>;
-
 // Single-latest priority surfaced in the parent progress view and the swimmer
 // profile's current-focus card. Null when the swimmer has never had a priority
 // written on any session with at least one non-voided rating.
@@ -1100,7 +1102,6 @@ export type LatestCoachingPriority = z.infer<typeof LatestCoachingPrioritySchema
 // without being affected.
 export const ParentSwimmerProgressResponseSchema = SwimmerProgressResponseSchema.extend({
   skills: z.array(ParentSkillProgressSchema),
-  latestCoachingNotes: z.array(ParentCoachingNoteSchema),
   latestCoachingPriority: LatestCoachingPrioritySchema.nullable(),
 }).strict();
 export type ParentSwimmerProgressResponse = z.infer<typeof ParentSwimmerProgressResponseSchema>;

@@ -56,6 +56,7 @@ function chip(overrides: Partial<TimesViewEventSetChip>): TimesViewEventSetChip 
     qualifiedCutString: null,
     secondsAwayToQualify: null,
     progressPercent: null,
+    ladder: [],
     chartCutLines: [],
     ...overrides,
   };
@@ -92,6 +93,8 @@ function course(events: TimesViewEventCard[]): TimesViewCourseBlock {
         key: "usa-swimming-motivational",
         name: "USA Swimming motivational",
         kind: "levels",
+        validFrom: "2024-09-01",
+        validTo: "2028-08-31",
         ageGroupKey: "girls-10-and-under",
         ageGroupLabel: "Girls 10 & under",
         agingUp: null,

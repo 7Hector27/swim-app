@@ -116,6 +116,17 @@ function gapInPercent(pbHundredths: number, cutHundredths: number): number {
   return ((pbHundredths - cutHundredths) / pbHundredths) * 100;
 }
 
+// The fastest cut a time makes, as an index into an event's ladder (slowest cut
+// first). -1 when it makes none. The Times tab and Achievements both use this,
+// so they always agree on which cuts a swimmer has.
+export function reachedCutIndex(
+  ladder: readonly { cutHundredths: number }[],
+  timeHundredths: number,
+): number {
+  const firstMissed = ladder.findIndex((cut) => timeHundredths > cut.cutHundredths);
+  return (firstMissed === -1 ? ladder.length : firstMissed) - 1;
+}
+
 export function cutsForLevelsSet(input: {
   pbHundredths: number;
   ageGroup: AgeGroup;

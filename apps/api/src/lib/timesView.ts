@@ -1,19 +1,18 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   ageGroupForSwimmer,
   agingUpSoon,
   cutsForLevelsSet,
   cutsForQualifyingSet,
   focusEventsForSwimmer,
+  reachedCutIndex,
   todayLA,
   type Course,
-  type CutLookup,
-  type CutLookupKey,
-  type ResolvedSet,
   type Sex,
   type StandardAgeGroup,
   type SwimStroke,
   type TimesViewCourseBlock,
+  type TimesViewCutLine,
   type TimesViewEventCard,
   type TimesViewEventSetChip,
   type TimesViewFocusEvent,
@@ -23,14 +22,8 @@ import {
 } from "@swim-app/shared";
 
 import { db } from "../db/client";
-import {
-  meetSwims,
-  meets,
-  standardCuts,
-  standardSetAgeGroups,
-  standardSetLevels,
-  standardSets,
-} from "../db/schema";
+import { meetSwims, meets } from "../db/schema";
+import { loadStandards, makeEventKey } from "./standards";
 import { formatSwimTime } from "./swimTime";
 
 // Event + course sort orders. Matches the mock's flow (shortest distance
@@ -85,114 +78,8 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
     .where(and(eq(meetSwims.swimmerId, swimmerId), eq(meetSwims.swimType, "meet")))
     .orderBy(desc(meetSwims.swumOn), desc(meetSwims.createdAt));
 
-  const setRows = await db
-    .select({
-      id: standardSets.id,
-      key: standardSets.key,
-      name: standardSets.name,
-      kind: standardSets.kind,
-    })
-    .from(standardSets)
-    .where(sql`${today} between ${standardSets.validFrom} and ${standardSets.validTo}`)
-    .orderBy(asc(standardSets.name));
-
-  const setIds = setRows.map((row) => row.id);
-  const [levelRows, ageGroupRows, cutRows] =
-    setIds.length === 0
-      ? [[], [], []]
-      : await Promise.all([
-          db
-            .select({
-              id: standardSetLevels.id,
-              standardSetId: standardSetLevels.standardSetId,
-              name: standardSetLevels.name,
-              displayOrder: standardSetLevels.displayOrder,
-            })
-            .from(standardSetLevels)
-            .where(inArray(standardSetLevels.standardSetId, setIds))
-            .orderBy(asc(standardSetLevels.displayOrder)),
-          db
-            .select({
-              id: standardSetAgeGroups.id,
-              standardSetId: standardSetAgeGroups.standardSetId,
-              key: standardSetAgeGroups.key,
-              label: standardSetAgeGroups.label,
-              minAge: standardSetAgeGroups.minAge,
-              maxAge: standardSetAgeGroups.maxAge,
-              displayOrder: standardSetAgeGroups.displayOrder,
-            })
-            .from(standardSetAgeGroups)
-            .where(inArray(standardSetAgeGroups.standardSetId, setIds))
-            .orderBy(asc(standardSetAgeGroups.displayOrder)),
-          db
-            .select({
-              standardSetId: standardCuts.standardSetId,
-              levelId: standardCuts.standardLevelId,
-              ageGroupId: standardCuts.ageGroupId,
-              eventDistance: standardCuts.eventDistance,
-              eventStroke: standardCuts.eventStroke,
-              course: standardCuts.course,
-              sex: standardCuts.sex,
-              cutTimeHundredths: standardCuts.cutTimeHundredths,
-            })
-            .from(standardCuts)
-            .where(inArray(standardCuts.standardSetId, setIds)),
-        ]);
-
-  const resolvedSets: ResolvedSet[] = setRows.map((set) => ({
-    id: set.id,
-    key: set.key,
-    kind: set.kind,
-    levels: levelRows
-      .filter((level) => level.standardSetId === set.id)
-      .map((level) => ({ id: level.id, name: level.name, displayOrder: level.displayOrder })),
-    ageGroups: ageGroupRows
-      .filter((group) => group.standardSetId === set.id)
-      .map((group) => ({
-        id: group.id,
-        key: group.key,
-        label: group.label,
-        minAge: group.minAge,
-        maxAge: group.maxAge,
-      })),
-  }));
+  const { setRows, resolvedSets, cutsBySetLookup, hasCutByEvent } = await loadStandards();
   const resolvedSetById = new Map(resolvedSets.map((set) => [set.id, set]));
-
-  const makeCutKey = (key: CutLookupKey): string =>
-    `${key.ageGroupId}|${key.eventDistance}|${key.eventStroke}|${key.course}|${key.sex}|${key.levelId}`;
-  const cutMapBySet = new Map<string, Map<string, number>>();
-  const hasCutByEvent = new Map<string, Set<string>>();
-  const makeEventKey = (
-    ageGroupId: string,
-    distance: number,
-    stroke: SwimStroke,
-    course: Course,
-    s: Sex,
-  ): string => `${ageGroupId}|${distance}|${stroke}|${course}|${s}`;
-  for (const setId of setIds) {
-    cutMapBySet.set(setId, new Map());
-    hasCutByEvent.set(setId, new Set());
-  }
-  for (const cut of cutRows) {
-    cutMapBySet.get(cut.standardSetId)!.set(
-      makeCutKey({
-        ageGroupId: cut.ageGroupId,
-        eventDistance: cut.eventDistance,
-        eventStroke: cut.eventStroke,
-        course: cut.course,
-        sex: cut.sex,
-        levelId: cut.levelId,
-      }),
-      cut.cutTimeHundredths,
-    );
-    hasCutByEvent
-      .get(cut.standardSetId)!
-      .add(makeEventKey(cut.ageGroupId, cut.eventDistance, cut.eventStroke, cut.course, cut.sex));
-  }
-  const cutsBySetLookup = new Map<string, CutLookup>();
-  for (const [setId, cutMap] of cutMapBySet.entries()) {
-    cutsBySetLookup.set(setId, { get: (key) => cutMap.get(makeCutKey(key)) });
-  }
 
   const primaryLevelsSet = resolvedSets.find((set) => set.kind === "levels") ?? null;
   const ageTodayGroup =
@@ -240,6 +127,7 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
   const defaultCourse: Course = courseCounts[0]?.course ?? "scy";
 
   const setNameById = new Map(setRows.map((row) => [row.id, row.name]));
+  const setRowById = new Map(setRows.map((row) => [row.id, row]));
   const courses: TimesViewCourseBlock[] = [];
 
   for (const [course, rows] of byCourse.entries()) {
@@ -310,6 +198,7 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
             qualifiedCutHundredths: null,
             qualifiedCutString: null,
             secondsAwayToQualify: null,
+            ladder: [],
             chartCutLines: [],
           };
 
@@ -324,29 +213,38 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
               set,
               cuts: lookup,
             };
+            chip.ladder = set.levels.flatMap((level): TimesViewCutLine[] => {
+              const cutHundredths = lookup.get({
+                ageGroupId: ageGroupToday.id,
+                eventDistance,
+                eventStroke,
+                course,
+                sex,
+                levelId: level.id,
+              });
+              return cutHundredths === undefined
+                ? []
+                : [
+                    {
+                      levelName: level.name,
+                      cutHundredths,
+                      cutString: formatSwimTime(cutHundredths),
+                    },
+                  ];
+            });
+            const reachedIndex = reachedCutIndex(chip.ladder, pbHundredths);
+            const reachedCut = chip.ladder[reachedIndex] ?? null;
             if (set.kind === "levels") {
               const result = cutsForLevelsSet(common);
-              chip.reachedLevelName = result.reached?.name ?? null;
+              chip.reachedLevelName = reachedCut?.levelName ?? null;
               if (result.next !== null) {
                 chip.nextLevelName = result.next.level.name;
                 chip.nextLevelCutHundredths = result.next.cutHundredths;
                 chip.nextLevelCutString = formatSwimTime(result.next.cutHundredths);
                 chip.secondsAwayToNext = result.next.secondsAway;
               }
-              if (result.reached !== null) {
-                const prevCut = lookup.get({
-                  ageGroupId: ageGroupToday.id,
-                  eventDistance,
-                  eventStroke,
-                  course,
-                  sex,
-                  levelId: result.reached.id,
-                });
-                if (prevCut !== undefined) {
-                  chip.previousLevelCutHundredths = prevCut;
-                  chip.previousLevelCutString = formatSwimTime(prevCut);
-                }
-              }
+              chip.previousLevelCutHundredths = reachedCut?.cutHundredths ?? null;
+              chip.previousLevelCutString = reachedCut?.cutString ?? null;
               if (
                 chip.previousLevelCutHundredths !== null &&
                 chip.nextLevelCutHundredths !== null &&
@@ -360,35 +258,11 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
 
               // Chart cut lines: reached + up to 2 above. If nothing
               // reached, take the three slowest cuts that exist.
-              const reachedOrder = result.reached?.displayOrder ?? 0;
-              const chartCuts: Array<{
-                levelName: string;
-                cutHundredths: number;
-                cutString: string;
-              }> = [];
-              for (const level of set.levels) {
-                if (level.displayOrder < reachedOrder) continue;
-                const cutValue = lookup.get({
-                  ageGroupId: ageGroupToday.id,
-                  eventDistance,
-                  eventStroke,
-                  course,
-                  sex,
-                  levelId: level.id,
-                });
-                if (cutValue === undefined) continue;
-                chartCuts.push({
-                  levelName: level.name,
-                  cutHundredths: cutValue,
-                  cutString: formatSwimTime(cutValue),
-                });
-                if (chartCuts.length >= 3) break;
-              }
-              chip.chartCutLines = chartCuts;
+              chip.chartCutLines = chip.ladder.slice(Math.max(reachedIndex, 0)).slice(0, 3);
             } else {
               const result = cutsForQualifyingSet(common);
               if (result.cut !== null) {
-                if (result.qualified) {
+                if (reachedCut !== null) {
                   chip.qualifiedLevelName = result.cut.level.name;
                   chip.qualifiedCutHundredths = result.cut.cutHundredths;
                   chip.qualifiedCutString = formatSwimTime(result.cut.cutHundredths);
@@ -414,19 +288,11 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
 
       const history: TimesViewHistoryRow[] = [];
       let runningBest: number | null = null;
-      let runningHighestLevelOrder = 0;
+      // Slowest cut first, for the age group the swimmer is in today.
+      const primaryLadder =
+        perSet.find((chip) => chip.setId === primaryLevelsSet?.id)?.ladder ?? [];
+      let bestCutIndex = -1;
       const oldestFirst = [...eventRows].reverse();
-      const primaryContext =
-        primaryLevelsSet !== null ? perSetContext.get(primaryLevelsSet.id) : null;
-      const primaryAgeGroup = primaryContext?.ageGroupToday ?? null;
-      const primaryLookup =
-        primaryLevelsSet !== null ? cutsBySetLookup.get(primaryLevelsSet.id) ?? null : null;
-      const primaryHasCut =
-        primaryLevelsSet !== null && primaryAgeGroup !== null
-          ? hasCutByEvent
-              .get(primaryLevelsSet.id)!
-              .has(makeEventKey(primaryAgeGroup.id, eventDistance, eventStroke, course, sex))
-          : false;
 
       const perSwimRow: Array<{ row: SwimRow; isPb: boolean; newCutLabel: string | null }> = [];
       for (const row of oldestFirst) {
@@ -437,27 +303,10 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
             runningBest = row.timeHundredths;
             isPb = true;
           }
-          if (
-            primaryLevelsSet !== null &&
-            primaryAgeGroup !== null &&
-            primaryLookup !== null &&
-            primaryHasCut
-          ) {
-            const result = cutsForLevelsSet({
-              pbHundredths: row.timeHundredths,
-              ageGroup: primaryAgeGroup,
-              eventDistance,
-              eventStroke,
-              course,
-              sex,
-              set: primaryLevelsSet,
-              cuts: primaryLookup,
-            });
-            const reachedOrder = result.reached?.displayOrder ?? 0;
-            if (reachedOrder > runningHighestLevelOrder) {
-              newCutLabel = result.reached?.name ?? null;
-              runningHighestLevelOrder = reachedOrder;
-            }
+          const cutIndex = reachedCutIndex(primaryLadder, row.timeHundredths);
+          if (cutIndex > bestCutIndex) {
+            newCutLabel = primaryLadder[cutIndex]!.levelName;
+            bestCutIndex = cutIndex;
           }
         }
         perSwimRow.push({ row, isPb, newCutLabel });
@@ -527,11 +376,14 @@ export async function computeTimesView(swimmer: TimesViewSwimmer): Promise<Times
     for (const set of resolvedSets) {
       const ctx = perSetContext.get(set.id);
       const ageGroupToday = ctx?.ageGroupToday ?? null;
+      const setRow = setRowById.get(set.id)!;
       setsOut.push({
         id: set.id,
         key: set.key,
-        name: setNameById.get(set.id) ?? set.key,
+        name: setRow.name,
         kind: set.kind,
+        validFrom: setRow.validFrom,
+        validTo: setRow.validTo,
         ageGroupKey: ageGroupToday?.key ?? null,
         ageGroupLabel:
           ageGroupToday !== null ? sexAgeGroupLabel(sex, ageGroupToday.label) : null,

@@ -7,19 +7,13 @@ import {
   type CoachSkillRating,
   SwimmerSkillsResponseSchema,
   type SwimmerSkillsResponse,
-  SwimmerProgressResponseSchema,
-  type SwimmerProgressResponse,
   GolfScoreTrendsResponseSchema,
   type GolfScoreTrendsResponse,
-  ScoreHistoryResponseSchema,
-  type ScoreHistoryResponse,
   GetSessionResponseSchema,
   type GetSessionResponse,
   PatchSessionResponseSchema,
   type PatchSessionBody,
   type PatchSessionResponse,
-  GetEvaluationsResponseSchema,
-  type GetEvaluationsResponse,
 } from "@swim-app/shared";
 
 export type FetchCategoriesResult =
@@ -111,29 +105,6 @@ export async function fetchSwimmerSkills(
   }
 }
 
-export type FetchSwimmerProgressResult =
-  | { ok: true; data: SwimmerProgressResponse }
-  | { ok: false; status: number };
-
-export async function fetchSwimmerProgress(
-  swimmerId: string,
-  accessToken: string,
-): Promise<FetchSwimmerProgressResult> {
-  try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/coach/swimmers/${swimmerId}/progress`,
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-    );
-    if (!response.ok) return { ok: false, status: response.status };
-    const body: unknown = await response.json();
-    const parsed = SwimmerProgressResponseSchema.safeParse(body);
-    if (!parsed.success) return { ok: false, status: 500 };
-    return { ok: true, data: parsed.data };
-  } catch {
-    return { ok: false, status: 500 };
-  }
-}
-
 export type FetchGolfScoreTrendsResult =
   | { ok: true; data: GolfScoreTrendsResponse }
   | { ok: false; status: number };
@@ -151,29 +122,6 @@ export async function fetchGolfScoreTrends(
   const parsed = GolfScoreTrendsResponseSchema.safeParse(body);
   if (!parsed.success) return { ok: false, status: 200 };
   return { ok: true, data: parsed.data };
-}
-
-export type FetchScoreHistoryResult =
-  | { ok: true; data: ScoreHistoryResponse }
-  | { ok: false; status: number };
-
-export async function fetchScoreHistory(
-  swimmerId: string,
-  accessToken: string,
-): Promise<FetchScoreHistoryResult> {
-  try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/coach/swimmers/${swimmerId}/score-history`,
-      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
-    );
-    if (!response.ok) return { ok: false, status: response.status };
-    const body: unknown = await response.json();
-    const parsed = ScoreHistoryResponseSchema.safeParse(body);
-    if (!parsed.success) return { ok: false, status: 500 };
-    return { ok: true, data: parsed.data };
-  } catch {
-    return { ok: false, status: 500 };
-  }
 }
 
 export type FetchSessionResult =
@@ -225,35 +173,6 @@ export async function patchSession(
     if (!response.ok) return { ok: false, status: response.status };
     const payload: unknown = await response.json();
     const parsed = PatchSessionResponseSchema.safeParse(payload);
-    if (!parsed.success) return { ok: false, status: 500 };
-    return { ok: true, data: parsed.data };
-  } catch {
-    return { ok: false, status: 500 };
-  }
-}
-
-export type FetchSwimmerEvaluationsResult =
-  | { ok: true; data: GetEvaluationsResponse }
-  | { ok: false; status: number };
-
-export async function fetchSwimmerEvaluations(
-  swimmerId: string,
-  accessToken: string,
-  options: { cursor?: string; limit?: number } = {},
-): Promise<FetchSwimmerEvaluationsResult> {
-  try {
-    const params = new URLSearchParams();
-    if (options.limit !== undefined) params.set("limit", String(options.limit));
-    if (options.cursor !== undefined) params.set("cursor", options.cursor);
-    const query = params.toString();
-    const url = `${process.env.NEXT_PUBLIC_API_URL}/coach/swimmers/${swimmerId}/evaluations${query ? `?${query}` : ""}`;
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    });
-    if (!response.ok) return { ok: false, status: response.status };
-    const body: unknown = await response.json();
-    const parsed = GetEvaluationsResponseSchema.safeParse(body);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

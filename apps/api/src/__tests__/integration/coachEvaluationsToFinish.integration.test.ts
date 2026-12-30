@@ -281,6 +281,26 @@ describe("GET /coach/evaluations-to-finish", () => {
     expect(rowsForLesson[0]!.swimmerId).toBe(swimmerBId);
   });
 
+  it("narrows to one swimmer, and rejects an id that isn't a uuid", async () => {
+    const lessonId = await seedLesson({
+      startsAt: recentStart(2),
+      swimmers: [swimmerAId, swimmerBId],
+      status: "approved",
+    });
+
+    const response = await request(app)
+      .get(`/coach/evaluations-to-finish?swimmerId=${swimmerAId}`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(response.status).toBe(200);
+    const items = response.body.items as Array<{ lessonId: string; swimmerId: string }>;
+    expect(items.map((item) => [item.lessonId, item.swimmerId])).toEqual([[lessonId, swimmerAId]]);
+
+    const invalid = await request(app)
+      .get("/coach/evaluations-to-finish?swimmerId=nope")
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    expect(invalid.status).toBe(422);
+  });
+
   it("skip removes the row; undo-skip brings it back", async () => {
     const lessonId = await seedLesson({
       startsAt: recentStart(2),

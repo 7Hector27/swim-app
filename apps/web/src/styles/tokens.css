@@ -78,6 +78,10 @@
      itself. Same value in both themes since the chart lives on the navy
      section regardless. 10.7:1 on #141A2E, 7.6:1 on #182A52 — both AAA. */
   --color-pb: #FBBF24;
+  /* Time standard cuts. Solid for lines, text + background for tags. */
+  --color-cut: #0D9488;
+  --color-cut-text: #0F766E;
+  --color-cut-background: #CCFBF1;
   --color-danger: #C8102E;
   --color-on-danger: #FFFFFF;
   --color-button-danger-text: #FFFFFF;
@@ -231,6 +235,9 @@
   --color-success: #4ADE80;
   --color-success-on-section: #4ADE80;
   --color-pb: #FBBF24;
+  --color-cut: #2DD4BF;
+  --color-cut-text: #5EEAD4;
+  --color-cut-background: rgba(45, 212, 191, 0.16);
   --color-danger: #FF6B6B;
   --color-on-danger: #13203D;
   --color-button-danger-text: #13203D;

@@ -35,8 +35,10 @@ type DbOrTx =
   | Parameters<Parameters<typeof db.transaction>[0]>[0];
 import { getEnv } from "../lib/env";
 import { computeTimesView } from "../lib/timesView";
+import { fetchLessonStats, fetchRecentBests } from "../lib/coachSwimmerProfile";
 import { enqueueCoachLinkedSwimmerEmail } from "../services/emails/coachLinkedSwimmerOutbox";
 import { nowUtc } from "../lib/clock";
+import { firstNameOf } from "../lib/firstName";
 import {
   activeRegsWhere,
   fetchLastLessonsForSwimmers,
@@ -80,6 +82,8 @@ import {
   type MergePreviewQuery,
   type MergePreviewResponse,
   type MergeSwimmerSummary,
+  PROGRESS_GROUP_LABELS,
+  type ScreenSlug,
   type TimelineItem,
   type CreateMeetSwimBody,
   type PatchMeetSwimBody,
@@ -1232,6 +1236,8 @@ coachSwimmersRouter.get(
       lastLessonBySwimmer,
       lastEvaluationRows,
       nextLessonRows,
+      lessonStats,
+      recentBests,
     ] = await Promise.all([
       db
         .select({
@@ -1314,6 +1320,8 @@ coachSwimmersRouter.get(
         )
         .orderBy(asc(lessons.startsAt))
         .limit(1),
+      fetchLessonStats(swimmerId, now),
+      fetchRecentBests(swimmerId),
     ]);
 
     const homePool = homePoolRows[0] ?? null;
@@ -1354,6 +1362,8 @@ coachSwimmersRouter.get(
               poolName: nextLessonRaw.poolName,
             }
           : null,
+      lessonStats,
+      recentBests,
     };
 
     res.json(result);
@@ -1425,86 +1435,85 @@ coachSwimmersRouter.get(
       return;
     }
 
-    const [noteRows, ratingRows, sessionRows] = await Promise.all([
+    const [noteRows, focusRows] = await Promise.all([
       db
         .select({
           id: coachNotes.id,
           body: coachNotes.body,
           noteType: coachNotes.noteType,
-          sessionId: coachNotes.sessionId,
-          lessonId: coachNotes.lessonId,
           skillId: coachNotes.skillId,
           createdAt: coachNotes.createdAt,
+          lessonId: lessons.id,
+          lessonStartsAt: lessons.startsAt,
+          sessionId: evaluationSessions.id,
+          sessionDate: evaluationSessions.sessionDate,
         })
         .from(coachNotes)
+        .leftJoin(lessons, eq(lessons.id, coachNotes.lessonId))
+        .leftJoin(evaluationSessions, eq(evaluationSessions.id, coachNotes.sessionId))
         .where(eq(coachNotes.swimmerId, swimmerId)),
-      db
-        .select({
-          id: skillRatings.id,
-          note: skillRatings.note,
-          sessionId: skillRatings.sessionId,
-          skillId: skillRatings.skillId,
-          createdAt: skillRatings.createdAt,
-        })
-        .from(skillRatings)
-        .where(
-          and(
-            eq(skillRatings.swimmerId, swimmerId),
-            isNotNull(skillRatings.note),
-            isNull(skillRatings.voidedAt),
-          ),
-        ),
       db
         .select({
           id: evaluationSessions.id,
           coachingPriority: evaluationSessions.coachingPriority,
+          sessionDate: evaluationSessions.sessionDate,
+          screenSlug: evaluationSessions.screenSlug,
           createdAt: evaluationSessions.createdAt,
+          coachFullName: profiles.fullName,
         })
         .from(evaluationSessions)
-        .where(eq(evaluationSessions.swimmerId, swimmerId)),
+        .leftJoin(profiles, eq(profiles.id, evaluationSessions.coachId))
+        .where(
+          and(
+            eq(evaluationSessions.swimmerId, swimmerId),
+            isNotNull(evaluationSessions.coachingPriority),
+            // Same rule as the family's progress page: an evaluation with no
+            // rating left doesn't set a focus.
+            sql`EXISTS (
+              SELECT 1 FROM ${skillRatings}
+              WHERE ${skillRatings.sessionId} = ${evaluationSessions.id}
+                AND ${skillRatings.voidedAt} IS NULL
+                AND ${skillRatings.supersededAt} IS NULL
+            )`,
+          ),
+        ),
     ]);
 
     const items: TimelineItem[] = [
-      ...noteRows.map((note): TimelineItem => ({
-        type: "note",
-        id: note.id,
-        body: note.body,
-        noteType: note.noteType,
-        createdAt: toISO(note.createdAt),
-        ...(
-          (note.sessionId !== null || note.lessonId !== null || note.skillId !== null) && {
-            tiedTo: {
-              ...(note.sessionId !== null && { sessionId: note.sessionId }),
-              ...(note.lessonId !== null && { lessonId: note.lessonId }),
-              ...(note.skillId !== null && { skillId: note.skillId }),
-            },
-          }
-        ),
-      })),
-      ...ratingRows
-        .filter((rating): rating is typeof rating & { note: string } => rating.note !== null)
-        .map((rating): TimelineItem => ({
-          type: "rating_note",
-          id: rating.id,
-          body: rating.note,
-          createdAt: toISO(rating.createdAt),
-          tiedTo: {
-            sessionId: rating.sessionId,
-            skillId: rating.skillId,
-          },
-        })),
-      ...sessionRows
-        .filter(
-          (session): session is typeof session & { coachingPriority: string } =>
-            session.coachingPriority !== null,
-        )
-        .map((session): TimelineItem => ({
-          type: "coaching_priority",
-          id: session.id,
-          body: session.coachingPriority,
-          createdAt: toISO(session.createdAt),
-          tiedTo: { sessionId: session.id },
-        })),
+      ...noteRows.map(
+        (note): TimelineItem => ({
+          type: "note",
+          id: note.id,
+          body: note.body,
+          noteType: note.noteType,
+          createdAt: toISO(note.createdAt),
+          skillId: note.skillId,
+          lesson:
+            note.lessonId !== null && note.lessonStartsAt !== null
+              ? { id: note.lessonId, startsAt: toISO(note.lessonStartsAt) }
+              : null,
+          evaluation:
+            note.sessionId !== null && note.sessionDate !== null
+              ? { id: note.sessionId, sessionDate: note.sessionDate }
+              : null,
+        }),
+      ),
+      ...focusRows.flatMap((session): TimelineItem[] =>
+        session.coachingPriority === null
+          ? []
+          : [
+              {
+                type: "focus",
+                id: session.id,
+                body: session.coachingPriority,
+                createdAt: toISO(session.createdAt),
+                sessionDate: session.sessionDate,
+                groupName:
+                  PROGRESS_GROUP_LABELS[session.screenSlug as ScreenSlug] ?? session.screenSlug,
+                coachFirstName: firstNameOf(session.coachFullName),
+              },
+            ],
+      ),
     ];
 
     items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

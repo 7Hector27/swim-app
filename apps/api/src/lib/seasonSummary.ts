@@ -1,9 +1,11 @@
 import {
   CLUB_SEASON_START_MONTH,
   currentSeasonStartYear,
+  gradeRank,
+  isRatedGrade,
   todayLA,
 } from "@swim-app/shared";
-import type { GradeMap, SeasonSummary, SkillGrade } from "@swim-app/shared";
+import type { GradeMap, SeasonSummary } from "@swim-app/shared";
 
 const MONTH_NAMES = [
   "January",
@@ -35,16 +37,6 @@ export function schoolYearStartIso(todayLAIso: string): string {
   return `${year}-${monthStr}-01`;
 }
 
-function toNumeric(grade: SkillGrade | undefined): number {
-  // Unrated / not_legal / no_concept all compare as 0 so a slug that reaches
-  // numeric 1..5 from any of those states is counted as "moved up." This
-  // matches the Overview headline semantic ("17 skills moved up" means 17
-  // distinct skills that are better now than they were at the window start).
-  if (grade === undefined || grade === null) return 0;
-  if (grade === "not_legal" || grade === "no_concept") return 0;
-  return grade;
-}
-
 export interface SeasonSummaryInput {
   // Ascending-sorted list of dates the swimmer has non-voided ratings on.
   // Empty array means the swimmer has never been evaluated.
@@ -53,7 +45,7 @@ export interface SeasonSummaryInput {
   // plain slugs (no `:left` / `:right`). Must contain an entry for every
   // string in `sortedDates`.
   collapsedByDate: Map<string, GradeMap>;
-  // Slugs that count toward the "moved up" tally. Excludes rollup
+  // Slugs that count toward the tallies. Excludes rollup
   // display-only skills (head-position-overall, etc.) that shouldn't
   // double-count their inputs. Matches the same filter the group-rollup
   // distribution uses.
@@ -79,37 +71,36 @@ export function computeSeasonSummary(input: SeasonSummaryInput): SeasonSummary |
   const startDate = firstSession > schoolYearStart ? firstSession : schoolYearStart;
   const startDateLabel = monthLabel(startDate);
 
-  // Baseline = the collapsed GradeMap on the most recent date strictly before
-  // startDate. For a swimmer whose first session lands AT the window start,
-  // there is no prior date — baseline is the empty map, and every numeric
-  // grade on that first date counts as "moved up" (which is correct, since
-  // going from unrated to a 1 IS progress).
-  let baselineCollapsed: GradeMap = {};
-  for (let index = sortedDates.length - 1; index >= 0; index -= 1) {
-    const date = sortedDates[index]!;
-    if (date < startDate) {
-      baselineCollapsed = collapsedByDate.get(date) ?? {};
-      break;
+  // Where each skill stood going into the window: the state on the last date
+  // before it. Empty for a swimmer who started inside the window.
+  const datesInWindow = sortedDates.filter((date) => date >= startDate);
+  const lastDateBefore = sortedDates[sortedDates.length - datesInWindow.length - 1];
+  const before: GradeMap = collapsedByDate.get(lastDateBefore ?? "") ?? {};
+  const current: GradeMap = collapsedByDate.get(sortedDates[sortedDates.length - 1]!) ?? {};
+
+  let skillsMovedUpCount = 0;
+  let skillsFirstRatedCount = 0;
+  for (const slug of countingSlugs) {
+    const currentGrade = current[slug] ?? null;
+    if (!isRatedGrade(currentGrade)) continue;
+    const gradeBefore = before[slug] ?? null;
+    // A skill first rated inside the window is compared with that first rating,
+    // so being rated at all never counts as moving up.
+    const startingGrade = gradeBefore ?? firstGradeOf(slug);
+    if ((gradeRank(currentGrade) ?? 0) > (gradeRank(startingGrade) ?? 0)) {
+      skillsMovedUpCount += 1;
+    } else if (gradeBefore === null) {
+      skillsFirstRatedCount += 1;
     }
   }
 
-  const latestDate = sortedDates[sortedDates.length - 1]!;
-  const currentCollapsed = collapsedByDate.get(latestDate) ?? {};
+  return { startDate, startDateLabel, skillsMovedUpCount, skillsFirstRatedCount };
 
-  // Walk the union of current + baseline slugs so skills rated only at the
-  // baseline (and never since) are considered too — they just won't count
-  // because current = 0 which can't exceed any positive baseline.
-  let skillsMovedUpCount = 0;
-  const unionSlugs = new Set<string>([
-    ...Object.keys(currentCollapsed),
-    ...Object.keys(baselineCollapsed),
-  ]);
-  for (const slug of unionSlugs) {
-    if (!countingSlugs.has(slug)) continue;
-    const currentNum = toNumeric(currentCollapsed[slug]);
-    const baselineNum = toNumeric(baselineCollapsed[slug]);
-    if (currentNum > baselineNum) skillsMovedUpCount += 1;
+  function firstGradeOf(slug: string) {
+    for (const date of datesInWindow) {
+      const grade = collapsedByDate.get(date)?.[slug] ?? null;
+      if (grade !== null) return grade;
+    }
+    return null;
   }
-
-  return { startDate, startDateLabel, skillsMovedUpCount };
 }

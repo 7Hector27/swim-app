@@ -7,7 +7,7 @@ import type {
   ScoreHistoryScreenGroupRollup,
 } from "@swim-app/shared";
 
-import CategoryRadar from "@/content/SwimmerProgressContent/charts/CategoryRadar";
+import CategoryRadar from "@/components/CategoryRadar";
 import {
   capitalizeFirstLetter,
   distributionBuckets,

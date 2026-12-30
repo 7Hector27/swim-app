@@ -234,6 +234,23 @@ export const CoachSwimmerSchema = z.object({
 
 export type CoachSwimmer = z.infer<typeof CoachSwimmerSchema>;
 
+// Lessons that have already started and weren't called off.
+export const CoachSwimmerLessonStatsSchema = z.object({
+  completedCount: z.number().int().nonnegative(),
+  firstLessonAt: z.string().datetime({ offset: true }).nullable(),
+});
+export type CoachSwimmerLessonStats = z.infer<typeof CoachSwimmerLessonStatsSchema>;
+
+// The newest meet that holds at least one current personal best, and how
+// many it holds. Feeds the gold card in the coach swimmer header.
+export const CoachSwimmerRecentBestsSchema = z.object({
+  count: z.number().int().positive(),
+  meetId: z.string().uuid(),
+  meetName: z.string(),
+  swumOn: z.string().date(),
+});
+export type CoachSwimmerRecentBests = z.infer<typeof CoachSwimmerRecentBestsSchema>;
+
 export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   birthDate: z.string().date(),
   // Household the swimmer belongs to. Used by the coach "Book lesson"
@@ -261,6 +278,8 @@ export const CoachSwimmerDetailSchema = CoachSwimmerSchema.extend({
   // been evaluated.
   lastEvaluatedAt: z.string().date().nullable(),
   nextLesson: CoachSwimmerNextLessonSchema.nullable(),
+  lessonStats: CoachSwimmerLessonStatsSchema,
+  recentBests: CoachSwimmerRecentBestsSchema.nullable(),
 });
 
 export type CoachSwimmerDetail = z.infer<typeof CoachSwimmerDetailSchema>;

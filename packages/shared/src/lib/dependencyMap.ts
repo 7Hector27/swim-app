@@ -115,6 +115,25 @@ export function headPositionOverall(
   return Math.max(1, Math.floor(sum / count)) as 1 | 2 | 3 | 4 | 5;
 }
 
+// The catalog skill that holds each stroke's head position. These must match
+// skillsCatalog.ts: a slug that isn't in the catalog reads as "never rated".
+export const HEAD_POSITION_SLUGS = {
+  free: "free-head-position",
+  back: "back-head-position-stability",
+  breast: "breast-head-position",
+  fly: "fly-head-position",
+} as const;
+
+// headPositionOverall for a grade map keyed by plain skill slug.
+export function headPositionFromGrades(grades: GradeMap): 1 | 2 | 3 | 4 | 5 | null {
+  return headPositionOverall({
+    free: grades[HEAD_POSITION_SLUGS.free] ?? null,
+    back: grades[HEAD_POSITION_SLUGS.back] ?? null,
+    breast: grades[HEAD_POSITION_SLUGS.breast] ?? null,
+    fly: grades[HEAD_POSITION_SLUGS.fly] ?? null,
+  });
+}
+
 // Returns the latest non-voided, non-superseded grade per skill (or per
 // skill+side for sided skills) from a swimmer's rating history. The key is
 // `skillSlug` for non-sided skills and `skillSlug:side` for side-rated skills.

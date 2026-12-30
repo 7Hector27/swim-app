@@ -130,7 +130,7 @@ export default function NotLinkedCard({
   return (
     <section
       aria-label="Not linked to a family"
-      className="rounded-lg border border-accent bg-accent-weak p-4 flex flex-col gap-3"
+      className="rounded-lg border border-accent bg-surface-soft p-4 flex flex-col gap-3"
     >
       <h2 className="text-sm font-bold text-text">Not linked to a family</h2>
       <p className="text-sm text-text-secondary">
@@ -146,7 +146,7 @@ export default function NotLinkedCard({
               setPanel("link");
               resetLink();
             }}
-            className="rounded-button px-3 min-h-[40px] text-sm font-semibold bg-button-primary-background text-button-primary-text"
+            className="rounded-button px-3 min-h-11 text-sm font-semibold bg-button-primary-background text-button-primary-text"
           >
             Link to a family
           </button>
@@ -156,23 +156,17 @@ export default function NotLinkedCard({
               setPanel("claim");
               setActionError(null);
             }}
-            className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+            className="rounded-button px-3 min-h-11 text-sm font-semibold border border-border text-text"
           >
             {initialClaimLink ? "Manage claim link" : "Create claim link"}
           </button>
-          <a
-            href={`/coach/swimmers/${swimmerId}/merge`}
-            className="inline-flex items-center justify-center rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
-          >
-            Merge into a family&apos;s swimmer
-          </a>
           <button
             type="button"
             onClick={() => {
               setPanel("delete");
               setActionError(null);
             }}
-            className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-error text-error"
+            className="rounded-button px-3 min-h-11 text-sm font-semibold border border-danger text-danger"
           >
             Delete swimmer
           </button>
@@ -226,7 +220,7 @@ export default function NotLinkedCard({
             </p>
           )}
           {searchErrored && !isSearching && (
-            <p className="text-sm text-error">Could not run that search. Try again.</p>
+            <p className="text-sm text-danger">Could not run that search. Try again.</p>
           )}
 
           <ul className="flex flex-col gap-2">
@@ -285,13 +279,13 @@ export default function NotLinkedCard({
             The household&apos;s owner and managers will receive an email letting
             them know you added this swimmer to their family.
           </p>
-          {actionError && <p className="text-error text-xs">{actionError}</p>}
+          {actionError && <p className="text-danger text-xs">{actionError}</p>}
           <div className="flex gap-2 flex-wrap">
             <button
               type="button"
               onClick={confirmLink}
               disabled={pending}
-              className="rounded-button px-3 min-h-[40px] text-sm font-semibold bg-button-primary-background text-button-primary-text disabled:opacity-60"
+              className="rounded-button px-3 min-h-11 text-sm font-semibold bg-button-primary-background text-button-primary-text disabled:opacity-60"
             >
               {pending ? "Linking." : "Confirm link"}
             </button>
@@ -301,14 +295,14 @@ export default function NotLinkedCard({
                 setLinkStep("search");
                 setActionError(null);
               }}
-              className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+              className="rounded-button px-3 min-h-11 text-sm font-semibold border border-border text-text"
             >
               Back
             </button>
             <button
               type="button"
               onClick={() => setPanel("none")}
-              className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+              className="rounded-button px-3 min-h-11 text-sm font-semibold border border-border text-text"
             >
               Cancel
             </button>
@@ -330,15 +324,15 @@ export default function NotLinkedCard({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            className="rounded-button border border-border bg-background text-text px-3 min-h-[40px]"
+            className="rounded-button border border-border bg-background text-text px-3 min-h-11"
           />
-          {actionError && <p className="text-error text-xs">{actionError}</p>}
+          {actionError && <p className="text-danger text-xs">{actionError}</p>}
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onDelete}
               disabled={pending}
-              className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-error text-error disabled:opacity-60"
+              className="rounded-button px-3 min-h-11 text-sm font-semibold border border-danger text-danger disabled:opacity-60"
             >
               {pending ? "Deleting." : "Delete permanently"}
             </button>
@@ -348,7 +342,7 @@ export default function NotLinkedCard({
                 setPanel("none");
                 setActionError(null);
               }}
-              className="rounded-button px-3 min-h-[40px] text-sm font-semibold border border-border text-text"
+              className="rounded-button px-3 min-h-11 text-sm font-semibold border border-border text-text"
             >
               Cancel
             </button>

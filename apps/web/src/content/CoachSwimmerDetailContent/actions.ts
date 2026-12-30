@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { CreateMeetSwimBodySchema, PatchMeetSwimBodySchema } from "@swim-app/shared";
 import type { CoachSkillRating } from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
+import { deleteDraftRequest, type DeleteDraftResult } from "@/lib/api/drafts";
 import { fetchSkillRatingHistory, voidRating } from "@/lib/api/evaluations";
 import type { HideSwimmerState } from "./helpers";
 import { mapHideApiResponse } from "./helpers";
@@ -41,10 +42,13 @@ export async function voidRatingAction(
   return voidRating(ratingId, reason, token);
 }
 
-export async function hideSwimmer(
-  swimmerId: string,
-  _prev: HideSwimmerState,
-): Promise<HideSwimmerState> {
+export async function discardDraftAction(draftId: string): Promise<DeleteDraftResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401 };
+  return deleteDraftRequest(draftId, token);
+}
+
+export async function hideSwimmer(swimmerId: string): Promise<HideSwimmerState> {
   const supabase = await createClient();
   // getSession is called only to extract the raw access token for forwarding to
   // the API. The API's requireUser middleware verifies the token independently.
@@ -68,9 +72,7 @@ export async function hideSwimmer(
     },
   );
 
-  if (response.status === 204) {
-    redirect(`/coach/swimmers/${swimmerId}`);
-  }
+  if (response.status === 204) revalidatePath(`/coach/swimmers/${swimmerId}`);
 
   return mapHideApiResponse(response.status);
 }

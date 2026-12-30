@@ -21,6 +21,7 @@ import { isActiveSwimmer } from "../db/queries";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
+import { computeSkillInsights } from "../lib/skillInsights";
 import {
   type CreateSessionBody,
   type CreateSessionResponse,
@@ -40,8 +41,9 @@ import {
   PatchSessionBodySchema,
   GetEvaluationsQuerySchema,
   ScoreHistoryResponseSchema,
+  SkillInsightsResponseSchema,
   findDeepestLowFoundation,
-  headPositionOverall,
+  headPositionFromGrades,
   latestEffectiveRatings,
   calculateStartGrade,
   weakerSideGrade,
@@ -49,7 +51,6 @@ import {
   type GradeMap,
   type BuiltOnGraph,
   type SortOrderMap,
-  type PerStrokeGrades,
   type ChainEntry,
   SCREEN_SKILLS,
   SCREEN_SLUGS,
@@ -434,21 +435,7 @@ evaluationsRouter.get(
     }
 
     // Extract per-stroke head position grades from the collapsed grades map
-    const headPositionSlugs = {
-      free: "head-position-free",
-      back: "head-position-back",
-      breast: "head-position-breast",
-      fly: "head-position-fly",
-    } as const;
-
-    const perStrokeGrades: PerStrokeGrades = {
-      ...(collapsedGrades[headPositionSlugs.free] !== undefined && { free: collapsedGrades[headPositionSlugs.free] }),
-      ...(collapsedGrades[headPositionSlugs.back] !== undefined && { back: collapsedGrades[headPositionSlugs.back] }),
-      ...(collapsedGrades[headPositionSlugs.breast] !== undefined && { breast: collapsedGrades[headPositionSlugs.breast] }),
-      ...(collapsedGrades[headPositionSlugs.fly] !== undefined && { fly: collapsedGrades[headPositionSlugs.fly] }),
-    };
-
-    const headPositionResult = headPositionOverall(perStrokeGrades);
+    const headPositionResult = headPositionFromGrades(collapsedGrades);
 
     // Build BuiltOnGraph: skillSlug -> list of slugs it depends on (builds on)
     const graph: BuiltOnGraph = {};
@@ -736,6 +723,30 @@ evaluationsRouter.get(
     // the lib and the schema trips here instead of reaching the client.
     const body = ScoreHistoryResponseSchema.parse(raw);
     req.log.info({ swimmerId, pointCount: body.points.length }, "swimmer score history fetched");
+    res.json(body);
+  }),
+);
+
+// ── GET /swimmers/:id/skill-insights ──────────────────────────────────────────
+// Coach-only. Carries fault tags and rating notes, so there is no parent twin.
+
+evaluationsRouter.get(
+  "/:id/skill-insights",
+  validate({ params: SwimmerIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as SwimmerIdParams;
+
+    const swimmer = await findActiveSwimmer(swimmerId);
+    if (!swimmer) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const body = SkillInsightsResponseSchema.parse(await computeSkillInsights(swimmerId));
+    req.log.info(
+      { swimmerId, evaluationCount: body.evaluations.length },
+      "swimmer skill insights fetched",
+    );
     res.json(body);
   }),
 );

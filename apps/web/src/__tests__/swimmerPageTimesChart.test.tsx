@@ -144,4 +144,29 @@ describe("TimesPanel chart renders every swim as its own point", () => {
     expect(pbCircle?.getAttribute("fill")).toBe("var(--color-pb)");
     expect(otherCircle?.getAttribute("fill")).toBe("var(--color-section)");
   });
+
+  it("marks only the current personal best, not earlier ones or a later tie", () => {
+    // The server flags every swim that was a best on its day.
+    const history: TimesViewHistoryRow[] = [
+      row("swim-4", "2026-10-12", 3480, "34.80", false),
+      row("swim-3", "2026-09-28", 3480, "34.80", true),
+      row("swim-2", "2026-09-14", 3520, "35.20", true),
+      row("swim-1", "2026-08-30", 3560, "35.60", true),
+    ];
+
+    const { container } = render(
+      <TimesPanel
+        swimmer={SWIMMER}
+        timesView={{ ok: true, data: viewOf(history) }}
+        golfScore={{ ok: true, data: EMPTY_GOLF }}
+      />,
+    );
+
+    const gold = Array.from(container.querySelectorAll("svg circle")).filter(
+      (circle) => circle.getAttribute("fill") === "var(--color-pb)",
+    );
+    expect(gold.map((circle) => circle.getAttribute("aria-label"))).toEqual([
+      "Meet, Sep 28: 34.80 seconds, personal best",
+    ]);
+  });
 });

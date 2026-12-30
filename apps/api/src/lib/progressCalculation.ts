@@ -8,9 +8,9 @@ import {
   skillRatings,
   skills,
 } from "../db/schema";
+import { rankCoachingPriorities } from "./coachingPriorities";
 import {
-  findDeepestLowFoundation,
-  headPositionOverall,
+  headPositionFromGrades,
   latestEffectiveRatings,
   calculateStartGrade,
   weakerSideGrade,
@@ -19,12 +19,10 @@ import {
   type GradeMap,
   type BuiltOnGraph,
   type SortOrderMap,
-  type PerStrokeGrades,
   type SkillGrade,
   type SwimmerProgressResponse,
   type SkillCurrentLevel,
   type StartProgress,
-  type ProgressCoachingPriority,
 } from "@swim-app/shared";
 
 type SkillBucket = {
@@ -134,19 +132,7 @@ export async function computeSwimmerProgress(
   const startParentRows = allSkillRows.filter((skill) => skill.slug.endsWith("-start"));
 
   // Head position overall
-  const headPositionSlugs = {
-    free: "head-position-free",
-    back: "head-position-back",
-    breast: "head-position-breast",
-    fly: "head-position-fly",
-  } as const;
-  const perStrokeGrades: PerStrokeGrades = {
-    ...(collapsedGrades[headPositionSlugs.free] !== undefined && { free: collapsedGrades[headPositionSlugs.free] }),
-    ...(collapsedGrades[headPositionSlugs.back] !== undefined && { back: collapsedGrades[headPositionSlugs.back] }),
-    ...(collapsedGrades[headPositionSlugs.breast] !== undefined && { breast: collapsedGrades[headPositionSlugs.breast] }),
-    ...(collapsedGrades[headPositionSlugs.fly] !== undefined && { fly: collapsedGrades[headPositionSlugs.fly] }),
-  };
-  const headPosOverall = headPositionOverall(perStrokeGrades);
+  const headPosOverall = headPositionFromGrades(collapsedGrades);
 
   // Dependency graph + coaching priorities
   const skillSlugById = new Map(allSkillRows.map((skill) => [skill.id, skill.slug]));
@@ -172,39 +158,11 @@ export async function computeSwimmerProgress(
     fullSortOrder[skill.slug] = skill.sortOrder;
   }
 
-  const coachingPriorities: ProgressCoachingPriority[] = [];
-  for (const slug of Object.keys(collapsedGrades)) {
-    const chain = findDeepestLowFoundation(slug, collapsedGrades, graph, fullSortOrder);
-    if (chain === null) continue;
-    const chainWithNames = chain.map((entry) => ({
-      slug: entry.slug,
-      name: slugToName.get(entry.slug) ?? entry.slug,
-      notAssessed: entry.notAssessed,
-    }));
-    coachingPriorities.push({
-      targetSlug: slug,
-      targetName: slugToName.get(slug) ?? slug,
-      chain: chainWithNames,
-    });
-  }
-
-  // Sort: not-legal chains first, then lowest effective grade of deepest skill, then catalog sort order
-  coachingPriorities.sort((priorityA, priorityB) => {
-    const deepestA = priorityA.chain[priorityA.chain.length - 1];
-    const deepestB = priorityB.chain[priorityB.chain.length - 1];
-
-    function gradeScore(entry: typeof deepestA): number {
-      if (!entry || entry.notAssessed) return 999;
-      const grade = collapsedGrades[entry.slug];
-      if (grade === "not_legal") return -1;
-      if (grade === "no_concept") return 0;
-      if (typeof grade === "number") return grade;
-      return 999;
-    }
-
-    const diff = gradeScore(deepestA) - gradeScore(deepestB);
-    if (diff !== 0) return diff;
-    return (fullSortOrder[priorityA.targetSlug] ?? 0) - (fullSortOrder[priorityB.targetSlug] ?? 0);
+  const coachingPriorities = rankCoachingPriorities({
+    grades: collapsedGrades,
+    graph,
+    sortOrder: fullSortOrder,
+    nameBySlug: slugToName,
   });
 
   // Query B: non-voided, non-superseded ratings with session context for the

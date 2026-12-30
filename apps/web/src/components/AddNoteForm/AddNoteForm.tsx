@@ -2,9 +2,10 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CategoriesResponse, CoachNoteType } from "@swim-app/shared";
+import type { CategoriesResponse } from "@swim-app/shared";
 
 import { createNoteAction, type NoteActionState } from "@/lib/actions/notes";
+import { NOTE_TYPES } from "@/lib/noteTypes";
 import { buildSkillGroups } from "@/lib/skillGroups";
 
 interface AddNoteFormProps {
@@ -17,13 +18,6 @@ interface AddNoteFormProps {
   // where a duplicate "Add note" label would read as noise).
   label?: string;
 }
-
-const NOTE_TYPES: { value: CoachNoteType; label: string }[] = [
-  { value: "observation", label: "Observation" },
-  { value: "correction", label: "Correction" },
-  { value: "drill", label: "Drill" },
-  { value: "recommendation", label: "Recommendation" },
-];
 
 const INITIAL: NoteActionState = { status: "idle" };
 

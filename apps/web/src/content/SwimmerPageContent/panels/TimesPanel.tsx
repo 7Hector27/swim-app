@@ -12,6 +12,9 @@ import type {
   TimesViewResponse,
 } from "@swim-app/shared";
 
+import SwimTag from "@/components/SwimTag";
+import TimeStandardsSheet from "@/components/TimeStandardsSheet";
+import { swimTime } from "@/lib/swimLabels";
 import { formatCourseLabel, formatEventName, formatShortMonthDay } from "../helpers";
 import styles from "../SwimmerPageContent.module.css";
 import type { SectionResult } from "../SwimmerPageContent";
@@ -88,6 +91,8 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
     events.find((event) => `${event.eventDistance}|${event.eventStroke}` === eventKey) ??
     firstEvent ??
     null;
+
+  const [standardsOpen, setStandardsOpen] = useState(false);
 
   if (!activeBlock || !activeEvent) {
     return <TimesEmpty swimmerFirstName={swimmerFirstName} />;
@@ -261,6 +266,20 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
 
       {/* ── Cuts card ──────────────────────────────────────────── */}
       <CutsCard activeBlock={activeBlock} activeEvent={activeEvent} />
+      <button
+        type="button"
+        onClick={() => setStandardsOpen(true)}
+        className="min-h-11 self-start text-sm font-bold text-accent"
+      >
+        View time standards
+      </button>
+      <TimeStandardsSheet
+        open={standardsOpen}
+        onClose={() => setStandardsOpen(false)}
+        swimmer={{ firstName: swimmerFirstName, sex: view.swimmer.sex }}
+        block={activeBlock}
+        activeEventKey={`${activeEvent.eventDistance}|${activeEvent.eventStroke}`}
+      />
 
       {/* ── Meet history pager ─────────────────────────────────── */}
       {activeEvent.history.length > 0 && <MeetHistoryCard history={activeEvent.history} />}
@@ -434,22 +453,9 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
 
   const firstRow = history[0]!;
   const lastRow = history[history.length - 1]!;
-  // PB index: isPb is set by the server on at least one row per event unless
-  // every swim is a DQ (we already filtered DQs out). Falling back to the
-  // fastest time keeps the chart sensible if somehow no row carries isPb.
-  const pbIndexFromFlag = points.findIndex((point) => point.row.isPb);
-  const pbIndex =
-    pbIndexFromFlag !== -1
-      ? pbIndexFromFlag
-      : points.reduce(
-          (best, point) =>
-            best === -1 ||
-            (point.row.timeHundredths ?? Infinity) <
-              (points[best]!.row.timeHundredths ?? Infinity)
-              ? point.index
-              : best,
-          -1,
-        );
+  // The current personal best. isPb can't pick it: the server sets it on every
+  // swim that was a best on its day. A later tie doesn't take the mark.
+  const pbIndex = timesSec.indexOf(minTime);
 
   // Tooltip (focus) dims.
   const TOOLTIP_W = 160;
@@ -873,24 +879,32 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
           {rows.map((row, index) => (
             <div
               key={row.swimId}
-              className={`flex justify-between items-center py-3 text-sm ${
+              className={`flex flex-wrap justify-between items-center gap-x-3 gap-y-1 py-3 text-sm ${
                 index === 0 ? "" : "border-t border-border"
               }`}
             >
               <span className="text-heading font-semibold">
                 {row.meetName ?? "Meet"}{" "}
-                <span className="text-text-secondary font-normal">
+                <span className="text-text-secondary font-normal whitespace-nowrap">
                   · {formatShortMonthDay(row.swumOn)}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-2">
+              <span className="ml-auto inline-flex items-center gap-2">
                 {row.isPb && (
                   <span className="text-[11px] font-extrabold text-[color:var(--color-lane-amber)] uppercase">
                     PB
                   </span>
                 )}
-                <b style={{ fontVariantNumeric: "tabular-nums" }} className="text-heading">
-                  {row.timeString}
+                {row.isDq && (
+                  <>
+                    <span className="text-xs text-text-secondary whitespace-nowrap">not counted</span>
+                    <SwimTag tone="dq">DQ</SwimTag>
+                  </>
+                )}
+                <b
+                  className={`tabular-nums ${row.isDq ? "text-text-secondary" : "text-heading"}`}
+                >
+                  {swimTime(row)}
                 </b>
               </span>
             </div>

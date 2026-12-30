@@ -98,6 +98,8 @@ export {
 export {
   findDeepestLowFoundation,
   headPositionOverall,
+  headPositionFromGrades,
+  HEAD_POSITION_SLUGS,
   latestEffectiveRatings,
   weakerSideGrade,
   SkillGradeSchema,
@@ -110,6 +112,36 @@ export {
 export type { SkillGrade, BuiltOnGraph, GradeMap, SortOrderMap, RatingRecord, PerStrokeGrades, ChainEntry } from "./lib/dependencyMap";
 
 export { MASTERY_LEVEL } from "./lib/mastery";
+export {
+  RatingContextSchema,
+  SkillChangeSchema,
+  SkillSessionSchema,
+  SkillStatusSchema,
+  LOW_LEVEL_MAX,
+  HOLDING_MIN_SESSIONS,
+  SLIP_WINDOW_DAYS,
+  buildSkillSessions,
+  classifySkill,
+  collapseSides,
+  compareGrades,
+  findOpenSlip,
+  findWaitingFoundation,
+  gradeRank,
+  isRatedGrade,
+  isLowGrade,
+  lowSessionsInRow,
+  orderByEvaluationDate,
+  skillPace,
+} from "./lib/skillStatus";
+export type {
+  RatingContext,
+  SessionRatingRecord,
+  SkillChange,
+  SkillPace,
+  SkillSession,
+  SkillStatus,
+  SlippedStatus,
+} from "./lib/skillStatus";
 
 export type { HealthResponse } from "./schemas/health";
 export { HealthQuerySchema, HealthResponseSchema } from "./schemas/health";
@@ -172,6 +204,8 @@ export type {
   PublicSwimmer,
   CoachSwimmer,
   CoachSwimmerDetail,
+  CoachSwimmerLessonStats,
+  CoachSwimmerRecentBests,
   CoachSwimmerNextLesson,
   CoachVisibilityBody,
   PatchCoachSwimmerBody,
@@ -208,6 +242,8 @@ export {
   PublicSwimmerSchema,
   CoachSwimmerSchema,
   CoachSwimmerDetailSchema,
+  CoachSwimmerLessonStatsSchema,
+  CoachSwimmerRecentBestsSchema,
   CoachSwimmerNextLessonSchema,
   CoachVisibilityBodySchema,
   PatchCoachSwimmerBodySchema,
@@ -635,8 +671,9 @@ export {
 
 export type {
   CoachNoteType,
-  TimelineItemType,
+  TimelineFocus,
   TimelineItem,
+  TimelineNote,
   TimelineResponse,
   CreateCoachNoteBody,
   UpdateCoachNoteBody,
@@ -644,8 +681,9 @@ export type {
 } from "./schemas/notes";
 export {
   CoachNoteTypeSchema,
-  TimelineItemTypeSchema,
+  TimelineFocusSchema,
   TimelineItemSchema,
+  TimelineNoteSchema,
   TimelineResponseSchema,
   CreateCoachNoteBodySchema,
   UpdateCoachNoteBodySchema,
@@ -692,6 +730,7 @@ export type {
   MeetResultsResponse,
   TimesViewSetSummary,
   TimesViewEventSetChip,
+  TimesViewCutLine,
   TimesViewHistoryRow,
   TimesViewEventCard,
   TimesViewFocusEvent,
@@ -749,6 +788,7 @@ export {
   MeetResultsResponseSchema,
   TimesViewSetSummarySchema,
   TimesViewEventSetChipSchema,
+  TimesViewCutLineSchema,
   TimesViewHistoryRowSchema,
   TimesViewEventCardSchema,
   TimesViewFocusEventSchema,
@@ -862,6 +902,7 @@ export {
   ageGroupForSwimmer,
   cutsForLevelsSet,
   cutsForQualifyingSet,
+  reachedCutIndex,
   focusEventsForSwimmer,
   agingUpSoon,
 } from "./lib/cuts";
@@ -940,6 +981,7 @@ export type {
   EvaluationDraft,
   DraftsListResponse,
   EvaluationToFinish,
+  EvaluationsToFinishQuery,
   EvaluationsToFinishResponse,
   SkipEvalParams,
   GolfScoreTrendPoint,
@@ -1005,6 +1047,7 @@ export {
   EvaluationDraftSchema,
   DraftsListResponseSchema,
   EvaluationToFinishSchema,
+  EvaluationsToFinishQuerySchema,
   EvaluationsToFinishResponseSchema,
   SkipEvalParamsSchema,
   GolfScoreTrendPointSchema,
@@ -1048,7 +1091,6 @@ export type {
   SwimmerProgressResponse,
   ParentProgressRatingPoint,
   ParentSkillProgress,
-  ParentCoachingNote,
   LatestCoachingPriority,
   ParentSwimmerProgressResponse,
 } from "./schemas/evaluations";
@@ -1063,7 +1105,6 @@ export {
   SwimmerProgressResponseSchema,
   ParentProgressRatingPointSchema,
   ParentSkillProgressSchema,
-  ParentCoachingNoteSchema,
   LatestCoachingPrioritySchema,
   ParentSwimmerProgressResponseSchema,
 } from "./schemas/evaluations";
@@ -1106,3 +1147,7 @@ export {
   CoachNotificationPreferencesPatchSchema,
   normalizeSubscriptionKey,
 } from "./schemas/coachAlerts";
+
+export * from "./schemas/skillInsights";
+export * from "./schemas/achievements";
+export { labelSkills } from "./lib/skillLabels";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import CategoryRadar, { __TEST__ } from "../content/SwimmerProgressContent/charts/CategoryRadar";
+import CategoryRadar, { __TEST__ } from "../components/CategoryRadar/CategoryRadar";
 
 // Real category names from the skills catalog. Any wrapping/padding fix
 // has to handle the longest ones ("Starts, Turns & Underwaters",
@@ -194,16 +194,27 @@ describe("CategoryRadar — label bounding boxes stay inside the viewBox", () =>
   });
 
   it("renders both the current and the first-evaluation shapes when the overlay is passed", () => {
-    const first = REAL_CATEGORIES.map(() => ({ average: 1.5, assessedCount: 1 }));
     const { container } = render(
-      <CategoryRadar categories={REAL_CATEGORIES} firstEvaluation={first} />,
+      <CategoryRadar categories={REAL_CATEGORIES} firstEvaluation={REAL_CATEGORIES.map(() => 1.5)} />,
     );
-    // Current shape is the filled accent polygon; first evaluation is a
-    // dashed outline marked with data-testid="category-radar-first-evaluation".
-    const polygons = container.querySelectorAll("polygon");
-    // Rings (5) + current shape + first-evaluation overlay = 7 polygons.
-    expect(polygons.length).toBeGreaterThanOrEqual(7);
-    expect(container.querySelector('[data-testid="category-radar-first-evaluation"]')).not.toBeNull();
+    // Rings (5) and the current shape. The overlay is a dashed path.
+    expect(container.querySelectorAll("polygon")).toHaveLength(6);
+    const outline = container.querySelector('[data-testid="category-radar-first-evaluation"] path');
+    expect(outline!.getAttribute("d")!.match(/M/g)).toHaveLength(REAL_CATEGORIES.length);
+  });
+
+  it("breaks the first-evaluation outline at an axis without a point", () => {
+    const { container } = render(
+      <CategoryRadar
+        categories={REAL_CATEGORIES}
+        firstEvaluation={REAL_CATEGORIES.map((_, index) => (index === 1 ? null : 1.5))}
+      />,
+    );
+    const outline = container.querySelector('[data-testid="category-radar-first-evaluation"] path');
+    expect(outline!.getAttribute("d")!.match(/M/g)).toHaveLength(REAL_CATEGORIES.length - 2);
+    expect(container.querySelectorAll("[data-first-evaluation]")).toHaveLength(
+      REAL_CATEGORIES.length - 1,
+    );
   });
 
   it("omits the first-evaluation overlay when no overlay is passed", () => {

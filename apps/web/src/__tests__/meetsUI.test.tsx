@@ -1,9 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 // mockUseActionState lets individual tests inject a specific action state.
 // All other tests get the idle default set in beforeEach.
-const { mockUseActionState } = vi.hoisted(() => ({ mockUseActionState: vi.fn() }));
+const { mockUseActionState, searchParams } = vi.hoisted(() => ({
+  mockUseActionState: vi.fn(),
+  searchParams: { value: "" },
+}));
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react");
   return { ...actual, useActionState: mockUseActionState };
@@ -19,6 +22,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(searchParams.value),
 }));
 vi.mock("@/content/CoachMeetsContent/actions", async () => {
   const actual = await vi.importActual<typeof import("@/content/CoachMeetsContent/actions")>(
@@ -32,18 +36,9 @@ vi.mock("@/content/CoachMeetsContent/actions", async () => {
 // straight at the panel so the tests don't have to supply fixtures for the
 // other three tabs' data.
 import MeetsPanel from "../content/CoachMeetsContent/MeetsPanel";
-import CoachSwimmerDetailContent from "../content/CoachSwimmerDetailContent/CoachSwimmerDetailContent";
+import TimesTab from "../content/CoachSwimmerDetailContent/tabs/TimesTab";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
-vi.mock("@/content/CoachSwimmerDetailContent/HidePublicButton", () => ({
-  default: () => <button>Hide</button>,
-}));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerSkillsHistory", () => ({
-  default: () => <div data-testid="skills-history" />,
-}));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerTimeline", () => ({
-  default: () => <div data-testid="swimmer-timeline" />,
-}));
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -95,29 +90,6 @@ const testPersonalBest = {
   swimId: SWIM_ID,
 };
 
-const testSwimmer = {
-  id: SWIMMER_ID,
-  firstName: "Alex",
-  lastName: "Smith",
-  age: 12,
-  sex: "male" as const,
-  isPublic: false,
-  birthDate: "2013-01-01",
-  householdId: "00000000-0000-0000-0000-000000000ff0",
-  currentLeagues: [],
-  clubs: [],
-  members: [],
-  memberNames: [],
-  lastLesson: null,
-  householdName: "Smith",
-  birthMonthYear: "2013-01",
-  homePool: null,
-  lastEvaluatedAt: null,
-  nextLesson: null,
-  createdAt: now,
-  updatedAt: now,
-};
-
 // ── CoachMeetsContent ─────────────────────────────────────────────────────────
 
 describe("CoachMeetsContent", () => {
@@ -147,97 +119,52 @@ describe("CoachMeetsContent", () => {
   });
 });
 
-// ── CoachSwimmerDetailContent — times section ─────────────────────────────────
+// ── Swimmer page Times tab ────────────────────────────────────────────────────
 
-describe("CoachSwimmerDetailContent — times", () => {
-  const baseProps = {
-    swimmer: testSwimmer,
-    grades: {},
-    startGrades: {},
-    coachingPriorities: [],
-    categories: [],
-    timelineItems: [],
-    meets: [],
-    drafts: [],
-    golfScoreTrends: [],
-  };
-
-  // The times section lives inside the "Times" tab in the new layout
-  // (the section heading inside is still "Best times"). This helper
-  // opens that tab before each assertion so the tests are still scoped
-  // to visible content, not the entire DOM tree.
-  function openTimesTab() {
-    fireEvent.click(screen.getByRole("tab", { name: /^times$/i }));
+describe("Swimmer page Times tab", () => {
+  function renderTab(overrides: Partial<React.ComponentProps<typeof TimesTab>> = {}) {
+    render(
+      <TimesTab
+        swimmer={{ id: SWIMMER_ID, firstName: "Alex", sex: "male" }}
+        swims={[]}
+        personalBests={[]}
+        meets={[]}
+        timesView={null}
+        golfTrends={[]}
+        golfFailed={false}
+        swimsFailed={false}
+        meetsFailed={false}
+        {...overrides}
+      />,
+    );
   }
 
-  it("renders Best times heading", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByRole("heading", { name: "Best times" })).toBeInTheDocument();
+  it("shows an empty state and the add button with no swims", () => {
+    renderTab();
+    expect(screen.getByText(/no meet times yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add time/i })).toBeInTheDocument();
   });
 
-  it("renders 'No times recorded yet' when swims is empty", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByText(/no times recorded yet/i)).toBeInTheDocument();
-  });
-
-  it("renders a swim row with formatted time", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[testSwim]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByText("58.30")).toBeInTheDocument();
-  });
-
-  it("shows PB badge on the personal-best swim", () => {
-    render(
-      <CoachSwimmerDetailContent
-        {...baseProps}
-        swims={[testSwim]}
-        personalBests={[testPersonalBest]}
-      />,
-    );
-    openTimesTab();
+  it("marks the personal-best swim", () => {
+    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    expect(screen.getAllByText("58.30").length).toBeGreaterThan(0);
     expect(screen.getByText("PB")).toBeInTheDocument();
-  });
-
-  it("renders personal bests table when PBs are present", () => {
-    render(
-      <CoachSwimmerDetailContent
-        {...baseProps}
-        swims={[testSwim]}
-        personalBests={[testPersonalBest]}
-      />,
-    );
-    openTimesTab();
     expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
   });
 
-  it("renders the Add meet time button inside the Times tab", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    openTimesTab();
-    expect(screen.getByRole("button", { name: /add meet time/i })).toBeInTheDocument();
+  it("tags DQ swims, never as a best", () => {
+    renderTab({
+      swims: [{ ...testSwim, isDq: true, timeString: "DQ · 34.12", timeHundredths: 3412 }],
+    });
+    expect(screen.getByText("DQ")).toBeInTheDocument();
+    expect(screen.getByText("34.12")).toBeInTheDocument();
+    expect(screen.queryByText(/^PB$/)).toBeNull();
   });
 
-  it("header 'Add time' button jumps to the Times tab and opens the meet form", () => {
-    render(
-      <CoachSwimmerDetailContent {...baseProps} swims={[]} personalBests={[]} />,
-    );
-    expect(screen.queryByRole("button", { name: /^\+ add meet time$/i })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /^add time$/i }));
-
-    expect(
-      screen.getByRole("tab", { name: /^times$/i }),
-    ).toHaveAttribute("aria-selected", "true");
-    // New AddSwimForm uses "Save time" as its submit action (no review step).
+  it("opens the form right away when asked to", () => {
+    searchParams.value = "tab=times&add=1";
+    renderTab();
+    searchParams.value = "";
     expect(screen.getByRole("button", { name: /save time/i })).toBeInTheDocument();
   });
 });

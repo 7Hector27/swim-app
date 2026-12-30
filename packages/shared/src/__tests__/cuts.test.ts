@@ -6,6 +6,7 @@ import {
   cutsForLevelsSet,
   cutsForQualifyingSet,
   focusEventsForSwimmer,
+  reachedCutIndex,
   type AgeGroup,
   type CutLookup,
   type CutLookupKey,
@@ -760,5 +761,20 @@ describe("ISL qualifying set (9-10 50 FR = 39.00)", () => {
     const result = cutsForQualifyingSet({ ...baseInput, pbHundredths: 3910 });
     expect(result.qualified).toBe(false);
     expect(result.secondsAway).toBeCloseTo(0.1, 5);
+  });
+});
+
+describe("reachedCutIndex", () => {
+  const ladder = [{ cutHundredths: 2400 }, { cutHundredths: 2200 }, { cutHundredths: 2000 }];
+
+  it("finds the fastest cut a time makes, counting an exact match", () => {
+    expect(reachedCutIndex(ladder, 2500)).toBe(-1);
+    expect(reachedCutIndex(ladder, 2400)).toBe(0);
+    expect(reachedCutIndex(ladder, 2150)).toBe(1);
+    expect(reachedCutIndex(ladder, 1900)).toBe(2);
+  });
+
+  it("finds none when the event has no cuts", () => {
+    expect(reachedCutIndex([], 2000)).toBe(-1);
   });
 });

@@ -108,6 +108,13 @@ function clubsSelect() {
   return { from: vi.fn().mockReturnValue({ leftJoin }) };
 }
 
+// Lesson stats and recent-bests lookups: from → innerJoin → where.
+function joinedWhereSelect(rows: unknown[]) {
+  const where = vi.fn().mockResolvedValue(rows);
+  const innerJoin = vi.fn().mockReturnValue({ where });
+  return { from: vi.fn().mockReturnValue({ innerJoin }) };
+}
+
 function regsSelect() {
   const where = vi.fn().mockResolvedValue([]);
   return { from: vi.fn().mockReturnValue({ where }) };
@@ -318,7 +325,9 @@ describe("GET /coach/swimmers/:id", () => {
       .mockReturnValueOnce(homePoolSelect(pool))
       .mockReturnValueOnce(householdsDetailSelect("Smith"))
       .mockReturnValueOnce(lastEvaluationSelect(null))
-      .mockReturnValueOnce(nextLessonSelect(null));
+      .mockReturnValueOnce(nextLessonSelect(null))
+      .mockReturnValueOnce(joinedWhereSelect([]))
+      .mockReturnValueOnce(joinedWhereSelect([]));
     mockDbExecute.mockResolvedValueOnce([]);
 
     const res = await request(app)
@@ -345,7 +354,9 @@ describe("GET /coach/swimmers/:id", () => {
       .mockReturnValueOnce(homePoolSelect(null))
       .mockReturnValueOnce(householdsDetailSelect("Smith"))
       .mockReturnValueOnce(lastEvaluationSelect(null))
-      .mockReturnValueOnce(nextLessonSelect(null));
+      .mockReturnValueOnce(nextLessonSelect(null))
+      .mockReturnValueOnce(joinedWhereSelect([]))
+      .mockReturnValueOnce(joinedWhereSelect([]));
     mockDbExecute.mockResolvedValueOnce([]);
 
     const res = await request(app)

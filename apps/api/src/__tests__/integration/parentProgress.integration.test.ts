@@ -396,9 +396,11 @@ describe("GET /swimmers/:id/score-history (parent)", () => {
       startDate: string;
       startDateLabel: string;
       skillsMovedUpCount: number;
+      skillsFirstRatedCount: number;
     };
-    // One skill rated this season from an empty baseline = one "moved up."
-    expect(summary.skillsMovedUpCount).toBe(1);
+    // A first rating is counted as rated for the first time, not as moved up.
+    expect(summary.skillsMovedUpCount).toBe(0);
+    expect(summary.skillsFirstRatedCount).toBe(1);
     expect(summary.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(summary.startDateLabel).toMatch(
       /^(January|February|March|April|May|June|July|August|September|October|November|December)$/,

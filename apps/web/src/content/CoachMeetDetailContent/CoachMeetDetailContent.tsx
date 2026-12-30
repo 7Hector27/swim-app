@@ -8,6 +8,7 @@ import {
   type MeetResultsResponse,
 } from "@swim-app/shared";
 
+import SwimTag from "@/components/SwimTag";
 import MeetEditPanel from "./MeetEditPanel";
 import type { EditMeetSwimmer, EditMeetStandardSet } from "./MeetEditPanel";
 
@@ -196,6 +197,12 @@ function MeetHeader({
         <p className="text-sm text-text-secondary">
           {dateRange} · {COURSE_LABELS[meet.course]} · {meet.standardSetName} · Ages as of {ageAsOf}
         </p>
+        <Link
+          href={`/coach/meets?tab=cuts&setId=${meet.standardSetId}`}
+          className="inline-flex min-h-11 items-center self-start text-sm font-bold text-link hover:text-link-hover"
+        >
+          View time standards
+        </Link>
       </div>
       <button
         type="button"
@@ -387,9 +394,7 @@ function LevelBadge({
 }) {
   if (event.isDq) {
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-surface-soft text-text-secondary">
-        DQ
-      </span>
+      <SwimTag tone="dq">DQ</SwimTag>
     );
   }
   if (standardSetKind !== "levels") return null;
