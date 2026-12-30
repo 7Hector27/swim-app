@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   countByFilter,
+  parseSkillFilter,
   skillsByPace,
 } from "@/content/CoachSwimmerDetailContent/skills/skillViews";
 import SkillsTab from "@/content/CoachSwimmerDetailContent/tabs/SkillsTab";
@@ -20,6 +21,16 @@ function allSkills() {
 }
 
 describe("SkillsTab", () => {
+  it("opens on the filter it's given, and ignores an unknown one", () => {
+    render(<SkillsTab swimmer={swimmer} insights={makeInsights()} initialFilter="slipped" />);
+    const table = within(allSkills().getByRole("table"));
+    expect(table.getByText("Breath control")).toBeInTheDocument();
+    expect(table.queryByText("Core stability")).toBeNull();
+    expect(parseSkillFilter("slipped")).toBe("slipped");
+    expect(parseSkillFilter("nonsense")).toBe("all");
+    expect(parseSkillFilter(undefined)).toBe("all");
+  });
+
   it("summarises where the swimmer stands and never says screens", () => {
     renderTab();
     const standing = within(

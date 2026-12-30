@@ -13,6 +13,7 @@ import { fetchSkillInsights } from "@/lib/api/skillInsights";
 import { fetchMeets, fetchSwimmerMeetSwims, fetchSwimmerTimesView } from "@/lib/api/meets";
 import { todayInLosAngeles } from "./helpers";
 import type { SwimmerTab } from "./swimmerTabs";
+import type { SkillFilter } from "./skills/skillViews";
 import AchievementsTab from "./achievements/AchievementsTab";
 import EvaluationsTab from "./tabs/EvaluationsTab";
 import NotesTab from "./tabs/NotesTab";
@@ -23,6 +24,7 @@ import TimesTab from "./tabs/TimesTab";
 interface SwimmerTabPanelProps {
   swimmer: CoachSwimmerDetail;
   activeTab: SwimmerTab;
+  skillFilter: SkillFilter;
   accessToken: string;
 }
 
@@ -35,12 +37,13 @@ interface TabLoaderProps {
 export default function SwimmerTabPanel({
   swimmer,
   activeTab,
+  skillFilter,
   accessToken,
 }: SwimmerTabPanelProps) {
   const loaderProps = { swimmer, accessToken };
   switch (activeTab) {
     case "skills":
-      return <SkillsLoader {...loaderProps} />;
+      return <SkillsLoader {...loaderProps} skillFilter={skillFilter} />;
     case "times":
       return <TimesLoader {...loaderProps} />;
     case "evaluations":
@@ -60,10 +63,14 @@ async function OverviewLoader({ swimmer, accessToken }: TabLoaderProps) {
   return <OverviewTab swimmer={swimmer} insights={insights.data} />;
 }
 
-async function SkillsLoader({ swimmer, accessToken }: TabLoaderProps) {
+async function SkillsLoader({
+  swimmer,
+  accessToken,
+  skillFilter,
+}: TabLoaderProps & { skillFilter: SkillFilter }) {
   const insights = await fetchSkillInsights(swimmer.id, accessToken);
   if (!insights.ok) return <InlineError message="Couldn't load skills." reloadOnRetry />;
-  return <SkillsTab swimmer={swimmer} insights={insights.data} />;
+  return <SkillsTab swimmer={swimmer} insights={insights.data} initialFilter={skillFilter} />;
 }
 
 async function TimesLoader({ swimmer, accessToken }: TabLoaderProps) {

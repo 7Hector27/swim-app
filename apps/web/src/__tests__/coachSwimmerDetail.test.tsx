@@ -48,6 +48,7 @@ function renderPage({
       family={family}
       initialClaimLink={null}
       activeTab={activeTab}
+      skillFilter="all"
       showAddedConfirmation={showAddedConfirmation}
       accessToken="token"
     />,

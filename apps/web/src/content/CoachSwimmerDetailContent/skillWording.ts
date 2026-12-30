@@ -2,13 +2,12 @@ import { gradeRank } from "@swim-app/shared";
 import type {
   EvaluationContext,
   SkillGrade,
+  SkillInsightEvaluation,
   SkillInsightLevel,
   SkillInsightSkill,
   SkillStatus,
   SlippedStatus,
 } from "@swim-app/shared";
-
-import { formatDayMonth } from "./helpers";
 
 export type SkillStatusKind = SkillStatus["kind"];
 
@@ -65,19 +64,6 @@ export function skillDisplayName(skill: Pick<SkillInsightSkill, "name" | "parent
   return skill.parentName === null ? skill.name : `${skill.parentName}: ${skill.name}`;
 }
 
-// "Advanced to Developing", plus where it is now once partly recovered.
-export function slipSummary(slip: SlippedStatus, levels: SkillInsightLevel[]): string {
-  const drop = `${gradeLabel(slip.fromGrade, levels)} to ${gradeLabel(slip.toGrade, levels)}`;
-  return slip.nowGrade === slip.toGrade
-    ? drop
-    : `${drop} · now ${gradeLabel(slip.nowGrade, levels)}`;
-}
-
-export function slipDates(slip: SlippedStatus): string {
-  const context = contextLabel(slip.context);
-  return `${context} on ${formatDayMonth(slip.fromDate)}, ${context.toLowerCase()} on ${formatDayMonth(slip.toDate)}`;
-}
-
 export interface SlippedSkill {
   skill: SkillInsightSkill;
   slip: SlippedStatus;
@@ -91,4 +77,17 @@ export function slippedSkills(skills: SkillInsightSkill[]): SlippedSkill[] {
       (entryA, entryB) =>
         (gradeRank(entryA.skill.currentGrade) ?? 0) - (gradeRank(entryB.skill.currentGrade) ?? 0),
     );
+}
+
+// The group being evaluated when the skill slipped. A start and its parts sit
+// in several groups, so the skill alone can't say which one.
+export function slipGroupName(
+  { skill, slip }: SlippedSkill,
+  evaluations: SkillInsightEvaluation[],
+): string {
+  const session = skill.sessions.find(
+    ({ sessionDate, context, change }) =>
+      sessionDate === slip.toDate && context === slip.context && change === "slipped",
+  );
+  return evaluations.find(({ sessionId }) => sessionId === session?.sessionId)?.groupName ?? "";
 }

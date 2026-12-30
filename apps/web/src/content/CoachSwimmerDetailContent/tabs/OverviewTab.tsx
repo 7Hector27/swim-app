@@ -8,7 +8,6 @@ import NeedsAttention from "../overview/NeedsAttention";
 import SeasonCard from "../overview/SeasonCard";
 import Snapshot from "../overview/Snapshot";
 import WorkingOnNext, { type NextSkill } from "../overview/WorkingOnNext";
-import { slippedSkills } from "../skillWording";
 
 interface OverviewTabProps {
   swimmer: CoachSwimmerDetail;
@@ -47,7 +46,7 @@ export default function OverviewTab({ swimmer, insights }: OverviewTabProps) {
         levels={insights.levels}
       />
       <WorkingOnNext nextSkills={nextSkills(insights)} levels={insights.levels} />
-      <NeedsAttention slipped={slippedSkills(insights.skills)} levels={insights.levels} />
+      <NeedsAttention swimmerId={swimmer.id} insights={insights} />
       <Snapshot swimmerId={swimmer.id} pronoun={pronouns.subject} insights={insights} />
       <SeasonCard possessive={pronouns.possessive} insights={insights} />
     </>

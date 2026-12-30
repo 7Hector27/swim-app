@@ -25,6 +25,7 @@ import {
 interface SkillsExplorerProps {
   swimmerId: string;
   insights: SkillInsightsResponse;
+  initialFilter?: SkillFilter;
 }
 
 type GroupView = "heatmap" | "trends" | "firstVsNow" | "pace";
@@ -36,9 +37,13 @@ const VIEWS: { value: GroupView; label: string }[] = [
   { value: "pace", label: "Pace" },
 ];
 
-export default function SkillsExplorer({ swimmerId, insights }: SkillsExplorerProps) {
+export default function SkillsExplorer({
+  swimmerId,
+  insights,
+  initialFilter = "all",
+}: SkillsExplorerProps) {
   const { groups, evaluations, levels } = insights;
-  const [filter, setFilter] = useState<SkillFilter>("all");
+  const [filter, setFilter] = useState<SkillFilter>(initialFilter);
   const [view, setView] = useState<GroupView>("heatmap");
   const [groupSlug, setGroupSlug] = useState(
     () => groups.find((group) => group.ratedCount > 0)?.slug ?? groups[0]?.slug,

@@ -6,6 +6,7 @@ import ProfileDetails, { type SwimmerFamily } from "./ProfileDetails";
 import SwimmerHero from "./SwimmerHero";
 import SwimmerTabList from "./SwimmerTabList";
 import SwimmerTabPanel from "./SwimmerTabPanel";
+import type { SkillFilter } from "./skills/skillViews";
 import type { SwimmerTab } from "./swimmerTabs";
 
 interface CoachSwimmerDetailContentProps {
@@ -14,6 +15,8 @@ interface CoachSwimmerDetailContentProps {
   family: SwimmerFamily | null;
   initialClaimLink: ClaimLinkInfo | null;
   activeTab: SwimmerTab;
+  // What the Skills tab opens filtered to.
+  skillFilter: SkillFilter;
   // ?added=1 right after the coach creates a swimmer.
   showAddedConfirmation: boolean;
   accessToken: string;
@@ -26,6 +29,7 @@ export default function CoachSwimmerDetailContent({
   family,
   initialClaimLink,
   activeTab,
+  skillFilter,
   showAddedConfirmation,
   accessToken,
 }: CoachSwimmerDetailContentProps) {
@@ -60,6 +64,7 @@ export default function CoachSwimmerDetailContent({
             <SwimmerTabPanel
               swimmer={swimmer}
               activeTab={activeTab}
+              skillFilter={skillFilter}
               accessToken={accessToken}
             />
           </Suspense>

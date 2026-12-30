@@ -1,95 +1,66 @@
-"use client";
+import Link from "next/link";
+import { SLIP_WINDOW_DAYS } from "@swim-app/shared";
+import type { SkillInsightsResponse } from "@swim-app/shared";
 
-import { useState } from "react";
-import type { SkillInsightLevel } from "@swim-app/shared";
-
-import { CARD, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
+import { SECTION_HEADING, TEXT_LINK } from "../cardStyles";
 import { SwimmerIcon } from "../icons";
-import {
-  STATUS_WORDING,
-  skillDisplayName,
-  slipDates,
-  slipSummary,
-  type SlippedSkill,
-} from "../skillWording";
+import { slipGroupName, slippedSkills } from "../skillWording";
+import { skillFilterHref } from "../skills/skillViews";
+import SlipCard from "./SlipCard";
 
 interface NeedsAttentionProps {
-  // Already sorted.
-  slipped: SlippedSkill[];
-  levels: SkillInsightLevel[];
+  swimmerId: string;
+  insights: SkillInsightsResponse;
 }
 
-const COLLAPSED_COUNT = 5;
-const SLIPPED_TONE = "bg-danger/15 text-danger";
+const VISIBLE_COUNT = 3;
 
 // Slips only. Holding and waiting skills are filters on the Skills tab.
-export default function NeedsAttention({ slipped, levels }: NeedsAttentionProps) {
-  const [showsAll, setShowsAll] = useState(false);
-  const visible = showsAll ? slipped : slipped.slice(0, COLLAPSED_COUNT);
+export default function NeedsAttention({ swimmerId, insights }: NeedsAttentionProps) {
+  const slipped = slippedSkills(insights.skills);
+  const count = slipped.length;
 
   return (
     <section aria-labelledby="overview-attention-heading" className="flex flex-col gap-3">
-      <h2 id="overview-attention-heading" className={SECTION_HEADING}>
-        Needs attention
-      </h2>
-      <div className={CARD}>
-        {slipped.length === 0 ? (
-          <p className="text-sm text-text-secondary">No open slips from the last 30 days.</p>
-        ) : (
-          <ul>
-            {visible.map(({ skill, slip }) => (
-              <li
-                key={skill.slug}
-                className="flex items-start gap-4 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0"
-              >
-                <span
-                  className={`${SLIPPED_TONE} flex h-9 w-9 flex-none items-center justify-center rounded-xl`}
-                >
-                  <SwimmerIcon name="arrowDown" size={15} />
-                </span>
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-bold text-heading">
-                    {skillDisplayName(skill)}
-                    <SlippedPill />
-                  </p>
-                  <p className="mt-0.5 text-sm text-text">{slipSummary(slip, levels)}</p>
-                  <p className="mt-0.5 text-sm text-text-secondary">{slipDates(slip)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {slipped.length > COLLAPSED_COUNT && (
-          <button
-            type="button"
-            aria-expanded={showsAll}
-            onClick={() => setShowsAll((current) => !current)}
-            className={`${TEXT_LINK} mt-3`}
-          >
-            {showsAll ? "Show fewer" : `Show all ${slipped.length}`}
-          </button>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 id="overview-attention-heading" className={SECTION_HEADING}>
+            Needs attention
+          </h2>
+          {count > 0 && (
+            <p className="text-sm text-text-secondary">
+              {count} {count === 1 ? "slip" : "slips"} in the last {SLIP_WINDOW_DAYS} days
+            </p>
+          )}
+        </div>
+        {count > 0 && (
+          <p className="text-xs text-text-secondary tablet:text-sm">
+            A slip is a lower rating than last time in the same context.
+          </p>
         )}
       </div>
-      <dl className="flex items-start gap-2.5">
-        <dt>
-          <SlippedPill />
-        </dt>
-        <dd className="text-xs leading-relaxed text-text-secondary">
-          {STATUS_WORDING.slipped.meaning}
-        </dd>
-      </dl>
+      {count === 0 ? (
+        <p className="text-sm text-text-secondary">
+          No slips in the last {SLIP_WINDOW_DAYS} days.
+        </p>
+      ) : (
+        <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-3">
+          {slipped.slice(0, VISIBLE_COUNT).map((entry) => (
+            <SlipCard
+              key={entry.skill.slug}
+              slipped={entry}
+              groupName={slipGroupName(entry, insights.evaluations)}
+              levels={insights.levels}
+            />
+          ))}
+        </ul>
+      )}
+      {count > VISIBLE_COUNT && (
+        <Link href={skillFilterHref(swimmerId, "slipped")} className={TEXT_LINK}>
+          See all {count}
+          <SwimmerIcon name="chevronRight" size={14} />
+        </Link>
+      )}
     </section>
-  );
-}
-
-function SlippedPill() {
-  const { label, meaning } = STATUS_WORDING.slipped;
-  return (
-    <span
-      title={meaning}
-      className={`${SLIPPED_TONE} inline-flex flex-none items-center rounded-full px-2 py-0.5 text-xs font-bold`}
-    >
-      {label}
-    </span>
   );
 }

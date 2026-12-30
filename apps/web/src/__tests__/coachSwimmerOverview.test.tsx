@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SlippedStatus } from "@swim-app/shared";
 
-import { slippedSkills, slipSummary } from "@/content/CoachSwimmerDetailContent/skillWording";
 import OverviewTab from "@/content/CoachSwimmerDetailContent/tabs/OverviewTab";
 import { makeCoachSwimmerDetail } from "./fixtures/coachSwimmerDetail";
-import { LEVELS, makeInsights, makeSession, makeSkill } from "./fixtures/skillInsights";
+import { makeInsights, makeSession, makeSkill } from "./fixtures/skillInsights";
 
 const swimmer = makeCoachSwimmerDetail();
 
@@ -21,6 +20,20 @@ const SLIP: SlippedStatus = {
 
 function section(name: string) {
   return within(screen.getByRole("region", { name }));
+}
+
+function dots(card: HTMLElement) {
+  return [...card.querySelectorAll("[data-dot]")].map((dot) => dot.getAttribute("data-dot"));
+}
+
+// One skill per slip, all at Developing except the weakest.
+function renderSlips(slips: SlippedStatus[], weakestIndex?: number) {
+  const skills = slips.map((status, index) =>
+    makeSkill(`skill-${index}`, `Skill ${index}`, [makeSession(16, index === weakestIndex ? 1 : 2)], {
+      status,
+    }),
+  );
+  render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
 }
 
 describe("OverviewTab", () => {
@@ -94,39 +107,75 @@ describe("OverviewTab", () => {
     expect(next.getByText("To reach Competent:")).toBeInTheDocument();
   });
 
-  it("lists slipped skills only, with one legend entry", () => {
+  it("shows a card for each slip, and no other status", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     const attention = section("Needs attention");
-    const rows = attention.getAllByRole("listitem");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent("Breath control");
-    expect(rows[0]).toHaveTextContent("Competent to Developing");
-    expect(rows[0]).toHaveTextContent("Practice on Dec 15, practice on Dec 16");
-    expect(attention.queryByText(/holding|waiting/i)).toBeNull();
-    expect(attention.queryByTitle(/built on/i)).toBeNull();
-    expect(attention.queryByRole("button")).toBeNull();
+    expect(attention.getByText("1 slip in the last 30 days")).toBeInTheDocument();
+    expect(
+      attention.getByText("A slip is a lower rating than last time in the same context."),
+    ).toBeInTheDocument();
+    const card = attention.getByRole("listitem");
+    expect(card).toHaveTextContent(/^FundamentalsBreath control/);
+    expect(card).toHaveTextContent("Stepped back from Competent to Developing");
+    expect(card).not.toHaveTextContent(", now");
+    expect(card).toHaveTextContent("PracticeDec 15 to Dec 16Clears at Competent");
+    expect(card).toHaveTextContent("EmergingMastery");
+    expect(dots(card)).toEqual(["reached", "current", "previous", "ahead", "ahead"]);
+    expect(attention.queryByRole("link")).toBeNull();
+  });
+
+  it("tracks a partly recovered slip at the level the skill is at now", () => {
+    renderSlips([{ ...SLIP, fromGrade: 5, toGrade: 2, nowGrade: 3 }]);
+    const card = section("Needs attention").getByRole("listitem");
+    expect(card).toHaveTextContent("Stepped back from Mastery to Developing, now Competent");
+    expect(card).toHaveTextContent("Clears at Mastery");
+    expect(dots(card)).toEqual(["reached", "reached", "current", "ahead", "previous"]);
+  });
+
+  it("has no current dot for a grade below the scale", () => {
+    renderSlips([{ ...SLIP, fromGrade: 2, toGrade: "not_legal", nowGrade: "not_legal" }]);
+    const card = section("Needs attention").getByRole("listitem");
+    expect(card).toHaveTextContent("Stepped back from Developing to Not legal");
+    expect(dots(card)).toEqual(["ahead", "previous", "ahead", "ahead", "ahead"]);
+  });
+
+  it("names the group that was being evaluated, not every group the skill is in", () => {
+    const base = makeInsights();
+    const skills = [
+      makeSkill("reaction", "Reaction", [makeSession(16, 2, { change: "slipped" })], {
+        groupSlugs: [],
+        parentSlug: "track-start",
+        parentName: "Track start",
+        status: SLIP,
+      }),
+    ];
+    const evaluations = base.evaluations.map((evaluation) => ({
+      ...evaluation,
+      groupSlug: "starts",
+      groupName: "Starts and turns",
+    }));
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills, evaluations })} />);
+    expect(section("Needs attention").getByRole("listitem")).toHaveTextContent(
+      /^Starts and turnsTrack start: Reaction/,
+    );
   });
 
   it("says so when nothing is slipped", () => {
-    const skills = makeInsights().skills.filter((skill) => skill.status?.kind !== "slipped");
-    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
-    expect(
-      section("Needs attention").getByText("No open slips from the last 30 days."),
-    ).toBeInTheDocument();
+    renderSlips([]);
+    const attention = section("Needs attention");
+    expect(attention.getByText("No slips in the last 30 days.")).toBeInTheDocument();
+    expect(attention.queryByText(/lower rating/)).toBeNull();
   });
 
-  it("shows five slipped skills, weakest first, until asked for all", () => {
-    const skills = Array.from({ length: 7 }, (_, index) =>
-      makeSkill(`skill-${index}`, `Skill ${index}`, [makeSession(16, index === 6 ? 1 : 2)], {
-        status: SLIP,
-      }),
-    );
-    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
+  it("shows three slips, weakest first, and links to the rest", () => {
+    renderSlips([SLIP, SLIP, SLIP, SLIP], 3);
     const attention = section("Needs attention");
-    expect(attention.getAllByRole("listitem")).toHaveLength(5);
-    expect(attention.getAllByRole("listitem")[0]).toHaveTextContent("Skill 6");
-    fireEvent.click(attention.getByRole("button", { name: "Show all 7" }));
-    expect(attention.getAllByRole("listitem")).toHaveLength(7);
+    expect(attention.getAllByRole("listitem")).toHaveLength(3);
+    expect(attention.getAllByRole("listitem")[0]).toHaveTextContent("Skill 3");
+    expect(attention.getByRole("link", { name: "See all 4" })).toHaveAttribute(
+      "href",
+      `/coach/swimmers/${swimmer.id}?tab=skills&show=slipped`,
+    );
   });
 
   it("covers rated and unrated groups in the snapshot", () => {
@@ -158,12 +207,3 @@ describe("OverviewTab", () => {
   });
 });
 
-describe("slippedSkills", () => {
-  it("says where a skill is now once it is part of the way back", () => {
-    const skill = makeSkill("sculling", "Sculling", [makeSession(16, 3)], {
-      status: { ...SLIP, fromGrade: 4, toGrade: 2, nowGrade: 3 },
-    });
-    const [entry] = slippedSkills([skill]);
-    expect(slipSummary(entry!.slip, LEVELS)).toBe("Advanced to Developing · now Competent");
-  });
-});

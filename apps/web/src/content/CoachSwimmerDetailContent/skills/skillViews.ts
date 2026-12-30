@@ -10,6 +10,7 @@ import {
 } from "@swim-app/shared";
 
 import { skillDisplayName } from "../skillWording";
+import { swimmerTabHref } from "../swimmerTabs";
 
 export type SkillFilter = "all" | "slipped" | "holding" | "waiting" | "movedUp" | "notRated";
 
@@ -21,6 +22,16 @@ export const SKILL_FILTERS: { value: SkillFilter; label: string }[] = [
   { value: "movedUp", label: "Moved up" },
   { value: "notRated", label: "Not rated" },
 ];
+
+// ?show= on the Skills tab.
+export function parseSkillFilter(value: string | string[] | undefined): SkillFilter {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return SKILL_FILTERS.find((filter) => filter.value === raw)?.value ?? "all";
+}
+
+export function skillFilterHref(swimmerId: string, filter: SkillFilter): string {
+  return `${swimmerTabHref(swimmerId, "skills")}&show=${filter}`;
+}
 
 // How many evaluations the heatmap shows before "Show older evaluations".
 export const RECENT_COLUMNS = 6;

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import CoachSwimmerDetailContent from "@/content/CoachSwimmerDetailContent";
+import { parseSkillFilter } from "@/content/CoachSwimmerDetailContent/skills/skillViews";
 import { parseSwimmerTab } from "@/content/CoachSwimmerDetailContent/swimmerTabs";
 import { fetchCoachClaimLink } from "@/lib/api/claimLinks";
 import { fetchCoachFamilySummary } from "@/lib/api/coachHouseholds";
@@ -62,6 +63,7 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
       }
       initialClaimLink={claimLinkResult?.link ?? null}
       activeTab={parseSwimmerTab(query["tab"])}
+      skillFilter={parseSkillFilter(query["show"])}
       showAddedConfirmation={query["added"] === "1"}
       accessToken={auth.accessToken}
     />
