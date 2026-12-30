@@ -453,22 +453,9 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
 
   const firstRow = history[0]!;
   const lastRow = history[history.length - 1]!;
-  // PB index: isPb is set by the server on at least one row per event unless
-  // every swim is a DQ (we already filtered DQs out). Falling back to the
-  // fastest time keeps the chart sensible if somehow no row carries isPb.
-  const pbIndexFromFlag = points.findIndex((point) => point.row.isPb);
-  const pbIndex =
-    pbIndexFromFlag !== -1
-      ? pbIndexFromFlag
-      : points.reduce(
-          (best, point) =>
-            best === -1 ||
-            (point.row.timeHundredths ?? Infinity) <
-              (points[best]!.row.timeHundredths ?? Infinity)
-              ? point.index
-              : best,
-          -1,
-        );
+  // The current personal best. isPb can't pick it: the server sets it on every
+  // swim that was a best on its day. A later tie doesn't take the mark.
+  const pbIndex = timesSec.indexOf(minTime);
 
   // Tooltip (focus) dims.
   const TOOLTIP_W = 160;
