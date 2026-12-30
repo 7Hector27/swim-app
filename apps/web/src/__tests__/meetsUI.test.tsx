@@ -35,15 +35,6 @@ import MeetsPanel from "../content/CoachMeetsContent/MeetsPanel";
 import TimesTab from "../content/CoachSwimmerDetailContent/tabs/TimesTab";
 
 vi.mock("@/components/AddNoteForm", () => ({ default: () => <div data-testid="add-note-form" /> }));
-vi.mock("@/content/CoachSwimmerDetailContent/HidePublicButton", () => ({
-  default: () => <button>Hide</button>,
-}));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerSkillsHistory", () => ({
-  default: () => <div data-testid="skills-history" />,
-}));
-vi.mock("@/content/CoachSwimmerDetailContent/SwimmerTimeline", () => ({
-  default: () => <div data-testid="swimmer-timeline" />,
-}));
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 

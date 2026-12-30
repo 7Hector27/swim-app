@@ -1,14 +1,10 @@
 // Pass 3 — the pieces that drive the progress page's new stroke-group
 // layout: buildScreenGroups (assembles the nine screens from a flat
-// SkillProgress[]) and the 6-week stale rule.
+// SkillProgress[]).
 
 import { describe, it, expect } from "vitest";
 import { PROGRESS_GROUP_LABELS } from "@swim-app/shared";
 import { buildScreenGroups, initialVisibleGroup } from "../lib/screenGroups";
-import {
-  isStaleBySessionDate,
-  pointGradeNumber,
-} from "../lib/progressRow";
 
 type FakeSkill = { slug: string; name: string; ratedCount?: number };
 
@@ -89,43 +85,5 @@ describe("buildScreenGroups", () => {
 
   it("initialVisibleGroup falls back to fundamentals when nothing is rated", () => {
     expect(initialVisibleGroup(buildScreenGroups([] as FakeSkill[]))).toBe("fundamentals");
-  });
-});
-
-describe("isStaleBySessionDate — 6-week rule", () => {
-  const now = new Date("2026-11-20T00:00:00.000Z");
-
-  it("returns false for an undefined date (skill never rated)", () => {
-    expect(isStaleBySessionDate(undefined, now)).toBe(false);
-  });
-
-  it("returns false for a rating 41 days old (just inside the window)", () => {
-    expect(isStaleBySessionDate("2026-10-10", now)).toBe(false);
-  });
-
-  it("returns true for a rating exactly 42 days old (threshold)", () => {
-    expect(isStaleBySessionDate("2026-10-09", now)).toBe(true);
-  });
-
-  it("returns true for a very old rating", () => {
-    expect(isStaleBySessionDate("2025-01-01", now)).toBe(true);
-  });
-
-  it("returns false when the session date is today", () => {
-    expect(isStaleBySessionDate("2026-11-20", now)).toBe(false);
-  });
-});
-
-describe("pointGradeNumber", () => {
-  it("maps not_legal to 0 so DQ counts against an average", () => {
-    expect(pointGradeNumber({ grade: null, notLegal: true, noConcept: false })).toBe(0);
-  });
-
-  it("maps no_concept to null so it's excluded from averages", () => {
-    expect(pointGradeNumber({ grade: null, notLegal: false, noConcept: true })).toBeNull();
-  });
-
-  it("returns the numeric grade otherwise", () => {
-    expect(pointGradeNumber({ grade: 4, notLegal: false, noConcept: false })).toBe(4);
   });
 });

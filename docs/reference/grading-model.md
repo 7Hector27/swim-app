@@ -337,7 +337,6 @@ Recommend **client-side first** for Head Position and Category Rollup (fast to s
 Checked `apps/web/package.json` — **no third-party charting library.** The app rolls its own SVG primitives:
 
 - `apps/web/src/components/SkillChart/SkillChart.tsx` — per-skill history line (280 × 80).
-- `apps/web/src/components/TrendLine/TrendLine.tsx` — sparkline (64 × 20).
 - `apps/web/src/content/CoachSwimmerDetailContent/GolfScoreTrends.tsx` — golf-score chart with p25/p50/p75 bands.
 
 Each uses design tokens (`var(--color-accent)`, `var(--color-danger)`, etc.), works in dark mode automatically via `next-themes`, and renders accessible fallback tables (`SkillChart.tsx:162`).
@@ -374,7 +373,9 @@ Coverage (2.11), context mix (2.13), and measurement trends (2.14) are good foll
 
 ---
 
-## Part 4 — Coach progress page today
+## Part 4 — Coach progress page (replaced)
+
+> This page was replaced by the Skills tab on `/coach/swimmers/[id]` (ADR 047), and `/progress` redirects there. The notes below describe the old page.
 
 **Route:** `apps/web/src/app/coach/swimmers/[id]/progress/page.tsx` (server component). Fetches three endpoints in parallel: `fetchCoachSwimmerDetail(id)`, `fetchSwimmerProgress(id)` → `GET /coach/swimmers/:id/progress`, `fetchSkillCategories()`. Hands results to `SwimmerProgressContent` (`apps/web/src/content/SwimmerProgressContent/SwimmerProgressContent.tsx`).
 

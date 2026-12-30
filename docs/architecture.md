@@ -85,6 +85,8 @@ All signed-in routes are guarded by `requireAuth()` (`apps/web/src/lib/requireAu
 | `GET` | `/coach/swimmers/:id/skills/:skillId/ratings` | requireCoach | Full rating history for one skill (newest first, includes voided). Rating history is returned for archived skills (the coach is permitted to see all historical data). |
 | `GET` | `/coach/swimmers/:id/sessions/dependency-map` | requireCoach | Deepest low-foundation suggestion for a category (`?categoryId=`) |
 | `GET` | `/coach/swimmers/:id/progress` | requireCoach | Per-skill current levels, history (last 12), start grades, head-position overall, and coaching priorities with names resolved |
+| `GET` | `/coach/swimmers/:id/skill-insights` | requireCoach | Everything the coach page shows about skills: levels, statuses (ADR 047), groups, starts, fault tags and rating notes. Never add a parent twin |
+| `GET` | `/coach/swimmers/:id/achievements` | requireCoach | Closest goal, next goals and earned list, derived from swims, evaluations and lessons |
 | `GET` | `/leaderboard/club` | public (rate-limited) | Club board: fastest meet PB per swimmer per event, club-registered swimmers only, public (`is_public = true`) |
 | `GET` | `/leaderboard/isl` | public (rate-limited) | Irvine Swim League board: ISL-registered swimmers, age computed from `registered_on` date |
 | `GET` | `/leaderboard/master` | public (rate-limited) | Master board: highest motivational standard reached per swimmer per event; returns `standardsAvailable: false` when standards table is empty |

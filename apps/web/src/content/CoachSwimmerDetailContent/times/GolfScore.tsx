@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { GolfScoreCategoryTrend, GolfScoreTrend, Sex } from "@swim-app/shared";
 
-import { LEVEL_NAMES } from "@/components/LevelLadder/helpers";
 import SegmentedControl from "@/components/SegmentedControl";
 import { pronounsFor } from "@/lib/pronouns";
 import { CARD, EYEBROW } from "../cardStyles";
@@ -27,6 +26,15 @@ const METHOD_LABEL: Record<StartMethod, string> = {
 };
 
 const HEADER_CELL = "py-2 text-left text-xs font-bold tracking-wide text-text-secondary uppercase";
+// The golf score endpoint sends grades only. Same names as RATING_SCALE in
+// apps/api/src/db/reference/skillsCatalog.ts.
+const LEVEL_NAMES: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: "Emerging",
+  2: "Developing",
+  3: "Competent",
+  4: "Advanced",
+  5: "Mastery",
+};
 const LEVEL_COUNT = Object.keys(LEVEL_NAMES).length;
 
 export default function GolfScore({ trends, sex }: GolfScoreProps) {

@@ -46,3 +46,4 @@
 | [044](044-real-drive-times-and-parent-home-pools.md) | Real drive times via Google Routes + parent-added home pools |
 | [045](045-enum-add-value-in-drizzle-transaction.md) | Enum ADD VALUE + CHECK pattern for drizzle's single-tx migrator |
 | [046](046-dark-theme-bluer-navy.md) | Dark theme — bluer navy palette (supersedes dark values in 012) |
+| [047](047-coach-swimmer-page-skill-status.md) | Coach swimmer page: skill status rules and evaluation-date order |
