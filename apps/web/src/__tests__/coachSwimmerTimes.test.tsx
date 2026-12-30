@@ -2,13 +2,23 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { GolfScoreTrend } from "@swim-app/shared";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+const { searchParams } = vi.hoisted(() => ({ searchParams: { value: "" } }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(searchParams.value),
+}));
 vi.mock("../content/CoachSwimmerDetailContent/actions", () => ({
   addSwimForSwimmer: vi.fn(),
   deleteSwimForSwimmer: vi.fn(),
   editSwimForSwimmer: vi.fn(),
 }));
 
-import { chartScale, formatTick, showsDateLabel } from "../content/CoachSwimmerDetailContent/times/chartScale";
+import {
+  chartScale,
+  formatScoreTick,
+  formatTimeTick,
+  showsDateLabel,
+} from "../content/CoachSwimmerDetailContent/times/chartScale";
 import { droppedSinceFirst, timedSwims } from "../content/CoachSwimmerDetailContent/times/swims";
 import TimesTab from "../content/CoachSwimmerDetailContent/tabs/TimesTab";
 import { cutTagLabel, eventCuts } from "../lib/eventCuts";
@@ -56,7 +66,6 @@ function renderTab(overrides: Partial<React.ComponentProps<typeof TimesTab>> = {
       meets={[]}
       timesView={timesViewFixture}
       golfTrends={[GOLF]}
-      startAdding={false}
       swimsFailed={false}
       meetsFailed={false}
       golfFailed={false}
@@ -122,6 +131,44 @@ describe("TimesTab", () => {
     expect(golf.getByText(/12 swimmers in her age group/)).toBeInTheDocument();
   });
 
+  it("writes golf scores of 60 or more as scores, not clock times", () => {
+    const trend = GOLF.byCategory[0]!;
+    const points = [
+      golfPoint("2026-12-16", "2026-12-16T18:00:00.000Z", 44, 22, 1),
+      golfPoint("2026-10-20", "2026-10-20T18:00:00.000Z", 48, 24, 1),
+    ];
+    renderTab({ golfTrends: [{ ...GOLF, byCategory: [{ ...trend, points, ageBands: null }] }] });
+    const chart = screen.getByRole("img", { name: /golf scores/ });
+    expect(chart).toHaveTextContent("70");
+    expect(chart.textContent).not.toContain(":10");
+  });
+
+  it("opens the add form each time the header menu asks for it", () => {
+    searchParams.value = "tab=times";
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    const makeTab = () => (
+      <TimesTab
+        swimmer={{ id: "swimmer-1", firstName: "Lily", sex: "female" }}
+        swims={[]}
+        personalBests={[]}
+        meets={[]}
+        timesView={timesViewFixture}
+        golfTrends={[]}
+        swimsFailed={false}
+        meetsFailed={false}
+        golfFailed={false}
+      />
+    );
+    const { rerender } = render(makeTab());
+    expect(screen.getByRole("button", { name: "+ Add time" })).toBeInTheDocument();
+    searchParams.value = "tab=times&add=1";
+    rerender(makeTab());
+    expect(screen.queryByRole("button", { name: "+ Add time" })).toBeNull();
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/coach/swimmers/swimmer-1?tab=times");
+    replaceState.mockRestore();
+    searchParams.value = "";
+  });
+
   it("leaves golf out when nothing was scored", () => {
     renderTab({ golfTrends: [] });
     expect(screen.queryByRole("region", { name: "Golf score" })).toBeNull();
@@ -169,8 +216,14 @@ describe("times helpers", () => {
     const flat = chartScale([28, 28]);
     expect(flat.min).toBeLessThan(28);
     expect(flat.max).toBeGreaterThan(28);
-    expect(formatTick(65, 5)).toBe("1:05");
-    expect(formatTick(21.5, 0.5)).toBe("21.5");
+    expect(formatTimeTick(65, 5)).toBe("1:05");
+    expect(formatTimeTick(21.5, 0.5)).toBe("21.5");
+  });
+
+  it("keeps half seconds past a minute, so no two labels match", () => {
+    const labels = [59.5, 60, 60.5, 119.5, 120].map((value) => formatTimeTick(value, 0.5));
+    expect(labels).toEqual(["59.5", "1:00.0", "1:00.5", "1:59.5", "2:00.0"]);
+    expect(formatScoreTick(65, 5)).toBe("65");
   });
 
   it("always labels the newest date", () => {

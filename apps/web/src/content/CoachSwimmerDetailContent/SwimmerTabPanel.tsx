@@ -23,7 +23,6 @@ import TimesTab from "./tabs/TimesTab";
 interface SwimmerTabPanelProps {
   swimmer: CoachSwimmerDetail;
   activeTab: SwimmerTab;
-  startAdding: boolean;
   accessToken: string;
 }
 
@@ -36,7 +35,6 @@ interface TabLoaderProps {
 export default function SwimmerTabPanel({
   swimmer,
   activeTab,
-  startAdding,
   accessToken,
 }: SwimmerTabPanelProps) {
   const loaderProps = { swimmer, accessToken };
@@ -44,7 +42,7 @@ export default function SwimmerTabPanel({
     case "skills":
       return <SkillsLoader {...loaderProps} />;
     case "times":
-      return <TimesLoader {...loaderProps} startAdding={startAdding} />;
+      return <TimesLoader {...loaderProps} />;
     case "evaluations":
       return <EvaluationsLoader {...loaderProps} />;
     case "notes":
@@ -68,11 +66,7 @@ async function SkillsLoader({ swimmer, accessToken }: TabLoaderProps) {
   return <SkillsTab swimmer={swimmer} insights={insights.data} />;
 }
 
-async function TimesLoader({
-  swimmer,
-  accessToken,
-  startAdding,
-}: TabLoaderProps & { startAdding: boolean }) {
+async function TimesLoader({ swimmer, accessToken }: TabLoaderProps) {
   const [swims, meets, timesView, golf] = await Promise.all([
     fetchSwimmerMeetSwims(swimmer.id, accessToken),
     fetchMeets(accessToken),
@@ -87,7 +81,6 @@ async function TimesLoader({
       meets={meets.ok ? meets.meets : []}
       timesView={timesView.ok ? timesView.data : null}
       golfTrends={golf.ok ? golf.data.trends : []}
-      startAdding={startAdding}
       swimsFailed={!swims.ok}
       meetsFailed={!meets.ok}
       golfFailed={!golf.ok}
@@ -141,7 +134,6 @@ async function AchievementsLoader({ swimmer, accessToken }: TabLoaderProps) {
     <AchievementsTab
       swimmer={{ firstName: swimmer.firstName, sex: swimmer.sex }}
       achievements={achievements.data}
-      today={todayInLosAngeles()}
     />
   );
 }

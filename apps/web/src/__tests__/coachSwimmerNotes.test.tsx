@@ -239,6 +239,17 @@ describe("NotesTab, the family's view", () => {
   });
 });
 
+describe("NotesTab for a swimmer with no family", () => {
+  it("doesn't claim a family can see the focus", () => {
+    renderTab({ swimmer: { id: "swimmer-1", hasFamily: false, nextLesson: null } });
+    fireEvent.click(screen.getByRole("radio", { name: "The family" }));
+    expect(screen.getByText("What a family will see")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Once a family is linked, it shows on their Progress page, with/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("notebook helpers", () => {
   it("takes the current focus from the newest evaluation date, not the last one entered", () => {
     const entered = { ...makeFocus(4, "2026-12-01", "Old one"), createdAt: "2026-12-29T00:00:00.000Z" };

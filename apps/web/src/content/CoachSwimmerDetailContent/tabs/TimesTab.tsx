@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type {
   Course,
   GolfScoreTrend,
@@ -17,6 +18,7 @@ import { courseName, courseShort, eventKeyOf } from "@/lib/swimLabels";
 import AddSwimForm from "../AddSwimForm";
 import { CARD, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
 import { SwimmerIcon } from "../icons";
+import { swimmerTabHref } from "../swimmerTabs";
 import PillSelect from "../PillSelect";
 import GolfScore from "../times/GolfScore";
 import MeetHistory from "../times/MeetHistory";
@@ -33,8 +35,6 @@ interface TimesTabProps {
   // Null when it failed to load; the tab then falls back to a plain list.
   timesView: TimesViewResponse | null;
   golfTrends: GolfScoreTrend[];
-  // ?add=1 from the header menu opens the add form straight away.
-  startAdding: boolean;
   swimsFailed: boolean;
   meetsFailed: boolean;
   golfFailed: boolean;
@@ -47,15 +47,23 @@ export default function TimesTab({
   meets,
   timesView,
   golfTrends,
-  startAdding,
   swimsFailed,
   meetsFailed,
   golfFailed,
 }: TimesTabProps) {
-  const [isAdding, setIsAdding] = useState(startAdding);
+  // "Add a meet time" in the header menu links here with ?add=1.
+  const addRequested = useSearchParams().get("add") === "1";
+  const [isAdding, setIsAdding] = useState(addRequested);
   const [course, setCourse] = useState<Course | undefined>(timesView?.defaultCourse);
   const [eventKey, setEventKey] = useState<string | null>(null);
   const [standardsOpen, setStandardsOpen] = useState(false);
+
+  // Dropping ?add=1 once it's handled lets the same link open the form again.
+  useEffect(() => {
+    if (!addRequested) return;
+    setIsAdding(true);
+    window.history.replaceState(null, "", swimmerTabHref(swimmer.id, "times"));
+  }, [addRequested, swimmer.id]);
 
   const blocks = timesView?.courses ?? [];
   const block = blocks.find((entry) => entry.course === course) ?? blocks[0];

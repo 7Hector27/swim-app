@@ -48,7 +48,6 @@ function renderPage({
       family={family}
       initialClaimLink={null}
       activeTab={activeTab}
-      startAdding={false}
       showAddedConfirmation={showAddedConfirmation}
       accessToken="token"
     />,

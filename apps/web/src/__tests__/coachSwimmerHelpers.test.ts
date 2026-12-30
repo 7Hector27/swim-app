@@ -1,5 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { mapHideApiResponse } from "../content/CoachSwimmerDetailContent/helpers";
+import { describe, expect, it, vi } from "vitest";
+import {
+  formatAxisDate,
+  formatDayMonth,
+  mapHideApiResponse,
+} from "../content/CoachSwimmerDetailContent/helpers";
+
+describe("dates", () => {
+  it("show the year only outside the current one", () => {
+    vi.setSystemTime(new Date("2027-01-02T20:00:00Z"));
+    expect(formatDayMonth("2027-01-01")).toBe("Jan 1");
+    expect(formatDayMonth("2026-12-16")).toBe("Dec 16, 2026");
+    expect(formatAxisDate("2027-01-01")).toBe("Jan 1");
+    expect(formatAxisDate("2026-12-06")).toBe("12/6/26");
+  });
+});
 
 describe("mapHideApiResponse", () => {
   it("returns idle on 204", () => {

@@ -39,6 +39,13 @@ describe("SkillsTab", () => {
     expect(table.getByText("+2")).toBeInTheDocument();
   });
 
+  it("explains every status mark in the heatmap legend", () => {
+    renderTab();
+    for (const label of ["Level dropped", "Slipped", "Holding", "Waiting"]) {
+      expect(allSkills().getAllByText(label).length).toBeGreaterThan(0);
+    }
+  });
+
   it("opens a skill with its coach-only details", () => {
     renderTab();
     const toggle = allSkills().getByRole("button", { name: /Breath control/ });

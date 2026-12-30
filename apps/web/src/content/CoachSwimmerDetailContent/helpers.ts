@@ -61,12 +61,25 @@ export function formatWeekdayShort(date: string): string {
   );
 }
 
-// "Dec 6" from a date with no time. Noon UTC is the same calendar day in Los
-// Angeles all year.
+function isCurrentYear(date: string): boolean {
+  return date.slice(0, 4) === todayInLosAngeles().slice(0, 4);
+}
+
+// "Dec 6", or "Dec 6, 2025" outside the current year, from a date with no time.
+// Noon UTC is the same calendar day in Los Angeles all year.
 export function formatDayMonth(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: LA,
     month: "short",
     day: "numeric",
+    ...(!isCurrentYear(date) && { year: "numeric" }),
   }).format(new Date(`${date}T12:00:00Z`));
+}
+
+// "Dec 6", or "12/6/25" outside the current year. For chart axes, where the
+// full year doesn't fit.
+export function formatAxisDate(date: string): string {
+  if (isCurrentYear(date)) return formatDayMonth(date);
+  const [year, month, day] = date.split("-");
+  return `${Number(month)}/${Number(day)}/${year?.slice(2)}`;
 }

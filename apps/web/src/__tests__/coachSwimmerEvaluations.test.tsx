@@ -235,6 +235,15 @@ describe("EvaluationsTab", () => {
     expect(screen.getByRole("link", { name: "Continue" })).toBeInTheDocument();
   });
 
+  it("still reports a failed skip after the discard dialog was opened", async () => {
+    mockSkip.mockResolvedValue({ kind: "error", message: "Couldn't skip that lesson." });
+    renderTab({ drafts: [DRAFT], lessons: [LESSON] });
+    fireEvent.click(screen.getByRole("button", { name: "Discard the Fundamentals draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip the/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't skip that lesson.");
+  });
+
   it("never passes a failed load off as nothing to finish", () => {
     renderTab({ lessons: null });
     expect(screen.getByText("Couldn't load everything left to finish.")).toBeInTheDocument();

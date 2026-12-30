@@ -28,14 +28,19 @@ export function chartScale(values: number[]): ChartScale {
   return { min, max, ticks, step };
 }
 
-// "21.5", "28", "1:05"
-export function formatTick(value: number, step: number): string {
-  if (value >= 60) {
-    const minutes = Math.floor(value / 60);
-    return `${minutes}:${String(Math.round(value - minutes * 60)).padStart(2, "0")}`;
-  }
+// "28", "65.5". For golf scores, which are never clock times.
+export function formatScoreTick(value: number, step: number): string {
   return value.toFixed(step < 1 ? 1 : 0);
 }
+
+// "21.5", "28", "1:05", "1:02.5"
+export function formatTimeTick(value: number, step: number): string {
+  if (value < 60) return formatScoreTick(value, step);
+  const minutes = Math.floor(value / 60);
+  const seconds = formatScoreTick(value - minutes * 60, step);
+  return `${minutes}:${seconds.padStart(step < 1 ? 4 : 2, "0")}`;
+}
+
 
 // Always keeps the newest label.
 export function showsDateLabel(index: number, count: number, maxLabels: number): boolean {

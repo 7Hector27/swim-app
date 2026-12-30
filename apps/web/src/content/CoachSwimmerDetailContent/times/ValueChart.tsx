@@ -1,4 +1,4 @@
-import { chartScale, formatTick, showsDateLabel } from "./chartScale";
+import { chartScale, showsDateLabel } from "./chartScale";
 
 export interface ChartPoint {
   key: string;
@@ -20,6 +20,7 @@ interface ValueChartProps {
   description: string;
   // Oldest first, at least one.
   points: ChartPoint[];
+  formatTick: (value: number, step: number) => string;
   lines?: ChartLine[];
   band?: { from: number; to: number };
 }
@@ -48,7 +49,13 @@ const LINE_LABEL: Record<ChartLine["tone"], string> = {
 
 // Positions are percentages across and pixels down, so text keeps its size at
 // any width.
-export default function ValueChart({ description, points, lines = [], band }: ValueChartProps) {
+export default function ValueChart({
+  description,
+  points,
+  formatTick,
+  lines = [],
+  band,
+}: ValueChartProps) {
   const scale = chartScale([
     ...points.map((point) => point.value),
     ...lines.map((line) => line.value),
@@ -66,7 +73,7 @@ export default function ValueChart({ description, points, lines = [], band }: Va
   const bottom = TOP + PLOT_HEIGHT;
 
   return (
-    <div className="relative mr-1 ml-9">
+    <div className="relative mr-1 ml-11">
       <svg
         role="img"
         aria-label={description}

@@ -3,7 +3,10 @@ import { render, screen } from "@testing-library/react";
 
 // mockUseActionState lets individual tests inject a specific action state.
 // All other tests get the idle default set in beforeEach.
-const { mockUseActionState } = vi.hoisted(() => ({ mockUseActionState: vi.fn() }));
+const { mockUseActionState, searchParams } = vi.hoisted(() => ({
+  mockUseActionState: vi.fn(),
+  searchParams: { value: "" },
+}));
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react");
   return { ...actual, useActionState: mockUseActionState };
@@ -19,6 +22,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(searchParams.value),
 }));
 vi.mock("@/content/CoachMeetsContent/actions", async () => {
   const actual = await vi.importActual<typeof import("@/content/CoachMeetsContent/actions")>(
@@ -128,7 +132,6 @@ describe("Swimmer page Times tab", () => {
         timesView={null}
         golfTrends={[]}
         golfFailed={false}
-        startAdding={false}
         swimsFailed={false}
         meetsFailed={false}
         {...overrides}
@@ -159,7 +162,9 @@ describe("Swimmer page Times tab", () => {
   });
 
   it("opens the form right away when asked to", () => {
-    renderTab({ startAdding: true });
+    searchParams.value = "tab=times&add=1";
+    renderTab();
+    searchParams.value = "";
     expect(screen.getByRole("button", { name: /save time/i })).toBeInTheDocument();
   });
 });

@@ -4,9 +4,10 @@ import { formatSwimTime, type TimesViewCourseBlock, type TimesViewEventCard } fr
 import { eventCuts, formatSecondsToGo } from "@/lib/eventCuts";
 import { courseShort, eventName } from "@/lib/swimLabels";
 import { CARD, TEXT_LINK } from "../cardStyles";
-import { formatDayMonth } from "../helpers";
+import { formatAxisDate, formatDayMonth } from "../helpers";
 import { SwimmerIcon } from "../icons";
 import PillSelect from "../PillSelect";
+import { formatTimeTick } from "./chartScale";
 import { timedSwims } from "./swims";
 import ValueChart, { type ChartLine } from "./ValueChart";
 
@@ -74,12 +75,13 @@ export default function TimeProgression({ block, event, onViewStandards }: TimeP
           description={`${eventName(event)} meet times: ${swims
             .map((swim) => `${formatDayMonth(swim.swumOn)} ${formatSwimTime(swim.timeHundredths)}`)
             .join(", ")}`}
+          formatTick={formatTimeTick}
           points={swims.map((swim) => {
             const time = formatSwimTime(swim.timeHundredths);
             const isBest = isPersonalBest && swim.swimId === bestSwimId;
             return {
               key: swim.swimId,
-              date: formatDayMonth(swim.swumOn),
+              date: formatAxisDate(swim.swumOn),
               value: swim.timeHundredths / 100,
               description: `${swim.meetName ?? "Meet"}, ${formatDayMonth(swim.swumOn)}: ${time}`,
               ...(isBest && { label: `${time} PB`, tone: "best" as const }),

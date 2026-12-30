@@ -9,14 +9,12 @@ import UpNext from "./UpNext";
 interface AchievementsTabProps {
   swimmer: { firstName: string; sex: Sex };
   achievements: AchievementsResponse;
-  // Los Angeles date.
-  today: string;
 }
 
 // To remove this tab: delete this folder, its loader in SwimmerTabPanel, its
 // entry in swimmerTabs.ts, lib/api/achievements.ts, the achievements schema,
 // and the API's lib/achievements.ts and routes/coachAchievements.ts.
-export default function AchievementsTab({ swimmer, achievements, today }: AchievementsTabProps) {
+export default function AchievementsTab({ swimmer, achievements }: AchievementsTabProps) {
   const pronouns = pronounsFor(swimmer);
   const { closest, upNext, earned } = achievements;
   return (
@@ -30,7 +28,7 @@ export default function AchievementsTab({ swimmer, achievements, today }: Achiev
         <ClosestGoal goal={closest} pronouns={pronouns} />
       )}
       {upNext.length > 0 && <UpNext goals={upNext} pronouns={pronouns} />}
-      <Earned earned={earned} pronouns={pronouns} today={today} />
+      <Earned earned={earned} pronouns={pronouns} />
     </>
   );
 }

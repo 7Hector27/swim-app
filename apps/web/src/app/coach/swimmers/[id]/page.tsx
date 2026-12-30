@@ -62,7 +62,6 @@ export default async function CoachSwimmerPage({ params, searchParams }: CoachSw
       }
       initialClaimLink={claimLinkResult?.link ?? null}
       activeTab={parseSwimmerTab(query["tab"])}
-      startAdding={query["add"] === "1"}
       showAddedConfirmation={query["added"] === "1"}
       accessToken={auth.accessToken}
     />

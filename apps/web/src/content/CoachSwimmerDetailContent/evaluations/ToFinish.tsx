@@ -37,6 +37,8 @@ export default function ToFinish({ swimmerId, lessons, drafts, skills }: ToFinis
   const [discardedDraftIds, setDiscardedDraftIds] = useState<string[]>([]);
   const [draftToDiscard, setDraftToDiscard] = useState<EvaluationDraft | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Shown in the dialog, so it never hides or repeats an error from the list.
+  const [discardErrorMessage, setDiscardErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const openDrafts = drafts.filter((draft) => !discardedDraftIds.includes(draft.id));
@@ -68,6 +70,7 @@ export default function ToFinish({ swimmerId, lessons, drafts, skills }: ToFinis
 
   function handleAskDiscard(draft: EvaluationDraft) {
     setErrorMessage(null);
+    setDiscardErrorMessage(null);
     setDraftToDiscard(draft);
     dialogRef.current?.showModal();
   }
@@ -75,10 +78,11 @@ export default function ToFinish({ swimmerId, lessons, drafts, skills }: ToFinis
   function handleDiscard() {
     if (draftToDiscard === null) return;
     const draftId = draftToDiscard.id;
+    setDiscardErrorMessage(null);
     startTransition(async () => {
       const result = await discardDraftAction(draftId);
       if (!result.ok) {
-        setErrorMessage("Couldn't discard the draft. Please try again.");
+        setDiscardErrorMessage("Couldn't discard the draft. Please try again.");
         return;
       }
       setDiscardedDraftIds((current) => [...current, draftId]);
@@ -98,7 +102,7 @@ export default function ToFinish({ swimmerId, lessons, drafts, skills }: ToFinis
           {itemCount} {itemCount === 1 ? "item" : "items"} · lessons from the last 14 days
         </p>
       </div>
-      {errorMessage !== null && draftToDiscard === null && (
+      {errorMessage !== null && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {errorMessage}
         </p>
@@ -205,7 +209,7 @@ export default function ToFinish({ swimmerId, lessons, drafts, skills }: ToFinis
         confirmDanger
         cancelLabel="Keep it"
         isPending={isPending}
-        {...(errorMessage !== null && { errorMessage })}
+        {...(discardErrorMessage !== null && { errorMessage: discardErrorMessage })}
         onConfirm={handleDiscard}
         onCancel={() => dialogRef.current?.close()}
       />

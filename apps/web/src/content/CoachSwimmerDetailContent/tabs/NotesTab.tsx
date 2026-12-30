@@ -57,7 +57,9 @@ export default function NotesTab({ swimmer, categories, timeline, today }: Notes
       {timeline === null && <InlineError message="Couldn't load notes." reloadOnRetry />}
 
       {viewer === "family" ? (
-        timeline !== null && <FamilyView focus={currentFocus} />
+        timeline !== null && (
+          <FamilyView focus={currentFocus} hasFamily={swimmer.hasFamily} />
+        )
       ) : (
         <>
           {timeline !== null && (

@@ -14,21 +14,14 @@ import Ribbon from "./Ribbon";
 interface EarnedProps {
   earned: EarnedAchievement[];
   pronouns: Pronouns;
-  // Los Angeles date.
-  today: string;
 }
 
 const SHOWN_AT_FIRST = 5;
 const KINDS: AchievementKind[] = ["meets", "cuts", "skills"];
 
-export default function Earned({ earned, pronouns, today }: EarnedProps) {
+export default function Earned({ earned, pronouns }: EarnedProps) {
   const [showsAll, setShowsAll] = useState(false);
   const visible = showsAll ? earned : earned.slice(0, SHOWN_AT_FIRST);
-
-  function dateLabel(date: string): string {
-    const year = date.slice(0, 4);
-    return year === today.slice(0, 4) ? formatDayMonth(date) : `${formatDayMonth(date)}, ${year}`;
-  }
 
   return (
     <section aria-labelledby="earned-heading" className="flex flex-col gap-3">
@@ -53,19 +46,19 @@ export default function Earned({ earned, pronouns, today }: EarnedProps) {
         </p>
       ) : (
         <ol className={`${CARD} divide-y divide-border py-0 tablet:py-0`}>
-          {visible.map((item) => {
+          {visible.map((item, index) => {
             const text = earnedText(item, pronouns);
             const kind = kindOf(item);
             return (
               <li
-                key={`${item.earnedOn}|${text.title}|${text.detail}`}
+                key={`${item.earnedOn}|${text.title}|${index}`}
                 className="flex items-center gap-4 py-3.5"
               >
                 <time
                   dateTime={item.earnedOn}
                   className="w-12 flex-none text-sm font-bold text-text-secondary tablet:w-20"
                 >
-                  {dateLabel(item.earnedOn)}
+                  {formatDayMonth(item.earnedOn)}
                 </time>
                 <Ribbon kind={kind} isEarned />
                 <div className="min-w-0">

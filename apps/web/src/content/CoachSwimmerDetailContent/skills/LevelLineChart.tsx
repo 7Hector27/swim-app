@@ -1,6 +1,6 @@
 import { gradeRank, type SkillInsightLevel, type SkillInsightSession } from "@swim-app/shared";
 
-import { formatDayMonth } from "../helpers";
+import { formatAxisDate, formatDayMonth } from "../helpers";
 import { contextInitial, gradeLabel } from "../skillWording";
 
 interface LevelLineChartProps {
@@ -100,7 +100,7 @@ export default function LevelLineChart({
               textAnchor="middle"
               className={`${phoneClass} fill-text-secondary text-xs`}
             >
-              {formatDayMonth(session.sessionDate)} {contextInitial(session.context)}
+              {formatAxisDate(session.sessionDate)} {contextInitial(session.context)}
             </text>
           );
         })}

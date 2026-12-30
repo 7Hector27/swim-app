@@ -6,10 +6,11 @@ import { SwimmerIcon } from "../icons";
 
 interface FamilyViewProps {
   focus: TimelineFocus | undefined;
+  hasFamily: boolean;
 }
 
 // Shows what the family gets from this tab: the current focus and nothing else.
-export default function FamilyView({ focus }: FamilyViewProps) {
+export default function FamilyView({ focus, hasFamily }: FamilyViewProps) {
   return (
     <>
       <section
@@ -19,7 +20,7 @@ export default function FamilyView({ focus }: FamilyViewProps) {
         <div>
           <p className="flex items-center gap-1.5 text-sm text-text-secondary-on-section">
             <SwimmerIcon name="eye" size={14} />
-            What the family sees
+            {hasFamily ? "What the family sees" : "What a family will see"}
           </p>
           <h2
             id="notes-family-heading"
@@ -28,8 +29,10 @@ export default function FamilyView({ focus }: FamilyViewProps) {
             Only the current focus
           </h2>
           <p className="mt-1 text-sm text-text-secondary-on-section">
-            It shows on their Progress page, with the skill levels from your evaluations. Your notes
-            never show up there.
+            {hasFamily
+              ? "It shows on their Progress page"
+              : "Once a family is linked, it shows on their Progress page"}
+            , with the skill levels from your evaluations. Your notes never show up there.
           </p>
         </div>
         <div className="flex-none rounded-card bg-surface-raised p-4 text-text tablet:w-80">

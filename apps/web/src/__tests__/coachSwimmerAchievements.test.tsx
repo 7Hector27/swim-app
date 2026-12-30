@@ -88,7 +88,6 @@ function renderTab(overrides: Partial<AchievementsResponse> = {}, sex: "male" | 
     <AchievementsTab
       swimmer={{ firstName: "Timmy", sex }}
       achievements={{ ...ACHIEVEMENTS, ...overrides }}
-      today="2026-12-30"
     />,
   );
 }

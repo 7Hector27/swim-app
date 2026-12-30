@@ -6,9 +6,10 @@ import type { GolfScoreCategoryTrend, GolfScoreTrend, Sex } from "@swim-app/shar
 import SegmentedControl from "@/components/SegmentedControl";
 import { pronounsFor } from "@/lib/pronouns";
 import { CARD, EYEBROW } from "../cardStyles";
-import { formatDayMonth } from "../helpers";
+import { formatAxisDate, formatDayMonth } from "../helpers";
 import { SwimmerIcon } from "../icons";
 import LevelBar from "../LevelBar";
+import { formatScoreTick } from "./chartScale";
 import { golfSwims } from "./swims";
 import ValueChart from "./ValueChart";
 
@@ -151,9 +152,10 @@ export default function GolfScore({ trends, sex }: GolfScoreProps) {
             description={`${stroke.label} golf scores: ${swims
               .map((swim) => `${formatDayMonth(swim.sessionDate)} ${swim.score.toFixed(1)}`)
               .join(", ")}`}
+            formatTick={formatScoreTick}
             points={swims.map((swim, index) => ({
               key: swim.key,
-              date: formatDayMonth(swim.sessionDate),
+              date: formatAxisDate(swim.sessionDate),
               value: swim.score,
               description: `${formatDayMonth(swim.sessionDate)}: ${swim.score.toFixed(1)}`,
               ...(index === swims.length - 1 && {

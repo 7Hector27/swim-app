@@ -14,8 +14,6 @@ interface CoachSwimmerDetailContentProps {
   family: SwimmerFamily | null;
   initialClaimLink: ClaimLinkInfo | null;
   activeTab: SwimmerTab;
-  // ?add=1 opens the add-time form on the Times tab.
-  startAdding: boolean;
   // ?added=1 right after the coach creates a swimmer.
   showAddedConfirmation: boolean;
   accessToken: string;
@@ -28,7 +26,6 @@ export default function CoachSwimmerDetailContent({
   family,
   initialClaimLink,
   activeTab,
-  startAdding,
   showAddedConfirmation,
   accessToken,
 }: CoachSwimmerDetailContentProps) {
@@ -63,7 +60,6 @@ export default function CoachSwimmerDetailContent({
             <SwimmerTabPanel
               swimmer={swimmer}
               activeTab={activeTab}
-              startAdding={startAdding}
               accessToken={accessToken}
             />
           </Suspense>
