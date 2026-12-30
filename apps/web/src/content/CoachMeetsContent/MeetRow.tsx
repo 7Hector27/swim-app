@@ -18,7 +18,11 @@ export default function MeetRow({ meet, onEdit, onDelete }: MeetRowProps) {
   const dateBlock = dateBlockParts(meet.startDate);
 
   return (
-    <li className="relative flex items-start gap-3.5 py-4 tablet:items-center">
+    <li className="group relative flex items-start gap-3.5 py-4 tablet:items-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-x-2 inset-y-1 rounded-xl bg-accent/10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 tablet:-inset-x-3"
+      />
       <div
         aria-hidden="true"
         className="flex h-14 w-14 flex-none flex-col items-center justify-center rounded-xl bg-surface-soft"
