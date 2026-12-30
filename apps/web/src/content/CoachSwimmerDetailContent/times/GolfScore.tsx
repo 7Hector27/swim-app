@@ -7,7 +7,7 @@ import SegmentedControl from "@/components/SegmentedControl";
 import { pronounsFor } from "@/lib/pronouns";
 import { CARD, EYEBROW } from "../cardStyles";
 import { formatAxisDate, formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import LevelBar from "../LevelBar";
 import { formatScoreTick } from "./chartScale";
 import { golfSwims } from "./swims";

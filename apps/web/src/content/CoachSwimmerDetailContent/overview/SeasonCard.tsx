@@ -1,7 +1,7 @@
 import type { SkillGrade, SkillInsightsResponse } from "@swim-app/shared";
 
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { gradeLabel, skillDisplayName } from "../skillWording";
 
 interface SeasonCardProps {

@@ -11,7 +11,7 @@ import ToggleSwitch from "@/components/ToggleSwitch";
 import { formatDollars } from "@/lib/formatDollars";
 import { hideSwimmer } from "./actions";
 import { formatMonthYear } from "./helpers";
-import { SwimmerIcon } from "./icons";
+import SwimmerIcon from "./SwimmerIcon";
 import NotLinkedCard from "./NotLinkedCard";
 
 export interface SwimmerFamily {

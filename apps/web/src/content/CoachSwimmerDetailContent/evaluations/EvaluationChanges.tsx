@@ -3,7 +3,7 @@ import type { SkillChange, SkillGrade, SkillInsightLevel, SkillInsightSession } 
 
 import { EYEBROW, TEXT_LINK } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { levelFill } from "../skills/LevelCell";
 import { shortGrade } from "../skills/skillViews";
 import { gradeLabel, skillDisplayName } from "../skillWording";

@@ -9,7 +9,7 @@ import type {
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
 import { SECTION_HEADING } from "../cardStyles";
 import { formatWeekdayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { contextLabel, skillDisplayName } from "../skillWording";
 import { swimmerTabHref } from "../swimmerTabs";
 import MovedUpTile from "./MovedUpTile";

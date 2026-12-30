@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import { SwimmerIcon } from "./icons";
+import SwimmerIcon from "./SwimmerIcon";
 import styles from "./ActionMenu.module.css";
 
 export type ActionMenuItem =

@@ -4,7 +4,7 @@ import type { CoachSwimmerDetail } from "@swim-app/shared";
 import WaveDivider from "@/components/WaveDivider";
 import MoreMenu from "./MoreMenu";
 import { formatDayMonth, formatWeekdayDate } from "./helpers";
-import { SwimmerIcon } from "./icons";
+import SwimmerIcon from "./SwimmerIcon";
 import { swimmerTabHref } from "./swimmerTabs";
 
 interface SwimmerHeroProps {

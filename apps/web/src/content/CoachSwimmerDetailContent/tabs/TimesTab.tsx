@@ -17,7 +17,7 @@ import TimeStandardsSheet from "@/components/TimeStandardsSheet";
 import { courseName, courseShort, eventKeyOf } from "@/lib/swimLabels";
 import AddSwimForm from "../AddSwimForm";
 import { CARD, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { swimmerTabHref } from "../swimmerTabs";
 import PillSelect from "../PillSelect";
 import GolfScore from "../times/GolfScore";

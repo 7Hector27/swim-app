@@ -6,7 +6,7 @@ import SwimTag from "@/components/SwimTag";
 import { eventName, swimTime } from "@/lib/swimLabels";
 import { CARD, TEXT_LINK } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import SwimActions from "./SwimActions";
 
 interface MeetHistoryProps {

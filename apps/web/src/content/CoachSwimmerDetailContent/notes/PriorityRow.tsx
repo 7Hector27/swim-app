@@ -4,7 +4,7 @@ import type { TimelineFocus } from "@swim-app/shared";
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
 import ActionMenu from "../ActionMenu";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { swimmerTabHref } from "../swimmerTabs";
 
 interface PriorityRowProps {

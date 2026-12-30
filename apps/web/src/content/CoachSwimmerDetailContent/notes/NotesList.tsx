@@ -6,7 +6,7 @@ import { NOTE_TYPES } from "@/lib/noteTypes";
 import type { SkillGroup } from "@/lib/skillGroups";
 import { PRESS } from "../cardStyles";
 import { formatLongDay } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import PillSelect from "../PillSelect";
 import AudienceSwitch from "./AudienceSwitch";
 import NoteRow from "./NoteRow";

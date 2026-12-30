@@ -5,7 +5,7 @@ import type { SkillInsightsResponse } from "@swim-app/shared";
 
 import { CARD, EYEBROW, SECTION_HEADING } from "../cardStyles";
 import { formatMonthName } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import PillSelect from "../PillSelect";
 import { contextLabel } from "../skillWording";
 import EvaluationRow from "./EvaluationRow";

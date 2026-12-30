@@ -6,7 +6,7 @@ import type { CategoriesResponse, TimelineResponse } from "@swim-app/shared";
 import InlineError from "@/components/InlineError";
 import { buildSkillGroups } from "@/lib/skillGroups";
 import { CARD, SECTION_HEADING } from "../cardStyles";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import NoteForm, { type SavedNote } from "../notes/NoteForm";
 import NotesList from "../notes/NotesList";
 import { NO_FILTERS, buildEntries, type NoteFilters } from "../notes/noteViews";

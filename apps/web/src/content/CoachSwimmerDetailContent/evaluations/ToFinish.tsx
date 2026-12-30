@@ -11,7 +11,7 @@ import { skipEvalAction, undoSkipEvalAction } from "@/lib/actions/skipEval";
 import { discardDraftAction } from "../actions";
 import { CARD, SECTION_HEADING } from "../cardStyles";
 import { formatTimeOfDay, formatWeekdayDate } from "../helpers";
-import { SwimmerIcon, type SwimmerIconName } from "../icons";
+import SwimmerIcon, { type SwimmerIconName } from "../SwimmerIcon";
 import { contextLabel } from "../skillWording";
 import { draftProgress, lessonsWithoutDraft } from "./evaluationViews";
 

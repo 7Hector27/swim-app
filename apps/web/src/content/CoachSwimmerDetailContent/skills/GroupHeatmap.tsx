@@ -3,7 +3,7 @@ import type { SkillInsightEvaluation, SkillInsightLevel, SkillInsightSkill } fro
 
 import { TEXT_LINK } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { contextInitial, contextLabel } from "../skillWording";
 import LevelCell, { levelFill } from "./LevelCell";
 import SkillDetail from "./SkillDetail";

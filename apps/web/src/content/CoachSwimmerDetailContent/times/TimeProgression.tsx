@@ -5,7 +5,7 @@ import { eventCuts, formatSecondsToGo } from "@/lib/eventCuts";
 import { courseShort, eventName } from "@/lib/swimLabels";
 import { CARD, TEXT_LINK } from "../cardStyles";
 import { formatAxisDate, formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import PillSelect from "../PillSelect";
 import { formatTimeTick } from "./chartScale";
 import { timedSwims } from "./swims";

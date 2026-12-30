@@ -1,7 +1,7 @@
 "use client";
 
 import { PRESS } from "./cardStyles";
-import { SwimmerIcon } from "./icons";
+import SwimmerIcon from "./SwimmerIcon";
 
 interface PillSelectProps<Value extends string> {
   label: string;

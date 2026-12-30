@@ -7,7 +7,7 @@ import type { SkillInsightLevel } from "@swim-app/shared";
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
 import DateTile from "../DateTile";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { contextLabel } from "../skillWording";
 import { swimmerTabHref } from "../swimmerTabs";
 import EvaluationChanges from "./EvaluationChanges";

@@ -3,7 +3,7 @@ import { SLIP_WINDOW_DAYS } from "@swim-app/shared";
 import type { SkillInsightsResponse } from "@swim-app/shared";
 
 import { SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { slipGroupName, slippedSkills } from "../skillWording";
 import { skillFilterHref } from "../skills/skillViews";
 import SlipCard from "./SlipCard";

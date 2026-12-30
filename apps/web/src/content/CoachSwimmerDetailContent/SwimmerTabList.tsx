@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useTransition } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import { SwimmerIcon } from "./icons";
+import SwimmerIcon from "./SwimmerIcon";
 import { SWIMMER_TABS, swimmerTabHref, type SwimmerTab } from "./swimmerTabs";
 
 interface SwimmerTabListProps {

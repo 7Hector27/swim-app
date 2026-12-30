@@ -6,7 +6,7 @@ import type { EarnedAchievement } from "@swim-app/shared";
 import type { Pronouns } from "@/lib/pronouns";
 import { CARD, SECTION_HEADING } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { KIND_LABEL, earnedText, kindOf, type AchievementKind } from "./achievementWording";
 import { KIND_FILL } from "./kindStyles";
 import Ribbon from "./Ribbon";

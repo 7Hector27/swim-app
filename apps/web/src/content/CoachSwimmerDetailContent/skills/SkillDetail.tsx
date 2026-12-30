@@ -5,7 +5,7 @@ import type { SkillInsightLevel, SkillInsightSkill } from "@swim-app/shared";
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
 import { EYEBROW, TEXT_LINK } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { contextLabel, gradeLabel, gradeOfTotal } from "../skillWording";
 import { swimmerTabHref } from "../swimmerTabs";
 import LevelLineChart from "./LevelLineChart";

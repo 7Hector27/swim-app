@@ -3,7 +3,7 @@ import type { SkillInsightGroup, SkillInsightsResponse } from "@swim-app/shared"
 
 import CategoryRadar from "@/components/CategoryRadar";
 import { CARD, EYEBROW, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { swimmerTabHref } from "../swimmerTabs";
 
 interface SnapshotProps {

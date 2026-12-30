@@ -6,7 +6,7 @@ import type { SkillInsightsResponse } from "@swim-app/shared";
 
 import SegmentedControl from "@/components/SegmentedControl";
 import { CARD, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import PillSelect from "../PillSelect";
 import GroupFirstVsNow from "./GroupFirstVsNow";
 import GroupHeatmap from "./GroupHeatmap";

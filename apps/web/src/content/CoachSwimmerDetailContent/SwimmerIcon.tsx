@@ -92,7 +92,7 @@ interface SwimmerIconProps {
   size?: number;
 }
 
-export function SwimmerIcon({ name, size = 16 }: SwimmerIconProps) {
+export default function SwimmerIcon({ name, size = 16 }: SwimmerIconProps) {
   return (
     <svg
       aria-hidden="true"

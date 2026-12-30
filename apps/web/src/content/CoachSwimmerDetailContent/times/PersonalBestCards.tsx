@@ -3,7 +3,7 @@ import type { TimesViewCourseBlock, TimesViewEventCard } from "@swim-app/shared"
 import SwimTag from "@/components/SwimTag";
 import { cutTagLabel, eventCuts } from "@/lib/eventCuts";
 import { eventKeyOf, eventName } from "@/lib/swimLabels";
-import { SwimmerIcon } from "../icons";
+import SwimmerIcon from "../SwimmerIcon";
 import { droppedSinceFirst, timedSwims } from "./swims";
 
 interface PersonalBestCardsProps {
