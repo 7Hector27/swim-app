@@ -110,14 +110,30 @@ export default function SwimmerPicker({
             return (
               <li key={swimmer.id}>
                 <label className="flex min-h-13 cursor-pointer items-center gap-3 py-1.5">
-                  <input
-                    type="checkbox"
-                    checked={isPicked}
-                    onChange={() =>
-                      onChange(toggleGroup(selectedIds, [swimmer.id]))
-                    }
-                    className="h-6 w-6 flex-none accent-accent"
-                  />
+                  <span className="relative flex h-6 w-6 flex-none">
+                    <input
+                      type="checkbox"
+                      checked={isPicked}
+                      onChange={() =>
+                        onChange(toggleGroup(selectedIds, [swimmer.id]))
+                      }
+                      className="peer h-6 w-6 cursor-pointer appearance-none rounded-md border border-placeholder-border bg-background checked:border-accent checked:bg-accent"
+                    />
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 hidden text-on-accent peer-checked:block"
+                    >
+                      <path
+                        d="M7 12.5l3.5 3.5L17 9"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
                   <span
                     className={`min-w-0 flex-1 break-words text-text ${isPicked ? "font-bold" : "font-medium"}`}
                   >

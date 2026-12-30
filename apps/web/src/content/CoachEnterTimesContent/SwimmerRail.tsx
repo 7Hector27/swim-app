@@ -78,7 +78,7 @@ export default function SwimmerRail({
           {doneCount} of {swimmers.length} done
         </p>
       </div>
-      <ul className="-mx-(--page-padding) flex gap-1 overflow-x-auto px-(--page-padding) [scrollbar-width:none] desktop:mx-0 desktop:max-h-[34rem] desktop:flex-col desktop:overflow-x-visible desktop:overflow-y-auto desktop:px-0">
+      <ul className="relative -mx-(--page-padding) flex gap-1 overflow-x-auto px-(--page-padding) [scrollbar-width:none] desktop:mx-0 desktop:max-h-[34rem] desktop:flex-col desktop:overflow-x-visible desktop:overflow-y-auto desktop:px-0">
         {swimmers.map((swimmer) => {
           const isActive = swimmer.id === activeId;
           const swimCount = swimCounts.get(swimmer.id) ?? 0;

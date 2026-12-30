@@ -31,7 +31,7 @@ export const LEADERBOARD_BOARDS: readonly LeaderboardBoardConfig[] = [
   {
     id: "club",
     name: "Club Swim",
-    description: "By age group, fastest first",
+    description: "By age group",
     ranking: "time",
     league: "club",
     keepsPreviousYear: false,
@@ -39,7 +39,7 @@ export const LEADERBOARD_BOARDS: readonly LeaderboardBoardConfig[] = [
   {
     id: "isl",
     name: "Seahawks",
-    description: "By age group, fastest first",
+    description: "By age group",
     ranking: "time",
     league: "summer_league",
     keepsPreviousYear: true,
