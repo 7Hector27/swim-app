@@ -113,7 +113,7 @@ export default function TimesTab({
             reloadOnRetry
           />
         )}
-        {isAdding && (
+        {isAdding && !meetsFailed && (
           <AddSwimForm
             swimmerId={swimmer.id}
             swimmerName={swimmer.firstName}

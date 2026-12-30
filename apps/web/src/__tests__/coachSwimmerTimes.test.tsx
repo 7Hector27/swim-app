@@ -169,6 +169,15 @@ describe("TimesTab", () => {
     searchParams.value = "";
   });
 
+  it("keeps the add form closed when the meets couldn't load", () => {
+    searchParams.value = "tab=times&add=1";
+    renderTab({ meetsFailed: true });
+    expect(screen.getByText(/Adding a time is unavailable/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /meet/i })).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    searchParams.value = "";
+  });
+
   it("leaves golf out when nothing was scored", () => {
     renderTab({ golfTrends: [] });
     expect(screen.queryByRole("region", { name: "Golf score" })).toBeNull();

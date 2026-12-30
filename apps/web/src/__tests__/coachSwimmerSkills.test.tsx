@@ -106,6 +106,14 @@ describe("SkillsTab", () => {
     expect(allSkills().getByText("No skills match this filter.")).toBeInTheDocument();
   });
 
+  it("counts a skill at no concept as not rated, like the total above", () => {
+    const noConcept = makeSkill("free-kick", "Kick", [makeSession(16, "no_concept")], {
+      groupSlugs: ["fundamentals"],
+    });
+    const skills = [...makeInsights().skills, noConcept];
+    expect(countByFilter(skills)).toMatchObject({ all: 3, notRated: 1 });
+  });
+
   it("lists a slipped part of a start under its start's group, and marks it in Starts", () => {
     const base = makeInsights();
     const slip = base.skills[0]!;

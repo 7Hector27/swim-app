@@ -1,5 +1,6 @@
 import {
   gradeRank,
+  isRatedGrade,
   skillPace,
   type MeasurementUnit,
   type SkillGrade,
@@ -41,8 +42,9 @@ export function latestSession(skill: SkillInsightSkill) {
   return skill.sessions[skill.sessions.length - 1];
 }
 
+// The same rule as "Skills rated": no concept doesn't count.
 export function isRated(skill: SkillInsightSkill): boolean {
-  return skill.sessions.length > 0;
+  return isRatedGrade(skill.currentGrade);
 }
 
 // "All" means every rated skill. The unrated ones have their own filter.

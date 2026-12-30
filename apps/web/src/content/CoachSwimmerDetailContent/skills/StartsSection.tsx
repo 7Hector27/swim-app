@@ -18,7 +18,6 @@ import StatusMark, { StatusLegend } from "./StatusMark";
 import {
   evaluationsFor,
   formatMeasurement,
-  isRated,
   measurementUnitLabel,
 } from "./skillViews";
 
@@ -237,7 +236,7 @@ function startSummary(
       : "A part is not legal";
   }
   if (start.lastRatedOn === null) return `None of its ${parts.length} parts rated yet`;
-  const missing = parts.filter((part) => !isRated(part)).map((part) => part.name);
+  const missing = parts.filter((part) => part.sessions.length === 0).map((part) => part.name);
   const names =
     missing.length <= 2 ? `${missing.join(" and ")} missing` : `${missing.length} missing`;
   return `${parts.length - missing.length} of ${parts.length} parts rated · ${names}`;
