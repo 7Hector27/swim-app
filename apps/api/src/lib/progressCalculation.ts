@@ -10,7 +10,7 @@ import {
 } from "../db/schema";
 import {
   findDeepestLowFoundation,
-  headPositionOverall,
+  headPositionFromGrades,
   latestEffectiveRatings,
   calculateStartGrade,
   weakerSideGrade,
@@ -19,7 +19,6 @@ import {
   type GradeMap,
   type BuiltOnGraph,
   type SortOrderMap,
-  type PerStrokeGrades,
   type SkillGrade,
   type SwimmerProgressResponse,
   type SkillCurrentLevel,
@@ -134,19 +133,7 @@ export async function computeSwimmerProgress(
   const startParentRows = allSkillRows.filter((skill) => skill.slug.endsWith("-start"));
 
   // Head position overall
-  const headPositionSlugs = {
-    free: "head-position-free",
-    back: "head-position-back",
-    breast: "head-position-breast",
-    fly: "head-position-fly",
-  } as const;
-  const perStrokeGrades: PerStrokeGrades = {
-    ...(collapsedGrades[headPositionSlugs.free] !== undefined && { free: collapsedGrades[headPositionSlugs.free] }),
-    ...(collapsedGrades[headPositionSlugs.back] !== undefined && { back: collapsedGrades[headPositionSlugs.back] }),
-    ...(collapsedGrades[headPositionSlugs.breast] !== undefined && { breast: collapsedGrades[headPositionSlugs.breast] }),
-    ...(collapsedGrades[headPositionSlugs.fly] !== undefined && { fly: collapsedGrades[headPositionSlugs.fly] }),
-  };
-  const headPosOverall = headPositionOverall(perStrokeGrades);
+  const headPosOverall = headPositionFromGrades(collapsedGrades);
 
   // Dependency graph + coaching priorities
   const skillSlugById = new Map(allSkillRows.map((skill) => [skill.id, skill.slug]));

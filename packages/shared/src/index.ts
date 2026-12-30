@@ -98,6 +98,8 @@ export {
 export {
   findDeepestLowFoundation,
   headPositionOverall,
+  headPositionFromGrades,
+  HEAD_POSITION_SLUGS,
   latestEffectiveRatings,
   weakerSideGrade,
   SkillGradeSchema,

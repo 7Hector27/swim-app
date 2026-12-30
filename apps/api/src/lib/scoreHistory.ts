@@ -13,7 +13,7 @@ import {
 import { computeSeasonSummary } from "./seasonSummary";
 import {
   calculateStartGrade,
-  headPositionOverall,
+  headPositionFromGrades,
   latestEffectiveRatings,
   weakerSideGrade,
   MASTERY_LEVEL,
@@ -21,7 +21,6 @@ import {
   SCREEN_SLUGS,
   uniqueScreenSkillSlugs,
   type GradeMap,
-  type PerStrokeGrades,
   type RatingRecord,
   type ScoreHistoryResponse,
   type ScoreHistoryPoint,
@@ -62,13 +61,6 @@ export type ComputeScoreHistoryOptions = {
 };
 
 const FAULT_TREND_WINDOW_DAYS = 90;
-
-const HEAD_POSITION_SLUGS = {
-  free: "head-position-free",
-  back: "head-position-back",
-  breast: "head-position-breast",
-  fly: "head-position-fly",
-} as const;
 
 // Collapses sided GradeMap keys (slug:left / slug:right) into a single effective
 // grade per plain slug. Non-sided keys are copied through. Mirrors the collapse
@@ -317,13 +309,7 @@ export async function computeScoreHistory(
     const asOfRecords = asOfRecordsByDate.get(date) ?? [];
     const collapsed = collapsedByDate.get(date) ?? {};
 
-    const perStroke: PerStrokeGrades = {
-      ...(collapsed[HEAD_POSITION_SLUGS.free] !== undefined && { free: collapsed[HEAD_POSITION_SLUGS.free] }),
-      ...(collapsed[HEAD_POSITION_SLUGS.back] !== undefined && { back: collapsed[HEAD_POSITION_SLUGS.back] }),
-      ...(collapsed[HEAD_POSITION_SLUGS.breast] !== undefined && { breast: collapsed[HEAD_POSITION_SLUGS.breast] }),
-      ...(collapsed[HEAD_POSITION_SLUGS.fly] !== undefined && { fly: collapsed[HEAD_POSITION_SLUGS.fly] }),
-    };
-    const headPosOverall = headPositionOverall(perStroke);
+    const headPosOverall = headPositionFromGrades(collapsed);
 
     const categoryRollups: ScoreHistoryCategoryRollup[] = orderedCategories.map((bucket) => {
       let sum = 0;

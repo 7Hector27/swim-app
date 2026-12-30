@@ -41,7 +41,7 @@ import {
   GetEvaluationsQuerySchema,
   ScoreHistoryResponseSchema,
   findDeepestLowFoundation,
-  headPositionOverall,
+  headPositionFromGrades,
   latestEffectiveRatings,
   calculateStartGrade,
   weakerSideGrade,
@@ -49,7 +49,6 @@ import {
   type GradeMap,
   type BuiltOnGraph,
   type SortOrderMap,
-  type PerStrokeGrades,
   type ChainEntry,
   SCREEN_SKILLS,
   SCREEN_SLUGS,
@@ -434,21 +433,7 @@ evaluationsRouter.get(
     }
 
     // Extract per-stroke head position grades from the collapsed grades map
-    const headPositionSlugs = {
-      free: "head-position-free",
-      back: "head-position-back",
-      breast: "head-position-breast",
-      fly: "head-position-fly",
-    } as const;
-
-    const perStrokeGrades: PerStrokeGrades = {
-      ...(collapsedGrades[headPositionSlugs.free] !== undefined && { free: collapsedGrades[headPositionSlugs.free] }),
-      ...(collapsedGrades[headPositionSlugs.back] !== undefined && { back: collapsedGrades[headPositionSlugs.back] }),
-      ...(collapsedGrades[headPositionSlugs.breast] !== undefined && { breast: collapsedGrades[headPositionSlugs.breast] }),
-      ...(collapsedGrades[headPositionSlugs.fly] !== undefined && { fly: collapsedGrades[headPositionSlugs.fly] }),
-    };
-
-    const headPositionResult = headPositionOverall(perStrokeGrades);
+    const headPositionResult = headPositionFromGrades(collapsedGrades);
 
     // Build BuiltOnGraph: skillSlug -> list of slugs it depends on (builds on)
     const graph: BuiltOnGraph = {};
