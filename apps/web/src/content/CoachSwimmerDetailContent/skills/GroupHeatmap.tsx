@@ -4,15 +4,10 @@ import type { SkillInsightEvaluation, SkillInsightLevel, SkillInsightSkill } fro
 import { TEXT_LINK } from "../cardStyles";
 import { formatDayMonth } from "../helpers";
 import { SwimmerIcon } from "../icons";
-import {
-  STATUS_ORDER,
-  STATUS_WORDING,
-  contextInitial,
-  contextLabel,
-  type SkillStatusKind,
-} from "../skillWording";
+import { contextInitial, contextLabel } from "../skillWording";
 import LevelCell, { levelFill } from "./LevelCell";
 import SkillDetail from "./SkillDetail";
+import StatusMark, { StatusLegend } from "./StatusMark";
 import {
   RECENT_COLUMNS,
   RECENT_COLUMNS_PHONE,
@@ -28,13 +23,6 @@ interface GroupHeatmapProps {
   evaluations: SkillInsightEvaluation[];
   levels: SkillInsightLevel[];
 }
-
-// Each status has its own shape, so color is never the only difference.
-const STATUS_MARK: Record<SkillStatusKind, string> = {
-  slipped: "rounded-full bg-danger",
-  holding: "rounded-[1px] bg-text-secondary",
-  waiting: "rounded-full border-2 border-accent",
-};
 
 export default function GroupHeatmap({ swimmerId, skills, evaluations, levels }: GroupHeatmapProps) {
   const [openSlug, setOpenSlug] = useState<string | null>(null);
@@ -99,14 +87,7 @@ export default function GroupHeatmap({ swimmerId, skills, evaluations, levels }:
                       className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-bold text-heading"
                     >
                       <span className="min-w-0">{skill.name}</span>
-                      {skill.status !== null && (
-                        <span
-                          title={STATUS_WORDING[skill.status.kind].meaning}
-                          className={`${STATUS_MARK[skill.status.kind]} h-2 w-2 flex-none`}
-                        >
-                          <span className="sr-only">{STATUS_WORDING[skill.status.kind].label}</span>
-                        </span>
-                      )}
+                      {skill.status !== null && <StatusMark kind={skill.status.kind} />}
                     </button>
                   </div>
                   {columns.map((evaluation, index) => (
@@ -159,12 +140,7 @@ export default function GroupHeatmap({ swimmerId, skills, evaluations, levels }:
           <i aria-hidden="true" className="h-3 w-4 rounded-sm outline-2 outline-danger" />
           Level dropped
         </span>
-        {STATUS_ORDER.map((kind) => (
-          <span key={kind} className="inline-flex items-center gap-1.5">
-            <i aria-hidden="true" className={`${STATUS_MARK[kind]} h-2 w-2`} />
-            {STATUS_WORDING[kind].label}
-          </span>
-        ))}
+        <StatusLegend />
       </div>
       {hasOlderOnPhone && (
         <p

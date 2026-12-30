@@ -17,6 +17,7 @@ import {
   countByFilter,
   isRated,
   matchesFilter,
+  skillsForFilter,
   skillsInGroup,
   type SkillFilter,
 } from "./skillViews";
@@ -37,17 +38,17 @@ const VIEWS: { value: GroupView; label: string }[] = [
 
 export default function SkillsExplorer({ swimmerId, insights }: SkillsExplorerProps) {
   const { groups, evaluations, levels } = insights;
-  const groupedSkills = insights.skills.filter((skill) => skill.groupSlugs.length > 0);
   const [filter, setFilter] = useState<SkillFilter>("all");
   const [view, setView] = useState<GroupView>("heatmap");
   const [groupSlug, setGroupSlug] = useState(
     () => groups.find((group) => group.ratedCount > 0)?.slug ?? groups[0]?.slug,
   );
 
-  const counts = countByFilter(groupedSkills);
+  const counts = countByFilter(insights.skills);
+  const filterSkills = skillsForFilter(insights.skills, filter);
   const chips = groups
     .map((group) => {
-      const skills = skillsInGroup(group, groupedSkills);
+      const skills = skillsInGroup(group, filterSkills);
       return { group, skills, matching: skills.filter((skill) => matchesFilter(skill, filter)) };
     })
     .filter((chip) => filter === "all" || chip.matching.length > 0);

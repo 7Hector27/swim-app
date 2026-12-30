@@ -9,6 +9,8 @@ import {
   type SkillPace,
 } from "@swim-app/shared";
 
+import { skillDisplayName } from "../skillWording";
+
 export type SkillFilter = "all" | "slipped" | "holding" | "waiting" | "movedUp" | "notRated";
 
 export const SKILL_FILTERS: { value: SkillFilter; label: string }[] = [
@@ -46,21 +48,46 @@ export function matchesFilter(skill: SkillInsightSkill, filter: SkillFilter): bo
   }
 }
 
+// The skills a filter picks from. A start has no status of its own, so the
+// status filters also look at its parts, under their full name. The other
+// filters count the start itself, and its parts would count it twice.
+export function skillsForFilter(
+  skills: SkillInsightSkill[],
+  filter: SkillFilter,
+): SkillInsightSkill[] {
+  const grouped = skills.filter((skill) => skill.groupSlugs.length > 0);
+  if (filter !== "slipped" && filter !== "holding" && filter !== "waiting") return grouped;
+  const startSlugs = new Set(
+    grouped.filter((skill) => skill.isComposite).map((skill) => skill.slug),
+  );
+  const startParts = skills
+    .filter((skill) => skill.groupSlugs.length === 0 && startSlugs.has(skill.parentSlug ?? ""))
+    .map((part) => ({ ...part, name: skillDisplayName(part) }));
+  return [...grouped, ...startParts];
+}
+
 export function countByFilter(skills: SkillInsightSkill[]): Record<SkillFilter, number> {
   const counts = { all: 0, slipped: 0, holding: 0, waiting: 0, movedUp: 0, notRated: 0 };
   for (const { value } of SKILL_FILTERS) {
-    counts[value] = skills.filter((skill) => matchesFilter(skill, value)).length;
+    counts[value] = skillsForFilter(skills, value).filter((skill) =>
+      matchesFilter(skill, value),
+    ).length;
   }
   return counts;
 }
 
-// The group's skills in the order the evaluate screen lists them.
+// The group's skills in the order the evaluate screen lists them, with any
+// parts of a start right after it.
 export function skillsInGroup(
   group: SkillInsightGroup,
   skills: SkillInsightSkill[],
 ): SkillInsightSkill[] {
   const bySlug = new Map(skills.map((skill) => [skill.slug, skill]));
-  return group.skillSlugs.flatMap((slug) => bySlug.get(slug) ?? []);
+  return group.skillSlugs.flatMap((slug) => {
+    const skill = bySlug.get(slug);
+    const parts = skills.filter((entry) => entry.groupSlugs.length === 0 && entry.parentSlug === slug);
+    return skill ? [skill, ...parts] : parts;
+  });
 }
 
 // Evaluations that rated at least one of these skills, oldest first.

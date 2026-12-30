@@ -95,6 +95,59 @@ describe("SkillsTab", () => {
     expect(allSkills().getByText("No skills match this filter.")).toBeInTheDocument();
   });
 
+  it("lists a slipped part of a start under its start's group, and marks it in Starts", () => {
+    const base = makeInsights();
+    const slip = base.skills[0]!;
+    const start = makeSkill("track-start", "Track start", [makeSession(16, 2)], {
+      isComposite: true,
+      groupSlugs: ["starts"],
+    });
+    const reaction = makeSkill("reaction", "Reaction", slip.sessions, {
+      groupSlugs: [],
+      parentSlug: "track-start",
+      parentName: "Track start",
+      status: slip.status,
+    });
+    renderTab(
+      makeInsights({
+        skills: [...base.skills, start, reaction],
+        groups: [
+          base.groups[0]!,
+          makeGroup("starts", "Starts and turns", { skillSlugs: ["track-start"], totalCount: 1 }),
+        ],
+        starts: [
+          {
+            slug: "track-start",
+            name: "Track start",
+            grade: { status: "graded", grade: 2 },
+            average: 2,
+            componentSlugs: ["reaction"],
+            lastRatedOn: "2026-12-16",
+          },
+        ],
+      }),
+    );
+    const filter = screen.getByRole("combobox", { name: "Show:" });
+    // "All" counts the start once, not its part.
+    expect(within(filter).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "All 4",
+      "Slipped 2",
+      "Holding 1",
+      "Waiting 0",
+      "Moved up 1",
+      "Not rated 0",
+    ]);
+    expect(allSkills().queryByText("Track start: Reaction")).toBeNull();
+
+    fireEvent.change(filter, { target: { value: "slipped" } });
+    fireEvent.click(allSkills().getByRole("button", { name: /^Starts and turns ?1$/ }));
+    const rows = within(allSkills().getByRole("table")).getAllByRole("rowheader");
+    expect(rows.map((row) => row.textContent)).toEqual(["Track start: ReactionSlipped"]);
+
+    const starts = within(screen.getByRole("region", { name: "Starts" }));
+    expect(starts.getByRole("rowheader", { name: /^Reaction ?Slipped$/ })).toBeInTheDocument();
+  });
+
   it("keeps the last six evaluations until older ones are asked for", () => {
     const days = [1, 2, 3, 4, 5, 6, 7, 8];
     const base = makeInsights();

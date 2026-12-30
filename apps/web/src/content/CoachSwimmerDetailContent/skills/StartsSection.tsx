@@ -14,6 +14,7 @@ import LevelBar from "../LevelBar";
 import { contextInitial, contextLabel, gradeLabel } from "../skillWording";
 import LevelCell from "./LevelCell";
 import MeasuredTrend from "./MeasuredTrend";
+import StatusMark, { StatusLegend } from "./StatusMark";
 import {
   evaluationsFor,
   formatMeasurement,
@@ -135,6 +136,11 @@ export default function StartsSection({ insights }: StartsSectionProps) {
             </tbody>
           </table>
         )}
+        {activeParts.some((part) => part.status !== null) && (
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-text-secondary">
+            <StatusLegend />
+          </div>
+        )}
         <p className="mt-4 rounded-xl bg-surface-soft px-4 py-3 text-sm text-text">
           <b className="text-heading">How the start grade works:</b> the average of its{" "}
           {active.componentSlugs.length} parts, rounded down. If any part is missing, the start shows
@@ -152,7 +158,10 @@ export default function StartsSection({ insights }: StartsSectionProps) {
     return (
       <tr className="border-t border-border">
         <th scope="row" className="h-12 py-1.5 pr-2 text-left text-sm font-bold text-heading">
-          {part.name}
+          <span className="flex items-center gap-2">
+            {part.name}
+            {part.status !== null && <StatusMark kind={part.status.kind} />}
+          </span>
           {latest && (
             <>
               <span className="hidden text-xs font-normal text-text-secondary tablet:block">
