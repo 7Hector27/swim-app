@@ -17,7 +17,6 @@ export type SwimmerIconName =
   | "link"
   | "lock"
   | "more"
-  | "pause"
   | "person"
   | "search";
 
@@ -85,7 +84,6 @@ const PATHS: Record<SwimmerIconName, ReactNode> = {
   ),
   merge: <path d="M6 4v9a3 3 0 0 0 3 3h9M14.5 12.5L18 16l-3.5 3.5" />,
   more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
-  pause: <path d="M9 6v12M15 6v12" />,
   person: (
     <>
       <circle cx="12" cy="8" r="4" />

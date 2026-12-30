@@ -28,6 +28,11 @@ export const LOW_LEVEL_MAX = 2;
 // How many rated sessions in a row a low skill needs before it is holding.
 export const HOLDING_MIN_SESSIONS = 2;
 
+// How long a slip stays listed, counted from the day of the drop.
+export const SLIP_WINDOW_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export const RatingContextSchema = z.enum(["drill", "practice", "race"]);
 export type RatingContext = z.infer<typeof RatingContextSchema>;
 
@@ -59,8 +64,12 @@ export type SkillSession = z.infer<typeof SkillSessionSchema>;
 export const SkillStatusSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("slipped"),
+    // The level to get back to.
     fromGrade: SkillGradeSchema,
+    // Where the latest drop landed.
     toGrade: SkillGradeSchema,
+    // The latest rating in this context. Above toGrade once partly recovered.
+    nowGrade: SkillGradeSchema,
     context: RatingContextSchema,
     fromDate: z.string().date(),
     toDate: z.string().date(),
@@ -76,6 +85,7 @@ export const SkillStatusSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type SkillStatus = z.infer<typeof SkillStatusSchema>;
+export type SlippedStatus = Extract<SkillStatus, { kind: "slipped" }>;
 
 // Position on the scale. Not legal and no concept both sit below level 1.
 // Null (never rated) has no position.
@@ -224,29 +234,55 @@ export function lowSessionsInRow(sessions: SkillSession[]): number {
   return count;
 }
 
+// The slip still open on this skill, or null. A slip starts when a rating is
+// lower than the last one in the same context. It stays open until a later
+// rating in that context is back at the level it dropped from. A further drop
+// keeps that level and restarts the window. With slips open in two contexts,
+// the newest drop wins. `today` is a Los Angeles date.
+export function findOpenSlip(sessions: SkillSession[], today: string): SlippedStatus | null {
+  const openByContext = new Map<RatingContext, SlippedStatus>();
+  for (const session of sessions) {
+    const { context, grade } = session;
+    const open = openByContext.get(context);
+    if (session.change === "slipped" && session.previousSessionDate !== null) {
+      // Deleted first so the newest drop is always last in the map.
+      openByContext.delete(context);
+      openByContext.set(context, {
+        kind: "slipped",
+        fromGrade: open?.fromGrade ?? session.previousGrade,
+        toGrade: grade,
+        nowGrade: grade,
+        context,
+        fromDate: open?.fromDate ?? session.previousSessionDate,
+        toDate: session.sessionDate,
+      });
+    } else if (open && compareGrades(open.fromGrade, grade) === "slipped") {
+      openByContext.set(context, { ...open, nowGrade: grade });
+    } else {
+      openByContext.delete(context);
+    }
+  }
+  const recent = [...openByContext.values()].filter(
+    (slip) => Date.parse(today) - Date.parse(slip.toDate) <= SLIP_WINDOW_DAYS * DAY_MS,
+  );
+  return recent[recent.length - 1] ?? null;
+}
+
 // A skill has one status at most, checked in this order: slipped, waiting,
 // holding. `grades` holds the current grade of every rated skill, including
-// overall skills worked out from others.
+// overall skills worked out from others. `today` is a Los Angeles date.
 export function classifySkill(
   slug: string,
   sessions: SkillSession[],
   grades: GradeMap,
   graph: BuiltOnGraph,
+  today: string,
   sortOrder?: SortOrderMap,
 ): SkillStatus | null {
-  const latest = sessions[sessions.length - 1];
-  if (latest === undefined) return null;
+  if (sessions.length === 0) return null;
 
-  if (latest.change === "slipped" && latest.previousSessionDate !== null) {
-    return {
-      kind: "slipped",
-      fromGrade: latest.previousGrade,
-      toGrade: latest.grade,
-      context: latest.context,
-      fromDate: latest.previousSessionDate,
-      toDate: latest.sessionDate,
-    };
-  }
+  const slip = findOpenSlip(sessions, today);
+  if (slip !== null) return slip;
 
   const foundationSlug = findWaitingFoundation(slug, grades, graph, sortOrder);
   if (foundationSlug !== null) {

@@ -20,6 +20,8 @@ interface RatingOptions {
   superseded?: boolean;
 }
 
+const TODAY = "2026-12-30";
+
 function rate(day: number, grade: SkillGrade, options: RatingOptions = {}): SessionRatingRecord {
   const sessionDate = `2026-12-${String(day).padStart(2, "0")}`;
   const context = options.context ?? "practice";
@@ -46,10 +48,11 @@ function statusOf(
   ratings: SessionRatingRecord[],
   otherGrades: GradeMap = {},
   graph: BuiltOnGraph = {},
+  today = TODAY,
 ) {
   const sessions = sessionsOf(...ratings);
   const current = sessions[sessions.length - 1]?.grade ?? null;
-  return classifySkill("skill", sessions, { ...otherGrades, skill: current }, graph);
+  return classifySkill("skill", sessions, { ...otherGrades, skill: current }, graph, today);
 }
 
 describe("compareGrades", () => {
@@ -136,6 +139,7 @@ describe("classifySkill: slipped", () => {
       kind: "slipped",
       fromGrade: 3,
       toGrade: 2,
+      nowGrade: 2,
       context: "practice",
       fromDate: "2026-12-15",
       toDate: "2026-12-16",
@@ -148,6 +152,64 @@ describe("classifySkill: slipped", () => {
 
   it("clears once a later session recovers", () => {
     expect(statusOf([rate(14, 4), rate(15, 3), rate(16, 4)])).toBeNull();
+    expect(statusOf([rate(14, 3), rate(15, 2), rate(16, 5)])).toBeNull();
+  });
+
+  it("stays when the lower level is rated again", () => {
+    expect(statusOf([rate(14, 3), rate(15, 2), rate(16, 2), rate(18, 2)])).toMatchObject({
+      kind: "slipped",
+      fromGrade: 3,
+      toGrade: 2,
+      fromDate: "2026-12-14",
+      toDate: "2026-12-15",
+    });
+  });
+
+  it("stays while only part of the way back", () => {
+    expect(statusOf([rate(14, 4), rate(15, 2), rate(16, 3)])).toMatchObject({
+      kind: "slipped",
+      fromGrade: 4,
+      toGrade: 2,
+      nowGrade: 3,
+    });
+  });
+
+  it("needs the level before the first of two drops", () => {
+    const drops = [rate(10, 4), rate(12, 3), rate(14, 2)];
+    expect(statusOf(drops)).toMatchObject({
+      fromGrade: 4,
+      toGrade: 2,
+      fromDate: "2026-12-10",
+      toDate: "2026-12-14",
+    });
+    expect(statusOf([...drops, rate(16, 3)])?.kind).toBe("slipped");
+    expect(statusOf([...drops, rate(16, 4)])).toBeNull();
+  });
+
+  it("ages out 30 days after the drop, even if the lower level was rated since", () => {
+    const ratings = [rate(1, 4), rate(2, 3), rate(20, 3)];
+    expect(statusOf(ratings, {}, {}, "2027-01-01")?.kind).toBe("slipped");
+    expect(statusOf(ratings, {}, {}, "2027-01-02")).toBeNull();
+  });
+
+  it("falls through to holding once a low skill's slip is too old", () => {
+    const ratings = [rate(1, 3), rate(2, 2), rate(20, 2)];
+    expect(statusOf(ratings, {}, {}, "2027-01-02")).toEqual({ kind: "holding", sessionsInRow: 2 });
+  });
+
+  it("is not cleared by a rating in another context", () => {
+    const status = statusOf([rate(14, 4), rate(15, 3), rate(16, 5, { context: "drill" })]);
+    expect(status).toMatchObject({ kind: "slipped", context: "practice" });
+  });
+
+  it("follows slips in two contexts apart, naming the newest drop", () => {
+    const drill = { context: "drill" } as const;
+    const both = [rate(10, 5, drill), rate(11, 4), rate(12, 3), rate(14, 4, drill)];
+    expect(statusOf(both)).toMatchObject({ context: "drill", fromGrade: 5, toGrade: 4 });
+
+    const drillRecovered = [...both, rate(16, 5, drill)];
+    expect(statusOf(drillRecovered)).toMatchObject({ context: "practice", fromGrade: 4, toGrade: 3 });
+    expect(statusOf([...drillRecovered, rate(18, 4)])).toBeNull();
   });
 
   it("comes before waiting and holding", () => {

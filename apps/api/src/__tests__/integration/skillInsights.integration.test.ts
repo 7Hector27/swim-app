@@ -50,6 +50,11 @@ async function rateCoreStability(sessionDate: string, grade: number): Promise<st
   return (response.body as { ratingIds: string[] }).ratingIds[0]!;
 }
 
+// Recent, because slips age out after 30 days.
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function getInsights(user: TestUser, id = swimmerId) {
   return request(app)
     .get(`/coach/swimmers/${id}/skill-insights`)
@@ -92,8 +97,8 @@ afterAll(async () => {
 
 describe("GET /coach/swimmers/:id/skill-insights", () => {
   it("reports a slip, then drops it when the rating is voided", async () => {
-    await rateCoreStability("2026-12-15", 3);
-    const secondRatingId = await rateCoreStability("2026-12-16", 2);
+    await rateCoreStability(daysAgo(4), 3);
+    const secondRatingId = await rateCoreStability(daysAgo(3), 2);
 
     const before = await getInsights(coach);
     expect(before.status).toBe(200);

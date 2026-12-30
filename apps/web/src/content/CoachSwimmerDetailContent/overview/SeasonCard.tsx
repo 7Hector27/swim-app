@@ -129,15 +129,18 @@ export default function SeasonCard({ possessive, insights }: SeasonCardProps) {
   );
 }
 
-// The newest step up of each skill, as long as the skill hasn't dropped since.
+// The newest step up of each skill, as long as the skill hasn't dropped since
+// and isn't still short of the level it slipped from.
 function recentWins({ skills, evaluations }: SkillInsightsResponse): Win[] {
   const order = new Map(evaluations.map((evaluation, index) => [evaluation.sessionId, index]));
   return skills
     .filter((skill) => !skill.isComposite && skill.status?.kind !== "slipped")
     .flatMap((skill) => {
-      const ups = skill.sessions.filter((session) => session.change === "up");
-      const newest = ups[ups.length - 1];
-      return newest !== undefined && newest.grade === skill.currentGrade
+      const moves = skill.sessions.filter(
+        (session) => session.change === "up" || session.change === "slipped",
+      );
+      const newest = moves[moves.length - 1];
+      return newest?.change === "up" && newest.grade === skill.currentGrade
         ? [
             {
               key: skill.slug,

@@ -8,8 +8,8 @@ interface CategoryRadarProps {
   // Unassessed-at-first axes collapse to the center so the shape stays
   // closed; a null array (default) hides the overlay entirely.
   firstEvaluation?: Array<{ average: number | null; assessedCount: number }>;
-  // Coach Overview look: rings at 1, 3 and 5 with their numbers, averages next
-  // to the group names, and a dashed marker on every group not rated yet.
+  // Coach Overview look: rings at 1, 3 and 5 with their numbers, bolder group
+  // names, and a dashed marker on every group not rated yet.
   detailed?: boolean;
 }
 
@@ -286,10 +286,6 @@ export default function CategoryRadar({
             {lines.map((line, lineIndex) => (
               <tspan key={lineIndex} x={labelX} dy={lineIndex === 0 ? 0 : LINE_HEIGHT}>
                 {line}
-                {detailed &&
-                  category.average !== null &&
-                  lineIndex === lines.length - 1 &&
-                  ` ${category.average.toFixed(1)}`}
               </tspan>
             ))}
           </text>

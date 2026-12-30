@@ -105,6 +105,7 @@ export function makeInsights(
           kind: "slipped",
           fromGrade: 3,
           toGrade: 2,
+          nowGrade: 2,
           context: "practice",
           fromDate: "2026-12-15",
           toDate: "2026-12-16",

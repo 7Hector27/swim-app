@@ -1,21 +1,23 @@
+import { gradeRank } from "@swim-app/shared";
 import type {
   EvaluationContext,
   SkillGrade,
   SkillInsightLevel,
-  SkillInsightSession,
   SkillInsightSkill,
   SkillStatus,
+  SlippedStatus,
 } from "@swim-app/shared";
 
 import { formatDayMonth } from "./helpers";
 
 export type SkillStatusKind = SkillStatus["kind"];
 
-// One wording for the legend, the tooltips and the Skills tab.
+// One wording for Overview and the Skills tab.
 export const STATUS_WORDING: Record<SkillStatusKind, { label: string; meaning: string }> = {
   slipped: {
     label: "Slipped",
-    meaning: "Dropped a level since the last rating in the same context (drill, practice or race).",
+    meaning:
+      "Dropped a level in the last 30 days and isn't back to it yet in the same context (drill, practice or race).",
   },
   holding: {
     label: "Holding",
@@ -28,7 +30,7 @@ export const STATUS_WORDING: Record<SkillStatusKind, { label: string; meaning: s
   },
 };
 
-// The order the page lists them in.
+// The order the Skills tab lists them in.
 export const STATUS_ORDER: SkillStatusKind[] = ["slipped", "holding", "waiting"];
 
 const CONTEXT_LABEL: Record<EvaluationContext, string> = {
@@ -63,70 +65,30 @@ export function skillDisplayName(skill: Pick<SkillInsightSkill, "name" | "parent
   return skill.parentName === null ? skill.name : `${skill.parentName}: ${skill.name}`;
 }
 
-export interface StatusExplanation {
-  summary: string;
-  detail: string;
+// "Advanced to Developing", plus where it is now once partly recovered.
+export function slipSummary(slip: SlippedStatus, levels: SkillInsightLevel[]): string {
+  const drop = `${gradeLabel(slip.fromGrade, levels)} to ${gradeLabel(slip.toGrade, levels)}`;
+  return slip.nowGrade === slip.toGrade
+    ? drop
+    : `${drop} · now ${gradeLabel(slip.nowGrade, levels)}`;
 }
 
-export function explainStatus(
-  skill: SkillInsightSkill,
-  levels: SkillInsightLevel[],
-): StatusExplanation | null {
-  const { status } = skill;
-  if (status === null) return null;
-
-  if (status.kind === "slipped") {
-    const context = contextLabel(status.context);
-    return {
-      summary: `${gradeLabel(status.fromGrade, levels)} to ${gradeLabel(status.toGrade, levels)}`,
-      detail: `${context} on ${formatDayMonth(status.fromDate)}, ${context.toLowerCase()} on ${formatDayMonth(status.toDate)}`,
-    };
-  }
-
-  const now = gradeLabel(skill.currentGrade, levels);
-  if (status.kind === "waiting") {
-    const foundation = skill.waitingOnName ?? "another skill";
-    return {
-      summary: `${now} · built on ${foundation}`,
-      detail: `${foundation} is still ${gradeLabel(status.foundationGrade, levels)}, so this follows it`,
-    };
-  }
-
-  const run = skill.sessions.slice(-status.sessionsInRow);
-  const sameGrade = run.every((session) => session.grade === skill.currentGrade);
-  const level = sameGrade ? now : "Developing or lower";
-  const span =
-    skill.sessions.length === 2
-      ? "in both rated sessions"
-      : `in the last ${status.sessionsInRow} rated sessions`;
-  return {
-    summary: `${level} ${span}`,
-    detail: `${describeRun(run)} · not waiting on another skill`,
-  };
+export function slipDates(slip: SlippedStatus): string {
+  const context = contextLabel(slip.context);
+  return `${context} on ${formatDayMonth(slip.fromDate)}, ${context.toLowerCase()} on ${formatDayMonth(slip.toDate)}`;
 }
 
-// "Practice on Dec 15 and Dec 16", "Drill on Dec 15, practice on Dec 16", or
-// "Since Nov 3" once the run is longer than two.
-function describeRun(run: SkillInsightSession[]): string {
-  const first = run[0]!;
-  const last = run[run.length - 1]!;
-  if (run.length > 2) return `Since ${formatDayMonth(first.sessionDate)}`;
-  if (first.sessionDate === last.sessionDate) return `Twice on ${formatDayMonth(first.sessionDate)}`;
-  const firstPart = `${contextLabel(first.context)} on ${formatDayMonth(first.sessionDate)}`;
-  return first.context === last.context
-    ? `${firstPart} and ${formatDayMonth(last.sessionDate)}`
-    : `${firstPart}, ${contextLabel(last.context).toLowerCase()} on ${formatDayMonth(last.sessionDate)}`;
+export interface SlippedSkill {
+  skill: SkillInsightSkill;
+  slip: SlippedStatus;
 }
 
-// Skills with a status, slipped first, then the weakest first.
-export function skillsNeedingAttention(skills: SkillInsightSkill[]): SkillInsightSkill[] {
-  const rank = (skill: SkillInsightSkill) =>
-    typeof skill.currentGrade === "number" ? skill.currentGrade : 0;
+// The weakest first.
+export function slippedSkills(skills: SkillInsightSkill[]): SlippedSkill[] {
   return skills
-    .filter((skill) => skill.status !== null)
+    .flatMap((skill) => (skill.status?.kind === "slipped" ? [{ skill, slip: skill.status }] : []))
     .sort(
-      (skillA, skillB) =>
-        STATUS_ORDER.indexOf(skillA.status!.kind) - STATUS_ORDER.indexOf(skillB.status!.kind) ||
-        rank(skillA) - rank(skillB),
+      (entryA, entryB) =>
+        (gradeRank(entryA.skill.currentGrade) ?? 0) - (gradeRank(entryB.skill.currentGrade) ?? 0),
     );
 }

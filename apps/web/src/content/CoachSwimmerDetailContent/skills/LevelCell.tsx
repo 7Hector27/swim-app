@@ -32,12 +32,12 @@ export default function LevelCell({ session, levels }: LevelCellProps) {
       </span>
     );
   }
-  const slipped = session.change === "slipped";
-  const description = `${gradeLabel(session.grade, levels)}, ${contextLabel(session.context).toLowerCase()} on ${formatDayMonth(session.sessionDate)}${slipped ? ", slipped" : ""}`;
+  const dropped = session.change === "slipped";
+  const description = `${gradeLabel(session.grade, levels)}, ${contextLabel(session.context).toLowerCase()} on ${formatDayMonth(session.sessionDate)}${dropped ? ", level dropped" : ""}`;
   return (
     <span
       title={description}
-      className={`${levelFill(session.grade)} flex h-7 items-center justify-center rounded-md text-xs font-bold tabular-nums ${slipped ? "outline-2 outline-danger" : ""}`}
+      className={`${levelFill(session.grade)} flex h-7 items-center justify-center rounded-md text-xs font-bold tabular-nums ${dropped ? "outline-2 outline-danger" : ""}`}
     >
       <span aria-hidden="true">{shortGrade(session.grade)}</span>
       <span className="sr-only">{description}</span>

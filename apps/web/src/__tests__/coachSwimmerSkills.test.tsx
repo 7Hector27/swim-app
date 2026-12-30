@@ -35,7 +35,7 @@ describe("SkillsTab", () => {
     renderTab();
     const table = within(allSkills().getByRole("table"));
     expect(table.getAllByRole("columnheader")).toHaveLength(4);
-    expect(table.getByText("Developing, practice on Dec 16, slipped")).toBeInTheDocument();
+    expect(table.getByText("Developing, practice on Dec 16, level dropped")).toBeInTheDocument();
     expect(table.getByText("+2")).toBeInTheDocument();
   });
 

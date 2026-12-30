@@ -119,10 +119,12 @@ export {
   SkillStatusSchema,
   LOW_LEVEL_MAX,
   HOLDING_MIN_SESSIONS,
+  SLIP_WINDOW_DAYS,
   buildSkillSessions,
   classifySkill,
   collapseSides,
   compareGrades,
+  findOpenSlip,
   findWaitingFoundation,
   gradeRank,
   isLowGrade,
@@ -137,6 +139,7 @@ export type {
   SkillPace,
   SkillSession,
   SkillStatus,
+  SlippedStatus,
 } from "./lib/skillStatus";
 
 export type { HealthResponse } from "./schemas/health";

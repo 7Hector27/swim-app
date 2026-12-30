@@ -13,6 +13,7 @@ import {
   labelSkills,
   latestEffectiveRatings,
   orderByEvaluationDate,
+  todayLA,
   uniqueScreenSkillSlugs,
   type BuiltOnGraph,
   type GradeMap,
@@ -81,7 +82,7 @@ export interface SkillInsightsInput {
   // Skill slug to level to what that level looks like.
   descriptors: Record<string, Record<number, string>>;
   ratings: InsightRating[];
-  // Los Angeles date for the season window. Defaults to today.
+  // Los Angeles date for the season and slip windows. Defaults to today.
   todayLAIso?: string;
 }
 
@@ -168,6 +169,7 @@ function sessionDetails(
 // Overview and Skills tabs show.
 export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResponse {
   const { catalog, graph, descriptors } = input;
+  const todayLAIso = input.todayLAIso ?? todayLA();
   const catalogSlugs = new Set(catalog.map((skill) => skill.slug));
   const liveRatings = orderByEvaluationDate(
     input.ratings.filter((rating) => isLive(rating) && catalogSlugs.has(rating.skillSlug)),
@@ -341,7 +343,7 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       const currentGrade = currentGrades[skill.slug] ?? null;
       const status = isComposite
         ? null
-        : classifySkill(skill.slug, sessions, currentGrades, graph, sortOrder);
+        : classifySkill(skill.slug, sessions, currentGrades, graph, todayLAIso, sortOrder);
       const parent = skill.parentSkillId ? skillById.get(skill.parentSkillId) : undefined;
       const nextLevel = (gradeRank(currentGrade) ?? 0) + 1;
       const nextText = descriptors[skill.slug]?.[nextLevel];
@@ -421,7 +423,7 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
         .filter((skill) => skill.type !== "rollup" && skill.type !== "composite")
         .map((skill) => skill.slug),
     ),
-    ...(input.todayLAIso !== undefined && { todayLAIso: input.todayLAIso }),
+    todayLAIso,
   });
 
   const overall = averageGrades([...groupedSlugs].map((slug) => currentGrades[slug] ?? null));

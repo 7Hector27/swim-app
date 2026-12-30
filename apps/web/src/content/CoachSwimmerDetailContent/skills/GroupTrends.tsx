@@ -36,7 +36,7 @@ export default function GroupTrends({ skills, levels }: GroupTrendsProps) {
         })}
       </ul>
       <p className="mt-4 text-xs text-text-secondary">
-        Red dot: slipped against the last rating in the same context
+        Red dot: level dropped since the last rating in the same context
       </p>
     </div>
   );

@@ -15,8 +15,11 @@ also about to change, so the rules can't name skills, groups or levels.
 data passed in: ratings, the built-on graph and sort order. A skill has at most
 one status, checked in this order:
 
-1. **Slipped.** The latest rating is lower than the last one in the same context
-   (drill, practice or race).
+1. **Slipped.** A rating was lower than the last one in the same context (drill,
+   practice or race), and no later rating in that context is back at the level
+   it dropped from. Repeating the lower level doesn't clear it. A slip ages out
+   30 days after the drop. With slips open in two contexts, the newest drop is
+   shown.
 2. **Waiting.** The skill is Developing or lower, and a skill it is built on is
    too, at the same level or lower. The deepest one is named. Unrated skills
    don't count.
@@ -24,6 +27,9 @@ one status, checked in this order:
 
 Not legal and no concept both rank below level 1. A per-side skill uses its
 weaker side. Voided and superseded ratings are dropped first.
+
+Overview lists slipped skills only. Waiting and holding are filters on the
+Skills tab.
 
 **Order by evaluation date.** This page sorts ratings by the date of the
 evaluation, then by when they were entered. An evaluation typed in late never
