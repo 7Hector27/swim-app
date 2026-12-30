@@ -1,6 +1,7 @@
-// Parents must never receive coach notes, rating notes or fault tags. This
-// seeds one of each with a recognisable text, then reads every endpoint a
-// parent can call for their swimmer and looks for those texts.
+// Parents must never receive coach notes, rating notes, fault tags, void
+// reasons, or the coaching priority of a voided evaluation. This seeds one of
+// each with a recognisable text, then reads every endpoint a parent can call
+// for their swimmer and looks for those texts.
 //
 // A new parent-facing GET route belongs in PARENT_PATHS. A new coach-only
 // swimmer endpoint belongs in COACH_ONLY_PATHS.
@@ -12,6 +13,7 @@ import request from "supertest";
 
 import { createApp } from "../../app";
 import { createCalendarToken } from "../../lib/calendarToken";
+import { foldLine } from "../../services/emails/ics";
 import {
   bookingBatches,
   coachAuditLog,
@@ -42,7 +44,10 @@ const app = createApp(pino({ level: "silent" }));
 const COACH_NOTE = "PRIVATE-COACH-NOTE";
 const RATING_NOTE = "PRIVATE-RATING-NOTE";
 const FAULT_TAG = "PRIVATE-FAULT-TAG";
-const PRIVATE_TEXTS = [COACH_NOTE, RATING_NOTE, FAULT_TAG];
+const VOID_REASON = "PRIVATE-VOID-REASON";
+const VOIDED_PRIORITY = "PRIVATE-VOIDED-PRIORITY";
+const PRIVATE_TEXTS = [COACH_NOTE, RATING_NOTE, FAULT_TAG, VOID_REASON, VOIDED_PRIORITY];
+const SHARED_PRIORITY = "Shared focus";
 
 // Filled in once the ids exist.
 const PARENT_PATHS = [
@@ -81,7 +86,13 @@ const COACH_ONLY_PATHS = [
   "/coach/swimmers/:swimmerId/evaluations",
   "/coach/swimmers/:swimmerId/drafts",
   "/coach/swimmers/:swimmerId/progress",
+  "/coach/swimmers/:swimmerId/skills",
   "/coach/swimmers/:swimmerId/skills/:skillId/ratings",
+  "/coach/swimmers/:swimmerId/score-history",
+  "/coach/swimmers/:swimmerId/golf-score-trends",
+  "/coach/swimmers/:swimmerId/times-view",
+  "/coach/swimmers/:swimmerId/meet-swims",
+  "/coach/swimmers/:swimmerId/sessions/dependency-map?screenSlug=fundamentals",
   "/coach/lessons/:lessonId",
   "/coach/lessons/:lessonId/notes",
   "/coach/sessions/:sessionId",
@@ -117,6 +128,11 @@ function fillPath(path: string): string {
     .replace(":batchId", batchId)
     .replace(":calendarToken", calendarToken)
     .replace(":claimToken", claimToken);
+}
+
+// Calendar files wrap long lines, which could split a text in two.
+function unfoldLines(text: string): string {
+  return text.replace(/\r?\n[ \t]/g, "");
 }
 
 function getAs(user: TestUser, path: string) {
@@ -179,7 +195,7 @@ beforeAll(async () => {
       screenSlug: "fundamentals",
       sessionDate: EVALUATION_DATE,
       context: "practice",
-      coachingPriority: "Shared focus",
+      coachingPriority: SHARED_PRIORITY,
       lessonId,
     })
     .returning({ id: evaluationSessions.id });
@@ -203,6 +219,38 @@ beforeAll(async () => {
     })
     .returning({ id: skillRatings.id });
   await adminDb().insert(ratingFaultTags).values({ ratingId: rating!.id, faultTag: FAULT_TAG });
+
+  // A newer evaluation whose only rating was voided.
+  const [voidedSession] = await adminDb()
+    .insert(evaluationSessions)
+    .values({
+      swimmerId,
+      coachId: coach.userId,
+      screenSlug: "freestyle",
+      sessionDate: EVALUATION_DATE,
+      context: "practice",
+      coachingPriority: VOIDED_PRIORITY,
+      createdAt: new Date(Date.now() + 1000),
+    })
+    .returning({ id: evaluationSessions.id });
+  const [voidedRating] = await adminDb()
+    .insert(skillRatings)
+    .values({
+      sessionId: voidedSession!.id,
+      swimmerId,
+      skillId,
+      coachId: coach.userId,
+      grade: 5,
+      note: RATING_NOTE,
+      ratedAt: EVALUATED_AT,
+      voidedAt: new Date(),
+      voidReason: VOID_REASON,
+      voidBy: coach.userId,
+    })
+    .returning({ id: skillRatings.id });
+  await adminDb()
+    .insert(ratingFaultTags)
+    .values({ ratingId: voidedRating!.id, faultTag: FAULT_TAG });
 
   await adminDb()
     .insert(coachNotes)
@@ -291,9 +339,28 @@ describe("coach-only notes", () => {
     expect(JSON.stringify(timeline.body)).not.toContain(RATING_NOTE);
   });
 
+  it("each show up for the coach somewhere, so every seeded text can be found", async () => {
+    const responses = await Promise.all(COACH_ONLY_PATHS.map((path) => getAs(coach, path)));
+    const coachText = responses.map((response) => response.text).join("\n");
+    for (const privateText of PRIVATE_TEXTS) expect(coachText).toContain(privateText);
+  });
+
+  it("can be found in a calendar file even when a line wraps through them", () => {
+    const wrapped = foldLine(`DESCRIPTION:${"x".repeat(55)}${COACH_NOTE}`);
+    expect(wrapped).not.toContain(COACH_NOTE);
+    expect(unfoldLines(wrapped)).toContain(COACH_NOTE);
+  });
+
+  it("send the family the newest priority that still counts, and no others", async () => {
+    const response = await getAs(parent, "/swimmers/:swimmerId/progress");
+    expect(response.body.latestCoachingPriority.text).toBe(SHARED_PRIORITY);
+    expect(response.text.split(SHARED_PRIORITY)).toHaveLength(2);
+    expect(response.body).not.toHaveProperty("latestCoachingNotes");
+  });
+
   it("put a focus on the timeline only while its evaluation still counts", async () => {
     const before = await getAs(coach, "/coach/swimmers/:swimmerId/timeline");
-    expect(JSON.stringify(before.body)).toContain("Shared focus");
+    expect(JSON.stringify(before.body)).toContain(SHARED_PRIORITY);
     await adminDb()
       .update(skillRatings)
       .set({ voidedAt: new Date(), voidReason: "Test", voidBy: coach.userId })
@@ -303,18 +370,21 @@ describe("coach-only notes", () => {
       .update(skillRatings)
       .set({ voidedAt: null, voidReason: null, voidBy: null })
       .where(eq(skillRatings.sessionId, sessionId));
-    expect(JSON.stringify(after.body)).not.toContain("Shared focus");
+    expect(JSON.stringify(after.body)).not.toContain(SHARED_PRIORITY);
   });
 
   it.each(PARENT_PATHS)("never appear in GET %s", async (path) => {
     const response = await getAs(parent, path);
     expect(response.status).toBe(200);
-    const text = response.text;
+    const text = unfoldLines(response.text);
     for (const privateText of PRIVATE_TEXTS) expect(text).not.toContain(privateText);
   });
 
-  it.each(COACH_ONLY_PATHS)("GET %s refuses the swimmer's own parent", async (path) => {
-    const response = await getAs(parent, path);
+  // Every /coach URL refuses a parent, even a misspelled one, so the coach has
+  // to be able to open it too.
+  it.each(COACH_ONLY_PATHS)("GET %s opens for the coach and refuses the parent", async (path) => {
+    const [asCoach, response] = await Promise.all([getAs(coach, path), getAs(parent, path)]);
+    expect(asCoach.status).toBe(200);
     expect(response.status).toBe(403);
     for (const privateText of PRIVATE_TEXTS) expect(response.text).not.toContain(privateText);
   });
