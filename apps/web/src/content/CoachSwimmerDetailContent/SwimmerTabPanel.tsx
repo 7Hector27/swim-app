@@ -113,14 +113,9 @@ async function NotesLoader({ swimmer, accessToken }: TabLoaderProps) {
   ]);
   return (
     <NotesTab
-      swimmer={{
-        id: swimmer.id,
-        nextLesson: swimmer.nextLesson,
-        hasFamily: swimmer.householdId !== null,
-      }}
+      swimmer={{ id: swimmer.id, hasFamily: swimmer.householdId !== null }}
       categories={categories.ok ? categories.categories : null}
       timeline={timeline.ok ? timeline.items : null}
-      today={todayInLosAngeles()}
     />
   );
 }

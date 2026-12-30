@@ -1,0 +1,21 @@
+/* Only a note that was just saved gets this class. */
+.saved {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .saved {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .saved {
+      transform: none;
+    }
+  }
+}

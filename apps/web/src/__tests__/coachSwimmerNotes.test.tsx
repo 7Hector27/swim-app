@@ -1,5 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CategoriesResponse, TimelineFocus, TimelineNote } from "@swim-app/shared";
+import {
+  labelSkills,
+  type CategoriesResponse,
+  type TimelineFocus,
+  type TimelineNote,
+} from "@swim-app/shared";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockRefresh, mockCreate, mockUpdate, mockDelete } = vi.hoisted(() => ({
@@ -16,13 +21,36 @@ vi.mock("@/lib/actions/notes", () => ({
 }));
 
 import {
-  beforeLessonTitle,
-  changedFocuses,
-  splitTimeline,
-} from "../content/CoachSwimmerDetailContent/notes/notebookEntries";
+  buildEntries,
+  groupByDay,
+  prioritySkillId,
+  visibleDays,
+} from "../content/CoachSwimmerDetailContent/notes/noteViews";
 import NotesTab from "../content/CoachSwimmerDetailContent/tabs/NotesTab";
 
 const SKILL_ID = "10000000-0000-4000-8000-000000000001";
+
+const CATCH_FLY_ID = "10000000-0000-4000-8000-000000000003";
+
+type CategorySkill = CategoriesResponse[number]["skills"][number];
+
+function makeSkill(id: string, name: string, overrides: Partial<CategorySkill> = {}): CategorySkill {
+  return {
+    id,
+    slug: id,
+    name,
+    type: "rubric",
+    unit: null,
+    stroke: null,
+    ratedPerSide: false,
+    notLegalAllowed: false,
+    parentSkillId: null,
+    sortOrder: 1,
+    faultTags: [],
+    descriptors: [],
+    ...overrides,
+  };
+}
 
 const CATEGORIES: CategoriesResponse = [
   {
@@ -31,23 +59,15 @@ const CATEGORIES: CategoriesResponse = [
     name: "Fundamentals",
     sortOrder: 1,
     skills: [
-      {
-        id: SKILL_ID,
-        slug: "static-streamline",
-        name: "Static streamline",
-        type: "rubric",
-        unit: null,
-        stroke: null,
-        ratedPerSide: false,
-        notLegalAllowed: false,
-        parentSkillId: null,
-        sortOrder: 1,
-        faultTags: [],
-        descriptors: [],
-      },
+      makeSkill(SKILL_ID, "Static streamline"),
+      makeSkill("10000000-0000-4000-8000-000000000004", "Streamline"),
+      makeSkill("10000000-0000-4000-8000-000000000002", "Catch", { stroke: "free" }),
+      makeSkill(CATCH_FLY_ID, "Catch", { stroke: "fly" }),
+      makeSkill("10000000-0000-4000-8000-000000000005", "Distance", { parentSkillId: SKILL_ID }),
     ],
   },
 ];
+const LABELS = labelSkills(CATEGORIES.flatMap((category) => category.skills));
 
 function makeNote(id: number, createdAt: string, overrides: Partial<TimelineNote> = {}): TimelineNote {
   return {
@@ -83,38 +103,38 @@ const LINKED_NOTE = makeNote(1, "2026-12-17T01:12:00.000Z", {
 
 const TIMELINE = [
   LINKED_NOTE,
-  makeFocus(1, "2026-12-16", "Static streamline"),
-  makeFocus(2, "2026-12-15", "Static streamline"),
-  makeFocus(3, "2026-12-14", "Breath control"),
-  makeNote(2, "2026-12-15T00:31:00.000Z", {
-    body: "Calmer this week",
-    lesson: { id: "40000000-0000-4000-8000-000000000001", startsAt: "2026-12-15T00:00:00.000Z" },
-  }),
-  makeNote(3, "2026-11-10T20:00:00.000Z", { body: "From November" }),
+  makeFocus(1, "2026-12-16", "Working on Static streamline: squeeze the ears"),
+  makeFocus(2, "2026-12-15", "Breathe out slowly"),
+  makeNote(2, "2026-12-15T00:31:00.000Z", { body: "Calmer this week" }),
+  makeNote(3, "2026-12-15T00:35:00.000Z", { body: "Five slow bubbles", noteType: "drill" }),
 ];
 
-function renderTab(overrides: Partial<React.ComponentProps<typeof NotesTab>> = {}) {
-  render(
+function tab(overrides: Partial<React.ComponentProps<typeof NotesTab>> = {}) {
+  return (
     <NotesTab
-      swimmer={{
-        id: "swimmer-1",
-        hasFamily: true,
-        nextLesson: {
-          id: "50000000-0000-4000-8000-000000000001",
-          startsAt: "2026-12-31T18:00:00.000Z",
-          status: "approved",
-          poolName: null,
-        },
-      }}
+      swimmer={{ id: "swimmer-1", hasFamily: true }}
       categories={CATEGORIES}
       timeline={TIMELINE}
-      today="2026-12-29"
       {...overrides}
-    />,
+    />
   );
 }
 
-const notebook = () => within(screen.getByRole("region", { name: "Notebook" }));
+function renderTab(overrides: Partial<React.ComponentProps<typeof NotesTab>> = {}) {
+  return render(tab(overrides));
+}
+
+function switchLabels() {
+  return screen.getAllByRole("radio").map((radio) => radio.closest("label")!.textContent);
+}
+
+function pickType(value: string) {
+  fireEvent.change(screen.getByRole("combobox", { name: "Filter by type" }), { target: { value } });
+}
+
+function dayHeadings() {
+  return screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+}
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
@@ -132,56 +152,82 @@ beforeEach(() => {
   }
 });
 
-describe("NotesTab, the coach's view", () => {
-  it("puts the focus next to the last private note", () => {
+describe("NotesTab", () => {
+  it("lists notes and priorities by day, newest first", () => {
     renderTab();
-    const panel = within(screen.getByRole("region", { name: "Before Thursday's lesson" }));
-    expect(panel.getByText("Static streamline")).toBeInTheDocument();
-    expect(panel.getByText("The family sees this on their Progress page")).toBeInTheDocument();
-    expect(panel.getByText("Your last note, Dec 16")).toBeInTheDocument();
-    expect(panel.getByText("Lets his head pop up")).toBeInTheDocument();
+    expect(dayHeadings()).toEqual(["Wednesday, Dec 16", "Tuesday, Dec 15", "Monday, Dec 14"]);
+    const priority = screen.getByText(/^Working on Static streamline/).closest("li")!;
+    expect(priority).toHaveTextContent("Family sees this");
+    expect(priority).toHaveTextContent("Coaching priority from the evaluation");
+    const note = screen.getByText("Lets his head pop up").closest("li")!;
+    expect(note).toHaveTextContent("Correction");
+    expect(note).not.toHaveTextContent("Family sees this");
+    // The day's priority comes before its notes.
+    expect(priority.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("marks a focus only when it changed, and shows no note types", () => {
+  it("switches between private notes and what the family sees, with counts", () => {
     renderTab();
-    const markers = notebook().getAllByText(/^Focus set to/);
-    expect(markers.map((marker) => marker.textContent)).toEqual([
-      "Focus set to Static streamline.",
-      "Focus set to Breath control.",
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Only you/ }));
+    expect(screen.queryByText("Family sees this")).toBeNull();
+    expect(screen.getByText("Lets his head pop up")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Family sees/ }));
+    expect(screen.getAllByText("Family sees this")).toHaveLength(2);
+    expect(screen.queryByText("Lets his head pop up")).toBeNull();
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
+  });
+
+  it("filters by type, which hides priorities and updates the counts", () => {
+    renderTab();
+    const options = within(screen.getByRole("combobox", { name: "Filter by type" }));
+    expect(options.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "All types",
+      "Observation",
+      "Correction",
+      "Drill",
+      "Recommendation",
     ]);
-    expect(screen.queryByText(/correction|observation/i)).toBeNull();
+    pickType("drill");
+    expect(screen.getByText("Five slow bubbles")).toBeInTheDocument();
+    expect(screen.queryByText("Lets his head pop up")).toBeNull();
+    expect(screen.queryByText("Family sees this")).toBeNull();
+    expect(switchLabels()).toEqual(["All 1", "Only you 1", "Family sees 0"]);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Family sees/ }));
+    expect(screen.getByText("Coaching priorities don't have a type.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
   });
 
-  it("links notes to their skill and lesson", () => {
+  it("filters to a skill from its tag, priorities included", () => {
     renderTab();
-    expect(notebook().getByRole("link", { name: "Static streamline" })).toHaveAttribute(
-      "href",
-      "/coach/swimmers/swimmer-1?tab=skills",
+    fireEvent.click(screen.getAllByRole("button", { name: "Show only Static streamline" })[0]!);
+    expect(switchLabels()).toEqual(["All 2", "Only you 1", "Family sees 1"]);
+    expect(screen.queryByText("Calmer this week")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop showing only Static streamline" }));
+    expect(screen.getByText("Calmer this week")).toBeInTheDocument();
+  });
+
+  it("shows older notes when asked", () => {
+    const days = Array.from({ length: 10 }, (_, index) =>
+      makeNote(index, `2026-12-${20 - index}T20:00:00.000Z`),
     );
-    expect(notebook().getByRole("link", { name: "Lesson Dec 14" })).toBeInTheDocument();
+    renderTab({ timeline: days });
+    expect(dayHeadings()).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Show older notes" }));
+    expect(dayHeadings()).toHaveLength(10);
+    expect(screen.queryByRole("button", { name: "Show older notes" })).toBeNull();
   });
 
-  it("opens older months one at a time", () => {
+  it("saves a note with its type and skill, starting from Observation", async () => {
     renderTab();
-    expect(screen.queryByText("From November")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show November" }));
-    expect(screen.getByText("From November")).toBeInTheDocument();
-  });
-
-  it("searches every month, including skill names", () => {
-    renderTab();
-    fireEvent.click(screen.getByRole("button", { name: "Search the notebook" }));
-    const input = screen.getByRole("searchbox");
-    fireEvent.change(input, { target: { value: "november" } });
-    expect(notebook().getByText("From November")).toBeInTheDocument();
-    expect(notebook().queryByText("Calmer this week")).toBeNull();
-    fireEvent.change(input, { target: { value: "streamline" } });
-    expect(notebook().getByText("Lets his head pop up")).toBeInTheDocument();
-  });
-
-  it("saves a note with its skill", async () => {
-    renderTab();
+    const type = screen.getByRole("combobox", { name: "Note type" });
+    expect(type).toHaveValue("observation");
     fireEvent.change(screen.getByLabelText("New note"), { target: { value: "Good kick" } });
+    fireEvent.change(type, { target: { value: "recommendation" } });
     fireEvent.change(screen.getByLabelText("Link a skill (optional)"), {
       target: { value: SKILL_ID },
     });
@@ -191,96 +237,102 @@ describe("NotesTab, the coach's view", () => {
     expect(Object.fromEntries(formData)).toEqual({
       body: "Good kick",
       skillId: SKILL_ID,
-      noteType: "observation",
+      noteType: "recommendation",
     });
     expect(screen.getByLabelText("New note")).toHaveValue("");
+    expect(type).toHaveValue("observation");
   });
 
-  it("keeps an older note's type when editing it", async () => {
+  it("slides in only the note that was just saved, and never on a filter change", async () => {
+    const { rerender } = renderTab();
+    fireEvent.click(screen.getByRole("radio", { name: /^Family sees/ }));
+    fireEvent.change(screen.getByLabelText("New note"), { target: { value: "Good kick" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await screen.findByText("Note saved.");
+    rerender(tab({ timeline: [makeNote(9, "2026-12-17T20:00:00.000Z", { body: "Good kick" }), ...TIMELINE] }));
+    // The switch goes back to All, or the new note would be hidden.
+    const saved = () => screen.getByText("Good kick").closest("li")!;
+    expect(saved().className).toContain("saved");
+    expect(screen.getByText("Calmer this week").closest("li")!.className).not.toContain("saved");
+    fireEvent.click(screen.getByRole("radio", { name: /^Only you/ }));
+    expect(saved().className).not.toContain("saved");
+  });
+
+  it("edits a note, type included", async () => {
     renderTab();
-    fireEvent.click(screen.getByRole("button", { name: "Actions for the 5:12 PM note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for the Dec 16, 5:12 PM note" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Edit",
+      "Delete",
+    ]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
-    const input = screen.getByLabelText("Edit note");
-    fireEvent.change(input, { target: { value: "Fixed" } });
-    fireEvent.submit(input.closest("form")!);
+    const form = screen.getByLabelText("Edit note").closest("form")!;
+    const type = within(form).getByRole("combobox", { name: "Note type" });
+    expect(type).toHaveValue("correction");
+    fireEvent.change(type, { target: { value: "drill" } });
+    fireEvent.submit(form);
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     const formData = mockUpdate.mock.calls[0]![3] as FormData;
-    expect(formData.get("noteType")).toBe("correction");
+    expect(formData.get("noteType")).toBe("drill");
     expect(formData.get("skillId")).toBe(SKILL_ID);
   });
 
   it("asks before deleting a note", async () => {
     renderTab();
-    fireEvent.click(screen.getByRole("button", { name: "Actions for the 5:12 PM note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for the Dec 16, 5:12 PM note" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(mockDelete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mockDelete).toHaveBeenCalled());
   });
 
-  it("never passes a failed load off as an empty notebook", () => {
+  it("only lets a priority open its evaluation", () => {
+    renderTab();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for the Dec 16 Fundamentals priority" }),
+    );
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Open evaluation"]);
+    expect(items[0]).toHaveAttribute(
+      "href",
+      expect.stringContaining("editSession=30000000-0000-4000-8000-000000000001"),
+    );
+  });
+
+  it("doesn't claim a family sees a priority before one is linked", () => {
+    renderTab({ swimmer: { id: "swimmer-1", hasFamily: false } });
+    expect(screen.queryByText("Family sees this")).toBeNull();
+    expect(screen.getAllByText("A linked family will see this")).toHaveLength(2);
+  });
+
+  it("never passes a failed load off as no notes", () => {
     renderTab({ timeline: null });
     expect(screen.getByText("Couldn't load notes.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Notebook" })).toBeNull();
+    expect(screen.queryByText(/^Nothing here yet/)).toBeNull();
     expect(screen.getByLabelText("New note")).toBeInTheDocument();
   });
 });
 
-describe("NotesTab, the family's view", () => {
-  it("shows only the current focus", () => {
-    renderTab();
-    fireEvent.click(screen.getByRole("radio", { name: "The family" }));
-    expect(screen.getByText("Coach Jason is working on")).toBeInTheDocument();
-    expect(screen.getByText("Set Dec 16 after the Fundamentals evaluation")).toBeInTheDocument();
-    expect(screen.getByText("Your notebook is hidden")).toBeInTheDocument();
-    expect(screen.queryByText("Lets his head pop up")).toBeNull();
-    expect(screen.queryByText("Breath control")).toBeNull();
-    expect(screen.queryByLabelText("New note")).toBeNull();
-  });
-});
+describe("note views", () => {
+  const skillFor = (body: string, groupName = "Fundamentals") =>
+    prioritySkillId({ body, groupName }, CATEGORIES, LABELS);
 
-describe("NotesTab for a swimmer with no family", () => {
-  it("doesn't claim a family can see the focus", () => {
-    renderTab({ swimmer: { id: "swimmer-1", hasFamily: false, nextLesson: null } });
-    fireEvent.click(screen.getByRole("radio", { name: "The family" }));
-    expect(screen.getByText("What a family will see")).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Once a family is linked, it shows on their Progress page, with/),
-    ).toBeInTheDocument();
-  });
-});
-
-describe("notebook helpers", () => {
-  it("takes the current focus from the newest evaluation date, not the last one entered", () => {
-    const entered = { ...makeFocus(4, "2026-12-01", "Old one"), createdAt: "2026-12-29T00:00:00.000Z" };
-    expect(splitTimeline([entered, makeFocus(1, "2026-12-16", "Newest")]).focuses[0]!.body).toBe(
-      "Newest",
-    );
+  it("finds the skill a priority names", () => {
+    expect(skillFor("working on static streamline.")).toBe(SKILL_ID);
+    expect(skillFor("Scared of water in face")).toBeNull();
+    expect(skillFor("Catching up on breathing")).toBeNull();
+    expect(skillFor("Distance off the wall")).toBeNull();
   });
 
-  it("keeps a focus that comes back after another one", () => {
-    const focuses = [
-      makeFocus(3, "2026-12-16", "Kick"),
-      makeFocus(2, "2026-12-15", "Pull"),
-      makeFocus(1, "2026-12-14", "Kick"),
-    ];
-    expect(changedFocuses(focuses)).toHaveLength(3);
+  it("uses the evaluation's group for a name shared by strokes", () => {
+    expect(skillFor("Catch", "Butterfly")).toBe(CATCH_FLY_ID);
+    expect(skillFor("Catch")).toBeNull();
   });
 
-  it("names the lesson so the day can't be mistaken", () => {
-    const lessonOn = (startsAt: string) => ({
-      id: "50000000-0000-4000-8000-000000000001",
-      startsAt,
-      status: "approved" as const,
-      poolName: null,
-    });
-    expect(beforeLessonTitle(null, "2026-12-29")).toBe("Where things stand");
-    // 6 PM in Los Angeles, already the 30th in UTC.
-    expect(beforeLessonTitle(lessonOn("2026-12-30T02:00:00Z"), "2026-12-29")).toBe(
-      "Before today's lesson",
-    );
-    expect(beforeLessonTitle(lessonOn("2027-01-05T18:00:00Z"), "2026-12-29")).toBe(
-      "Before the lesson on Tue, Jan 5",
-    );
+  it("never cuts a day in half", () => {
+    const days = groupByDay(buildEntries(TIMELINE, CATEGORIES, LABELS));
+    expect(days.map((day) => day.entries.length)).toEqual([2, 1, 2]);
+    expect(visibleDays(days, 1)).toHaveLength(1);
+    expect(visibleDays(days, 3)).toHaveLength(2);
   });
 });

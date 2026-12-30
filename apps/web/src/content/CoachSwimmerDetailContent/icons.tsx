@@ -14,11 +14,9 @@ export type SwimmerIconName =
   | "edit"
   | "eye"
   | "merge"
-  | "link"
   | "lock"
   | "more"
-  | "person"
-  | "search";
+  | "person";
 
 const PATHS: Record<SwimmerIconName, ReactNode> = {
   overview: (
@@ -73,9 +71,6 @@ const PATHS: Record<SwimmerIconName, ReactNode> = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
-  link: (
-    <path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1-1" />
-  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
@@ -88,12 +83,6 @@ const PATHS: Record<SwimmerIconName, ReactNode> = {
     <>
       <circle cx="12" cy="8" r="4" />
       <path d="M5 20.5c.5-4 3.3-6 7-6s6.5 2 7 6" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="M16 16l4.5 4.5" />
     </>
   ),
 };

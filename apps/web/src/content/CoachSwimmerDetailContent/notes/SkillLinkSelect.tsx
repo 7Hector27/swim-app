@@ -1,5 +1,5 @@
 import type { SkillGroup } from "@/lib/skillGroups";
-import { SwimmerIcon } from "../icons";
+import { PRESS } from "../cardStyles";
 
 interface SkillLinkSelectProps {
   skillGroups: SkillGroup[];
@@ -15,20 +15,19 @@ export default function SkillLinkSelect({
   disabled,
 }: SkillLinkSelectProps) {
   return (
-    <label className="relative inline-flex min-w-0 items-center rounded-full border border-border bg-surface-raised text-sm font-bold text-heading has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring">
+    <label
+      className={`${PRESS} relative inline-flex min-w-0 items-center rounded-full border border-border text-sm font-bold text-heading has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring`}
+    >
       <span className="sr-only">Link a skill (optional)</span>
-      <span className="pointer-events-none absolute left-4 text-accent">
-        <SwimmerIcon name="link" size={14} />
-      </span>
       <select
         name="skillId"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
-        className={`min-h-11 max-w-52 appearance-none truncate bg-transparent pr-4 pl-10 font-bold outline-none ${value === "" ? "w-36" : ""}`}
+        className="field-sizing-content min-h-11 max-w-52 appearance-none truncate bg-transparent px-4 font-bold outline-none"
       >
         <option value="" className="bg-surface-raised text-text">
-          {value === "" ? "Link a skill" : "No skill"}
+          {value === "" ? "+ Skill" : "No skill"}
         </option>
         {skillGroups.map((group) => (
           <optgroup
