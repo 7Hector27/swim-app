@@ -18,8 +18,8 @@ one status, checked in this order:
 1. **Slipped.** A rating was lower than the last one in the same context (drill,
    practice or race), and no later rating in that context is back at the level
    it dropped from. Repeating the lower level doesn't clear it. A slip ages out
-   30 days after the drop. With slips open in two contexts, the newest drop is
-   shown.
+   30 days after the drop, and a drop after that starts a new slip from its own
+   level and date. With slips open in two contexts, the newest drop is shown.
 2. **Waiting.** The skill is Developing or lower, and a skill it is built on is
    too, at the same level or lower. The deepest one is named. Unrated skills
    don't count.
@@ -44,10 +44,20 @@ the start of the season, or than its first rating if that came later. Being
 rated for the first time is its own count, and a skill is in one of the two at
 most.
 
+**Change since the first evaluation.** A group's up or down compares only the
+skills rated in both its first and latest evaluations. New skills often start
+low, and would look like a drop. With no skill in both, nothing is shown.
+
+**Cuts.** The Times tab and Achievements share `reachedCutIndex` and the same
+ladder: the cuts valid today, for the swimmer's age group today. Achievements
+therefore follows the swimmer into a new age group, as the Times tab does.
+
 **Coach-only data.** `skill-insights` carries fault tags and rating notes, and
 `achievements` sits next to it. Neither gets a parent twin.
 `parentPrivateNotesLeak.integration.test.ts` reads every parent endpoint for a
-swimmer and looks for private text. New parent GET routes belong in that test.
+swimmer and looks for private text, void reasons and the priorities of voided
+evaluations included. New parent GET routes belong in that test. Families get
+the newest coaching priority only.
 
 ## Consequences
 
