@@ -209,6 +209,26 @@ describe("classifySkill: slipped", () => {
     expect(statusOf(ratings, {}, {}, "2027-01-02")).toBeNull();
   });
 
+  it("starts fresh when a new drop comes after the old slip has expired", () => {
+    const later = (sessionDate: string, grade: SkillGrade) => ({
+      ...rate(1, grade),
+      sessionDate,
+      sessionId: sessionDate,
+      ratedAt: `${sessionDate}T18:00:00.000Z`,
+    });
+    const ratings = [rate(1, 5), rate(2, 3), rate(20, 3), later("2027-02-10", 2)];
+    expect(statusOf(ratings, {}, {}, "2027-02-11")).toMatchObject({
+      kind: "slipped",
+      fromGrade: 3,
+      lowestGrade: 2,
+      fromDate: "2026-12-20",
+      toDate: "2027-02-10",
+    });
+    // Back at 3, the level of the new slip, not at 5.
+    const recovered = [...ratings, later("2027-02-12", 3)];
+    expect(statusOf(recovered, {}, {}, "2027-02-13")).toBeNull();
+  });
+
   it("falls through to holding once a low skill's slip is too old", () => {
     const ratings = [rate(1, 3), rate(2, 2), rate(20, 2)];
     expect(statusOf(ratings, {}, {}, "2027-01-02")).toEqual({ kind: "holding", sessionsInRow: 2 });

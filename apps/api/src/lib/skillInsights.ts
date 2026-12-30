@@ -285,17 +285,30 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       );
       const grade = startResultGrade(calculateStartGrade(componentSlugs, known));
       if (grade === null) continue;
-      const previous = findLast(result, (session) => session.context === evaluation.context);
+      const previous = result[result.length - 1];
       result.push({
         sessionId,
         sessionDate: evaluation.sessionDate,
         context: evaluation.context,
         grade,
-        change: previous ? compareGrades(previous.grade, grade) : "new",
+        change: previous ? changeCausedHere(previous.grade, grade) : "new",
         previousGrade: previous?.grade ?? null,
         previousSessionDate: previous?.sessionDate ?? null,
         ...sessionDetails([], ratingById),
       });
+
+      // The start's grade mixes parts from every context, so a drop can come
+      // from an earlier evaluation. It counts here only when a part rated here
+      // moved the same way.
+      function changeCausedHere(before: SkillGrade, after: SkillGrade) {
+        const change = compareGrades(before, after);
+        const didPartChange = componentSlugs.some((slug) =>
+          sessionsBySlug[slug]?.some(
+            (session) => session.sessionId === sessionId && session.change === change,
+          ),
+        );
+        return didPartChange ? change : "same";
+      }
     }
     return result;
   }
@@ -327,9 +340,32 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       totalCount: skillSlugs.length,
       average,
       firstAverage: averageGrades(skillSlugs.map((slug) => firstGrades[slug] ?? null)).average,
+      changeSinceFirst: changeBetween(skillSlugs, firstIndex, sessionIndexes.at(-1)),
       evaluationCount: sessionIndexes.length,
     };
   });
+
+  // Skills rated only once would skew this: a low first rating of a new skill
+  // looks like a drop.
+  function changeBetween(
+    skillSlugs: string[],
+    firstIndex: number | undefined,
+    latestIndex: number | undefined,
+  ): number | null {
+    if (firstIndex === latestIndex) return null;
+    const ratedInBoth = skillSlugs.flatMap((slug) => {
+      const gradeAt = (index: number | undefined) =>
+        (sessionsBySlug[slug] ?? []).find(
+          (session) => evaluationIndex.get(session.sessionId) === index,
+        )?.grade ?? null;
+      const first = gradeAt(firstIndex);
+      const latest = gradeAt(latestIndex);
+      return isRatedGrade(first) && isRatedGrade(latest) ? [{ first, latest }] : [];
+    });
+    const first = averageGrades(ratedInBoth.map((skill) => skill.first)).average;
+    const latest = averageGrades(ratedInBoth.map((skill) => skill.latest)).average;
+    return first === null || latest === null ? null : latest - first;
+  }
 
   const groupedSlugs = new Set(groups.flatMap((group) => group.skillSlugs));
 

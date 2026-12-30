@@ -4,7 +4,7 @@ import type { SlippedStatus } from "@swim-app/shared";
 
 import OverviewTab from "@/content/CoachSwimmerDetailContent/tabs/OverviewTab";
 import { makeCoachSwimmerDetail } from "./fixtures/coachSwimmerDetail";
-import { makeInsights, makeSession, makeSkill } from "./fixtures/skillInsights";
+import { makeGroup, makeInsights, makeSession, makeSkill } from "./fixtures/skillInsights";
 
 const swimmer = makeCoachSwimmerDetail();
 
@@ -106,6 +106,19 @@ describe("OverviewTab", () => {
     expect(last.getByText("No skills moved up that day.")).toBeInTheDocument();
     expect(last.queryByRole("listitem")).toBeNull();
     expect(last.getByRole("link", { name: "Open evaluation" })).toBeInTheDocument();
+  });
+
+  it("shows a group's change only when skills were rated in both evaluations", () => {
+    const groups = [
+      makeGroup("freestyle", "Freestyle", { average: 1.4, firstAverage: 2, changeSinceFirst: 0, evaluationCount: 5 }),
+      makeGroup("racing", "Racing", { average: 1.2, firstAverage: 2, evaluationCount: 2 }),
+      makeGroup("butterfly", "Butterfly", { average: 2.2, firstAverage: 2, changeSinceFirst: -0.5, evaluationCount: 2 }),
+    ];
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ groups })} />);
+    const row = (name: string) => section("Snapshot").getByText(name, { selector: "li > span" }).closest("li");
+    expect(row("Freestyle")).toHaveTextContent(/^Freestyle1\.4Same$/);
+    expect(row("Racing")).toHaveTextContent(/^Racing1\.2$/);
+    expect(row("Butterfly")).toHaveTextContent(/^Butterfly2\.2Down 0\.5$/);
   });
 
   it("offers to add a focus when none was set", () => {
@@ -242,7 +255,7 @@ describe("OverviewTab", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     const snapshot = section("Snapshot");
     expect(snapshot.getByText("1 of 2 groups")).toBeInTheDocument();
-    expect(snapshot.getByText("2.7 avg · up 0.4 since first evaluation")).toBeInTheDocument();
+    expect(snapshot.getByText("2.7 avg · up 0.3 since first evaluation")).toBeInTheDocument();
     expect(snapshot.getByText("Not rated yet · 1 group")).toBeInTheDocument();
     expect(snapshot.getAllByTestId("category-radar-unrated")).toHaveLength(1);
     // The averages are in the list beside the radar, not on it.

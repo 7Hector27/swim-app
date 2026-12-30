@@ -141,10 +141,65 @@ describe("buildSkillInsights", () => {
     expect(groupOf(result, "fundamentals")).toMatchObject({
       average: 3,
       firstAverage: 1,
+      changeSinceFirst: 3,
       evaluationCount: 2,
       ratedCount: 2,
     });
     expect(groupOf(result, "racing")).toMatchObject({ average: null, firstAverage: null });
+  });
+
+  // Lily's Freestyle: three skills at 2, then many new ones rated 1.
+  it("shows no change when only new skills pull the average down", () => {
+    const result = insights([
+      rating("core-stability", 10, 2),
+      rating("breath-control", 12, 1),
+      rating("push-off", 12, 1),
+      rating("core-stability", 16, 2),
+    ]);
+    const group = groupOf(result, "fundamentals");
+    expect(group.average).toBeLessThan(group.firstAverage!);
+    expect(group.changeSinceFirst).toBe(0);
+  });
+
+  it("has no change when no skill was rated in both the first and latest evaluations", () => {
+    const result = insights([rating("core-stability", 10, 4), rating("breath-control", 16, 1)]);
+    expect(groupOf(result, "fundamentals")).toMatchObject({
+      evaluationCount: 2,
+      changeSinceFirst: null,
+    });
+    const once = insights([rating("core-stability", 10, 4)]);
+    expect(groupOf(once, "fundamentals").changeSinceFirst).toBeNull();
+  });
+
+  it("marks a start's drop only in the evaluation that caused it", () => {
+    const drill = { context: "drill" } as const;
+    const result = insights([
+      rating("reaction", 10, 4),
+      rating("height", 10, 4),
+      rating("reaction", 12, 2),
+      rating("height", 14, 4, drill),
+      rating("height", 16, 4),
+    ]);
+    const changes = skillOf(result, "track-start").sessions.map(({ grade, change }) => [grade, change]);
+    expect(changes).toEqual([
+      [4, "new"],
+      [3, "slipped"],
+      [3, "same"],
+      [3, "same"],
+    ]);
+  });
+
+  it("doesn't blame a drill for a drop that came from a race", () => {
+    const drill = { context: "drill" } as const;
+    const race = { context: "race" } as const;
+    const result = insights([
+      rating("reaction", 10, 4, drill),
+      rating("height", 10, 4, drill),
+      rating("reaction", 12, 1, race),
+      rating("height", 14, 4, drill),
+    ]);
+    const sessions = skillOf(result, "track-start").sessions;
+    expect(sessions.map((session) => session.change)).toEqual(["new", "same", "same"]);
   });
 
   it("leaves overall skills out of groups and counts a shared skill once", () => {

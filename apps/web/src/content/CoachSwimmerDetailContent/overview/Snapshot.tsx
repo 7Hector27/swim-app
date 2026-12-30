@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { SkillInsightGroup, SkillInsightsResponse } from "@swim-app/shared";
 
 import CategoryRadar from "@/components/CategoryRadar";
+import { changeTone } from "../skills/skillViews";
 import { CARD, EYEBROW, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
 import SwimmerIcon from "../SwimmerIcon";
 import { swimmerTabHref } from "../swimmerTabs";
@@ -23,7 +24,7 @@ export default function Snapshot({ swimmerId, firstName, insights }: SnapshotPro
     .sort((groupA, groupB) => groupB.average - groupA.average);
   const unrated = groups.filter((group) => group.average === null);
   const strongest = rated[0];
-  const strongestChange = strongest ? groupChange(strongest) : 0;
+  const strongestChange = (strongest && groupChange(strongest)) ?? 0;
 
   return (
     <section aria-labelledby="overview-snapshot-heading" className="flex flex-col gap-3">
@@ -124,8 +125,13 @@ export default function Snapshot({ swimmerId, firstName, insights }: SnapshotPro
   );
 }
 
-function groupChange(group: RatedGroup): number {
-  return Math.round((group.average - (group.firstAverage ?? group.average)) * 10) / 10;
+function groupChange({ changeSinceFirst }: RatedGroup): number | null {
+  return changeSinceFirst === null ? null : Math.round(changeSinceFirst * 10) / 10;
+}
+
+function changeLabel(change: number): string {
+  if (change === 0) return "Same";
+  return `${change > 0 ? "Up" : "Down"} ${Math.abs(change).toFixed(1)}`;
 }
 
 function GroupRow({ group, levelCount }: { group: RatedGroup; levelCount: number }) {
@@ -152,11 +158,11 @@ function GroupRow({ group, levelCount }: { group: RatedGroup; levelCount: number
       {group.evaluationCount === 1 ? (
         <span className="text-right text-xs text-text-secondary">1 evaluation</span>
       ) : (
-        <span
-          className={`text-right text-xs font-bold tabular-nums ${change > 0 ? "text-success" : change < 0 ? "text-danger" : "text-text-secondary"}`}
-        >
-          {change > 0 ? `Up ${change.toFixed(1)}` : change < 0 ? `Down ${Math.abs(change).toFixed(1)}` : "Same"}
-        </span>
+        change !== null && (
+          <span className={`text-right text-xs font-bold tabular-nums ${changeTone(change)}`}>
+            {changeLabel(change)}
+          </span>
+        )
       )}
     </li>
   );

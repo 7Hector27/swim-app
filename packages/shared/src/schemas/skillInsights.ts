@@ -79,6 +79,9 @@ export const SkillInsightGroupSchema = z.object({
   average: z.number().nullable(),
   // The average right after the group's first rated evaluation.
   firstAverage: z.number().nullable(),
+  // Levels gained or lost on average between the group's first and latest
+  // evaluations, over the skills rated in both. Null when there are none.
+  changeSinceFirst: z.number().nullable(),
   evaluationCount: z.number().int().nonnegative(),
 });
 export type SkillInsightGroup = z.infer<typeof SkillInsightGroupSchema>;

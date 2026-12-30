@@ -247,13 +247,17 @@ export function lowSessionsInRow(sessions: SkillSession[]): number {
 // The slip still open on this skill, or null. A slip starts when a rating is
 // lower than the last one in the same context. It stays open until a later
 // rating in that context is back at the level it dropped from. A further drop
-// keeps that level and restarts the window. With slips open in two contexts,
-// the newest drop wins. `today` is a Los Angeles date.
+// keeps that level and restarts the window. Once the window has passed the slip
+// is over, so a later drop starts a new one from its own level and date. With
+// slips open in two contexts, the newest drop wins. `today` is a Los Angeles date.
 export function findOpenSlip(sessions: SkillSession[], today: string): SlippedStatus | null {
+  const isExpired = (slip: SlippedStatus, date: string) =>
+    Date.parse(date) - Date.parse(slip.toDate) > SLIP_WINDOW_DAYS * DAY_MS;
   const openByContext = new Map<RatingContext, SlippedStatus>();
   for (const session of sessions) {
     const { context, grade } = session;
-    const open = openByContext.get(context);
+    const previous = openByContext.get(context);
+    const open = previous && !isExpired(previous, session.sessionDate) ? previous : undefined;
     if (session.change === "slipped" && session.previousSessionDate !== null) {
       // Deleted first so the newest drop is always last in the map.
       openByContext.delete(context);
@@ -280,9 +284,7 @@ export function findOpenSlip(sessions: SkillSession[], today: string): SlippedSt
       openByContext.delete(context);
     }
   }
-  const recent = [...openByContext.values()].filter(
-    (slip) => Date.parse(today) - Date.parse(slip.toDate) <= SLIP_WINDOW_DAYS * DAY_MS,
-  );
+  const recent = [...openByContext.values()].filter((slip) => !isExpired(slip, today));
   return recent[recent.length - 1] ?? null;
 }
 
