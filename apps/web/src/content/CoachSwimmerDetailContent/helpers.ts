@@ -45,9 +45,13 @@ export function formatMonthName(date: string, withYear: boolean): string {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
-// Today's Los Angeles date, "2026-12-30".
+// The Los Angeles date of a moment, "2026-12-30".
+export function losAngelesDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: LA }).format(new Date(iso));
+}
+
 export function todayInLosAngeles(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: LA }).format(new Date());
+  return losAngelesDate(new Date().toISOString());
 }
 
 // "Wed" from a date with no time.

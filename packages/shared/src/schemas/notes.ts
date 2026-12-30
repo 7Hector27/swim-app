@@ -8,27 +8,39 @@ export const CoachNoteTypeSchema = z.enum([
 ]);
 export type CoachNoteType = z.infer<typeof CoachNoteTypeSchema>;
 
-export const TimelineItemTypeSchema = z.enum([
-  "note",
-  "rating_note",
-  "coaching_priority",
-]);
-export type TimelineItemType = z.infer<typeof TimelineItemTypeSchema>;
-
-export const TimelineItemSchema = z.object({
-  type: TimelineItemTypeSchema,
+// GET /coach/swimmers/:id/timeline. Coach-only: private notes, plus the focus
+// each evaluation set. Rating notes are not here, they stay with the skill.
+export const TimelineNoteSchema = z.object({
+  type: z.literal("note"),
   id: z.string().uuid(),
   body: z.string(),
   createdAt: z.string().datetime({ offset: true }),
-  noteType: CoachNoteTypeSchema.optional(),
-  tiedTo: z
-    .object({
-      sessionId: z.string().uuid().optional(),
-      lessonId: z.string().uuid().optional(),
-      skillId: z.string().uuid().optional(),
-    })
-    .optional(),
+  noteType: CoachNoteTypeSchema,
+  skillId: z.string().uuid().nullable(),
+  lesson: z
+    .object({ id: z.string().uuid(), startsAt: z.string().datetime({ offset: true }) })
+    .nullable(),
+  evaluation: z.object({ id: z.string().uuid(), sessionDate: z.string().date() }).nullable(),
 });
+export type TimelineNote = z.infer<typeof TimelineNoteSchema>;
+
+// The one part of the timeline the family sees too.
+export const TimelineFocusSchema = z.object({
+  type: z.literal("focus"),
+  // The evaluation that set it.
+  id: z.string().uuid(),
+  body: z.string(),
+  createdAt: z.string().datetime({ offset: true }),
+  sessionDate: z.string().date(),
+  groupName: z.string(),
+  coachFirstName: z.string().nullable(),
+});
+export type TimelineFocus = z.infer<typeof TimelineFocusSchema>;
+
+export const TimelineItemSchema = z.discriminatedUnion("type", [
+  TimelineNoteSchema,
+  TimelineFocusSchema,
+]);
 export type TimelineItem = z.infer<typeof TimelineItemSchema>;
 
 export const TimelineResponseSchema = z.array(TimelineItemSchema);

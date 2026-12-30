@@ -1,4 +1,5 @@
-/* Opens upward from its button, so it grows from the bottom corner. */
+/* Grows out of its button: from the bottom corner when it opens upward, from
+   the top one when it opens down. */
 .menu {
   transform-origin: bottom right;
   transition:
@@ -17,6 +18,10 @@
   .menu {
     transform-origin: bottom left;
   }
+}
+
+.menu.opensDown {
+  transform-origin: top right;
 }
 
 @media (prefers-reduced-motion: reduce) {

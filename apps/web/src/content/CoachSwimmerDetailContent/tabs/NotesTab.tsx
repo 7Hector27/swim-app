@@ -1,49 +1,94 @@
 "use client";
 
-import type { CategoriesResponse, TimelineResponse } from "@swim-app/shared";
+import { useState } from "react";
+import type {
+  CategoriesResponse,
+  CoachSwimmerNextLesson,
+  TimelineResponse,
+} from "@swim-app/shared";
 
-import AddNoteForm from "@/components/AddNoteForm";
 import InlineError from "@/components/InlineError";
-import SwimmerTimeline from "../SwimmerTimeline";
+import SegmentedControl from "@/components/SegmentedControl";
+import { buildSkillGroups } from "@/lib/skillGroups";
+import BeforeLesson from "../notes/BeforeLesson";
+import FamilyView from "../notes/FamilyView";
+import NoteForm from "../notes/NoteForm";
+import Notebook from "../notes/Notebook";
+import { beforeLessonTitle, splitTimeline } from "../notes/notebookEntries";
 
 interface NotesTabProps {
-  swimmerId: string;
-  categories: CategoriesResponse;
-  timelineItems: TimelineResponse;
-  timelineFailed: boolean;
-  categoriesFailed: boolean;
+  swimmer: { id: string; nextLesson: CoachSwimmerNextLesson | null; hasFamily: boolean };
+  // Null means the fetch failed, which must never look like "none yet".
+  categories: CategoriesResponse | null;
+  timeline: TimelineResponse | null;
+  // Los Angeles date.
+  today: string;
 }
 
-export default function NotesTab({
-  swimmerId,
-  categories,
-  timelineItems,
-  timelineFailed,
-  categoriesFailed,
-}: NotesTabProps) {
-  return (
-    <div className="flex flex-col gap-6">
-      {categoriesFailed ? (
-        <section
-          className="flex flex-col gap-3"
-          data-testid="coach-detail-addnote-section"
-        >
-          <InlineError
-            message="Couldn't load skill categories; note targeting is disabled."
-            reloadOnRetry
-          />
-        </section>
-      ) : (
-        <AddNoteForm swimmerId={swimmerId} categories={categories} />
-      )}
+type Viewer = "you" | "family";
 
-      {timelineFailed ? (
-        <section aria-label="Notes" data-testid="coach-detail-timeline-section">
-          <InlineError message="Couldn't load notes." reloadOnRetry />
-        </section>
+const VIEWERS: { value: Viewer; label: string }[] = [
+  { value: "you", label: "You" },
+  { value: "family", label: "The family" },
+];
+
+export default function NotesTab({ swimmer, categories, timeline, today }: NotesTabProps) {
+  const [viewer, setViewer] = useState<Viewer>("you");
+  const { labels, groups } = buildSkillGroups(categories ?? []);
+  const { focuses, notes } = splitTimeline(timeline ?? []);
+  const currentFocus = focuses[0];
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 tablet:justify-end">
+        <span aria-hidden="true" className="text-sm text-text-secondary">
+          See this page as
+        </span>
+        <SegmentedControl
+          name="notes-viewer"
+          legend="See this page as"
+          visuallyHiddenLegend
+          options={VIEWERS}
+          value={viewer}
+          onChange={setViewer}
+        />
+      </div>
+
+      {timeline === null && <InlineError message="Couldn't load notes." reloadOnRetry />}
+
+      {viewer === "family" ? (
+        timeline !== null && <FamilyView focus={currentFocus} />
       ) : (
-        <SwimmerTimeline swimmerId={swimmerId} items={timelineItems} categories={categories} />
+        <>
+          {timeline !== null && (
+            <BeforeLesson
+              title={beforeLessonTitle(swimmer.nextLesson, today)}
+              focus={currentFocus}
+              lastNote={notes[0]}
+              hasFamily={swimmer.hasFamily}
+            />
+          )}
+          <div className="flex flex-col gap-2">
+            <NoteForm swimmerId={swimmer.id} skillGroups={groups} />
+            {categories === null && (
+              <p className="text-sm text-text-secondary">
+                Couldn&rsquo;t load skills, so notes can&rsquo;t be linked to one right now.
+              </p>
+            )}
+          </div>
+          {timeline !== null && (
+            <Notebook
+              swimmerId={swimmer.id}
+              focuses={focuses}
+              notes={notes}
+              skillGroups={groups}
+              skillLabels={labels}
+              hasFamily={swimmer.hasFamily}
+              today={today}
+            />
+          )}
+        </>
       )}
-    </div>
+    </>
   );
 }

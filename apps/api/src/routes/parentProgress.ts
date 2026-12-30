@@ -22,6 +22,7 @@ import { requireParent } from "../middleware/requireParent";
 import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
 import { requireHouseholdSwimmer } from "../middleware/requireHouseholdSwimmer";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
+import { firstNameOf } from "../lib/firstName";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
 import { computeTimesView } from "../lib/timesView";
@@ -54,18 +55,6 @@ import {
 } from "@swim-app/shared";
 
 export const parentProgressRouter = Router();
-
-// Server-side first-name derivation so the parent progress response never
-// carries the coach's last name. Returns null for empty / null / undefined
-// input so the client falls back to "From your coach" copy.
-function firstNameOf(fullName: string | null | undefined): string | null {
-  if (fullName === null || fullName === undefined) return null;
-  const trimmed = fullName.trim();
-  if (trimmed.length === 0) return null;
-  const first = trimmed.split(/\s+/)[0];
-  if (first === undefined || first.length === 0) return null;
-  return first;
-}
 
 // GET /swimmers/:id/progress — parent-facing progress (no fault tags, no coach fields)
 parentProgressRouter.get(

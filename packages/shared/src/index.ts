@@ -667,8 +667,9 @@ export {
 
 export type {
   CoachNoteType,
-  TimelineItemType,
+  TimelineFocus,
   TimelineItem,
+  TimelineNote,
   TimelineResponse,
   CreateCoachNoteBody,
   UpdateCoachNoteBody,
@@ -676,8 +677,9 @@ export type {
 } from "./schemas/notes";
 export {
   CoachNoteTypeSchema,
-  TimelineItemTypeSchema,
+  TimelineFocusSchema,
   TimelineItemSchema,
+  TimelineNoteSchema,
   TimelineResponseSchema,
   CreateCoachNoteBodySchema,
   UpdateCoachNoteBodySchema,

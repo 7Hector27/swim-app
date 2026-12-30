@@ -9,7 +9,6 @@ const SWIMMER_A_ID = "cccccccc-0000-0000-0000-000000000003";
 const SESSION_ID = "dddddddd-0000-0000-0000-000000000004";
 const SKILL_ID = "eeeeeeee-0000-0000-0000-000000000005";
 const NOTE_ID = "ffffffff-0000-0000-0000-000000000006";
-const RATING_ID = "11111111-0000-0000-0000-000000000007";
 const LESSON_ID = "22222222-0000-0000-0000-000000000009";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
@@ -94,33 +93,25 @@ function swimmerExistsSelect(found: boolean) {
   return { from: vi.fn().mockReturnValue({ where }) };
 }
 
-function notesSelect(rows: object[]) {
+function joinedSelect(rows: object[], joinCount: number) {
   const where = vi.fn().mockResolvedValue(rows);
-  return { from: vi.fn().mockReturnValue({ where }) };
-}
-
-function ratingNotesSelect(rows: object[]) {
-  const where = vi.fn().mockResolvedValue(rows);
-  return { from: vi.fn().mockReturnValue({ where }) };
-}
-
-function sessionsSelect(rows: object[]) {
-  const where = vi.fn().mockResolvedValue(rows);
-  return { from: vi.fn().mockReturnValue({ where }) };
+  let chain: object = { where };
+  for (let index = 0; index < joinCount; index += 1) {
+    chain = { leftJoin: vi.fn().mockReturnValue(chain) };
+  }
+  return { from: vi.fn().mockReturnValue(chain) };
 }
 
 function setupTimeline(
   options: {
     swimmerFound?: boolean;
     notes?: object[];
-    ratingNotes?: object[];
     sessions?: object[];
   } = {},
 ) {
   const {
     swimmerFound = true,
     notes = [],
-    ratingNotes = [],
     sessions = [],
   } = options;
 
@@ -130,9 +121,8 @@ function setupTimeline(
 
   if (swimmerFound) {
     mockDbSelect
-      .mockReturnValueOnce(notesSelect(notes))
-      .mockReturnValueOnce(ratingNotesSelect(ratingNotes))
-      .mockReturnValueOnce(sessionsSelect(sessions));
+      .mockReturnValueOnce(joinedSelect(notes, 2))
+      .mockReturnValueOnce(joinedSelect(sessions, 1));
   }
 }
 
@@ -207,12 +197,32 @@ describe("GET /coach/swimmers/:id/timeline — content", () => {
     expect(res.body).toEqual([]);
   });
 
-  it("returns items from all three sources merged and sorted newest first", async () => {
+  it("merges notes and focuses, newest first", async () => {
     authAs(profileCoach);
     setupTimeline({
-      notes: [{ id: NOTE_ID, body: "Great effort", noteType: "observation", sessionId: null, lessonId: null, skillId: null, createdAt: t1 }],
-      ratingNotes: [{ id: RATING_ID, note: "Good arm pull", sessionId: SESSION_ID, skillId: SKILL_ID, createdAt: t2 }],
-      sessions: [{ id: SESSION_ID, coachingPriority: "Work on turns", createdAt: t3 }],
+      notes: [
+        {
+          id: NOTE_ID,
+          body: "Great effort",
+          noteType: "observation",
+          skillId: SKILL_ID,
+          createdAt: t1,
+          lessonId: LESSON_ID,
+          lessonStartsAt: t2,
+          sessionId: null,
+          sessionDate: null,
+        },
+      ],
+      sessions: [
+        {
+          id: SESSION_ID,
+          coachingPriority: "Work on turns",
+          sessionDate: "2025-01-01",
+          screenSlug: "starts",
+          createdAt: t3,
+          coachFullName: "Jason Lastname",
+        },
+      ],
     });
 
     const res = await request(app)
@@ -220,80 +230,27 @@ describe("GET /coach/swimmers/:id/timeline — content", () => {
       .set("Authorization", "Bearer token");
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(3);
-
-    expect(res.body[0]).toMatchObject({ type: "note", id: NOTE_ID, body: "Great effort" });
-    expect(res.body[1]).toMatchObject({ type: "rating_note", id: RATING_ID, body: "Good arm pull" });
-    expect(res.body[2]).toMatchObject({ type: "coaching_priority", id: SESSION_ID, body: "Work on turns" });
-  });
-
-  it("excludes voided skill ratings (query filters them server-side; none returned in mock)", async () => {
-    authAs(profileCoach);
-    setupTimeline({
-      ratingNotes: [],
-      sessions: [{ id: SESSION_ID, coachingPriority: "Turns", createdAt: t1 }],
-    });
-
-    const res = await request(app)
-      .get(`/coach/swimmers/${SWIMMER_A_ID}/timeline`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body.every((item: { type: string }) => item.type !== "rating_note")).toBe(true);
-  });
-
-  it("excludes skill ratings whose note is null (not returned by mock)", async () => {
-    authAs(profileCoach);
-    setupTimeline({ ratingNotes: [] });
-
-    const res = await request(app)
-      .get(`/coach/swimmers/${SWIMMER_A_ID}/timeline`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body.every((item: { type: string }) => item.type !== "rating_note")).toBe(true);
-  });
-
-  it("sets tiedTo on rating_note with sessionId and skillId", async () => {
-    authAs(profileCoach);
-    setupTimeline({
-      ratingNotes: [{ id: RATING_ID, note: "Note", sessionId: SESSION_ID, skillId: SKILL_ID, createdAt: t1 }],
-    });
-
-    const res = await request(app)
-      .get(`/coach/swimmers/${SWIMMER_A_ID}/timeline`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body[0].tiedTo).toMatchObject({ sessionId: SESSION_ID, skillId: SKILL_ID });
-  });
-
-  it("omits tiedTo on standalone note (no sessionId or lessonId)", async () => {
-    authAs(profileCoach);
-    setupTimeline({
-      notes: [{ id: NOTE_ID, body: "Standalone", noteType: "observation", sessionId: null, lessonId: null, skillId: null, createdAt: t1 }],
-    });
-
-    const res = await request(app)
-      .get(`/coach/swimmers/${SWIMMER_A_ID}/timeline`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body[0].tiedTo).toBeUndefined();
-  });
-
-  it("sets tiedTo.sessionId on coaching_priority", async () => {
-    authAs(profileCoach);
-    setupTimeline({
-      sessions: [{ id: SESSION_ID, coachingPriority: "Focus on kick", createdAt: t1 }],
-    });
-
-    const res = await request(app)
-      .get(`/coach/swimmers/${SWIMMER_A_ID}/timeline`)
-      .set("Authorization", "Bearer token");
-
-    expect(res.status).toBe(200);
-    expect(res.body[0].tiedTo).toMatchObject({ sessionId: SESSION_ID });
+    expect(res.body).toEqual([
+      {
+        type: "note",
+        id: NOTE_ID,
+        body: "Great effort",
+        noteType: "observation",
+        createdAt: t1.toISOString(),
+        skillId: SKILL_ID,
+        lesson: { id: LESSON_ID, startsAt: t2.toISOString() },
+        evaluation: null,
+      },
+      {
+        type: "focus",
+        id: SESSION_ID,
+        body: "Work on turns",
+        createdAt: t3.toISOString(),
+        sessionDate: "2025-01-01",
+        groupName: "Starts and turns",
+        coachFirstName: "Jason",
+      },
+    ]);
   });
 });
 
