@@ -23,6 +23,8 @@ export interface NotesEntry {
   // for a note.
   date: string;
   skillId: string | null;
+  // The newest priority, the only one the family's page shows.
+  isFamilyVisible: boolean;
 }
 
 export interface NotesDay {
@@ -71,16 +73,15 @@ export function buildEntries(
   categories: CategoriesResponse,
   skillLabels: ReadonlyMap<string, string>,
 ): NotesEntry[] {
-  return timeline
-    .map(
-      (item): NotesEntry =>
-        item.type === "note"
-          ? { item, date: losAngelesDate(item.createdAt), skillId: item.skillId }
-          : {
-              item,
-              date: item.sessionDate,
-              skillId: prioritySkillId(item, categories, skillLabels),
-            },
+  const sorted = timeline
+    .map((item) =>
+      item.type === "note"
+        ? { item, date: losAngelesDate(item.createdAt), skillId: item.skillId }
+        : {
+            item,
+            date: item.sessionDate,
+            skillId: prioritySkillId(item, categories, skillLabels),
+          },
     )
     .sort(
       (entryA, entryB) =>
@@ -89,12 +90,20 @@ export function buildEntries(
         entryA.item.type.localeCompare(entryB.item.type) ||
         entryB.item.createdAt.localeCompare(entryA.item.createdAt),
     );
+  // Same order the family's page picks by: evaluation date, then when it was saved.
+  const newestPriority = sorted.find((entry) => entry.item.type === "focus");
+  return sorted.map((entry) => ({ ...entry, isFamilyVisible: entry === newestPriority }));
 }
 
-// Priorities have no type, so picking one leaves them out.
-export function matchesFilters({ item, skillId }: NotesEntry, filters: NoteFilters): boolean {
+// Priorities have no type, so picking one leaves them out. An earlier priority
+// is neither private nor on the family's page, so only "all" lists it.
+export function matchesFilters(
+  { item, skillId, isFamilyVisible }: NotesEntry,
+  filters: NoteFilters,
+): boolean {
   const matchesAudience =
-    filters.audience === "all" || (filters.audience === "family") === (item.type === "focus");
+    filters.audience === "all" ||
+    (filters.audience === "family" ? isFamilyVisible : item.type === "note");
   const matchesType =
     filters.noteType === "all" || (item.type === "note" && item.noteType === filters.noteType);
   return matchesAudience && matchesType && (filters.skillId === null || filters.skillId === skillId);

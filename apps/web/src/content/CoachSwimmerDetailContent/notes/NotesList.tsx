@@ -140,7 +140,7 @@ export default function NotesList({
   );
 
   function renderEntry(entry: NotesEntry) {
-    const { item, skillId } = entry;
+    const { item, skillId, isFamilyVisible } = entry;
     const skillLabel = skillId === null ? undefined : skillLabels.get(skillId);
     const isActive = filters.skillId === skillId;
     const skillTag = skillLabel !== undefined && (
@@ -156,6 +156,7 @@ export default function NotesList({
         swimmerId={swimmerId}
         priority={item}
         hasFamily={hasFamily}
+        isFamilyVisible={isFamilyVisible}
         skillTag={skillTag}
       />
     ) : (

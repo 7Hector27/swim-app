@@ -168,16 +168,28 @@ describe("NotesTab", () => {
 
   it("switches between private notes and what the family sees, with counts", () => {
     renderTab();
-    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 1"]);
 
     fireEvent.click(screen.getByRole("radio", { name: /^Only you/ }));
     expect(screen.queryByText("Family sees this")).toBeNull();
     expect(screen.getByText("Lets his head pop up")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: /^Family sees/ }));
-    expect(screen.getAllByText("Family sees this")).toHaveLength(2);
+    expect(screen.getAllByText("Family sees this")).toHaveLength(1);
+    expect(screen.queryByText("Earlier priority")).toBeNull();
     expect(screen.queryByText("Lets his head pop up")).toBeNull();
-    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 1"]);
+  });
+
+  it("marks only the newest priority as seen by the family", () => {
+    renderTab();
+    const earlier = screen.getByText("Breathe out slowly").closest("li")!;
+    expect(earlier).toHaveTextContent("Earlier priority");
+    expect(earlier).not.toHaveTextContent("Family sees this");
+    expect(screen.getAllByText("Family sees this")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Only you/ }));
+    expect(screen.queryByText("Breathe out slowly")).toBeNull();
   });
 
   it("filters by type, which hides priorities and updates the counts", () => {
@@ -199,7 +211,7 @@ describe("NotesTab", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Family sees/ }));
     expect(screen.getByText("Coaching priorities don't have a type.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 2"]);
+    expect(switchLabels()).toEqual(["All 5", "Only you 3", "Family sees 1"]);
   });
 
   it("filters to a skill from its tag, priorities included", () => {
@@ -302,7 +314,7 @@ describe("NotesTab", () => {
   it("doesn't claim a family sees a priority before one is linked", () => {
     renderTab({ swimmer: { id: "swimmer-1", hasFamily: false } });
     expect(screen.queryByText("Family sees this")).toBeNull();
-    expect(screen.getAllByText("A linked family will see this")).toHaveLength(2);
+    expect(screen.getAllByText("A linked family will see this")).toHaveLength(1);
   });
 
   it("never passes a failed load off as no notes", () => {
@@ -327,6 +339,18 @@ describe("note views", () => {
   it("uses the evaluation's group for a name shared by strokes", () => {
     expect(skillFor("Catch", "Butterfly")).toBe(CATCH_FLY_ID);
     expect(skillFor("Catch")).toBeNull();
+  });
+
+  it("picks the newest priority by evaluation date, then by when it was saved", () => {
+    const enteredLate = {
+      ...makeFocus(1, "2026-12-01", "Old, entered late"),
+      createdAt: "2026-12-29T18:00:00.000Z",
+    };
+    const morning = makeFocus(2, "2026-12-16", "Morning");
+    const evening = { ...makeFocus(3, "2026-12-16", "Evening"), createdAt: "2026-12-17T02:00:00.000Z" };
+    const entries = buildEntries([enteredLate, morning, evening], CATEGORIES, LABELS);
+    const visible = entries.filter((entry) => entry.isFamilyVisible);
+    expect(visible.map((entry) => entry.item.body)).toEqual(["Evening"]);
   });
 
   it("never cuts a day in half", () => {
