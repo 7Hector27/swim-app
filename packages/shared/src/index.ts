@@ -112,6 +112,31 @@ export {
 export type { SkillGrade, BuiltOnGraph, GradeMap, SortOrderMap, RatingRecord, PerStrokeGrades, ChainEntry } from "./lib/dependencyMap";
 
 export { MASTERY_LEVEL } from "./lib/mastery";
+export {
+  RatingContextSchema,
+  SkillChangeSchema,
+  SkillSessionSchema,
+  SkillStatusSchema,
+  LOW_LEVEL_MAX,
+  HOLDING_MIN_SESSIONS,
+  buildSkillSessions,
+  classifySkill,
+  collapseSides,
+  compareGrades,
+  findWaitingFoundation,
+  gradeRank,
+  isLowGrade,
+  lowSessionsInRow,
+  skillPace,
+} from "./lib/skillStatus";
+export type {
+  RatingContext,
+  SessionRatingRecord,
+  SkillChange,
+  SkillPace,
+  SkillSession,
+  SkillStatus,
+} from "./lib/skillStatus";
 
 export type { HealthResponse } from "./schemas/health";
 export { HealthQuerySchema, HealthResponseSchema } from "./schemas/health";

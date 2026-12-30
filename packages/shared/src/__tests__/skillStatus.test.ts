@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildSkillSessions,
+  classifySkill,
+  compareGrades,
+  findWaitingFoundation,
+  skillPace,
+  type RatingContext,
+  type SessionRatingRecord,
+  type SkillSession,
+} from "../lib/skillStatus";
+import type { BuiltOnGraph, GradeMap, SkillGrade } from "../lib/dependencyMap";
+
+interface RatingOptions {
+  slug?: string;
+  context?: RatingContext;
+  side?: "left" | "right";
+  sessionId?: string;
+  voided?: boolean;
+  superseded?: boolean;
+}
+
+function rate(day: number, grade: SkillGrade, options: RatingOptions = {}): SessionRatingRecord {
+  const sessionDate = `2026-12-${String(day).padStart(2, "0")}`;
+  const context = options.context ?? "practice";
+  return {
+    skillSlug: options.slug ?? "skill",
+    side: options.side ?? null,
+    grade: typeof grade === "number" ? grade : grade === "not_legal" ? 1 : null,
+    notLegal: grade === "not_legal",
+    noConcept: grade === "no_concept",
+    ratedAt: `${sessionDate}T18:00:00.000Z`,
+    voidedAt: options.voided ? "2026-12-30T00:00:00.000Z" : null,
+    supersededAt: options.superseded ? "2026-12-30T00:00:00.000Z" : null,
+    sessionId: options.sessionId ?? `${sessionDate}-${context}`,
+    sessionDate,
+    context,
+  };
+}
+
+function sessionsOf(...ratings: SessionRatingRecord[]): SkillSession[] {
+  return buildSkillSessions(ratings)["skill"] ?? [];
+}
+
+function statusOf(
+  ratings: SessionRatingRecord[],
+  otherGrades: GradeMap = {},
+  graph: BuiltOnGraph = {},
+) {
+  const sessions = sessionsOf(...ratings);
+  const current = sessions[sessions.length - 1]?.grade ?? null;
+  return classifySkill("skill", sessions, { ...otherGrades, skill: current }, graph);
+}
+
+describe("compareGrades", () => {
+  it("puts not legal and no concept below level 1", () => {
+    expect(compareGrades("not_legal", 1)).toBe("up");
+    expect(compareGrades(1, "no_concept")).toBe("slipped");
+    expect(compareGrades("no_concept", "not_legal")).toBe("same");
+  });
+});
+
+describe("buildSkillSessions", () => {
+  it("returns sessions oldest first, whatever order the ratings come in", () => {
+    const sessions = sessionsOf(rate(16, 3), rate(10, 1), rate(12, 2));
+    expect(sessions.map((session) => session.grade)).toEqual([1, 2, 3]);
+  });
+
+  it("skips voided and superseded ratings", () => {
+    const sessions = sessionsOf(
+      rate(10, 2),
+      rate(12, 5, { voided: true }),
+      rate(14, 1, { superseded: true }),
+      rate(14, 3),
+    );
+    expect(sessions.map((session) => session.grade)).toEqual([2, 3]);
+  });
+
+  it("compares only with the last session in the same context", () => {
+    const sessions = sessionsOf(
+      rate(10, 4, { context: "drill" }),
+      rate(12, 2, { context: "race" }),
+      rate(14, 3, { context: "drill" }),
+    );
+    expect(sessions.map((session) => session.change)).toEqual(["new", "new", "slipped"]);
+    expect(sessions[2]).toMatchObject({ previousGrade: 4, previousSessionDate: "2026-12-10" });
+  });
+
+  it("uses the weaker side", () => {
+    const sessions = sessionsOf(rate(10, 4, { side: "left" }), rate(10, 2, { side: "right" }));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.grade).toBe(2);
+  });
+
+  it("carries the other side forward when only one side is rated", () => {
+    const sessions = sessionsOf(
+      rate(10, 4, { side: "left" }),
+      rate(10, 2, { side: "right" }),
+      rate(12, 3, { side: "left" }),
+    );
+    expect(sessions[1]).toMatchObject({ grade: 2, change: "same" });
+  });
+
+  it("keeps each skill's history apart, so a split skill starts fresh", () => {
+    const bySkill = buildSkillSessions([
+      rate(10, 3, { slug: "old-skill" }),
+      rate(12, 2, { slug: "new-half" }),
+    ]);
+    expect(bySkill["old-skill"]).toHaveLength(1);
+    expect(bySkill["new-half"]).toMatchObject([{ grade: 2, change: "new" }]);
+  });
+});
+
+describe("classifySkill: slipped", () => {
+  it("flags a drop in the same context", () => {
+    expect(statusOf([rate(15, 3), rate(16, 2)])).toEqual({
+      kind: "slipped",
+      fromGrade: 3,
+      toGrade: 2,
+      context: "practice",
+      fromDate: "2026-12-15",
+      toDate: "2026-12-16",
+    });
+  });
+
+  it("does not flag a lower grade in a different context", () => {
+    expect(statusOf([rate(15, 5, { context: "drill" }), rate(16, 3, { context: "race" })])).toBeNull();
+  });
+
+  it("clears once a later session recovers", () => {
+    expect(statusOf([rate(14, 4), rate(15, 3), rate(16, 4)])).toBeNull();
+  });
+
+  it("comes before waiting and holding", () => {
+    const status = statusOf([rate(15, 2), rate(16, 1)], { base: 1 }, { skill: ["base"] });
+    expect(status?.kind).toBe("slipped");
+  });
+});
+
+describe("classifySkill: waiting", () => {
+  const graph: BuiltOnGraph = { skill: ["base"], base: ["root"] };
+
+  it("names the skill underneath", () => {
+    expect(statusOf([rate(16, 2)], { base: 2 }, graph)).toEqual({
+      kind: "waiting",
+      foundationSlug: "base",
+      foundationGrade: 2,
+    });
+  });
+
+  it("comes before holding", () => {
+    expect(statusOf([rate(15, 2), rate(16, 2)], { base: 1 }, graph)?.kind).toBe("waiting");
+  });
+
+  it("names the deepest weak skill", () => {
+    expect(findWaitingFoundation("skill", { skill: 2, base: 2, root: 1 }, graph)).toBe("root");
+  });
+
+  it("stops before a deeper skill that is stronger than the one waiting", () => {
+    expect(findWaitingFoundation("skill", { skill: 1, base: 1, root: 2 }, graph)).toBe("base");
+  });
+
+  it("ignores a foundation that is stronger", () => {
+    expect(findWaitingFoundation("skill", { skill: 1, base: 2 }, graph)).toBeNull();
+  });
+
+  it("ignores a foundation that was never rated", () => {
+    expect(findWaitingFoundation("skill", { skill: 2 }, graph)).toBeNull();
+  });
+
+  it("ignores skills that are Competent or better", () => {
+    expect(findWaitingFoundation("skill", { skill: 3, base: 1 }, graph)).toBeNull();
+  });
+
+  it("treats a not legal foundation as weaker", () => {
+    expect(findWaitingFoundation("skill", { skill: 1, base: "not_legal" }, graph)).toBe("base");
+  });
+
+  it("never names the skill itself when the graph loops", () => {
+    const loop: BuiltOnGraph = { skill: ["base"], base: ["skill"] };
+    expect(findWaitingFoundation("skill", { skill: 2, base: 2 }, loop)).toBe("base");
+  });
+});
+
+describe("classifySkill: holding", () => {
+  it("needs two low sessions in a row", () => {
+    expect(statusOf([rate(16, 2)])).toBeNull();
+    expect(statusOf([rate(15, 2), rate(16, 2)])).toEqual({ kind: "holding", sessionsInRow: 2 });
+  });
+
+  it("counts sessions in any context", () => {
+    const status = statusOf([rate(15, 1, { context: "drill" }), rate(16, 2)]);
+    expect(status).toEqual({ kind: "holding", sessionsInRow: 2 });
+  });
+
+  it("restarts the count after a stronger session", () => {
+    const ratings = [rate(13, 2), rate(14, 3, { context: "drill" }), rate(16, 2)];
+    expect(statusOf(ratings)).toBeNull();
+  });
+
+  it("counts not legal and no concept as low", () => {
+    expect(statusOf([rate(15, "no_concept"), rate(16, "not_legal")])?.kind).toBe("holding");
+  });
+
+  it("does not count a voided session", () => {
+    expect(statusOf([rate(15, 2, { voided: true }), rate(16, 2)])).toBeNull();
+  });
+});
+
+describe("skillPace", () => {
+  it("divides levels gained by the evaluations after the first", () => {
+    const sessions = sessionsOf(rate(1, 1), rate(2, 1), rate(3, 2), rate(4, 2), rate(5, 3), rate(6, 4));
+    expect(skillPace(sessions)).toEqual({
+      levelsGained: 3,
+      levelsPerEvaluation: 0.6,
+      sessionCount: 6,
+    });
+  });
+
+  it("is null with one session", () => {
+    expect(skillPace(sessionsOf(rate(1, 2)))).toBeNull();
+  });
+});
