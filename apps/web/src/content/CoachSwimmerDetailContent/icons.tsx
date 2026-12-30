@@ -10,6 +10,7 @@ export type SwimmerIconName =
   | "chevronDown"
   | "chevronLeft"
   | "chevronRight"
+  | "edit"
   | "merge"
   | "link"
   | "more"
@@ -61,6 +62,7 @@ const PATHS: Record<SwimmerIconName, ReactNode> = {
   chevronDown: <path d="M6 9l6 6 6-6" />,
   chevronLeft: <path d="M15 6l-6 6 6 6" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
+  edit: <path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5" />,
   link: (
     <path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1-1" />
   ),

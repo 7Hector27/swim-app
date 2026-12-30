@@ -3,7 +3,8 @@ import type { SkillInsightEvaluation, SkillInsightLevel, SkillInsightSkill } fro
 
 import { evaluationEditHref } from "@/lib/evaluationEditHref";
 import { CARD, EYEBROW, SECTION_HEADING, TEXT_LINK } from "../cardStyles";
-import { formatDayMonth, formatWeekdayShort } from "../helpers";
+import DateTile from "../DateTile";
+import { formatDayMonth } from "../helpers";
 import { SwimmerIcon } from "../icons";
 import { contextLabel, gradeLabel, skillDisplayName } from "../skillWording";
 import { swimmerTabHref } from "../swimmerTabs";
@@ -35,14 +36,7 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
         className={`${CARD} grid gap-6 tablet:grid-cols-[minmax(0,1fr)_minmax(0,320px)] tablet:gap-8`}
       >
         <div className="flex items-start gap-4">
-          <div className="flex h-16 w-16 flex-none flex-col items-center justify-center rounded-card bg-surface-soft text-heading">
-            <span className="text-xs font-bold text-text-secondary uppercase">
-              {formatWeekdayShort(evaluation.sessionDate)}
-            </span>
-            <span className="text-xl leading-tight font-bold">
-              {Number(evaluation.sessionDate.slice(8))}
-            </span>
-          </div>
+          <DateTile date={evaluation.sessionDate} size="large" />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-text-secondary">
               {formatDayMonth(evaluation.sessionDate)} · {evaluation.groupName} evaluation ·{" "}

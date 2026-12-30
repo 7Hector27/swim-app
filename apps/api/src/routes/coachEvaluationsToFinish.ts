@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import {
+  EvaluationsToFinishQuerySchema,
   EvaluationsToFinishResponseSchema,
   SkipEvalParamsSchema,
+  type EvaluationsToFinishQuery,
   type EvaluationsToFinishResponse,
 } from "@swim-app/shared";
 
@@ -48,10 +50,12 @@ const HAPPENED_STATUSES = ["approved", "completed"] as const;
 // - No evaluation_sessions row with (lesson_id, swimmer_id) matching.
 // - lesson_swimmers.eval_skipped_at IS NULL.
 // Oldest first so the coach works chronologically.
+// ?swimmerId= narrows it to one swimmer, for the swimmer page.
 coachEvaluationsToFinishRouter.get(
   "/evaluations-to-finish",
-  validate({}),
+  validate({ query: EvaluationsToFinishQuerySchema }),
   asyncHandler(async (req, res) => {
+    const { swimmerId } = req.query as EvaluationsToFinishQuery;
     const now = nowUtc();
     const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
     const migrationFloor = new Date(EVALUATIONS_TO_FINISH_START_ISO);
@@ -95,6 +99,7 @@ coachEvaluationsToFinishRouter.get(
           sql`${lessons.startsAt} + (${lessons.durationMinutes} * interval '1 minute') <= ${now.toISOString()}::timestamptz`,
           isNull(lessonSwimmers.evalSkippedAt),
           isNull(evaluationSessions.id),
+          swimmerId === undefined ? undefined : eq(swimmers.id, swimmerId),
         ),
       )
       .orderBy(asc(lessons.startsAt));

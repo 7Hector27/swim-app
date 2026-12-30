@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { CreateMeetSwimBodySchema, PatchMeetSwimBodySchema } from "@swim-app/shared";
 import type { CoachSkillRating } from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
+import { deleteDraftRequest, type DeleteDraftResult } from "@/lib/api/drafts";
 import { fetchSkillRatingHistory, voidRating } from "@/lib/api/evaluations";
 import type { HideSwimmerState } from "./helpers";
 import { mapHideApiResponse } from "./helpers";
@@ -39,6 +40,12 @@ export async function voidRatingAction(
   const token = await getToken();
   if (!token) return { ok: false, status: 401 };
   return voidRating(ratingId, reason, token);
+}
+
+export async function discardDraftAction(draftId: string): Promise<DeleteDraftResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, status: 401 };
+  return deleteDraftRequest(draftId, token);
 }
 
 export async function hideSwimmer(swimmerId: string): Promise<HideSwimmerState> {

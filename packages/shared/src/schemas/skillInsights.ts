@@ -39,7 +39,10 @@ export const SkillInsightSessionSchema = SkillSessionSchema.extend({
   capacity: z.object({ value: z.number(), unit: CapacityUnitSchema }).nullable(),
   faultTags: z.array(z.string()),
   notes: z.array(z.string()),
-  edited: z.boolean(),
+  // Set when a rating in this session was corrected afterwards (ADR 032).
+  correction: z
+    .object({ correctedOn: z.string().date(), previousGrade: SkillGradeSchema })
+    .nullable(),
 });
 export type SkillInsightSession = z.infer<typeof SkillInsightSessionSchema>;
 

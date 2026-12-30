@@ -8,6 +8,7 @@ import {
 } from "@swim-app/shared";
 import type { SaveDraftBody } from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
+import { deleteDraftRequest, type DeleteDraftResult } from "@/lib/api/drafts";
 import { publicEnv } from "@/lib/env";
 import type { EvaluateState } from "./helpers";
 import { mapSubmitResponse, mapZodIssuesToFieldIssues } from "./helpers";
@@ -131,24 +132,13 @@ export async function saveDraft(
 // deleted. 401 → signed-out → caller treats as a success from the user's POV
 // (the draft is unreachable). Any other non-2xx → { ok: false } with the
 // status so the caller can decide whether to retry.
-export async function deleteDraft(
-  draftId: string,
-): Promise<{ ok: true } | { ok: false; status: number }> {
+export async function deleteDraft(draftId: string): Promise<DeleteDraftResult> {
   const supabase = await createClient();
   const {
     data: { session },
   } = await supabase.auth.getSession();
   if (!session) return { ok: false, status: 401 };
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/coach/drafts/${draftId}`,
-    {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    },
-  ).catch(() => null);
-  if (response === null) return { ok: false, status: 0 };
-  if (response.ok) return { ok: true };
-  return { ok: false, status: response.status };
+  return deleteDraftRequest(draftId, session.access_token);
 }
 
 export async function fetchDependencyMapAction(

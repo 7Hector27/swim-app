@@ -487,6 +487,12 @@ export const EvaluationToFinishSchema = z.object({
 });
 export type EvaluationToFinish = z.infer<typeof EvaluationToFinishSchema>;
 
+export const EvaluationsToFinishQuerySchema = z.object({
+  // Only this swimmer's lessons. Everyone's when left out.
+  swimmerId: z.string().uuid().optional(),
+});
+export type EvaluationsToFinishQuery = z.infer<typeof EvaluationsToFinishQuerySchema>;
+
 export const EvaluationsToFinishResponseSchema = z.object({
   items: z.array(EvaluationToFinishSchema),
 });

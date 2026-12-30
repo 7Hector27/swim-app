@@ -57,6 +57,9 @@ export interface InsightCatalogSkill {
 }
 
 export type InsightRating = SessionRatingRecord & {
+  id: string;
+  // The rating this one corrected, if any.
+  supersedesRatingId: string | null;
   screenSlug: string;
   coachingPriority: string | null;
   measurementValue: number | null;
@@ -65,7 +68,6 @@ export type InsightRating = SessionRatingRecord & {
   capacityUnit: "yards" | "reps" | null;
   note: string | null;
   faultTags: string[];
-  edited: boolean;
 };
 
 export interface SkillInsightsInput {
@@ -113,8 +115,30 @@ function averageGrades(grades: SkillGrade[]): { average: number | null; ratedCou
   return { average: sum / counted.length, ratedCount: counted.length };
 }
 
+function losAngelesDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(
+    new Date(iso),
+  );
+}
+
+// The newest correction among a session's ratings, with the grade it replaced.
+function latestCorrection(
+  ratings: InsightRating[],
+  ratingById: ReadonlyMap<string, InsightRating>,
+): SkillInsightSession["correction"] {
+  const corrected = ratings
+    .flatMap((rating) => ratingById.get(rating.supersedesRatingId ?? "") ?? [])
+    .flatMap((rating) => (rating.supersededAt ? [{ rating, at: rating.supersededAt }] : []))
+    .sort((entryA, entryB) => entryA.at.localeCompare(entryB.at));
+  const latest = corrected[corrected.length - 1];
+  return latest
+    ? { correctedOn: losAngelesDate(latest.at), previousGrade: ratingGrade(latest.rating) }
+    : null;
+}
+
 function sessionDetails(
   ratings: InsightRating[],
+  ratingById: ReadonlyMap<string, InsightRating>,
 ): Omit<SkillInsightSession, keyof ReturnType<typeof buildSkillSessions>[string][number]> {
   const left = ratings.find((rating) => rating.side === "left");
   const right = ratings.find((rating) => rating.side === "right");
@@ -133,7 +157,7 @@ function sessionDetails(
         : null,
     faultTags: [...new Set(ratings.flatMap((rating) => rating.faultTags))],
     notes: ratings.flatMap((rating) => (rating.note ? [rating.note] : [])),
-    edited: ratings.some((rating) => rating.edited),
+    correction: latestCorrection(ratings, ratingById),
   };
 }
 
@@ -145,6 +169,8 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
   const liveRatings = orderByEvaluationDate(
     input.ratings.filter((rating) => isLive(rating) && catalogSlugs.has(rating.skillSlug)),
   );
+
+  const ratingById = new Map(input.ratings.map((rating) => [rating.id, rating]));
 
   const evaluationById = new Map<string, SkillInsightEvaluation>();
   for (const rating of liveRatings) {
@@ -215,7 +241,10 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
   for (const [slug, sessions] of Object.entries(buildSkillSessions(liveRatings))) {
     sessionsBySlug[slug] = sessions.map((session) => ({
       ...session,
-      ...sessionDetails(ratingsBySkillSession.get(`${slug}|${session.sessionId}`) ?? []),
+      ...sessionDetails(
+        ratingsBySkillSession.get(`${slug}|${session.sessionId}`) ?? [],
+        ratingById,
+      ),
     }));
   }
   for (const { composite, componentSlugs } of composites) {
@@ -246,7 +275,7 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
         change: previous ? compareGrades(previous.grade, grade) : "new",
         previousGrade: previous?.grade ?? null,
         previousSessionDate: previous?.sessionDate ?? null,
-        ...sessionDetails([]),
+        ...sessionDetails([], ratingById),
       });
     }
     return result;
@@ -500,6 +529,8 @@ export async function computeSkillInsights(swimmerId: string): Promise<SkillInsi
     graph,
     descriptors,
     ratings: ratingRows.map((row) => ({
+      id: row.id,
+      supersedesRatingId: row.supersedesRatingId,
       skillSlug: row.skillSlug,
       side: row.side,
       grade: row.grade as 1 | 2 | 3 | 4 | 5 | null,
@@ -519,7 +550,6 @@ export async function computeSkillInsights(swimmerId: string): Promise<SkillInsi
       capacityUnit: row.capacityUnit,
       note: row.note,
       faultTags: tagsByRating.get(row.id) ?? [],
-      edited: row.supersedesRatingId !== null,
     })),
   });
 }

@@ -32,7 +32,7 @@ export function makeSession(
     capacity: null,
     faultTags: [],
     notes: [],
-    edited: false,
+    correction: null,
     ...overrides,
   };
 }

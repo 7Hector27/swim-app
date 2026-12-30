@@ -1,6 +1,6 @@
 // Covers the Phase 3 "write pages treat all data as primary" rule for
-// pages that save something: evaluate (coach), swimmer edit (parent),
-// and coach evaluations (treated as primary list). Each must throw on any
+// pages that save something: evaluate (coach) and swimmer edit (parent).
+// Each must throw on any
 // secondary failure so the route error boundary renders — never a form on
 // top of a partially-loaded page.
 
@@ -19,7 +19,6 @@ const {
   mockFetchSwimmers,
   mockFetchHousehold,
   mockFetchClubs,
-  mockFetchSwimmerEvaluations,
 } = vi.hoisted(() => ({
   mockNotFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
@@ -37,7 +36,6 @@ const {
   mockFetchSwimmers: vi.fn(),
   mockFetchHousehold: vi.fn(),
   mockFetchClubs: vi.fn(),
-  mockFetchSwimmerEvaluations: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -53,7 +51,6 @@ vi.mock("@/lib/api/evaluations", () => ({
   fetchSwimmerSkills: mockFetchSwimmerSkills,
   fetchSession: mockFetchSession,
   fetchSkillCategories: mockFetchSkillCategories,
-  fetchSwimmerEvaluations: mockFetchSwimmerEvaluations,
 }));
 vi.mock("@/lib/api/swimmers", () => ({
   fetchSwimmer: mockFetchSwimmer,
@@ -71,7 +68,6 @@ vi.mock("@/lib/env", () => ({
 vi.mock("@/components/AccountInactiveScreen", () => ({ default: () => null }));
 vi.mock("@/content/EvaluateContent", () => ({ default: () => null }));
 vi.mock("@/content/EditSwimmerContent", () => ({ default: () => null }));
-vi.mock("@/content/CoachEvaluationsContent", () => ({ default: () => null }));
 
 const SWIMMER_ID = "11111111-1111-1111-1111-111111111111";
 
@@ -104,7 +100,6 @@ beforeEach(() => {
   mockFetchSwimmer.mockReset();
   mockFetchHousehold.mockReset();
   mockFetchClubs.mockReset();
-  mockFetchSwimmerEvaluations.mockReset();
 });
 
 describe("evaluate page — all data treated as primary", () => {
@@ -203,39 +198,13 @@ describe("parent swimmer edit page — all data treated as primary", () => {
   });
 });
 
-describe("coach evaluations list page — primary (not fail-soft)", () => {
-  it("throws when the evaluations list fetch fails (no silent empty list)", async () => {
-    mockRequireAuth.mockResolvedValue(COACH_AUTH);
-    mockFetchCoachSwimmerDetail.mockResolvedValue({
-      ok: true,
-      swimmer: { id: SWIMMER_ID },
-    });
-    mockFetchSwimmerEvaluations.mockResolvedValue({ ok: false, status: 500 });
-
+describe("old coach evaluations list page", () => {
+  it("redirects to the Evaluations tab", async () => {
     const { default: EvaluationsPage } = await import(
       "../app/coach/swimmers/[id]/evaluations/page"
     );
     await expect(
       EvaluationsPage({ params: Promise.resolve({ id: SWIMMER_ID }) }),
-    ).rejects.toThrow(/Failed to load evaluations \(status 500\)/);
-  });
-
-  it("does not throw on an empty (but ok) evaluations response", async () => {
-    mockRequireAuth.mockResolvedValue(COACH_AUTH);
-    mockFetchCoachSwimmerDetail.mockResolvedValue({
-      ok: true,
-      swimmer: { id: SWIMMER_ID },
-    });
-    mockFetchSwimmerEvaluations.mockResolvedValue({
-      ok: true,
-      data: { evaluations: [], nextCursor: null },
-    });
-
-    const { default: EvaluationsPage } = await import(
-      "../app/coach/swimmers/[id]/evaluations/page"
-    );
-    await expect(
-      EvaluationsPage({ params: Promise.resolve({ id: SWIMMER_ID }) }),
-    ).resolves.toBeDefined();
+    ).rejects.toThrow(`/coach/swimmers/${SWIMMER_ID}?tab=evaluations`);
   });
 });

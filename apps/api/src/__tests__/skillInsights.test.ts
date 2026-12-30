@@ -31,6 +31,8 @@ function rating(
 ): InsightRating {
   const sessionDate = `2026-12-${String(day).padStart(2, "0")}`;
   return {
+    id: `${slug}-${day}`,
+    supersedesRatingId: null,
     skillSlug: slug,
     side: null,
     grade: typeof grade === "number" ? grade : grade === "not_legal" ? 1 : null,
@@ -50,7 +52,6 @@ function rating(
     capacityUnit: null,
     note: null,
     faultTags: [],
-    edited: false,
     ...overrides,
   };
 }
@@ -185,6 +186,21 @@ describe("buildSkillInsights", () => {
       startDateLabel: "December",
       skillsMovedUpCount: 2,
     });
+  });
+
+  it("says when a rating was corrected and what it was", () => {
+    const result = insights([
+      rating("core-stability", 10, 2, {
+        id: "original",
+        supersededAt: "2026-12-12T02:00:00.000Z",
+      }),
+      rating("core-stability", 10, 3, { id: "corrected", supersedesRatingId: "original" }),
+      rating("breath-control", 10, 3),
+    ]);
+    const correctionOf = (slug: string) => skillOf(result, slug).sessions[0]!.correction;
+    // 6 PM on the 11th in Los Angeles.
+    expect(correctionOf("core-stability")).toEqual({ correctedOn: "2026-12-11", previousGrade: 2 });
+    expect(correctionOf("breath-control")).toBeNull();
   });
 
   it("keeps the measurement, fault tags and notes with their session", () => {

@@ -19,7 +19,7 @@ const { mockSkip, mockUndoSkip } = vi.hoisted(() => ({
   mockUndoSkip: vi.fn(),
 }));
 
-vi.mock("@/content/CoachDashboardContent/skipEvalActions", () => ({
+vi.mock("@/lib/actions/skipEval", () => ({
   skipEvalAction: mockSkip,
   undoSkipEvalAction: mockUndoSkip,
 }));

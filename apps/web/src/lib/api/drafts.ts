@@ -21,3 +21,18 @@ export async function fetchSwimmerDrafts(
     return loadError("network");
   }
 }
+
+export type DeleteDraftResult = { ok: true } | { ok: false; status: number };
+
+// DELETE /coach/drafts/:draftId. Status 0 means the server couldn't be reached.
+export async function deleteDraftRequest(
+  draftId: string,
+  accessToken: string,
+): Promise<DeleteDraftResult> {
+  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/drafts/${draftId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }).catch(() => null);
+  if (response === null) return { ok: false, status: 0 };
+  return response.ok ? { ok: true } : { ok: false, status: response.status };
+}

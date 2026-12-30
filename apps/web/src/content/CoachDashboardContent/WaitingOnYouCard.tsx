@@ -26,7 +26,7 @@ import {
   approvePoolRequestAction,
   rejectPoolRequestAction,
 } from "./poolRequestsActions";
-import { skipEvalAction, undoSkipEvalAction } from "./skipEvalActions";
+import { skipEvalAction, undoSkipEvalAction } from "@/lib/actions/skipEval";
 import { formatLessonMeta, formatBookingWhen, timeAgo } from "./helpers";
 
 type BookingResult = { ok: true; data: LessonResponse[] } | { ok: false };

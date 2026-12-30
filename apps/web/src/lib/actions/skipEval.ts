@@ -2,10 +2,9 @@
 
 import { createClient } from "@/lib/supabase/server";
 
-// Dashboard-local wrappers for the skip / undo-skip POSTs on
-// lesson_swimmers. The endpoints are coach-only; a 403 bubbles up as
-// an error for the client to retry. Matches the pattern used by the
-// pool-request actions in this folder.
+// Skip / undo-skip POSTs on lesson_swimmers, used by the dashboard and the
+// swimmer page. The endpoints are coach-only; a 403 bubbles up as an error for
+// the client to retry.
 
 export type SkipEvalResult =
   | { kind: "ok" }

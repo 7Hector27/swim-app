@@ -27,6 +27,29 @@ export function formatMonthYear(iso: string): string {
   }).format(new Date(iso));
 }
 
+// "4:00 PM"
+export function formatTimeOfDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+// "December", or "December 2025" with the year, from a date with no time.
+export function formatMonthName(date: string, withYear: boolean): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: LA,
+    month: "long",
+    ...(withYear && { year: "numeric" }),
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+// Today's Los Angeles date, "2026-12-30".
+export function todayInLosAngeles(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: LA }).format(new Date());
+}
+
 // "Wed" from a date with no time.
 export function formatWeekdayShort(date: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short" }).format(

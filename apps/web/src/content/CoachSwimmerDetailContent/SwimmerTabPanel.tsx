@@ -2,14 +2,15 @@ import type { CoachSwimmerDetail } from "@swim-app/shared";
 
 import InlineError from "@/components/InlineError";
 import { fetchSwimmerTimeline } from "@/lib/api/coachSwimmers";
+import { fetchCoachEvaluationsToFinish } from "@/lib/api/coachEvaluationsToFinish";
 import { fetchSwimmerDrafts } from "@/lib/api/drafts";
 import {
   fetchGolfScoreTrends,
   fetchSkillCategories,
-  fetchSwimmerEvaluations,
 } from "@/lib/api/evaluations";
 import { fetchSkillInsights } from "@/lib/api/skillInsights";
 import { fetchMeets, fetchSwimmerMeetSwims, fetchSwimmerTimesView } from "@/lib/api/meets";
+import { todayInLosAngeles } from "./helpers";
 import type { SwimmerTab } from "./swimmerTabs";
 import EvaluationsTab from "./tabs/EvaluationsTab";
 import NotesTab from "./tabs/NotesTab";
@@ -93,15 +94,19 @@ async function TimesLoader({
 }
 
 async function EvaluationsLoader({ swimmer, accessToken }: TabLoaderProps) {
-  const [evaluations, drafts] = await Promise.all([
-    fetchSwimmerEvaluations(swimmer.id, accessToken, { limit: 5 }),
+  const [insights, lessons, drafts] = await Promise.all([
+    fetchSkillInsights(swimmer.id, accessToken),
+    fetchCoachEvaluationsToFinish(accessToken, swimmer.id),
     fetchSwimmerDrafts(swimmer.id, accessToken),
   ]);
+  if (!insights.ok) return <InlineError message="Couldn't load evaluations." reloadOnRetry />;
   return (
     <EvaluationsTab
       swimmerId={swimmer.id}
-      evaluations={evaluations.ok ? evaluations.data.evaluations : null}
+      insights={insights.data}
+      lessons={lessons.ok ? lessons.data.items : null}
       drafts={drafts.ok ? drafts.data : null}
+      today={todayInLosAngeles()}
     />
   );
 }
