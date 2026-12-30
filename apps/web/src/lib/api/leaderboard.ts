@@ -1,10 +1,10 @@
 import {
+  CoachLeaderboardBoardsResponseSchema,
   LeaderboardSummarySchema,
-  PublicBoardResponseSchema,
-  PublicMasterResponseSchema,
+  PublicLeaderboardBoardsResponseSchema,
+  type CoachLeaderboardBoardsResponse,
   type LeaderboardSummary,
-  type PublicBoardResponse,
-  type PublicMasterResponse,
+  type PublicLeaderboardBoardsResponse,
 } from "@swim-app/shared";
 
 export async function fetchLeaderboardSummary(): Promise<LeaderboardSummary | null> {
@@ -22,66 +22,34 @@ export async function fetchLeaderboardSummary(): Promise<LeaderboardSummary | nu
   }
 }
 
-function buildQueryString(rawParams: Record<string, string | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(rawParams)) {
-    if (value !== undefined && value !== "") {
-      params.set(key, value);
-    }
-  }
-  const queryString = params.toString();
-  return queryString ? `?${queryString}` : "";
-}
-
-export async function fetchClubBoard(
-  rawParams: Record<string, string | undefined>,
-): Promise<PublicBoardResponse | null> {
+// Every public list. Cached for a minute like the summary, so the homepage
+// doesn't hit the API on each visit.
+export async function fetchLeaderboardBoards(): Promise<PublicLeaderboardBoardsResponse | null> {
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/leaderboard/club${buildQueryString(rawParams)}`,
-      { next: { revalidate: 60 } },
-    );
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/leaderboard/boards`, {
+      next: { revalidate: 60 },
+    });
     if (!response.ok) return null;
     const body: unknown = await response.json();
-    const parsed = PublicBoardResponseSchema.safeParse(body);
-    if (!parsed.success) return null;
-    return parsed.data;
+    const parsed = PublicLeaderboardBoardsResponseSchema.safeParse(body);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
-export async function fetchISLBoard(
-  rawParams: Record<string, string | undefined>,
-): Promise<PublicBoardResponse | null> {
+export async function fetchCoachLeaderboardBoards(
+  accessToken: string,
+): Promise<CoachLeaderboardBoardsResponse | null> {
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/leaderboard/isl${buildQueryString(rawParams)}`,
-      { next: { revalidate: 60 } },
-    );
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/leaderboard/boards`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
     if (!response.ok) return null;
     const body: unknown = await response.json();
-    const parsed = PublicBoardResponseSchema.safeParse(body);
-    if (!parsed.success) return null;
-    return parsed.data;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchMasterBoard(
-  rawParams: Record<string, string | undefined>,
-): Promise<PublicMasterResponse | null> {
-  try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/leaderboard/master${buildQueryString(rawParams)}`,
-      { next: { revalidate: 60 } },
-    );
-    if (!response.ok) return null;
-    const body: unknown = await response.json();
-    const parsed = PublicMasterResponseSchema.safeParse(body);
-    if (!parsed.success) return null;
-    return parsed.data;
+    const parsed = CoachLeaderboardBoardsResponseSchema.safeParse(body);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

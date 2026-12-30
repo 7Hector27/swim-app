@@ -3,6 +3,7 @@ import {
   CourseSchema,
   SexSchema,
   TimesBoardLeagueFilterSchema,
+  todayLA,
   type Course,
   type Sex,
 } from "@swim-app/shared";
@@ -17,7 +18,7 @@ import {
   type FetchCoachStandardsGridResult,
   type FetchCoachStandardsSetsResult,
 } from "@/lib/api/coachStandards";
-import { fetchLeaderboardSummary } from "@/lib/api/leaderboard";
+import { fetchCoachLeaderboardBoards } from "@/lib/api/leaderboard";
 
 export const metadata: Metadata = {
   title: "Meets · Axiom Aquatics",
@@ -133,11 +134,11 @@ export default async function CoachMeetsPage({ searchParams }: CoachMeetsPagePro
   // inline "Couldn't load" state. resolveCutsState chains sets → grid so
   // the cuts pipeline runs in parallel with the other three rather than
   // serially after them.
-  const [meetsResult, timesResult, cutsState, summary] = await Promise.all([
+  const [meetsResult, timesResult, cutsState, leaderboards] = await Promise.all([
     fetchMeets(auth.accessToken),
     fetchCoachTimesBoard(auth.accessToken, timesQuery),
     resolveCutsState(auth.accessToken, resolved),
-    fetchLeaderboardSummary(),
+    fetchCoachLeaderboardBoards(auth.accessToken),
   ]);
 
   if (!meetsResult.ok) {
@@ -147,6 +148,7 @@ export default async function CoachMeetsPage({ searchParams }: CoachMeetsPagePro
   return (
     <CoachMeetsContent
       meets={meetsResult.meets}
+      todayIso={todayLA()}
       times={{ result: timesResult }}
       cuts={{
         setsResult: cutsState.setsResult,
@@ -156,7 +158,7 @@ export default async function CoachMeetsPage({ searchParams }: CoachMeetsPagePro
         activeAgeGroupId: cutsState.activeAgeGroupId,
         activeSex: cutsState.activeSex,
       }}
-      leaderboards={{ summary }}
+      leaderboards={leaderboards}
     />
   );
 }

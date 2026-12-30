@@ -1,6 +1,7 @@
 import {
   MeetEntriesResponseSchema,
-  MeetResponseSchema,
+  MeetGroupsResponseSchema,
+  MeetListItemSchema,
   MeetResultsResponseSchema,
   MeetWithSwimsResponseSchema,
   MeetSwimsResponseSchema,
@@ -11,7 +12,8 @@ import {
   SwimmerBestsResponseSchema,
   TimesViewResponseSchema,
   type MeetEntriesResponse,
-  type MeetResponse,
+  type MeetGroup,
+  type MeetListItem,
   type MeetResultsResponse,
   type MeetWithSwimsResponse,
   type MeetSwimsResponse,
@@ -23,7 +25,7 @@ import {
   type TimesViewResponse,
 } from "@swim-app/shared";
 
-export type FetchMeetsResult = { ok: true; meets: MeetResponse[] } | { ok: false; status: number };
+export type FetchMeetsResult = { ok: true; meets: MeetListItem[] } | { ok: false; status: number };
 
 export async function fetchMeets(accessToken: string): Promise<FetchMeetsResult> {
   try {
@@ -32,12 +34,34 @@ export async function fetchMeets(accessToken: string): Promise<FetchMeetsResult>
     });
     if (!response.ok) return { ok: false, status: response.status };
     const body: unknown = await response.json();
-    const parsed = MeetResponseSchema.array().safeParse(body);
+    const parsed = MeetListItemSchema.array().safeParse(body);
     if (!parsed.success) {
-      console.warn("fetchMeets: 200 response did not match MeetResponseSchema");
+      console.warn("fetchMeets: 200 response did not match MeetListItemSchema");
       return { ok: false, status: 500 };
     }
     return { ok: true, meets: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+export type FetchMeetGroupsResult =
+  | { ok: true; groups: MeetGroup[] }
+  | { ok: false; status: number };
+
+export async function fetchMeetGroups(accessToken: string): Promise<FetchMeetGroupsResult> {
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/meet-groups`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = MeetGroupsResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      console.warn("fetchMeetGroups: 200 response did not match schema");
+      return { ok: false, status: 500 };
+    }
+    return { ok: true, groups: parsed.data.groups };
   } catch {
     return { ok: false, status: 500 };
   }

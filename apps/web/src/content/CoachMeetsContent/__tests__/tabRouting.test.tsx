@@ -42,7 +42,8 @@ const baseProps = {
     activeAgeGroupId: null,
     activeSex: "female" as const,
   },
-  leaderboards: { summary: null },
+  todayIso: "2026-12-30",
+  leaderboards: null,
 };
 
 function renderShell(initial = "") {

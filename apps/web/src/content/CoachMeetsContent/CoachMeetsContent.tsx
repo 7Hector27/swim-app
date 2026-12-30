@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type {
+  CoachLeaderboardBoardsResponse,
   Course,
-  LeaderboardSummary,
-  MeetResponse,
+  MeetListItem,
   Sex,
 } from "@swim-app/shared";
 
+import CoachPageHeader from "@/components/CoachPageHeader";
 import Tabs, { type TabDef } from "@/components/Tabs";
 import type { FetchCoachTimesBoardResult } from "@/lib/api/coachTimesBoard";
 import type {
@@ -35,7 +37,8 @@ function readTab(raw: string | null): TabKey {
 }
 
 interface CoachMeetsContentProps {
-  meets: MeetResponse[];
+  meets: MeetListItem[];
+  todayIso: string;
   times: {
     result: FetchCoachTimesBoardResult;
   };
@@ -47,13 +50,12 @@ interface CoachMeetsContentProps {
     activeAgeGroupId: string | null;
     activeSex: Sex;
   };
-  leaderboards: {
-    summary: LeaderboardSummary | null;
-  };
+  leaderboards: CoachLeaderboardBoardsResponse | null;
 }
 
 export default function CoachMeetsContent({
   meets,
+  todayIso,
   times,
   cuts,
   leaderboards,
@@ -63,27 +65,31 @@ export default function CoachMeetsContent({
 
   return (
     <main id="main-content" className="flex-1 pb-tab-safe">
-      <div className="mx-auto max-w-content px-page pt-8 pb-16 tablet:pt-12 tablet:pb-24 flex flex-col gap-6 tablet:gap-8">
-        <header>
-          <h1
-            className="text-heading font-heading font-semibold text-3xl tablet:text-4xl"
-            style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
+      <CoachPageHeader
+        title="Meets"
+        meta="Meets, times, cuts and leaderboards."
+        rightSlot={
+          <Link
+            href="/coach/meets/new"
+            className="inline-flex min-h-12 items-center justify-center gap-2.5 rounded-button bg-accent-on-section px-6 font-bold text-medal-ink transition-transform duration-150 active:scale-[0.97]"
           >
-            Meets
-          </h1>
-          <p className="mt-2 text-sm text-text-secondary">
-            Meets, times, cuts and leaderboards.
-          </p>
-        </header>
-
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            Create meet
+          </Link>
+        }
+      />
+      <div className="mx-auto flex max-w-content flex-col gap-5 px-page pt-4 pb-16 tablet:gap-6 tablet:pb-24">
         <Tabs
           tabs={TABS}
           active={activeTab}
           defaultKey="meets"
           ariaLabel="Meets sections"
+          variant="pill"
         >
           {(tab) => {
-            if (tab === "meets") return <MeetsPanel meets={meets} />;
+            if (tab === "meets") return <MeetsPanel meets={meets} todayIso={todayIso} />;
             if (tab === "times") return <TimesPanel result={times.result} />;
             if (tab === "cuts") {
               return (
@@ -97,7 +103,7 @@ export default function CoachMeetsContent({
                 />
               );
             }
-            return <LeaderboardsPanel summary={leaderboards.summary} />;
+            return <LeaderboardsPanel data={leaderboards} />;
           }}
         </Tabs>
       </div>

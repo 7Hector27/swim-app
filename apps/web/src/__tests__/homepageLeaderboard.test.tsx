@@ -1,128 +1,102 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { PublicLeaderboardBoardsResponse, PublicLeaderboardRow } from "@swim-app/shared";
 
-import type { PublicBoardResponse, PublicMasterResponse } from "@swim-app/shared";
-
-const {
-  mockFetchSummary,
-  mockFetchClub,
-  mockFetchISL,
-  mockFetchMaster,
-} = vi.hoisted(() => ({
-  mockFetchSummary: vi.fn(),
-  mockFetchClub: vi.fn(),
-  mockFetchISL: vi.fn(),
-  mockFetchMaster: vi.fn(),
-}));
-
-vi.mock("@/lib/api/leaderboard", () => ({
-  fetchLeaderboardSummary: mockFetchSummary,
-  fetchClubBoard: mockFetchClub,
-  fetchISLBoard: mockFetchISL,
-  fetchMasterBoard: mockFetchMaster,
-}));
-
-vi.mock("@/components/ScrollReveal", () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-
-vi.mock("../content/HomepageContent/ScrollFadeArea", () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+const { mockFetchBoards } = vi.hoisted(() => ({ mockFetchBoards: vi.fn() }));
+vi.mock("@/lib/api/leaderboard", () => ({ fetchLeaderboardBoards: mockFetchBoards }));
 
 import LeaderboardSection from "../content/HomepageContent/LeaderboardSection";
 
-type PublicRow = PublicBoardResponse["rows"][number];
-type MasterRow = PublicMasterResponse["rows"][number];
-
-function row(overrides: Partial<PublicRow> = {}): PublicRow {
+function row(rank: number, overrides: Partial<PublicLeaderboardRow> = {}): PublicLeaderboardRow {
   return {
-    firstName: "Maya",
+    firstName: `Swimmer${rank}`,
     lastInitial: "R",
     sex: "female",
-    ageGroup: "11-12",
-    rank: 1,
-    time: "32.83",
-    eventDistance: 50,
-    eventStroke: "free",
-    course: "scy",
+    ageGroup: "9-10",
+    rank,
+    time: `3${rank}.00`,
+    cut: "BB",
+    percentPastCut: 1.5,
+    percentToFirstCut: null,
+    lanePosition: 0.5,
     ...overrides,
   };
 }
 
-function masterRow(overrides: Partial<MasterRow> = {}): MasterRow {
-  return {
-    firstName: "Maya",
-    lastInitial: "R",
-    sex: "female",
-    ageGroup: "11-12",
-    rank: 1,
-    time: "32.83",
-    eventDistance: 50,
-    eventStroke: "free",
-    course: "scy",
-    standard: null,
-    ...overrides,
-  };
+const RESPONSE: PublicLeaderboardBoardsResponse = {
+  boards: [
+    {
+      id: "master",
+      lists: [
+        {
+          course: "scy",
+          eventDistance: 50,
+          eventStroke: "free",
+          group: null,
+          hasFlags: true,
+          rows: Array.from({ length: 8 }, (_, index) => row(index + 1)),
+        },
+      ],
+    },
+    {
+      id: "isl",
+      lists: [
+        {
+          course: "scy",
+          eventDistance: 50,
+          eventStroke: "free",
+          group: { sex: "female", ageGroup: "9-10" },
+          hasFlags: true,
+          rows: [row(1, { firstName: "Maya" }), row(2), row(3)],
+        },
+      ],
+    },
+  ],
+};
+
+async function renderSection(): Promise<void> {
+  render((await LeaderboardSection())!);
 }
 
 beforeEach(() => {
-  mockFetchSummary.mockReset();
-  mockFetchClub.mockReset();
-  mockFetchISL.mockReset();
-  mockFetchMaster.mockReset();
+  mockFetchBoards.mockReset();
+  mockFetchBoards.mockResolvedValue(RESPONSE);
 });
 
-describe("HomepageContent — LeaderboardSection", () => {
-  it("returns null when zero boards qualify (section is hidden)", async () => {
-    mockFetchSummary.mockResolvedValue({ qualifying: [] });
-    const result = await LeaderboardSection();
-    expect(result).toBeNull();
+describe("homepage leaderboard", () => {
+  it("is hidden when nothing is public or the boards can't load", async () => {
+    mockFetchBoards.mockResolvedValue({ boards: [] });
+    expect(await LeaderboardSection()).toBeNull();
+    mockFetchBoards.mockResolvedValue(null);
+    expect(await LeaderboardSection()).toBeNull();
   });
 
-  it("renders only the qualifying board when one qualifies", async () => {
-    mockFetchSummary.mockResolvedValue({ qualifying: ["club"] });
-    mockFetchClub.mockResolvedValue({
-      rows: [row(), row({ firstName: "Ethan", lastInitial: "K", rank: 1, eventStroke: "back" })],
-    });
-    mockFetchISL.mockResolvedValue(null);
-    mockFetchMaster.mockResolvedValue(null);
-
-    const element = await LeaderboardSection();
-    render(element!);
-    expect(screen.getByRole("heading", { level: 2, name: /leaderboards/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: /club swim/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 3, name: /irvine summer/i })).toBeNull();
-    expect(screen.queryByRole("heading", { level: 3, name: /master/i })).toBeNull();
+  it("opens on Everyone with how far past the cut, and shows six lanes", async () => {
+    await renderSection();
+    expect(screen.getByRole("heading", { name: "Who's leading the pool" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Everyone" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getAllByText("1.5% past it")).toHaveLength(3);
+    const lanes = within(screen.getByRole("region", { name: "The lanes" }));
+    expect(lanes.getAllByRole("listitem")).toHaveLength(6);
+    expect(screen.getByRole("link", { name: /see every leaderboard/i })).toHaveAttribute(
+      "href",
+      "/leaderboard",
+    );
+    expect(screen.queryByText(/how it's ranked/i)).toBeNull();
   });
 
-  it("renders three cards when all three boards qualify", async () => {
-    mockFetchSummary.mockResolvedValue({ qualifying: ["club", "isl", "master"] });
-    mockFetchClub.mockResolvedValue({ rows: [row()] });
-    mockFetchISL.mockResolvedValue({ rows: [row({ firstName: "Liam", lastInitial: "T" })] });
-    mockFetchMaster.mockResolvedValue({ rows: [masterRow()] });
+  it("shows the age group and no line under the cut on a club board", async () => {
+    const user = userEvent.setup();
+    await renderSection();
+    await user.click(screen.getByRole("button", { name: "Seahawks" }));
 
-    const element = await LeaderboardSection();
-    render(element!);
-
-    expect(screen.getByRole("heading", { level: 3, name: /club swim/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: /irvine summer/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: /all swimmers/i })).toBeInTheDocument();
-  });
-
-  it("never renders the hardcoded placeholder names", async () => {
-    mockFetchSummary.mockResolvedValue({ qualifying: ["club"] });
-    mockFetchClub.mockResolvedValue({ rows: [row()] });
-    mockFetchISL.mockResolvedValue(null);
-    mockFetchMaster.mockResolvedValue(null);
-
-    const element = await LeaderboardSection();
-    render(element!);
-
-    expect(screen.queryByText(/\[Club/)).toBeNull();
-    expect(screen.queryByText(/\[0:00\.00\]/)).toBeNull();
-    expect(screen.queryByText("Liam T.")).toBeNull();
-    expect(screen.queryByText("Ethan K.")).toBeNull();
-    expect(screen.queryByText("Sofia M.")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Age group" })).toHaveDisplayValue("Girls 9-10");
+    expect(screen.getAllByText("Maya R.").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/past it/)).toBeNull();
+    expect(screen.queryByText(/^Age \d/)).toBeNull();
   });
 });
