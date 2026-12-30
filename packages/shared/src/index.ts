@@ -1137,3 +1137,5 @@ export {
   CoachNotificationPreferencesPatchSchema,
   normalizeSubscriptionKey,
 } from "./schemas/coachAlerts";
+
+export * from "./schemas/skillInsights";

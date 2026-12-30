@@ -42,7 +42,7 @@ import {
 // kicks_per_minute reward higher values (tempo, distance). Centralized here
 // so a UI chart can read the direction off the response rather than
 // hardcoding its own table.
-const MEASUREMENT_DIRECTION: Record<MeasurementUnit, "higher_better" | "lower_better"> = {
+export const MEASUREMENT_DIRECTION: Record<MeasurementUnit, "higher_better" | "lower_better"> = {
   stroke_cycles_per_minute: "higher_better",
   stroke_count: "lower_better",
   seconds: "lower_better",

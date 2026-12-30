@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { SkillGrade } from "@swim-app/shared";
+import {
+  buildSkillInsights,
+  type InsightCatalogSkill,
+  type InsightRating,
+  type SkillInsightsInput,
+} from "../lib/skillInsights";
+
+function catalogSkill(
+  slug: string,
+  overrides: Partial<InsightCatalogSkill> = {},
+): InsightCatalogSkill {
+  return {
+    id: `id-${slug}`,
+    slug,
+    name: `Name of ${slug}`,
+    type: "rubric",
+    parentSkillId: null,
+    ratedPerSide: false,
+    sortOrder: 0,
+    ...overrides,
+  };
+}
+
+function rating(
+  slug: string,
+  day: number,
+  grade: SkillGrade,
+  overrides: Partial<InsightRating> = {},
+): InsightRating {
+  const sessionDate = `2026-12-${String(day).padStart(2, "0")}`;
+  return {
+    skillSlug: slug,
+    side: null,
+    grade: typeof grade === "number" ? grade : grade === "not_legal" ? 1 : null,
+    notLegal: grade === "not_legal",
+    noConcept: grade === "no_concept",
+    ratedAt: `${sessionDate}T18:00:00.000Z`,
+    voidedAt: null,
+    supersededAt: null,
+    sessionId: `session-${day}`,
+    sessionDate,
+    context: "practice",
+    screenSlug: "fundamentals",
+    coachingPriority: null,
+    measurementValue: null,
+    measurementUnit: null,
+    capacityValue: null,
+    capacityUnit: null,
+    note: null,
+    faultTags: [],
+    edited: false,
+    ...overrides,
+  };
+}
+
+const START_PARTS = ["reaction", "height"];
+
+const CATALOG: InsightCatalogSkill[] = [
+  catalogSkill("core-stability"),
+  catalogSkill("breath-control"),
+  catalogSkill("head-position-overall", { type: "rollup" }),
+  catalogSkill("push-off"),
+  catalogSkill("track-start", { type: "composite" }),
+  ...START_PARTS.map((slug, index) =>
+    catalogSkill(slug, { parentSkillId: "id-track-start", sortOrder: index }),
+  ),
+];
+
+function insights(ratings: InsightRating[], overrides: Partial<SkillInsightsInput> = {}) {
+  return buildSkillInsights({
+    levels: [],
+    catalog: CATALOG,
+    graph: {},
+    descriptors: {},
+    ratings,
+    ...overrides,
+  });
+}
+
+function skillOf(result: ReturnType<typeof insights>, slug: string) {
+  const skill = result.skills.find((entry) => entry.slug === slug);
+  if (!skill) throw new Error(`${slug} missing`);
+  return skill;
+}
+
+function groupOf(result: ReturnType<typeof insights>, slug: string) {
+  const group = result.groups.find((entry) => entry.slug === slug);
+  if (!group) throw new Error(`${slug} missing`);
+  return group;
+}
+
+describe("buildSkillInsights", () => {
+  it("lists only evaluations with a rating that still counts, oldest first", () => {
+    const result = insights([
+      rating("core-stability", 16, 3),
+      rating("core-stability", 10, 2),
+      rating("core-stability", 12, 4, { voidedAt: "2026-12-13T00:00:00.000Z" }),
+    ]);
+    expect(result.evaluations.map((evaluation) => evaluation.sessionDate)).toEqual([
+      "2026-12-10",
+      "2026-12-16",
+    ]);
+  });
+
+  it("averages a group now and after its first evaluation", () => {
+    const result = insights([
+      rating("core-stability", 10, 1),
+      rating("core-stability", 16, 4),
+      rating("breath-control", 16, 2),
+    ]);
+    expect(groupOf(result, "fundamentals")).toMatchObject({
+      average: 3,
+      firstAverage: 1,
+      evaluationCount: 2,
+      ratedCount: 2,
+    });
+    expect(groupOf(result, "racing")).toMatchObject({ average: null, firstAverage: null });
+  });
+
+  it("leaves overall skills out of groups and counts a shared skill once", () => {
+    const result = insights([rating("push-off", 10, 3)]);
+    expect(groupOf(result, "fundamentals").skillSlugs).not.toContain("head-position-overall");
+    expect(groupOf(result, "freestyle").ratedCount).toBe(1);
+    expect(groupOf(result, "butterfly").ratedCount).toBe(1);
+    expect(result.ratedSkillCount).toBe(1);
+  });
+
+  it("grades a start only once every part is rated", () => {
+    const partial = insights([rating("reaction", 10, 3)]);
+    expect(partial.starts[0]).toMatchObject({
+      grade: { status: "in_progress", missing: ["height"] },
+      average: null,
+      lastRatedOn: "2026-12-10",
+    });
+    expect(skillOf(partial, "track-start").sessions).toEqual([]);
+
+    const complete = insights([rating("reaction", 10, 3), rating("height", 12, 2)]);
+    expect(complete.starts[0]).toMatchObject({ grade: { status: "graded", grade: 2 }, average: 2.5 });
+    expect(skillOf(complete, "track-start").sessions).toMatchObject([
+      { sessionDate: "2026-12-12", grade: 2, change: "new" },
+    ]);
+  });
+
+  it("names the skill a waiting skill is built on", () => {
+    const result = insights([rating("breath-control", 10, 2), rating("core-stability", 10, 1)], {
+      graph: { "breath-control": ["core-stability"] },
+    });
+    expect(skillOf(result, "breath-control")).toMatchObject({
+      status: { kind: "waiting", foundationSlug: "core-stability" },
+      waitingOnName: "Name of core-stability",
+      builtOn: [{ slug: "core-stability", grade: 1 }],
+    });
+  });
+
+  it("offers the next level's description, and none at the top", () => {
+    const descriptors = { "core-stability": { 1: "One", 3: "Three" } };
+    const middle = insights([rating("core-stability", 10, 2)], { descriptors });
+    expect(skillOf(middle, "core-stability").nextLevel).toEqual({ level: 3, text: "Three" });
+    const top = insights([rating("core-stability", 10, 5)], { descriptors });
+    expect(skillOf(top, "core-stability").nextLevel).toBeNull();
+  });
+
+  it("keeps the measurement, fault tags and notes with their session", () => {
+    const result = insights([
+      rating("reaction", 10, 3, {
+        measurementValue: 0.82,
+        measurementUnit: "seconds",
+        faultTags: ["Slow hands"],
+        note: "Late on the beep",
+      }),
+    ]);
+    const reaction = skillOf(result, "reaction");
+    expect(reaction.measurementDirection).toBe("lower_better");
+    expect(reaction.sessions[0]).toMatchObject({
+      measurement: { value: 0.82, unit: "seconds" },
+      faultTags: ["Slow hands"],
+      notes: ["Late on the beep"],
+    });
+  });
+});

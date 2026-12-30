@@ -21,6 +21,7 @@ import { isActiveSwimmer } from "../db/queries";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
+import { computeSkillInsights } from "../lib/skillInsights";
 import {
   type CreateSessionBody,
   type CreateSessionResponse,
@@ -40,6 +41,7 @@ import {
   PatchSessionBodySchema,
   GetEvaluationsQuerySchema,
   ScoreHistoryResponseSchema,
+  SkillInsightsResponseSchema,
   findDeepestLowFoundation,
   headPositionFromGrades,
   latestEffectiveRatings,
@@ -721,6 +723,30 @@ evaluationsRouter.get(
     // the lib and the schema trips here instead of reaching the client.
     const body = ScoreHistoryResponseSchema.parse(raw);
     req.log.info({ swimmerId, pointCount: body.points.length }, "swimmer score history fetched");
+    res.json(body);
+  }),
+);
+
+// ── GET /swimmers/:id/skill-insights ──────────────────────────────────────────
+// Coach-only. Carries fault tags and rating notes, so there is no parent twin.
+
+evaluationsRouter.get(
+  "/:id/skill-insights",
+  validate({ params: SwimmerIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id: swimmerId } = req.params as unknown as SwimmerIdParams;
+
+    const swimmer = await findActiveSwimmer(swimmerId);
+    if (!swimmer) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const body = SkillInsightsResponseSchema.parse(await computeSkillInsights(swimmerId));
+    req.log.info(
+      { swimmerId, evaluationCount: body.evaluations.length },
+      "swimmer skill insights fetched",
+    );
     res.json(body);
   }),
 );
