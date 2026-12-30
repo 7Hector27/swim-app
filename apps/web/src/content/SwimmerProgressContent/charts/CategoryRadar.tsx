@@ -8,7 +8,13 @@ interface CategoryRadarProps {
   // Unassessed-at-first axes collapse to the center so the shape stays
   // closed; a null array (default) hides the overlay entirely.
   firstEvaluation?: Array<{ average: number | null; assessedCount: number }>;
+  // Coach Overview look: rings at 1, 3 and 5 with their numbers, averages next
+  // to the group names, and a dashed marker on every group not rated yet.
+  detailed?: boolean;
 }
+
+const DEFAULT_RINGS = [1, 2, 3, 4, 5];
+const DETAILED_RINGS = [1, 3, 5];
 
 // Geometry. The viewBox is sized so a 15-char line at the desktop font
 // (16 user units) plus a 10-unit gap outside the outer ring fits on
@@ -57,6 +63,9 @@ const LABEL_MAX_HEIGHT = 30;
 // tablet and desktop; see the <style> block below. The LINE_HEIGHT ratio
 // keeps two-line wraps from colliding at any font size.
 const FONT_SIZE_PHONE = 14;
+// The coach Overview shows the radar at half size on a phone, so its labels
+// start bigger to stay readable.
+const FONT_SIZE_PHONE_DETAILED = 19;
 const FONT_SIZE_TABLET = 15;
 const FONT_SIZE_DESKTOP = 16;
 const LINE_HEIGHT = 17;
@@ -88,8 +97,13 @@ function splitLabel(name: string): string[] {
 // Radar snapshot of category averages, 1-5 scale.
 // Unassessed categories draw at the center and dim their axis label; the
 // polygon still closes so the shape stays coherent.
-export default function CategoryRadar({ categories, firstEvaluation }: CategoryRadarProps) {
+export default function CategoryRadar({
+  categories,
+  firstEvaluation,
+  detailed = false,
+}: CategoryRadarProps) {
   if (categories.length === 0) return null;
+  const rings = detailed ? DETAILED_RINGS : DEFAULT_RINGS;
   const step = (Math.PI * 2) / categories.length;
 
   // Sentence-form text alternative.
@@ -145,7 +159,7 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
       <style>{`
         .category-radar-web { stroke: var(--color-placeholder-border); }
         [data-theme="dark"] .category-radar-web { stroke: var(--color-border); }
-        .category-radar-label { font-size: ${FONT_SIZE_PHONE}px; }
+        .category-radar-label { font-size: ${detailed ? FONT_SIZE_PHONE_DETAILED : FONT_SIZE_PHONE}px; }
         @media (min-width: 769px) {
           .category-radar-label { font-size: ${FONT_SIZE_TABLET}px; }
         }
@@ -154,7 +168,7 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
         }
       `}</style>
 
-      {[1, 2, 3, 4, 5].map((ring) => (
+      {rings.map((ring) => (
         <polygon
           key={ring}
           points={categories
@@ -211,7 +225,23 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
       {categories.map((category, index) => {
         const value = category.average ?? 0;
         const pointCoord = pointAt(index, value);
-        if (category.assessedCount === 0) return null;
+        if (category.assessedCount === 0) {
+          if (!detailed) return null;
+          const outer = pointAt(index, 5);
+          return (
+            <circle
+              key={`unrated-${index}`}
+              cx={outer.x}
+              cy={outer.y}
+              r={5}
+              fill="var(--color-surface-soft)"
+              stroke="var(--color-text-secondary)"
+              strokeWidth={1.2}
+              strokeDasharray="2.5 2.5"
+              data-testid="category-radar-unrated"
+            />
+          );
+        }
         return (
           <g key={`dot-${index}`}>
             <title>{`${category.name}: ${category.average !== null ? category.average.toFixed(1) : "-"}`}</title>
@@ -247,7 +277,7 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
             x={labelX}
             y={baseY}
             textAnchor="middle"
-            fontWeight={500}
+            fontWeight={detailed && category.assessedCount > 0 ? 700 : 500}
             fill={fill}
             opacity={opacity}
             className="category-radar-label"
@@ -256,11 +286,33 @@ export default function CategoryRadar({ categories, firstEvaluation }: CategoryR
             {lines.map((line, lineIndex) => (
               <tspan key={lineIndex} x={labelX} dy={lineIndex === 0 ? 0 : LINE_HEIGHT}>
                 {line}
+                {detailed &&
+                  category.average !== null &&
+                  lineIndex === lines.length - 1 &&
+                  ` ${category.average.toFixed(1)}`}
               </tspan>
             ))}
           </text>
         );
       })}
+      {detailed &&
+        rings.map((ring) => {
+          // On the last axis' side of the top spoke, clear of the shape.
+          const spot = pointAt(categories.length - 2, ring);
+          return (
+            <text
+              key={`ring-${ring}`}
+              x={spot.x - 7}
+              y={spot.y + 14}
+              textAnchor="middle"
+              fontSize={11}
+              fill="var(--color-text-secondary)"
+              aria-hidden="true"
+            >
+              {ring}
+            </text>
+          );
+        })}
     </svg>
   );
 }

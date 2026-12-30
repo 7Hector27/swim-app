@@ -3,7 +3,12 @@ import { z } from "zod";
 import { SkillGradeSchema } from "../lib/dependencyMap";
 import { SkillSessionSchema, SkillStatusSchema } from "../lib/skillStatus";
 import { StartGradeResultSchema } from "../lib/startGrade";
-import { CapacityUnitSchema, EvaluationContextSchema, MeasurementUnitSchema } from "./evaluations";
+import {
+  CapacityUnitSchema,
+  EvaluationContextSchema,
+  MeasurementUnitSchema,
+  SeasonSummarySchema,
+} from "./evaluations";
 
 // GET /coach/swimmers/:id/skill-insights. Coach-only: it carries fault tags and
 // rating notes, so no parent route may ever return any part of it.
@@ -93,6 +98,10 @@ export const SkillInsightsResponseSchema = z.object({
   groups: z.array(SkillInsightGroupSchema),
   skills: z.array(SkillInsightSkillSchema),
   starts: z.array(SkillInsightStartSchema),
+  // What to work on next, most urgent first. Ranked by the same rule the
+  // family's page uses.
+  nextSkillSlugs: z.array(z.string()),
+  season: SeasonSummarySchema.nullable(),
   // Each skill once, even when it sits in several groups.
   ratedSkillCount: z.number().int().nonnegative(),
   totalSkillCount: z.number().int().nonnegative(),

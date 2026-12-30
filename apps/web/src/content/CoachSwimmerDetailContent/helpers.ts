@@ -27,6 +27,13 @@ export function formatMonthYear(iso: string): string {
   }).format(new Date(iso));
 }
 
+// "Wed" from a date with no time.
+export function formatWeekdayShort(date: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short" }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+}
+
 // "Dec 6" from a date with no time. Noon UTC is the same calendar day in Los
 // Angeles all year.
 export function formatDayMonth(date: string): string {

@@ -127,6 +127,7 @@ export {
   gradeRank,
   isLowGrade,
   lowSessionsInRow,
+  orderByEvaluationDate,
   skillPace,
 } from "./lib/skillStatus";
 export type {

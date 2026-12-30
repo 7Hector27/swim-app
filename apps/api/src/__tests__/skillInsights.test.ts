@@ -162,6 +162,31 @@ describe("buildSkillInsights", () => {
     expect(skillOf(top, "core-stability").nextLevel).toBeNull();
   });
 
+  it("treats the newest evaluation date as current, even when entered first", () => {
+    const result = insights([
+      rating("core-stability", 17, 3),
+      rating("core-stability", 8, 1, { ratedAt: "2026-12-20T18:00:00.000Z" }),
+    ]);
+    expect(skillOf(result, "core-stability")).toMatchObject({ currentGrade: 3, status: null });
+    expect(result.evaluations.map((evaluation) => evaluation.sessionDate)).toEqual([
+      "2026-12-08",
+      "2026-12-17",
+    ]);
+  });
+
+  it("lists low skills to work on next and counts the season's gains", () => {
+    const result = insights(
+      [rating("core-stability", 10, 1), rating("core-stability", 16, 4), rating("breath-control", 16, 2)],
+      { todayLAIso: "2026-12-30" },
+    );
+    expect(result.nextSkillSlugs).toEqual(["breath-control"]);
+    expect(result.season).toEqual({
+      startDate: "2026-12-10",
+      startDateLabel: "December",
+      skillsMovedUpCount: 2,
+    });
+  });
+
   it("keeps the measurement, fault tags and notes with their session", () => {
     const result = insights([
       rating("reaction", 10, 3, {

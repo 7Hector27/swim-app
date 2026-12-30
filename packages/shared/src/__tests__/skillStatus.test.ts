@@ -66,6 +66,25 @@ describe("buildSkillSessions", () => {
     expect(sessions.map((session) => session.grade)).toEqual([1, 2, 3]);
   });
 
+  it("goes by the evaluation date, not by when it was typed in", () => {
+    const enteredLate = { ...rate(8, 1), ratedAt: "2026-12-20T18:00:00.000Z" };
+    const sessions = sessionsOf(rate(17, 3), enteredLate);
+    expect(sessions.map((session) => session.grade)).toEqual([1, 3]);
+    expect(sessions[1]?.change).toBe("up");
+  });
+
+  it("takes the later entry when two evaluations share a date", () => {
+    const evening = {
+      ...rate(16, 4, { sessionId: "evening" }),
+      ratedAt: "2026-12-17T03:00:00.000Z",
+    };
+    const earlier = {
+      ...rate(16, 2, { sessionId: "afternoon" }),
+      ratedAt: "2026-12-17T01:00:00.000Z",
+    };
+    expect(sessionsOf(evening, earlier).map((session) => session.grade)).toEqual([2, 4]);
+  });
+
   it("skips voided and superseded ratings", () => {
     const sessions = sessionsOf(
       rate(10, 2),

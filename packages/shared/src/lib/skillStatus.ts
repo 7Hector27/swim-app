@@ -118,6 +118,9 @@ export function collapseSides(grades: GradeMap): GradeMap {
 // One entry per session that rated each skill, oldest first. Voided and
 // superseded ratings are dropped, so a session whose ratings of a skill were
 // all voided does not count as a rated session for it.
+//
+// Sessions go by the evaluation's date, not by when it was typed in, so an
+// evaluation entered late never passes for the newest one.
 export function buildSkillSessions(ratings: SessionRatingRecord[]): Record<string, SkillSession[]> {
   const live = ratings.filter(
     (rating) => rating.voidedAt === null && rating.supersededAt === null,
@@ -136,12 +139,26 @@ export function buildSkillSessions(ratings: SessionRatingRecord[]): Record<strin
   return result;
 }
 
+// Sorts ratings by evaluation date, then by when they were entered, and rewrites
+// ratedAt to match that order. latestEffectiveRatings and calculateStartGrade go
+// by ratedAt alone, so give them ratings that went through here.
+export function orderByEvaluationDate<Rating extends SessionRatingRecord>(
+  ratings: Rating[],
+): Rating[] {
+  return [...ratings]
+    .sort(
+      (ratingA, ratingB) =>
+        ratingA.sessionDate.localeCompare(ratingB.sessionDate) ||
+        Date.parse(ratingA.ratedAt) - Date.parse(ratingB.ratedAt),
+    )
+    .map((rating, index) => ({
+      ...rating,
+      ratedAt: new Date(Date.parse(rating.sessionDate) + index).toISOString(),
+    }));
+}
+
 function sessionsForSkill(slug: string, ratings: SessionRatingRecord[]): SkillSession[] {
-  const ordered = [...ratings].sort(
-    (ratingA, ratingB) =>
-      Date.parse(ratingA.ratedAt) - Date.parse(ratingB.ratedAt) ||
-      ratingA.sessionDate.localeCompare(ratingB.sessionDate),
-  );
+  const ordered = orderByEvaluationDate(ratings);
   const ratingsBySession = new Map<string, SessionRatingRecord[]>();
   for (const rating of ordered) {
     const existing = ratingsBySession.get(rating.sessionId);

@@ -8,8 +8,8 @@ import {
   skillRatings,
   skills,
 } from "../db/schema";
+import { rankCoachingPriorities } from "./coachingPriorities";
 import {
-  findDeepestLowFoundation,
   headPositionFromGrades,
   latestEffectiveRatings,
   calculateStartGrade,
@@ -23,7 +23,6 @@ import {
   type SwimmerProgressResponse,
   type SkillCurrentLevel,
   type StartProgress,
-  type ProgressCoachingPriority,
 } from "@swim-app/shared";
 
 type SkillBucket = {
@@ -159,39 +158,11 @@ export async function computeSwimmerProgress(
     fullSortOrder[skill.slug] = skill.sortOrder;
   }
 
-  const coachingPriorities: ProgressCoachingPriority[] = [];
-  for (const slug of Object.keys(collapsedGrades)) {
-    const chain = findDeepestLowFoundation(slug, collapsedGrades, graph, fullSortOrder);
-    if (chain === null) continue;
-    const chainWithNames = chain.map((entry) => ({
-      slug: entry.slug,
-      name: slugToName.get(entry.slug) ?? entry.slug,
-      notAssessed: entry.notAssessed,
-    }));
-    coachingPriorities.push({
-      targetSlug: slug,
-      targetName: slugToName.get(slug) ?? slug,
-      chain: chainWithNames,
-    });
-  }
-
-  // Sort: not-legal chains first, then lowest effective grade of deepest skill, then catalog sort order
-  coachingPriorities.sort((priorityA, priorityB) => {
-    const deepestA = priorityA.chain[priorityA.chain.length - 1];
-    const deepestB = priorityB.chain[priorityB.chain.length - 1];
-
-    function gradeScore(entry: typeof deepestA): number {
-      if (!entry || entry.notAssessed) return 999;
-      const grade = collapsedGrades[entry.slug];
-      if (grade === "not_legal") return -1;
-      if (grade === "no_concept") return 0;
-      if (typeof grade === "number") return grade;
-      return 999;
-    }
-
-    const diff = gradeScore(deepestA) - gradeScore(deepestB);
-    if (diff !== 0) return diff;
-    return (fullSortOrder[priorityA.targetSlug] ?? 0) - (fullSortOrder[priorityB.targetSlug] ?? 0);
+  const coachingPriorities = rankCoachingPriorities({
+    grades: collapsedGrades,
+    graph,
+    sortOrder: fullSortOrder,
+    nameBySlug: slugToName,
   });
 
   // Query B: non-voided, non-superseded ratings with session context for the

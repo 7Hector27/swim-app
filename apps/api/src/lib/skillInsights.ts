@@ -11,6 +11,7 @@ import {
   gradeRank,
   headPositionFromGrades,
   latestEffectiveRatings,
+  orderByEvaluationDate,
   uniqueScreenSkillSlugs,
   type BuiltOnGraph,
   type GradeMap,
@@ -39,7 +40,9 @@ import {
   skillRatings,
   skills,
 } from "../db/schema";
+import { rankCoachingPriorities } from "./coachingPriorities";
 import { MEASUREMENT_DIRECTION } from "./scoreHistory";
+import { computeSeasonSummary } from "./seasonSummary";
 
 const MAX_LEVEL = 5;
 
@@ -73,6 +76,8 @@ export interface SkillInsightsInput {
   // Skill slug to level to what that level looks like.
   descriptors: Record<string, Record<number, string>>;
   ratings: InsightRating[];
+  // Los Angeles date for the season window. Defaults to today.
+  todayLAIso?: string;
 }
 
 // Array.prototype.findLast, which the project's TypeScript target doesn't have.
@@ -137,13 +142,9 @@ function sessionDetails(
 export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResponse {
   const { catalog, graph, descriptors } = input;
   const catalogSlugs = new Set(catalog.map((skill) => skill.slug));
-  const liveRatings = input.ratings
-    .filter((rating) => isLive(rating) && catalogSlugs.has(rating.skillSlug))
-    .sort(
-      (ratingA, ratingB) =>
-        Date.parse(ratingA.ratedAt) - Date.parse(ratingB.ratedAt) ||
-        ratingA.sessionDate.localeCompare(ratingB.sessionDate),
-    );
+  const liveRatings = orderByEvaluationDate(
+    input.ratings.filter((rating) => isLive(rating) && catalogSlugs.has(rating.skillSlug)),
+  );
 
   const evaluationById = new Map<string, SkillInsightEvaluation>();
   for (const rating of liveRatings) {
@@ -163,6 +164,7 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
   );
 
   const nameBySlug = new Map(catalog.map((skill) => [skill.slug, skill.name]));
+  const skillTypeBySlug = new Map(catalog.map((skill) => [skill.slug, skill.type]));
   const skillById = new Map(catalog.map((skill) => [skill.id, skill]));
   const composites = catalog
     .filter((skill) => skill.type === "composite")
@@ -349,6 +351,33 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
     };
   });
 
+  const listedSlugs = new Set(insightSkills.map((skill) => skill.slug));
+  const nextSkillSlugs = rankCoachingPriorities({
+    grades: currentGrades,
+    graph,
+    sortOrder,
+    nameBySlug,
+  })
+    .map((priority) => priority.targetSlug)
+    .filter((slug) => listedSlugs.has(slug) && skillTypeBySlug.get(slug) !== "composite");
+
+  const lastIndexByDate = new Map(
+    evaluations.map((evaluation, index) => [evaluation.sessionDate, index]),
+  );
+  const season = computeSeasonSummary({
+    sortedDates: [...lastIndexByDate.keys()],
+    collapsedByDate: new Map(
+      [...lastIndexByDate].map(([date, lastIndex]) => [date, gradesAsOf(lastIndex)]),
+    ),
+    // Starts are left out because their parts are already counted.
+    countingSlugs: new Set(
+      catalog
+        .filter((skill) => skill.type !== "rollup" && skill.type !== "composite")
+        .map((skill) => skill.slug),
+    ),
+    ...(input.todayLAIso !== undefined && { todayLAIso: input.todayLAIso }),
+  });
+
   const overall = averageGrades([...groupedSlugs].map((slug) => currentGrades[slug] ?? null));
   return {
     levels: input.levels,
@@ -356,6 +385,8 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
     groups,
     skills: insightSkills,
     starts,
+    nextSkillSlugs,
+    season,
     ratedSkillCount: overall.ratedCount,
     totalSkillCount: groupedSlugs.size,
   };

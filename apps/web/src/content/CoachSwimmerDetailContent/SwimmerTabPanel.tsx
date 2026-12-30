@@ -11,10 +11,12 @@ import {
   fetchSwimmerEvaluations,
   fetchSwimmerProgress,
 } from "@/lib/api/evaluations";
+import { fetchSkillInsights } from "@/lib/api/skillInsights";
 import { fetchMeets, fetchSwimmerMeetSwims, fetchSwimmerTimesView } from "@/lib/api/meets";
 import type { SwimmerTab } from "./swimmerTabs";
 import EvaluationsTab from "./tabs/EvaluationsTab";
 import NotesTab from "./tabs/NotesTab";
+import OverviewTab from "./tabs/OverviewTab";
 import TimesTab from "./tabs/TimesTab";
 
 interface SwimmerTabPanelProps {
@@ -47,9 +49,16 @@ export default function SwimmerTabPanel({
     case "notes":
       return <NotesLoader {...loaderProps} />;
     case "overview":
+      return <OverviewLoader {...loaderProps} />;
     case "achievements":
       return <p className="text-sm text-text-secondary">Coming in the next step.</p>;
   }
+}
+
+async function OverviewLoader({ swimmer, accessToken }: TabLoaderProps) {
+  const insights = await fetchSkillInsights(swimmer.id, accessToken);
+  if (!insights.ok) return <InlineError message="Couldn't load the overview." reloadOnRetry />;
+  return <OverviewTab swimmer={swimmer} insights={insights.data} />;
 }
 
 async function SkillsLoader({ swimmer, accessToken }: TabLoaderProps) {

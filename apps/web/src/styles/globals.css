@@ -83,6 +83,16 @@
   --color-hero-text-muted: var(--color-hero-text-muted);
   --color-hero-check: var(--color-hero-check);
   --color-chart-grid: var(--color-chart-grid);
+  --color-grade-1: var(--color-grade-1);
+  --color-grade-1-fg: var(--color-grade-1-fg);
+  --color-grade-2: var(--color-grade-2);
+  --color-grade-2-fg: var(--color-grade-2-fg);
+  --color-grade-3: var(--color-grade-3);
+  --color-grade-3-fg: var(--color-grade-3-fg);
+  --color-grade-4: var(--color-grade-4);
+  --color-grade-4-fg: var(--color-grade-4-fg);
+  --color-grade-5: var(--color-grade-5);
+  --color-grade-5-fg: var(--color-grade-5-fg);
   --color-pill-owner-background: var(--color-pill-owner-background);
   --color-pill-owner-text: var(--color-pill-owner-text);
   --color-pill-manager-background: var(--color-pill-manager-background);

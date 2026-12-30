@@ -4,11 +4,16 @@ import type { SwimmerTab } from "./swimmerTabs";
 
 export type SwimmerIconName =
   | SwimmerTab
+  | "arrowDown"
+  | "arrowUp"
   | "calendar"
+  | "chevronDown"
   | "chevronLeft"
   | "chevronRight"
   | "merge"
+  | "link"
   | "more"
+  | "pause"
   | "person";
 
 const PATHS: Record<SwimmerIconName, ReactNode> = {
@@ -45,16 +50,23 @@ const PATHS: Record<SwimmerIconName, ReactNode> = {
       <path d="M9 10L6 3.5M15 10l3-6.5M12 13v4" />
     </>
   ),
+  arrowDown: <path d="M12 5v14M5 12l7 7 7-7" />,
+  arrowUp: <path d="M12 19V5M5 12l7-7 7 7" />,
   calendar: (
     <>
       <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
       <path d="M4 10h16M8.5 3v4M15.5 3v4" />
     </>
   ),
+  chevronDown: <path d="M6 9l6 6 6-6" />,
   chevronLeft: <path d="M15 6l-6 6 6 6" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
+  link: (
+    <path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1-1" />
+  ),
   merge: <path d="M6 4v9a3 3 0 0 0 3 3h9M14.5 12.5L18 16l-3.5 3.5" />,
   more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
+  pause: <path d="M9 6v12M15 6v12" />,
   person: (
     <>
       <circle cx="12" cy="8" r="4" />
