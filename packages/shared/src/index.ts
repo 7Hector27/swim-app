@@ -127,6 +127,7 @@ export {
   findOpenSlip,
   findWaitingFoundation,
   gradeRank,
+  isRatedGrade,
   isLowGrade,
   lowSessionsInRow,
   orderByEvaluationDate,

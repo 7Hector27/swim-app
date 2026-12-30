@@ -10,6 +10,7 @@ import {
   compareGrades,
   gradeRank,
   headPositionFromGrades,
+  isRatedGrade,
   labelSkills,
   latestEffectiveRatings,
   orderByEvaluationDate,
@@ -113,7 +114,7 @@ function startResultGrade(result: StartGradeResult): SkillGrade {
 // Average of a set of grades. No concept is left out and not legal counts as 0,
 // the same rule the parent page's group averages use.
 function averageGrades(grades: SkillGrade[]): { average: number | null; ratedCount: number } {
-  const counted = grades.filter((grade) => grade !== null && grade !== "no_concept");
+  const counted = grades.filter(isRatedGrade);
   if (counted.length === 0) return { average: null, ratedCount: 0 };
   const sum = counted.reduce<number>((total, grade) => total + (gradeRank(grade) ?? 0), 0);
   return { average: sum / counted.length, ratedCount: counted.length };
@@ -417,16 +418,16 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
     collapsedByDate: new Map(
       [...lastIndexByDate].map(([date, lastIndex]) => [date, gradesAsOf(lastIndex)]),
     ),
-    // Starts are left out because their parts are already counted.
-    countingSlugs: new Set(
-      catalog
-        .filter((skill) => skill.type !== "rollup" && skill.type !== "composite")
-        .map((skill) => skill.slug),
-    ),
+    countingSlugs: groupedSlugs,
     todayLAIso,
   });
 
-  const overall = averageGrades([...groupedSlugs].map((slug) => currentGrades[slug] ?? null));
+  const ratedGrades = [...groupedSlugs]
+    .map((slug) => currentGrades[slug] ?? null)
+    .filter(isRatedGrade);
+  const levelCounts = [...new Set(ratedGrades)]
+    .sort((gradeA, gradeB) => (gradeRank(gradeA) ?? 0) - (gradeRank(gradeB) ?? 0))
+    .map((grade) => ({ grade, count: ratedGrades.filter((entry) => entry === grade).length }));
   return {
     levels: input.levels,
     evaluations,
@@ -435,8 +436,9 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
     starts,
     nextSkillSlugs,
     season,
-    ratedSkillCount: overall.ratedCount,
+    ratedSkillCount: ratedGrades.length,
     totalSkillCount: groupedSlugs.size,
+    levelCounts,
   };
 }
 

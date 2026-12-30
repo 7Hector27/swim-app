@@ -70,9 +70,13 @@ export const SkillStatusSchema = z.discriminatedUnion("kind", [
     toGrade: SkillGradeSchema,
     // The latest rating in this context. Above toGrade once partly recovered.
     nowGrade: SkillGradeSchema,
+    // The lowest it went. Below nowGrade once partly recovered.
+    lowestGrade: SkillGradeSchema,
     context: RatingContextSchema,
     fromDate: z.string().date(),
     toDate: z.string().date(),
+    // When it reached nowGrade, not when nowGrade was last rated again.
+    nowDate: z.string().date(),
   }),
   z.object({
     kind: z.literal("waiting"),
@@ -93,6 +97,12 @@ export function gradeRank(grade: SkillGrade | undefined): number | null {
   if (grade === null || grade === undefined) return null;
   if (grade === "not_legal" || grade === "no_concept") return 0;
   return grade;
+}
+
+// Whether a grade counts toward "N skills rated". No concept is left out, the
+// same way group averages leave it out.
+export function isRatedGrade(grade: SkillGrade | undefined): boolean {
+  return grade !== null && grade !== undefined && grade !== "no_concept";
 }
 
 export function isLowGrade(grade: SkillGrade | undefined): boolean {
@@ -252,12 +262,20 @@ export function findOpenSlip(sessions: SkillSession[], today: string): SlippedSt
         fromGrade: open?.fromGrade ?? session.previousGrade,
         toGrade: grade,
         nowGrade: grade,
+        lowestGrade:
+          open && compareGrades(open.lowestGrade, grade) === "up" ? open.lowestGrade : grade,
         context,
         fromDate: open?.fromDate ?? session.previousSessionDate,
         toDate: session.sessionDate,
+        nowDate: session.sessionDate,
       });
     } else if (open && compareGrades(open.fromGrade, grade) === "slipped") {
-      openByContext.set(context, { ...open, nowGrade: grade });
+      const isRepeat = compareGrades(open.nowGrade, grade) === "same";
+      openByContext.set(context, {
+        ...open,
+        nowGrade: grade,
+        nowDate: isRepeat ? open.nowDate : session.sessionDate,
+      });
     } else {
       openByContext.delete(context);
     }

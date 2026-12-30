@@ -1,10 +1,10 @@
-import { gradeRank } from "@swim-app/shared";
+import { PROGRESS_GROUP_LABELS, gradeRank } from "@swim-app/shared";
 import type {
   EvaluationContext,
   SkillGrade,
-  SkillInsightEvaluation,
   SkillInsightLevel,
   SkillInsightSkill,
+  SkillInsightsResponse,
   SkillStatus,
   SlippedStatus,
 } from "@swim-app/shared";
@@ -79,15 +79,25 @@ export function slippedSkills(skills: SkillInsightSkill[]): SlippedSkill[] {
     );
 }
 
-// The group being evaluated when the skill slipped. A start and its parts sit
-// in several groups, so the skill alone can't say which one.
+// A part of a start always goes under Starts and turns, even when it was rated
+// in a stroke's evaluation. Any other skill goes by the group being evaluated
+// when it slipped, since a shared skill sits in several.
 export function slipGroupName(
   { skill, slip }: SlippedSkill,
-  evaluations: SkillInsightEvaluation[],
+  { skills, evaluations }: Pick<SkillInsightsResponse, "skills" | "evaluations">,
 ): string {
+  const parent = skills.find((entry) => entry.slug === skill.parentSlug);
+  if (parent?.isComposite) return PROGRESS_GROUP_LABELS.starts;
   const session = skill.sessions.find(
     ({ sessionDate, context, change }) =>
       sessionDate === slip.toDate && context === slip.context && change === "slipped",
   );
   return evaluations.find(({ sessionId }) => sessionId === session?.sessionId)?.groupName ?? "";
+}
+
+// "Tempo" instead of "Tempo (Butterfly)" under a label that says Butterfly.
+export function nameWithinGroup(skill: SkillInsightSkill, groupName: string): string {
+  const name = skillDisplayName(skill);
+  const suffix = ` (${groupName})`;
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
 }

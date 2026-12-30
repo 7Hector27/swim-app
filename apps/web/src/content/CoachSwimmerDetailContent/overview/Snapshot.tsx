@@ -8,8 +8,7 @@ import { swimmerTabHref } from "../swimmerTabs";
 
 interface SnapshotProps {
   swimmerId: string;
-  // "he", "she" or "they", for the caption.
-  pronoun: string;
+  firstName: string;
   insights: SkillInsightsResponse;
 }
 
@@ -17,7 +16,7 @@ type RatedGroup = SkillInsightGroup & { average: number };
 
 const TILE = "rounded-xl bg-surface-soft px-4 py-3";
 
-export default function Snapshot({ swimmerId, pronoun, insights }: SnapshotProps) {
+export default function Snapshot({ swimmerId, firstName, insights }: SnapshotProps) {
   const { groups } = insights;
   const rated = groups
     .filter((group): group is RatedGroup => group.average !== null)
@@ -112,7 +111,7 @@ export default function Snapshot({ swimmerId, pronoun, insights }: SnapshotProps
 
           <div>
             <p className="text-xs text-text-secondary">
-              Bar is the current average. The tick is where {pronoun} started.
+              Bar is the current average. The tick is where {firstName} started.
             </p>
             <Link href={swimmerTabHref(swimmerId, "skills")} className={TEXT_LINK}>
               See all skills

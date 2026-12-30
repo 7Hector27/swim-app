@@ -211,8 +211,32 @@ describe("buildSkillInsights", () => {
     expect(result.season).toEqual({
       startDate: "2026-12-10",
       startDateLabel: "December",
-      skillsMovedUpCount: 2,
+      skillsMovedUpCount: 1,
+      skillsFirstRatedCount: 1,
     });
+  });
+
+  it("counts the same skills everywhere, with a start as one skill", () => {
+    const result = insights(
+      [
+        rating("core-stability", 10, 1),
+        rating("core-stability", 16, 4),
+        rating("breath-control", 16, "not_legal"),
+        rating("push-off", 16, "no_concept"),
+        rating("reaction", 10, 2),
+        rating("height", 10, 2),
+      ],
+      { todayLAIso: "2026-12-30" },
+    );
+    // Core stability, breath control and the start. Not its parts, and not the
+    // skill with no concept yet.
+    expect(result.ratedSkillCount).toBe(3);
+    expect(result.levelCounts).toEqual([
+      { grade: "not_legal", count: 1 },
+      { grade: 2, count: 1 },
+      { grade: 4, count: 1 },
+    ]);
+    expect(result.season).toMatchObject({ skillsMovedUpCount: 1, skillsFirstRatedCount: 2 });
   });
 
   it("says when a rating was corrected and what it was", () => {

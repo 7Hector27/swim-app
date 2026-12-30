@@ -5,8 +5,7 @@ import { SwimmerIcon } from "../icons";
 import { gradeLabel, skillDisplayName } from "../skillWording";
 
 interface SeasonCardProps {
-  // "his", "her" or "their".
-  possessive: string;
+  firstName: string;
   insights: SkillInsightsResponse;
 }
 
@@ -20,29 +19,42 @@ interface Win {
 const WIN_LIMIT = 3;
 
 const GRADE_FILL = {
+  not_legal: "bg-divider-section text-text-on-section",
   1: "bg-grade-1 text-grade-1-fg",
   2: "bg-grade-2 text-grade-2-fg",
   3: "bg-grade-3 text-grade-3-fg",
   4: "bg-grade-4 text-grade-4-fg",
   5: "bg-grade-5 text-grade-5-fg",
 } as const;
+
+function gradeFill(grade: SkillGrade): string {
+  return grade === null || grade === "no_concept" ? "" : GRADE_FILL[grade];
+}
+
 const EYEBROW_ON_SECTION =
   "font-body text-xs font-bold tracking-wider text-text-secondary-on-section uppercase";
 
 // Always navy, in both themes.
-export default function SeasonCard({ possessive, insights }: SeasonCardProps) {
-  const { evaluations, levels, season } = insights;
+export default function SeasonCard({ firstName, insights }: SeasonCardProps) {
+  const { evaluations, levels, levelCounts, ratedSkillCount, season } = insights;
   const lastEvaluation = evaluations[evaluations.length - 1];
   const wins = recentWins(insights);
-  // The same skills the "moved up" count covers: a start counts by its parts.
-  const countedSkills = insights.skills.filter((skill) => !skill.isComposite);
-  const buckets = ([1, 2, 3, 4, 5] as const)
-    .map((grade) => ({
-      grade,
-      count: countedSkills.filter((skill) => skill.currentGrade === grade).length,
-    }))
-    .filter((bucket) => bucket.count > 0);
-  const gradedCount = buckets.reduce((total, bucket) => total + bucket.count, 0);
+  const seasonEvaluationCount = evaluations.filter(
+    ({ sessionDate }) => season !== null && sessionDate >= season.startDate,
+  ).length;
+  const movedUpCount = season?.skillsMovedUpCount ?? 0;
+  const stats = [
+    {
+      label: movedUpCount === 1 ? "skill moved up" : "skills moved up",
+      count: movedUpCount,
+      tone: "text-accent-on-section",
+    },
+    {
+      label: "rated for the first time",
+      count: season?.skillsFirstRatedCount ?? 0,
+      tone: "text-text-on-section",
+    },
+  ].filter(({ count }) => count > 0);
 
   return (
     <section
@@ -53,37 +65,41 @@ export default function SeasonCard({ possessive, insights }: SeasonCardProps) {
         <h2 id="overview-season-heading" className={EYEBROW_ON_SECTION}>
           This season
         </h2>
-        {season !== null && season.skillsMovedUpCount > 0 ? (
-          <p className="mt-2 flex items-center gap-4 font-heading">
-            <span className="text-5xl leading-none font-semibold text-accent-on-section tabular-nums">
-              {season.skillsMovedUpCount}
-            </span>
-            <span className="text-xl leading-tight font-semibold">
-              {season.skillsMovedUpCount === 1 ? "skill" : "skills"} moved up
-              <br />
-              since {season.startDateLabel}
-            </span>
-          </p>
+        {stats.length > 0 ? (
+          <dl className="mt-2 flex flex-wrap gap-x-10 gap-y-3">
+            {stats.map(({ label, count, tone }) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="mt-1 text-sm">{label}</dt>
+                <dd
+                  className={`${tone} m-0 font-heading text-5xl leading-none font-semibold tabular-nums [font-variation-settings:'SOFT'_100,'WONK'_0]`}
+                >
+                  {count}
+                </dd>
+              </div>
+            ))}
+          </dl>
         ) : (
           <p className="mt-2 font-heading text-xl">Progress shows here as new ratings come in.</p>
         )}
-        <p className="mt-3 text-sm text-text-secondary-on-section">
-          {evaluations.length} {evaluations.length === 1 ? "evaluation" : "evaluations"}
-          {lastEvaluation && ` · last graded ${formatDayMonth(lastEvaluation.sessionDate)}`}
-        </p>
+        {season !== null && lastEvaluation && (
+          <p className="mt-3 text-sm text-text-secondary-on-section">
+            {seasonEvaluationCount === 0 ? "No" : seasonEvaluationCount}{" "}
+            {seasonEvaluationCount === 1 ? "evaluation" : "evaluations"} since{" "}
+            {season.startDateLabel}, last one {formatDayMonth(lastEvaluation.sessionDate)}
+          </p>
+        )}
 
-        {gradedCount > 0 && (
+        {ratedSkillCount > 0 && (
           <>
             <p className="mt-5 text-sm text-text-secondary-on-section">
-              {gradedCount === 1
-                ? `Where ${possessive} 1 graded skill is now`
-                : `Where ${possessive} ${gradedCount} graded skills are now`}
+              Where {firstName}&rsquo;s {ratedSkillCount} rated{" "}
+              {ratedSkillCount === 1 ? "skill is" : "skills are"} now
             </p>
             <div aria-hidden="true" className="mt-2 flex h-7 overflow-hidden rounded-full">
-              {buckets.map(({ grade, count }) => (
+              {levelCounts.map(({ grade, count }) => (
                 <span
                   key={grade}
-                  className={`${GRADE_FILL[grade]} flex min-w-6 items-center justify-center text-xs font-bold`}
+                  className={`${gradeFill(grade)} flex min-w-6 items-center justify-center text-xs font-bold`}
                   style={{ flexGrow: count, flexBasis: 0 }}
                 >
                   {count}
@@ -91,9 +107,9 @@ export default function SeasonCard({ possessive, insights }: SeasonCardProps) {
               ))}
             </div>
             <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary-on-section">
-              {buckets.map(({ grade, count }) => (
+              {levelCounts.map(({ grade, count }) => (
                 <li key={grade} className="inline-flex items-center gap-1.5">
-                  <i aria-hidden="true" className={`${GRADE_FILL[grade]} h-2.5 w-2.5 rounded-[3px]`} />
+                  <i aria-hidden="true" className={`${gradeFill(grade)} h-2.5 w-2.5 rounded-[3px]`} />
                   {gradeLabel(grade, levels)} {count}
                 </li>
               ))}

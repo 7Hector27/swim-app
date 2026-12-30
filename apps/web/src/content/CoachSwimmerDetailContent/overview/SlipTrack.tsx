@@ -21,7 +21,7 @@ export default function SlipTrack({ fromGrade, nowGrade, levels }: SlipTrackProp
   const arrowTop = LINE_Y - 15;
 
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" className="max-w-sm">
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block w-full" fill="none">
         <line
           x1={EDGE}

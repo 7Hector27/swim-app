@@ -13,9 +13,11 @@ const SLIP: SlippedStatus = {
   fromGrade: 3,
   toGrade: 2,
   nowGrade: 2,
+  lowestGrade: 2,
   context: "practice",
   fromDate: "2026-12-15",
   toDate: "2026-12-16",
+  nowDate: "2026-12-16",
 };
 
 function section(name: string) {
@@ -34,6 +36,12 @@ function renderSlips(slips: SlippedStatus[], weakestIndex?: number) {
     }),
   );
   render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills })} />);
+}
+
+function evaluatedAs(groupName: string) {
+  return {
+    evaluations: makeInsights().evaluations.map((evaluation) => ({ ...evaluation, groupName })),
+  };
 }
 
 describe("OverviewTab", () => {
@@ -100,6 +108,33 @@ describe("OverviewTab", () => {
     expect(last.getByRole("link", { name: "Open evaluation" })).toBeInTheDocument();
   });
 
+  it("offers to add a focus when none was set", () => {
+    const evaluations = makeInsights().evaluations.map((evaluation) => ({
+      ...evaluation,
+      coachingPriority: null,
+    }));
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ evaluations })} />);
+    const last = section("Last worked on");
+    expect(
+      last.getByText("No focus was set for next time in this evaluation."),
+    ).toBeInTheDocument();
+    expect(last.queryByText("Focus for next time")).toBeNull();
+    expect(last.getByRole("link", { name: "Add a focus" })).toHaveAttribute(
+      "href",
+      last.getByRole("link", { name: "Open evaluation" }).getAttribute("href"),
+    );
+    // The coach's note isn't lost with it.
+    expect(last.getByText("Eyes down on the push off.")).toBeInTheDocument();
+  });
+
+  it("uses the swimmer's name instead of pronouns", () => {
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
+    expect(
+      screen.getByText(`Bar is the current average. The tick is where ${swimmer.firstName} started.`),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\b(he|she|they|his|her|their)\b/i);
+  });
+
   it("says what the next level takes", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     const next = section("Working on next");
@@ -116,32 +151,41 @@ describe("OverviewTab", () => {
     ).toBeInTheDocument();
     const card = attention.getByRole("listitem");
     expect(card).toHaveTextContent(/^FundamentalsBreath control/);
-    expect(card).toHaveTextContent("Stepped back from Competent to Developing");
-    expect(card).not.toHaveTextContent(", now");
-    expect(card).toHaveTextContent("PracticeDec 15 to Dec 16Clears at Competent");
+    expect(card).toHaveTextContent("Was Competent, now Developing");
+    expect(card).not.toHaveTextContent("Dipped");
+    expect(card).toHaveTextContent(
+      "PracticeCompetent Dec 15, Developing Dec 16Clears at Competent",
+    );
     expect(card).toHaveTextContent("EmergingMastery");
     expect(dots(card)).toEqual(["reached", "current", "previous", "ahead", "ahead"]);
     expect(attention.queryByRole("link")).toBeNull();
   });
 
   it("tracks a partly recovered slip at the level the skill is at now", () => {
-    renderSlips([{ ...SLIP, fromGrade: 5, toGrade: 2, nowGrade: 3 }]);
+    renderSlips([
+      { ...SLIP, fromGrade: 5, toGrade: 1, nowGrade: 3, lowestGrade: 1, nowDate: "2026-12-20" },
+    ]);
     const card = section("Needs attention").getByRole("listitem");
-    expect(card).toHaveTextContent("Stepped back from Mastery to Developing, now Competent");
+    expect(card).toHaveTextContent("Was Mastery, now Competent");
+    expect(card).toHaveTextContent("Dipped to Emerging in between, partly back.");
+    expect(card).toHaveTextContent("Mastery Dec 15, Competent Dec 20");
     expect(card).toHaveTextContent("Clears at Mastery");
     expect(dots(card)).toEqual(["reached", "reached", "current", "ahead", "previous"]);
   });
 
   it("has no current dot for a grade below the scale", () => {
-    renderSlips([{ ...SLIP, fromGrade: 2, toGrade: "not_legal", nowGrade: "not_legal" }]);
+    renderSlips([{ ...SLIP, fromGrade: 2, toGrade: "not_legal", nowGrade: "not_legal", lowestGrade: "not_legal" }]);
     const card = section("Needs attention").getByRole("listitem");
-    expect(card).toHaveTextContent("Stepped back from Developing to Not legal");
+    expect(card).toHaveTextContent("Was Developing, now Not legal");
     expect(dots(card)).toEqual(["ahead", "previous", "ahead", "ahead", "ahead"]);
   });
 
-  it("names the group that was being evaluated, not every group the skill is in", () => {
-    const base = makeInsights();
+  it("puts a part of a start under Starts and turns, even from a stroke evaluation", () => {
     const skills = [
+      makeSkill("track-start", "Track start", [], {
+        isComposite: true,
+        groupSlugs: ["butterfly", "starts"],
+      }),
       makeSkill("reaction", "Reaction", [makeSession(16, 2, { change: "slipped" })], {
         groupSlugs: [],
         parentSlug: "track-start",
@@ -149,14 +193,30 @@ describe("OverviewTab", () => {
         status: SLIP,
       }),
     ];
-    const evaluations = base.evaluations.map((evaluation) => ({
-      ...evaluation,
-      groupSlug: "starts",
-      groupName: "Starts and turns",
-    }));
-    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ skills, evaluations })} />);
+    render(
+      <OverviewTab swimmer={swimmer} insights={makeInsights({ skills, ...evaluatedAs("Butterfly") })} />,
+    );
     expect(section("Needs attention").getByRole("listitem")).toHaveTextContent(
       /^Starts and turnsTrack start: Reaction/,
+    );
+  });
+
+  it("drops the stroke from the name only when the group already says it", () => {
+    const skills = [
+      makeSkill("fly-tempo", "Tempo (Butterfly)", [makeSession(16, 2, { change: "slipped" })], {
+        status: SLIP,
+      }),
+    ];
+    const { unmount } = render(
+      <OverviewTab swimmer={swimmer} insights={makeInsights({ skills, ...evaluatedAs("Butterfly") })} />,
+    );
+    expect(section("Needs attention").getByRole("listitem")).toHaveTextContent(/^ButterflyTempoWas/);
+    unmount();
+    render(
+      <OverviewTab swimmer={swimmer} insights={makeInsights({ skills, ...evaluatedAs("Racing") })} />,
+    );
+    expect(section("Needs attention").getByRole("listitem")).toHaveTextContent(
+      /^RacingTempo \(Butterfly\)Was/,
     );
   });
 
@@ -194,7 +254,13 @@ describe("OverviewTab", () => {
   it("ends with the season and its recent wins", () => {
     render(<OverviewTab swimmer={swimmer} insights={makeInsights()} />);
     const season = section("This season");
-    expect(season.getByText("2 evaluations · last graded Dec 16")).toBeInTheDocument();
+    expect(season.getByText("skill moved up").nextSibling).toHaveTextContent(/^1$/);
+    expect(season.getByText("rated for the first time").nextSibling).toHaveTextContent(/^2$/);
+    expect(season.getByText("2 evaluations since December, last one Dec 16")).toBeInTheDocument();
+    expect(
+      season.getByText(`Where ${swimmer.firstName}’s 3 rated skills are now`),
+    ).toBeInTheDocument();
+    expect(season.getByText("Developing 2")).toBeInTheDocument();
     expect(season.getByText("Now Advanced · Dec 16")).toBeInTheDocument();
   });
 

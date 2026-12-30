@@ -28,6 +28,14 @@ interface RatedSkill {
 }
 
 const MOVED_UP_LIMIT = 4;
+// The tiles fill the row, however many there are.
+const TILE_COLUMNS = [
+  "",
+  "",
+  "grid-cols-2",
+  "tablet:grid-cols-3",
+  "grid-cols-2 desktop:grid-cols-4",
+];
 const LABEL = "m-0 font-body text-sm font-normal text-text-secondary-on-section";
 // The same Fraunces settings the page headings get.
 const SOFT_SERIF = "[font-variation-settings:'SOFT'_100,'WONK'_0]";
@@ -50,6 +58,7 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
   });
   const movedUp = rated.filter(({ session }) => session.change === "up");
   const note = noteFor(rated, evaluation.coachingPriority);
+  const visible = movedUp.slice(0, MOVED_UP_LIMIT);
   const hiddenCount = movedUp.length - MOVED_UP_LIMIT;
   const evaluationHref = evaluationEditHref(
     { swimmerId, returnTo: swimmerTabHref(swimmerId, "overview") },
@@ -62,7 +71,7 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
         Last worked on
       </h2>
       <div className="rounded-card border border-divider-section bg-section p-5 text-text-on-section tablet:p-8">
-        <div className="flex items-center gap-4 border-b border-divider-section pb-5 tablet:pb-6">
+        <div className={`flex items-center gap-4 ${evaluation.coachingPriority === null ? "" : "pb-5 tablet:pb-6"}`}>
           <span
             className={`${SOFT_SERIF} font-heading text-5xl leading-none font-semibold tabular-nums tablet:text-6xl`}
           >
@@ -77,23 +86,32 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
           </p>
         </div>
 
-        <div className="grid gap-4 py-5 tablet:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] tablet:items-center tablet:gap-8 tablet:py-6">
-          <div className={note === null ? "tablet:col-span-2" : ""}>
-            <h3 className={LABEL}>Focus for next time</h3>
-            <p
-              className={`${SOFT_SERIF} mt-1 font-heading text-2xl leading-tight font-semibold break-words tablet:text-3xl`}
-            >
-              {evaluation.coachingPriority ?? "No focus set"}
-            </p>
+        {evaluation.coachingPriority === null ? (
+          <div className="flex flex-col gap-4 py-5 tablet:py-6">
+            <div className="flex flex-col gap-x-6 rounded-xl border border-dashed border-placeholder-border px-4 py-3 tablet:flex-row tablet:items-center tablet:justify-between">
+              <p className="text-sm text-text-secondary-on-section">
+                No focus was set for next time in this evaluation.
+              </p>
+              <Link href={evaluationHref} className={`${LINK} flex-none self-start`}>
+                Add a focus
+                <SwimmerIcon name="chevronRight" size={14} />
+              </Link>
+            </div>
+            {note !== null && <CoachNote note={note} />}
           </div>
-          {note !== null && (
-            <p
-              className={`${noteFont.className} ${SOFT_SERIF} border-l-3 border-accent-on-section pl-4 text-lg break-words whitespace-pre-line`}
-            >
-              {note}
-            </p>
-          )}
-        </div>
+        ) : (
+          <div className="grid gap-4 border-t border-divider-section py-5 tablet:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] tablet:items-center tablet:gap-8 tablet:py-6">
+            <div className={note === null ? "tablet:col-span-2" : ""}>
+              <h3 className={LABEL}>Focus for next time</h3>
+              <p
+                className={`${SOFT_SERIF} mt-1 font-heading text-2xl leading-tight font-semibold break-words tablet:text-3xl`}
+              >
+                {evaluation.coachingPriority}
+              </p>
+            </div>
+            {note !== null && <CoachNote note={note} />}
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-3">
           <h3 className={LABEL}>Moved up that day</h3>
@@ -105,8 +123,8 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
         {movedUp.length === 0 ? (
           <p className="text-sm text-text-secondary-on-section">No skills moved up that day.</p>
         ) : (
-          <ul className="mt-1 grid grid-cols-2 gap-3 desktop:grid-cols-4">
-            {movedUp.slice(0, MOVED_UP_LIMIT).map(({ skill, session }) => (
+          <ul className={`mt-1 grid gap-3 ${TILE_COLUMNS[visible.length]}`}>
+            {visible.map(({ skill, session }) => (
               <MovedUpTile
                 key={skill.slug}
                 skillName={skillDisplayName(skill)}
@@ -125,5 +143,15 @@ export default function LastWorkedOn({ swimmerId, evaluation, skills, levels }: 
         )}
       </div>
     </section>
+  );
+}
+
+function CoachNote({ note }: { note: string }) {
+  return (
+    <p
+      className={`${noteFont.className} ${SOFT_SERIF} border-l-3 border-accent-on-section pl-4 text-lg break-words whitespace-pre-line`}
+    >
+      {note}
+    </p>
   );
 }

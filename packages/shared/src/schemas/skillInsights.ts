@@ -105,8 +105,15 @@ export const SkillInsightsResponseSchema = z.object({
   // family's page uses.
   nextSkillSlugs: z.array(z.string()),
   season: SeasonSummarySchema.nullable(),
-  // Each skill once, even when it sits in several groups.
+  // The one count of rated skills: each skill once, even when it sits in several
+  // groups, and a start as one skill instead of its parts. The season counts and
+  // levelCounts cover the same skills.
   ratedSkillCount: z.number().int().nonnegative(),
   totalSkillCount: z.number().int().nonnegative(),
+  // How many of the rated skills are at each grade, lowest first. Adds up to
+  // ratedSkillCount.
+  levelCounts: z.array(
+    z.object({ grade: SkillGradeSchema, count: z.number().int().positive() }),
+  ),
 });
 export type SkillInsightsResponse = z.infer<typeof SkillInsightsResponseSchema>;

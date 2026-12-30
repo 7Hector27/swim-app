@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { CoachSwimmerDetail, SkillInsightsResponse } from "@swim-app/shared";
 
-import { pronounsFor } from "@/lib/pronouns";
 import { CARD, SECTION_HEADING } from "../cardStyles";
 import LastWorkedOn from "../overview/LastWorkedOn";
 import NeedsAttention from "../overview/NeedsAttention";
@@ -36,7 +35,6 @@ export default function OverviewTab({ swimmer, insights }: OverviewTabProps) {
     );
   }
 
-  const pronouns = pronounsFor(swimmer);
   return (
     <>
       <LastWorkedOn
@@ -47,8 +45,8 @@ export default function OverviewTab({ swimmer, insights }: OverviewTabProps) {
       />
       <WorkingOnNext nextSkills={nextSkills(insights)} levels={insights.levels} />
       <NeedsAttention swimmerId={swimmer.id} insights={insights} />
-      <Snapshot swimmerId={swimmer.id} pronoun={pronouns.subject} insights={insights} />
-      <SeasonCard possessive={pronouns.possessive} insights={insights} />
+      <Snapshot swimmerId={swimmer.id} firstName={swimmer.firstName} insights={insights} />
+      <SeasonCard firstName={swimmer.firstName} insights={insights} />
     </>
   );
 }

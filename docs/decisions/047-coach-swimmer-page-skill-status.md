@@ -35,6 +35,15 @@ Skills tab.
 evaluation, then by when they were entered. An evaluation typed in late never
 passes for the newest one.
 
+**One count of rated skills.** Snapshot, This season and the Skills tab count the
+same skills: each one in a skill group once, with a start as one skill instead
+of its parts. Overall skills and skills still at no concept are left out.
+
+**Moved up this season.** A skill moved up when it is rated higher now than at
+the start of the season, or than its first rating if that came later. Being
+rated for the first time is its own count, and a skill is in one of the two at
+most.
+
 **Coach-only data.** `skill-insights` carries fault tags and rating notes, and
 `achievements` sits next to it. Neither gets a parent twin.
 `parentPrivateNotesLeak.integration.test.ts` reads every parent endpoint for a
@@ -45,6 +54,8 @@ swimmer and looks for private text. New parent GET routes belong in that test.
 - The family's page and the older coach endpoints still take the rating entered
   last as the current one. After a backdated evaluation the two pages can show
   different levels until those move to the same order.
+- The family's page uses the same moved-up rule but counts the parts of a start
+  one by one, and by entry order, so its number can differ from the coach's.
 - History belongs to a skill slug. Splitting a skill gives new slugs with no
   history while the old slug keeps its own. Linking the two needs a migration.
 - `evaluation_sessions.screen_slug` has a CHECK constraint, so a new skill group

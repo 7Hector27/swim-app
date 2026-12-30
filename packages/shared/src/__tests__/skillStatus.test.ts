@@ -140,9 +140,11 @@ describe("classifySkill: slipped", () => {
       fromGrade: 3,
       toGrade: 2,
       nowGrade: 2,
+      lowestGrade: 2,
       context: "practice",
       fromDate: "2026-12-15",
       toDate: "2026-12-16",
+      nowDate: "2026-12-16",
     });
   });
 
@@ -172,6 +174,21 @@ describe("classifySkill: slipped", () => {
       toGrade: 2,
       nowGrade: 3,
     });
+  });
+
+  it("dates the level it is at now, not the dip or a repeat of the same level", () => {
+    const status = statusOf([rate(10, 3), rate(12, 1), rate(14, 2), rate(16, 2)]);
+    expect(status).toMatchObject({
+      lowestGrade: 1,
+      toDate: "2026-12-12",
+      nowGrade: 2,
+      nowDate: "2026-12-14",
+    });
+  });
+
+  it("remembers the lowest level across a second drop", () => {
+    const status = statusOf([rate(10, 5), rate(12, 1), rate(14, 4), rate(16, 3)]);
+    expect(status).toMatchObject({ fromGrade: 5, toGrade: 3, nowGrade: 3, lowestGrade: 1 });
   });
 
   it("needs the level before the first of two drops", () => {

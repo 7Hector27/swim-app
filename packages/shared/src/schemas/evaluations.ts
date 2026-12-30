@@ -790,15 +790,19 @@ export type ScoreHistoryMeasurementSeries = z.infer<typeof ScoreHistoryMeasureme
 // up since November"). `startDate` is the later of this school year's Sept 1
 // and the swimmer's first session date. `startDateLabel` is the month name
 // of startDate ("September", "November"), pre-formatted so the UI never has
-// to re-derive it. `skillsMovedUpCount` is the count of distinct skill slugs
-// whose collapsed numeric grade is strictly greater now than it was at the
-// start of the window (unrated / not_legal / no_concept all compare as 0).
+// to re-derive it. Each skill counts once at most:
+// - `skillsMovedUpCount`: rated higher now than at the start of the window, or
+//   than its first rating if that came later. A first rating alone never counts.
+// - `skillsFirstRatedCount`: first rated in this window and not moved up since.
+// not_legal and no_concept both compare as 0.
 // null when the swimmer has no sessions yet — the UI then hides the headline
 // entirely rather than showing "0 skills moved up since September".
 export const SeasonSummarySchema = z.object({
   startDate: z.string().date(),
   startDateLabel: z.string().min(1),
   skillsMovedUpCount: z.number().int().nonnegative(),
+  // Defaulted so the family's page still loads if web deploys before the api.
+  skillsFirstRatedCount: z.number().int().nonnegative().default(0),
 });
 export type SeasonSummary = z.infer<typeof SeasonSummarySchema>;
 

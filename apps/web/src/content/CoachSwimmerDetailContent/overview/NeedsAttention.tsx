@@ -14,11 +14,14 @@ interface NeedsAttentionProps {
 }
 
 const VISIBLE_COUNT = 3;
+// The cards fill the row, however many there are.
+const COLUMNS = ["", "", "tablet:grid-cols-2", "tablet:grid-cols-2 desktop:grid-cols-3"];
 
 // Slips only. Holding and waiting skills are filters on the Skills tab.
 export default function NeedsAttention({ swimmerId, insights }: NeedsAttentionProps) {
   const slipped = slippedSkills(insights.skills);
   const count = slipped.length;
+  const visible = slipped.slice(0, VISIBLE_COUNT);
 
   return (
     <section aria-labelledby="overview-attention-heading" className="flex flex-col gap-3">
@@ -44,12 +47,12 @@ export default function NeedsAttention({ swimmerId, insights }: NeedsAttentionPr
           No slips in the last {SLIP_WINDOW_DAYS} days.
         </p>
       ) : (
-        <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-3">
-          {slipped.slice(0, VISIBLE_COUNT).map((entry) => (
+        <ul className={`grid gap-3 ${COLUMNS[visible.length]}`}>
+          {visible.map((entry) => (
             <SlipCard
               key={entry.skill.slug}
               slipped={entry}
-              groupName={slipGroupName(entry, insights.evaluations)}
+              groupName={slipGroupName(entry, insights)}
               levels={insights.levels}
             />
           ))}
