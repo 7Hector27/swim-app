@@ -41,10 +41,7 @@ export default function Snapshot({ swimmerId, insights }: SnapshotProps) {
               average: group.average,
               assessedCount: group.ratedCount,
             }))}
-            firstEvaluation={groups.map((group) => ({
-              average: group.firstAverage,
-              assessedCount: group.ratedCount,
-            }))}
+            firstEvaluation={groups.map((group) => startingPoint(group, insights.levels.length))}
           />
           <figcaption className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-text-secondary">
             <span className="inline-flex items-center gap-1.5">
@@ -125,9 +122,18 @@ export default function Snapshot({ swimmerId, insights }: SnapshotProps) {
   );
 }
 
-function groupChange({ ratedInBoth }: RatedGroup): number | null {
+function groupChange({ ratedInBoth }: SkillInsightGroup): number | null {
   if (ratedInBoth === null) return null;
   return Math.round((ratedInBoth.latestAverage - ratedInBoth.firstAverage) * 10) / 10;
+}
+
+// Where the radar's dashed outline sits: the current average less the change on
+// the label, so the gap between the two shapes is always that change. Kept on
+// the scale, since the change covers fewer skills than the average.
+function startingPoint(group: SkillInsightGroup, levelCount: number): number | null {
+  const change = groupChange(group);
+  if (group.average === null || change === null) return null;
+  return Math.min(Math.max(group.average - change, 0), levelCount);
 }
 
 function changeLabel(change: number): string {

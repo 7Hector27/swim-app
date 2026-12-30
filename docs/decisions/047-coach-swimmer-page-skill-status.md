@@ -48,7 +48,9 @@ most.
 skills rated in both its first and latest evaluations. New skills often start
 low, and would look like a drop. With no skill in both, nothing is shown.
 The Snapshot bar is the current average of every rated skill, so it shows no
-starting point: the two would cover different skills.
+starting point: the two would cover different skills. The radar's dashed outline
+is the current average less the same change, so its gap always matches the
+label. It has no point for a group without skills in both.
 
 **Cuts.** The Times tab and Achievements share `reachedCutIndex` and the same
 ladder: the cuts valid today, for the swimmer's age group today. Achievements

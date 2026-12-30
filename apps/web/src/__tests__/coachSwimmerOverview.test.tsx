@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SlippedStatus } from "@swim-app/shared";
 
+import { __TEST__ } from "@/components/CategoryRadar/CategoryRadar";
 import OverviewTab from "@/content/CoachSwimmerDetailContent/tabs/OverviewTab";
 import { makeCoachSwimmerDetail } from "./fixtures/coachSwimmerDetail";
 import { makeGroup, makeInsights, makeSession, makeSkill } from "./fixtures/skillInsights";
@@ -26,6 +27,14 @@ function section(name: string) {
 
 function dots(card: HTMLElement) {
   return [...card.querySelectorAll("[data-dot]")].map((dot) => dot.getAttribute("data-dot"));
+}
+
+// The level a point on the radar stands for, from its distance to the center.
+function radarValue(point: Element) {
+  const { CX, CY, SHAPE_RADIUS } = __TEST__;
+  const x = Number(point.getAttribute("cx")) - CX;
+  const y = Number(point.getAttribute("cy")) - CY;
+  return (Math.hypot(x, y) / SHAPE_RADIUS) * 5;
 }
 
 // One skill per slip, all at Developing except the weakest.
@@ -119,6 +128,41 @@ describe("OverviewTab", () => {
     expect(row("Freestyle")).toHaveTextContent(/^Freestyle1\.4Same$/);
     expect(row("Racing")).toHaveTextContent(/^Racing1\.2$/);
     expect(row("Butterfly")).toHaveTextContent(/^Butterfly2\.2Down 0\.5$/);
+  });
+
+  // Lily's groups: current average, then the averages of the skills rated in both
+  // the first and latest evaluations, and the label they give.
+  it("puts the radar's dashed points as far away as the label says", () => {
+    const lily = [
+      { name: "Fundamentals", average: 3, both: [1.5, 3], label: "Up 1.5", gap: 1.5 },
+      { name: "Water confidence", average: 1.2, both: null, label: "1 evaluation", gap: null },
+      { name: "Freestyle", average: 1.37, both: [2, 2], label: "Same", gap: 0 },
+      { name: "Backstroke", average: 1.88, both: [1.67, 2], label: "Up 0.3", gap: 0.3 },
+      { name: "Breaststroke", average: 1.79, both: [2, 2], label: "Same", gap: 0 },
+      { name: "Butterfly", average: 1.76, both: [2, 2], label: "Same", gap: 0 },
+      { name: "Starts and turns", average: 1.73, both: [1.67, 2], label: "Up 0.3", gap: 0.3 },
+      { name: "IM turns", average: 1.2, both: null, label: "1 evaluation", gap: null },
+      { name: "Racing", average: 1.6, both: null, label: "1 evaluation", gap: null },
+    ];
+    const groups = lily.map(({ name, average, both }) =>
+      makeGroup(name, name, {
+        average,
+        ratedCount: 5,
+        firstAverage: 2,
+        ratedInBoth: both && { firstAverage: both[0]!, latestAverage: both[1]! },
+        evaluationCount: both ? 2 : 1,
+      }),
+    );
+    render(<OverviewTab swimmer={swimmer} insights={makeInsights({ groups })} />);
+    const snapshot = section("Snapshot");
+
+    for (const { name, average, label, gap } of lily) {
+      const row = snapshot.getByText(name, { selector: "li > span" }).closest("li");
+      expect(row).toHaveTextContent(label);
+      const dashedPoint = document.querySelector(`[data-first-evaluation="${name}"]`);
+      if (gap === null) expect(dashedPoint, name).toBeNull();
+      else expect(average - radarValue(dashedPoint!), name).toBeCloseTo(gap);
+    }
   });
 
   it("offers to add a focus when none was set", () => {
