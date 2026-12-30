@@ -3,19 +3,29 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MeetListItem } from "@swim-app/shared";
 
-const { mockDeleteMeet, mockPatchMeetHeader, mockLoadCutSets, mockRefresh } =
-  vi.hoisted(() => ({
-    mockDeleteMeet: vi.fn(),
-    mockPatchMeetHeader: vi.fn(),
-    mockLoadCutSets: vi.fn(),
-    mockRefresh: vi.fn(),
-  }));
+const {
+  mockDeleteMeet,
+  mockPatchMeetHeader,
+  mockReplaceMeetEntries,
+  mockLoadMeetRoster,
+  mockLoadCutSets,
+  mockRefresh,
+} = vi.hoisted(() => ({
+  mockDeleteMeet: vi.fn(),
+  mockPatchMeetHeader: vi.fn(),
+  mockReplaceMeetEntries: vi.fn(),
+  mockLoadMeetRoster: vi.fn(),
+  mockLoadCutSets: vi.fn(),
+  mockRefresh: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRefresh }),
 }));
-vi.mock("../actions", () => ({ deleteMeet: mockDeleteMeet }));
-vi.mock("@/content/CoachMeetDetailContent/actions", () => ({
+vi.mock("@/lib/actions/meets", () => ({
+  deleteMeet: mockDeleteMeet,
   patchMeetHeader: mockPatchMeetHeader,
+  replaceMeetEntries: mockReplaceMeetEntries,
+  loadMeetRoster: mockLoadMeetRoster,
 }));
 vi.mock("@/lib/actions/cutSets", () => ({ loadCutSets: mockLoadCutSets }));
 
@@ -35,6 +45,7 @@ function meet(overrides: Partial<MeetListItem>): MeetListItem {
     swimCount: 5,
     pbCount: 2,
     newCutCount: 1,
+    firstSwimCount: 2,
     dqCount: 1,
     swimmerCount: 2,
     enteredCount: 2,
@@ -66,12 +77,17 @@ const UPCOMING = meet({
 beforeEach(() => {
   vi.clearAllMocks();
   mockLoadCutSets.mockResolvedValue(null);
+  mockLoadMeetRoster.mockResolvedValue(null);
   mockDeleteMeet.mockResolvedValue({ status: "success" });
   mockPatchMeetHeader.mockResolvedValue({ status: "success" });
   HTMLDialogElement.prototype.showModal = function showModal(
     this: HTMLDialogElement,
   ) {
     this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
   };
 });
 
@@ -107,7 +123,13 @@ describe("MeetsPanel", () => {
   it("shows the stat chips on a row", () => {
     render(<MeetsPanel meets={[FINISHED]} todayIso={TODAY} />);
     expect(screen.getByText("Dec 18 to 20, SCM")).toBeInTheDocument();
-    for (const label of ["5 swims", "2 PBs", "1 new cut", "1 DQ"]) {
+    for (const label of [
+      "5 swims",
+      "2 PBs",
+      "1 new cut",
+      "2 first swims",
+      "1 DQ",
+    ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
@@ -136,11 +158,11 @@ describe("MeetsPanel", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    expect(mockDeleteMeet).toHaveBeenCalledWith("meet-1", { status: "idle" });
+    expect(mockDeleteMeet).toHaveBeenCalledWith("meet-1");
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
 
-  it("edits a meet without sending an unchanged pool, which is locked once it has swims", async () => {
+  it("edits a meet without sending an unchanged course, which is locked once it has swims", async () => {
     const user = userEvent.setup();
     render(<MeetsPanel meets={[FINISHED]} todayIso={TODAY} />);
     await user.click(

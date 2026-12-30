@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { MeetListItem } from "@swim-app/shared";
 
+import StatChip from "@/components/StatChip";
 import { dateBlockParts, meetDatesLabel } from "@/lib/meetLabels";
 import { courseShort } from "@/lib/swimLabels";
 
-import { meetStatChips, type MeetStatChip } from "./helpers";
+import { meetStatChips } from "./helpers";
 import MeetRowMenu from "./MeetRowMenu";
 
 interface MeetRowProps {
@@ -12,13 +13,6 @@ interface MeetRowProps {
   onEdit: () => void;
   onDelete: () => void;
 }
-
-const CHIP_TONES: Record<MeetStatChip["tone"], string> = {
-  neutral: "bg-surface-soft text-text",
-  pb: "bg-pill-countdown-background text-pill-countdown-text",
-  cut: "bg-cut-background text-cut-text",
-  dq: "bg-danger/12 text-danger",
-};
 
 export default function MeetRow({ meet, onEdit, onDelete }: MeetRowProps) {
   const dateBlock = dateBlockParts(meet.startDate);
@@ -50,11 +44,8 @@ export default function MeetRow({ meet, onEdit, onDelete }: MeetRowProps) {
         </p>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
           {meetStatChips(meet).map((chip) => (
-            <li
-              key={chip.tone}
-              className={`${CHIP_TONES[chip.tone]} rounded-full px-2.5 py-1 text-xs font-bold`}
-            >
-              {chip.label}
+            <li key={chip.label}>
+              <StatChip tone={chip.tone}>{chip.label}</StatChip>
             </li>
           ))}
         </ul>

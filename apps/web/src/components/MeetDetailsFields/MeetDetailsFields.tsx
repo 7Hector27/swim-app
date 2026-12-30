@@ -3,17 +3,18 @@
 import { useId, useState } from "react";
 import type { Course } from "@swim-app/shared";
 
+import LockIcon from "@/components/LockIcon";
 import { longDateLabel } from "@/lib/meetLabels";
 
 import type { MeetDetailsState } from "./useMeetDetails";
 
 interface MeetDetailsFieldsProps {
   state: MeetDetailsState;
-  // A meet with saved swims keeps its pool: every swim is tagged with it.
+  // A meet with saved swims keeps its course: every swim is tagged with it.
   isCourseLocked?: boolean;
 }
 
-const POOLS: { value: Course; label: string; detail: string }[] = [
+const COURSES: { value: Course; label: string; detail: string }[] = [
   { value: "scy", label: "SCY", detail: "Yards" },
   { value: "scm", label: "SCM", detail: "Short meters" },
   { value: "lcm", label: "LCM", detail: "Long meters" },
@@ -98,29 +99,30 @@ export default function MeetDetailsFields({
       </div>
 
       <fieldset className="flex flex-col gap-2" disabled={isCourseLocked}>
-        <legend className={`${LABEL_CLASS} mb-2`}>Pool</legend>
+        <legend className={`${LABEL_CLASS} mb-2`}>Course</legend>
         <div className="grid grid-cols-3 rounded-xl bg-surface-soft p-1">
-          {POOLS.map((pool) => (
+          {COURSES.map((option) => (
             <label
-              key={pool.value}
+              key={option.value}
               className="flex min-h-13 cursor-pointer flex-col items-center justify-center rounded-lg border border-transparent px-1 text-center text-text-secondary has-[:checked]:border-border has-[:checked]:bg-surface-raised has-[:checked]:text-text has-[:disabled]:cursor-not-allowed has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring"
             >
               <input
                 type="radio"
-                name={`${fieldId}-pool`}
-                value={pool.value}
-                checked={details.course === pool.value}
-                onChange={() => state.update({ course: pool.value })}
+                name={`${fieldId}-course`}
+                value={option.value}
+                checked={details.course === option.value}
+                onChange={() => state.update({ course: option.value })}
                 className="sr-only"
               />
-              <span className="text-base font-bold">{pool.label}</span>
-              <span className="text-xs">{pool.detail}</span>
+              <span className="text-base font-bold">{option.label}</span>
+              <span className="text-xs">{option.detail}</span>
             </label>
           ))}
         </div>
         {isCourseLocked && (
-          <p className="text-sm text-text-secondary">
-            The pool can&apos;t change once the meet has times.
+          <p className="flex items-center gap-1.5 text-xs text-text-secondary">
+            <LockIcon />
+            Locked because this meet has saved times.
           </p>
         )}
       </fieldset>

@@ -5,15 +5,54 @@ import { revalidatePath } from "next/cache";
 import {
   PatchMeetBodySchema,
   ReplaceMeetEntriesBodySchema,
+  type MeetGroup,
   type PatchMeetBody,
 } from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
+import { toPickerSwimmer, type PickerSwimmer } from "@/components/SwimmerPicker/helpers";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
+import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
+import { fetchMeetEntries, fetchMeetGroups } from "@/lib/api/meets";
 
 async function getToken(): Promise<string | null> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
+}
+
+// ── Who's swimming ───────────────────────────────────────────────────────────
+
+export interface MeetRoster {
+  swimmers: PickerSwimmer[];
+  groups: MeetGroup[];
+  // Everyone on the meet: its list, plus anyone with a saved swim.
+  rosterIds: string[];
+  idsWithTimes: string[];
+}
+
+// Everything the edit dialog needs to change who's swimming. Null when it
+// couldn't be loaded.
+export async function loadMeetRoster(meetId: string): Promise<MeetRoster | null> {
+  const token = await getToken();
+  if (!token) redirect("/login");
+
+  const [swimmers, groups, entries] = await Promise.all([
+    fetchCoachSwimmers(token),
+    fetchMeetGroups(token),
+    fetchMeetEntries(meetId, token),
+  ]);
+  if (!swimmers.ok || !entries.ok) return null;
+
+  const idsWithTimes = entries.data.swimmerIdsWithTimes;
+  return {
+    swimmers: swimmers.data.map(toPickerSwimmer),
+    // Without the groups the coach can still pick swimmers one by one.
+    groups: groups.ok ? groups.groups : [],
+    rosterIds: [
+      ...new Set([...idsWithTimes, ...entries.data.entries.map((entry) => entry.swimmerId)]),
+    ],
+    idsWithTimes,
+  };
 }
 
 // ── Edit header + standard set ───────────────────────────────────────────────
@@ -103,6 +142,13 @@ export async function replaceMeetEntries(
   if (response.status === 401) redirect("/api/signout");
   if (!response.ok) {
     const errBody = (await response.json().catch(() => ({}))) as { error?: string };
+    if (errBody.error === "swimmer_has_swims") {
+      return {
+        status: "error",
+        message:
+          "Someone you took off has times at this meet now. Close this and open it again to see the latest list.",
+      };
+    }
     return { status: "error", message: apiErrorMessage(errBody.error) };
   }
   revalidatePath(`/coach/meets/${meetId}`);

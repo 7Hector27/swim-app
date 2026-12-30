@@ -9,7 +9,7 @@ import {
 
 import { db } from "../db/client";
 import { meetEntries, meetSwims, meets, swimmers } from "../db/schema";
-import { meetSwimOutcome, type OutcomeSwim } from "./meetSwimOutcome";
+import { countOutcomes, meetSwimOutcome, type OutcomeSwim } from "./meetSwimOutcome";
 import { loadStandards } from "./standards";
 
 type MeetRow = typeof meets.$inferSelect;
@@ -105,8 +105,7 @@ export function buildMeetList(input: {
       standardSetId: meet.standardSetId,
       standardSetName: standards.setNameById.get(meet.standardSetId) ?? "",
       swimCount: meetSwimRows.length,
-      pbCount: outcomes.filter((outcome) => outcome.isPbAtThisMeet).length,
-      newCutCount: outcomes.filter((outcome) => outcome.isNewCut).length,
+      ...countOutcomes(outcomes),
       dqCount: meetSwimRows.filter((swim) => swim.isDq).length,
       swimmerCount: new Set([...enteredIds, ...listedIds]).size,
       enteredCount: enteredIds.size,

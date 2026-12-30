@@ -1,31 +1,17 @@
 import type { MeetListItem } from "@swim-app/shared";
 
-export interface MeetStatChip {
-  tone: "neutral" | "pb" | "cut" | "dq";
-  label: string;
-}
-
-function counted(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
+import { counted, resultChips, type ResultChip } from "@/lib/resultChips";
 
 // Zero counts are left out, except that a meet with no swims says so.
-export function meetStatChips(meet: MeetListItem): MeetStatChip[] {
+export function meetStatChips(meet: MeetListItem): ResultChip[] {
   if (meet.swimCount === 0) return [{ tone: "neutral", label: "No times yet" }];
-  const chips: MeetStatChip[] = [
+  return [
     { tone: "neutral", label: counted(meet.swimCount, "swim", "swims") },
+    ...resultChips(meet),
+    ...(meet.dqCount > 0
+      ? [{ tone: "dq" as const, label: counted(meet.dqCount, "DQ", "DQs") }]
+      : []),
   ];
-  if (meet.pbCount > 0)
-    chips.push({ tone: "pb", label: counted(meet.pbCount, "PB", "PBs") });
-  if (meet.newCutCount > 0) {
-    chips.push({
-      tone: "cut",
-      label: counted(meet.newCutCount, "new cut", "new cuts"),
-    });
-  }
-  if (meet.dqCount > 0)
-    chips.push({ tone: "dq", label: counted(meet.dqCount, "DQ", "DQs") });
-  return chips;
 }
 
 export function newestFirst(meets: readonly MeetListItem[]): MeetListItem[] {

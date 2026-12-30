@@ -84,10 +84,11 @@ describe("buildMeetList", () => {
     },
   });
 
-  it("keeps a meet's PB and new cut after a later meet beats them", () => {
+  it("counts a first swim apart from PBs, and keeps its new cut", () => {
     expect(list[0]).toMatchObject({
       swimCount: 1,
-      pbCount: 1,
+      pbCount: 0,
+      firstSwimCount: 1,
       newCutCount: 1,
       dqCount: 0,
     });
@@ -97,6 +98,7 @@ describe("buildMeetList", () => {
     expect(list[1]).toMatchObject({
       swimCount: 2,
       pbCount: 1,
+      firstSwimCount: 0,
       newCutCount: 1,
       dqCount: 1,
     });

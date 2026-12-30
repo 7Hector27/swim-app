@@ -18,17 +18,22 @@ export interface OutcomeSwim {
 }
 
 export interface MeetSwimOutcome {
-  isPbAtThisMeet: boolean;
+  // A first swim has nothing to beat, so it is counted apart from PBs.
+  isFirstSwim: boolean;
+  isPb: boolean;
   isNewCut: boolean;
-  reachedLevelName: string | null;
-  isNewLevelAtThisMeet: boolean;
-  nextLevelName: string | null;
-  nextLevelSecondsAway: number | null;
-  qualifiedLevelName: string | null;
-  isNewlyQualifiedAtThisMeet: boolean;
-  secondsAwayToQualify: number | null;
-  reachedOrder: number;
-  previousOrder: number;
+  // The best cut this swim reached, and the one after it.
+  cutName: string | null;
+  nextCutName: string | null;
+  nextCutSecondsAway: number | null;
+  // A faster swim before the meet already reached the next cut.
+  hadNextCutBefore: boolean;
+}
+
+export interface MeetOutcomeCounts {
+  pbCount: number;
+  newCutCount: number;
+  firstSwimCount: number;
 }
 
 // What one swim achieved against the best the swimmer brought into the meet.
@@ -43,22 +48,19 @@ export function meetSwimOutcome(input: {
 }): MeetSwimOutcome {
   const { swim, bestBeforeHundredths, ageGroup, sex, set, cuts } = input;
   const outcome: MeetSwimOutcome = {
-    isPbAtThisMeet: false,
+    isFirstSwim: false,
+    isPb: false,
     isNewCut: false,
-    reachedLevelName: null,
-    isNewLevelAtThisMeet: false,
-    nextLevelName: null,
-    nextLevelSecondsAway: null,
-    qualifiedLevelName: null,
-    isNewlyQualifiedAtThisMeet: false,
-    secondsAwayToQualify: null,
-    reachedOrder: 0,
-    previousOrder: 0,
+    cutName: null,
+    nextCutName: null,
+    nextCutSecondsAway: null,
+    hadNextCutBefore: false,
   };
   if (swim.isDq || swim.timeHundredths === null) return outcome;
 
-  outcome.isPbAtThisMeet =
-    bestBeforeHundredths === null || swim.timeHundredths < bestBeforeHundredths;
+  outcome.isFirstSwim = bestBeforeHundredths === null;
+  outcome.isPb =
+    bestBeforeHundredths !== null && swim.timeHundredths < bestBeforeHundredths;
   if (ageGroup === null) return outcome;
 
   const common = {
@@ -80,29 +82,46 @@ export function meetSwimOutcome(input: {
       bestBeforeHundredths === null
         ? null
         : cutsForLevelsSet({ ...common, pbHundredths: bestBeforeHundredths });
-    outcome.reachedLevelName = current.reached?.name ?? null;
-    outcome.reachedOrder = current.reached?.displayOrder ?? 0;
-    outcome.previousOrder = previous?.reached?.displayOrder ?? 0;
-    outcome.isNewLevelAtThisMeet = outcome.reachedOrder > outcome.previousOrder;
-    outcome.nextLevelName = current.next?.level.name ?? null;
-    outcome.nextLevelSecondsAway = current.next?.secondsAway ?? null;
-  } else {
-    const current = cutsForQualifyingSet({
-      ...common,
-      pbHundredths: swim.timeHundredths,
-    });
-    const wasQualified =
-      bestBeforeHundredths !== null &&
-      cutsForQualifyingSet({ ...common, pbHundredths: bestBeforeHundredths })
-        .qualified;
-    if (current.qualified && current.cut !== null) {
-      outcome.qualifiedLevelName = current.cut.level.name;
-      outcome.isNewlyQualifiedAtThisMeet = !wasQualified;
-    } else if (current.cut !== null) {
-      outcome.secondsAwayToQualify = current.secondsAway;
-    }
+    const reachedOrder = current.reached?.displayOrder ?? 0;
+    const previousOrder = previous?.reached?.displayOrder ?? 0;
+    outcome.cutName = current.reached?.name ?? null;
+    outcome.isNewCut = reachedOrder > previousOrder;
+    outcome.nextCutName = current.next?.level.name ?? null;
+    outcome.nextCutSecondsAway = current.next?.secondsAway ?? null;
+    outcome.hadNextCutBefore =
+      current.next !== null && previousOrder >= current.next.level.displayOrder;
+    return outcome;
   }
-  outcome.isNewCut =
-    outcome.isNewLevelAtThisMeet || outcome.isNewlyQualifiedAtThisMeet;
+
+  const current = cutsForQualifyingSet({
+    ...common,
+    pbHundredths: swim.timeHundredths,
+  });
+  if (current.cut === null) return outcome;
+  const wasQualified =
+    bestBeforeHundredths !== null &&
+    cutsForQualifyingSet({ ...common, pbHundredths: bestBeforeHundredths })
+      .qualified;
+  if (current.qualified) {
+    outcome.cutName = current.cut.level.name;
+    outcome.isNewCut = !wasQualified;
+  } else {
+    outcome.nextCutName = current.cut.level.name;
+    outcome.nextCutSecondsAway = current.secondsAway;
+    outcome.hadNextCutBefore = wasQualified;
+  }
   return outcome;
+}
+
+export function countOutcomes(
+  outcomes: readonly Pick<
+    MeetSwimOutcome,
+    "isPb" | "isNewCut" | "isFirstSwim"
+  >[],
+): MeetOutcomeCounts {
+  return {
+    pbCount: outcomes.filter((outcome) => outcome.isPb).length,
+    newCutCount: outcomes.filter((outcome) => outcome.isNewCut).length,
+    firstSwimCount: outcomes.filter((outcome) => outcome.isFirstSwim).length,
+  };
 }

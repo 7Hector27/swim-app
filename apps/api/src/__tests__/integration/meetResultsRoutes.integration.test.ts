@@ -336,7 +336,20 @@ describe("DELETE /coach/meets/:id/entries/:swimmerId", () => {
       }
 
       expect((await removeEntry(swimmerB, parent.accessToken)).status).toBe(403);
-      expect(await listedMeet()).toMatchObject({ swimmerCount: 2, enteredCount: 1, pbCount: 1 });
+      expect(await listedMeet()).toMatchObject({ swimmerCount: 2, enteredCount: 1, pbCount: 0, firstSwimCount: 1 });
+
+      // Saving the whole list can't drop a swimmer with a swim either.
+      const replaceEntries = (swimmerIds: string[]) =>
+        request(app)
+          .put(`/coach/meets/${target}/entries`)
+          .set("Authorization", `Bearer ${coach.accessToken}`)
+          .send({ swimmerIds });
+      const dropped = await replaceEntries([swimmerB]);
+      expect(dropped.status).toBe(409);
+      expect(dropped.body).toEqual({ error: "swimmer_has_swims" });
+      const kept = await replaceEntries([swimmerA, swimmerB]);
+      expect(kept.status).toBe(200);
+      expect(kept.body).toMatchObject({ swimmerIdsWithTimes: [swimmerA] });
 
       const refused = await removeEntry(swimmerA, coach.accessToken);
       expect(refused.status).toBe(409);
@@ -360,7 +373,7 @@ describe("DELETE /coach/meets/:id/entries/:swimmerId", () => {
 });
 
 describe("GET /coach/meets/:id/results", () => {
-  it("summarizes a meet: counts PBs, excludes DQ rows, lists still-to-enter swimmers", async () => {
+  it("summarizes a meet: counts PBs and first swims, excludes DQ rows, counts who is entered", async () => {
     const parent = await createTestUser("results-parent");
     const coach = await createTestUser("results-coach");
     await makeCoach(coach.userId);
@@ -385,6 +398,8 @@ describe("GET /coach/meets/:id/results", () => {
       await createSwim(coach.accessToken, swimmerB, target, 50, "free", "40.00", "2025-07-01", {
         isDq: true,
       });
+      // Ava's first 50 back ever: a first swim, not a PB.
+      await createSwim(coach.accessToken, swimmerA, target, 50, "back", "45.00", "2025-07-01");
 
       // Entries: A, B, and a third swimmer who is still to enter.
       const swimmerC = await createParentSwimmer(parent.accessToken, { firstName: "Cal" });
@@ -398,34 +413,42 @@ describe("GET /coach/meets/:id/results", () => {
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(res.status).toBe(200);
       const body = res.body as {
-        summary: { pbCount: number; swimmersStillToEnter: number; swimmersWithResults: number };
+        summary: Record<string, number>;
         swimmers: Array<{
           swimmerId: string;
           firstName: string;
-          events: Array<{ swimId: string; isDq: boolean; isPbAtThisMeet: boolean }>;
+          events: Array<{ eventStroke: string; isDq: boolean; isPb: boolean; isFirstSwim: boolean }>;
         }>;
-        stillToEnter: Array<{ swimmerId: string; firstName: string }>;
       };
 
-      // Summary counts: one PB (Ava's 34.00), one still-to-enter (Cal).
-      expect(body.summary.pbCount).toBe(1);
-      expect(body.summary.swimmersStillToEnter).toBe(1);
-      expect(body.summary.swimmersWithResults).toBe(2);
+      expect(body.summary).toMatchObject({
+        pbCount: 1,
+        firstSwimCount: 1,
+        dqCount: 1,
+        swimCount: 3,
+        enteredCount: 2,
+        swimmerCount: 3,
+      });
 
-      // Ava's card shows her 50 free with isPbAtThisMeet true.
       const avaCard = body.swimmers.find((card) => card.swimmerId === swimmerA);
-      expect(avaCard).toBeDefined();
-      expect(avaCard!.events).toHaveLength(1);
-      expect(avaCard!.events[0]?.isPbAtThisMeet).toBe(true);
+      expect(avaCard).toMatchObject({ pbCount: 1, firstSwimCount: 1 });
+      const avaFree = avaCard!.events.find((event) => event.eventStroke === "free");
+      const avaBack = avaCard!.events.find((event) => event.eventStroke === "back");
+      expect(avaFree).toMatchObject({ isPb: true, isFirstSwim: false });
+      expect(avaBack).toMatchObject({ isPb: false, isFirstSwim: true });
+
+      // The meets list counts the same swims the same way.
+      const list = await request(app)
+        .get("/coach/meets")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      const listed = (list.body as Array<{ id: string }>).find((meet) => meet.id === target);
+      expect(listed).toMatchObject(body.summary);
 
       // Ben's card shows a DQ event; the DQ never counts as a PB.
       const benCard = body.swimmers.find((card) => card.swimmerId === swimmerB);
       expect(benCard).toBeDefined();
       expect(benCard!.events[0]?.isDq).toBe(true);
-      expect(benCard!.events[0]?.isPbAtThisMeet).toBe(false);
-
-      // Still-to-enter: Cal.
-      expect(body.stillToEnter.map((row) => row.swimmerId)).toEqual([swimmerC]);
+      expect(benCard!.events[0]).toMatchObject({ isPb: false, isFirstSwim: false });
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];

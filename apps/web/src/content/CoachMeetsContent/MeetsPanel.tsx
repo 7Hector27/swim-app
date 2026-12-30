@@ -1,14 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MeetListItem } from "@swim-app/shared";
 
-import ConfirmDialog from "@/components/ConfirmDialog";
+import DeleteMeetDialog from "@/components/DeleteMeetDialog";
+import EditMeetDialog from "@/components/EditMeetDialog";
 import SearchField from "@/components/SearchField";
 
-import { deleteMeet } from "./actions";
-import EditMeetDialog from "./EditMeetDialog";
 import { listedMeets, meetNeedingTimes } from "./helpers";
 import MeetRow from "./MeetRow";
 import TimesNeededCard from "./TimesNeededCard";
@@ -18,59 +17,8 @@ interface MeetsPanelProps {
   todayIso: string;
 }
 
-interface DeleteMeetDialogProps {
-  meet: MeetListItem;
-  onClose: () => void;
-}
-
-function DeleteMeetDialog({ meet, onClose }: DeleteMeetDialogProps) {
-  const router = useRouter();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isDeleting, startDeleting] = useTransition();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    dialog.showModal();
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
-  }, [onClose]);
-
-  function handleDelete(): void {
-    setErrorMessage(null);
-    startDeleting(async () => {
-      const result = await deleteMeet(meet.id, { status: "idle" });
-      if (result.status === "error") {
-        setErrorMessage(result.message);
-        return;
-      }
-      router.refresh();
-      onClose();
-    });
-  }
-
-  return (
-    <ConfirmDialog
-      dialogRef={dialogRef}
-      title="Delete meet?"
-      description={
-        meet.swimCount > 0
-          ? `"${meet.name}" and its ${meet.swimCount} recorded swim${meet.swimCount === 1 ? "" : "s"} will be permanently deleted.`
-          : `"${meet.name}" will be permanently deleted.`
-      }
-      onConfirm={handleDelete}
-      confirmLabel="Delete"
-      confirmPendingLabel="Deleting…"
-      confirmDanger
-      isPending={isDeleting}
-      {...(errorMessage !== null && { errorMessage })}
-      onCancel={onClose}
-    />
-  );
-}
-
 export default function MeetsPanel({ meets, todayIso }: MeetsPanelProps) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<{ kind: "edit" | "delete"; meet: MeetListItem } | null>(
     null,
@@ -121,8 +69,23 @@ export default function MeetsPanel({ meets, todayIso }: MeetsPanelProps) {
         )}
       </section>
 
-      {dialog?.kind === "edit" && <EditMeetDialog meet={dialog.meet} onClose={closeDialog} />}
-      {dialog?.kind === "delete" && <DeleteMeetDialog meet={dialog.meet} onClose={closeDialog} />}
+      {dialog?.kind === "edit" && (
+        <EditMeetDialog
+          meet={dialog.meet}
+          onClose={closeDialog}
+          onDelete={() => setDialog({ kind: "delete", meet: dialog.meet })}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <DeleteMeetDialog
+          meet={dialog.meet}
+          onClose={closeDialog}
+          onDeleted={() => {
+            router.refresh();
+            closeDialog();
+          }}
+        />
+      )}
     </div>
   );
 }

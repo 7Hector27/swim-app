@@ -42,6 +42,8 @@ export const MeetListItemSchema = MeetResponseSchema.extend({
   standardSetName: z.string(),
   pbCount: z.number().int().nonnegative(),
   newCutCount: z.number().int().nonnegative(),
+  // First time in that event and course. Not counted as PBs.
+  firstSwimCount: z.number().int().nonnegative(),
   dqCount: z.number().int().nonnegative(),
   swimmerCount: z.number().int().nonnegative(),
   enteredCount: z.number().int().nonnegative(),

@@ -15,14 +15,14 @@ import { isActiveSwimmer } from "../db/queries";
 import { loadMeetGroups } from "../lib/meetGroups";
 import { loadMeetList } from "../lib/meetList";
 import { loadLastMeetEvents } from "../lib/lastMeetEvents";
-import { meetSwimOutcome } from "../lib/meetSwimOutcome";
+import { closestToCut, type ClosestCutCandidate } from "../lib/closestToCut";
+import { countOutcomes, meetSwimOutcome } from "../lib/meetSwimOutcome";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { formatSwimTime, parseSwimTime } from "../lib/swimTime";
 import { z } from "zod";
 import type {
   BatchRowError,
-  Course,
   CreateMeetBody,
   CreateMeetSwimsBatchBody,
   CutLookup,
@@ -33,8 +33,6 @@ import type {
   MeetGroupsResponse,
   MeetResponse,
   MeetResultEventRow,
-  MeetResultFocusEvent,
-  MeetResultStillToEnter,
   MeetResultSummary,
   MeetResultSwimmerCard,
   MeetResultsResponse,
@@ -64,7 +62,8 @@ import {
   ReplaceMeetEntriesBodySchema,
   SaveSwimmerMeetBodySchema,
   ageGroupForSwimmer,
-  focusEventsForSwimmer,
+  ageOnDate,
+  ageToGroup,
   isValidEvent,
 } from "@swim-app/shared";
 
@@ -72,6 +71,21 @@ export const meetsRouter = Router();
 
 const MeetIdParamsSchema = z.object({ id: z.string().uuid() });
 const MeetEntryParamsSchema = MeetIdParamsSchema.extend({ swimmerId: z.string().uuid() });
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Active swimmers with a saved swim at the meet, DQs included.
+async function swimmerIdsWithTimesAt(
+  connection: typeof db | Transaction,
+  meetId: string,
+): Promise<string[]> {
+  const rows = await connection
+    .selectDistinct({ swimmerId: meetSwims.swimmerId })
+    .from(meetSwims)
+    .innerJoin(swimmers, eq(swimmers.id, meetSwims.swimmerId))
+    .where(and(eq(meetSwims.meetId, meetId), isActiveSwimmer));
+  return rows.map((row) => row.swimmerId);
+}
 
 // "DQ" for a disqualified swim with no measured time; formatted time otherwise.
 function swimTimeDisplay(timeHundredths: number | null, isDq: boolean): string {
@@ -596,6 +610,7 @@ meetsRouter.get(
       return;
     }
 
+    const swimmerIdsWithTimes = await swimmerIdsWithTimesAt(db, meetId);
     const rows = await db
       .select({
         id: meetEntries.id,
@@ -614,7 +629,7 @@ meetsRouter.get(
       swimmerId: row.swimmerId,
       createdAt: row.createdAt.toISOString(),
     }));
-    const response: MeetEntriesResponse = { entries };
+    const response: MeetEntriesResponse = { entries, swimmerIdsWithTimes };
     res.json(response);
   }),
 );
@@ -657,7 +672,8 @@ meetsRouter.delete(
 
 // ── PUT /meets/:id/entries ───────────────────────────────────────────────────
 // Full replacement of the roster. Deletes existing entries for the meet and
-// inserts the given swimmerIds (deduped). Empty array clears the list.
+// inserts the given swimmerIds (deduped). Refused when it would drop a
+// swimmer who has a swim at the meet.
 
 meetsRouter.put(
   "/meets/:id/entries",
@@ -674,20 +690,25 @@ meetsRouter.put(
     }
 
     const result = await db.transaction(async (tx) => {
+      const swimmerIdsWithTimes = await swimmerIdsWithTimesAt(tx, meetId);
+      if (swimmerIdsWithTimes.some((swimmerId) => !swimmerIds.includes(swimmerId))) {
+        return "swimmer_has_swims" as const;
+      }
+
       if (swimmerIds.length > 0) {
         const valid = await tx
           .select({ id: swimmers.id })
           .from(swimmers)
           .where(and(inArray(swimmers.id, swimmerIds), isActiveSwimmer));
         if (valid.length !== swimmerIds.length) {
-          throw new Error("invalid_swimmer");
+          return "invalid_swimmer" as const;
         }
       }
 
       await tx.delete(meetEntries).where(eq(meetEntries.meetId, meetId));
-      if (swimmerIds.length === 0) return [];
+      if (swimmerIds.length === 0) return { rows: [], swimmerIdsWithTimes };
 
-      return tx
+      const rows = await tx
         .insert(meetEntries)
         .values(
           swimmerIds.map((swimmerId) => ({
@@ -697,23 +718,26 @@ meetsRouter.put(
           })),
         )
         .returning();
-    }).catch((err: unknown) => {
-      if (err instanceof Error && err.message === "invalid_swimmer") return null;
-      throw err;
+      return { rows, swimmerIdsWithTimes };
     });
 
-    if (result === null) {
-      res.status(422).json({ error: "invalid_swimmer" });
+    if (result === "swimmer_has_swims") {
+      res.status(409).json({ error: result });
+      return;
+    }
+    if (result === "invalid_swimmer") {
+      res.status(422).json({ error: result });
       return;
     }
 
-    const entries: MeetEntryResponse[] = result.map((row) => ({
+    const { swimmerIdsWithTimes } = result;
+    const entries: MeetEntryResponse[] = result.rows.map((row) => ({
       id: row.id,
       meetId: row.meetId,
       swimmerId: row.swimmerId,
       createdAt: row.createdAt.toISOString(),
     }));
-    const response: MeetEntriesResponse = { entries };
+    const response: MeetEntriesResponse = { entries, swimmerIdsWithTimes };
     res.json(response);
   }),
 );
@@ -1329,8 +1353,8 @@ meetsRouter.post(
 // saved swim at the meet (with swimmer identity), every swimmer's best
 // time per (event, stroke, course) across swims before this meet (= "PB
 // going in"), and the meet's entries roster. Groups the swims by swimmer,
-// computes PB / level / next-cut / focus-event chips, derives the summary
-// tiles, and returns the still-to-enter list.
+// computes PB / first-swim / cut results, and derives the summary counts and
+// the closest-to-a-cut list.
 //
 // Scales linearly with (swimmers × events) — fine at Jason's scale; a
 // future "dashboard across all meets" view would need pagination.
@@ -1463,25 +1487,6 @@ meetsRouter.get(
       );
     }
     const cutLookup: CutLookup = { get: (key) => cutMap.get(makeCutKey(key)) };
-    const cutsBySet = new Map<string, CutLookup>([[resolvedSet.id, cutLookup]]);
-
-    // Which (ageGroupId, event, course, sex) tuples have at least one cut
-    // defined? Drives the "No X cut for 5-6" note on rows where the set
-    // doesn't even publish a cut for that combination — different from the
-    // "below B" case where a cut exists and just wasn't made yet.
-    const hasCutByEvent = new Set<string>();
-    const makeEventKey = (
-      ageGroupId: string,
-      distance: number,
-      stroke: SwimStroke,
-      course: Course,
-      sex: Sex,
-    ): string => `${ageGroupId}|${distance}|${stroke}|${course}|${sex}`;
-    for (const cut of cutRows) {
-      hasCutByEvent.add(
-        makeEventKey(cut.ageGroupId, cut.eventDistance, cut.eventStroke, cut.course, cut.sex),
-      );
-    }
 
     // Scope of swimmers we need PB-before for: everyone entered + anyone
     // who already has a swim here.
@@ -1558,9 +1563,7 @@ meetsRouter.get(
 
     // Build the per-swimmer cards.
     const cards: MeetResultSwimmerCard[] = [];
-    let pbCount = 0;
-    let newCutCount = 0;
-    let swimmersMovedUp = 0;
+    const closestCandidates: ClosestCutCandidate[] = [];
 
     for (const bag of bySwimmer.values()) {
       // Pull birthDate out explicitly and keep it local to this loop.
@@ -1568,15 +1571,6 @@ meetsRouter.get(
       // field above, not from a `...bag` spread, so birthDate can't leak.
       const { swimmerId, firstName, lastName, sex, birthDate, swims } = bag;
       const ageGroup = ageGroupForSwimmer(birthDate, meet.startDate, resolvedSet);
-      const ageGroupLabel =
-        ageGroup !== null
-          ? `${sex === "female" ? "Girls" : "Boys"} ${ageGroup.label}`
-          : null;
-
-      let hasPbAtThisMeet = false;
-      let hasNewCutAtThisMeet = false;
-      let highestPrevOrder = 0;
-      let highestCurrentOrder = 0;
 
       const events: MeetResultEventRow[] = swims.map((swim) => {
         const pbBefore = pbByKey.get(
@@ -1597,29 +1591,19 @@ meetsRouter.get(
           set: resolvedSet,
           cuts: cutLookup,
         });
-        const {
-          isPbAtThisMeet,
-          reachedLevelName,
-          isNewLevelAtThisMeet,
-          nextLevelName,
-          nextLevelSecondsAway,
-          qualifiedLevelName,
-          isNewlyQualifiedAtThisMeet,
-          secondsAwayToQualify,
-        } = outcome;
-        if (isPbAtThisMeet) pbCount += 1;
-        if (outcome.isNewCut) newCutCount += 1;
-        highestCurrentOrder = Math.max(highestCurrentOrder, outcome.reachedOrder);
-        highestPrevOrder = Math.max(highestPrevOrder, outcome.previousOrder);
-
-        if (isPbAtThisMeet) hasPbAtThisMeet = true;
-        if (outcome.isNewCut) hasNewCutAtThisMeet = true;
-
-        const hasCutForEvent =
-          ageGroup !== null &&
-          hasCutByEvent.has(
-            makeEventKey(ageGroup.id, swim.eventDistance, swim.eventStroke, swim.course, sex),
-          );
+        const { hadNextCutBefore, ...results } = outcome;
+        if (results.nextCutName !== null && results.nextCutSecondsAway !== null) {
+          closestCandidates.push({
+            swimmerId,
+            firstName,
+            lastName,
+            eventDistance: swim.eventDistance,
+            eventStroke: swim.eventStroke,
+            cutName: results.nextCutName,
+            secondsAway: results.nextCutSecondsAway,
+            hadNextCutBefore,
+          });
+        }
 
         return {
           swimId: swim.id,
@@ -1631,73 +1615,7 @@ meetsRouter.get(
           isDq: swim.isDq,
           pbBeforeTimeHundredths,
           pbBeforeTimeString,
-          isPbAtThisMeet,
-          hasCutForEvent,
-          reachedLevelName,
-          isNewLevelAtThisMeet,
-          nextLevelName,
-          nextLevelSecondsAway,
-          qualifiedLevelName,
-          isNewlyQualifiedAtThisMeet,
-          secondsAwayToQualify,
-        };
-      });
-
-      if (resolvedSet.kind === "levels" && highestCurrentOrder > highestPrevOrder) {
-        swimmersMovedUp += 1;
-      }
-
-      // Focus events: 2-3 nearest next-cuts by percent for this swimmer's
-      // best-known PBs across every event they've swum (meet + before).
-      // The best-known PB for an event = min(PB going in, this meet's non-DQ
-      // best). We feed those into the shared helper and take the top 3.
-      const bestByEvent = new Map<string, { eventDistance: number; eventStroke: SwimStroke; course: Course; pbHundredths: number }>();
-      for (const [key, value] of pbByKey.entries()) {
-        if (!key.startsWith(`${swimmerId}|`)) continue;
-        const parts = key.split("|");
-        const eventDistance = Number(parts[1]);
-        const eventStroke = parts[2] as SwimStroke;
-        const course = parts[3] as Course;
-        bestByEvent.set(`${eventDistance}|${eventStroke}|${course}`, {
-          eventDistance,
-          eventStroke,
-          course,
-          pbHundredths: value.timeHundredths,
-        });
-      }
-      for (const swim of swims) {
-        if (swim.isDq || swim.timeHundredths === null) continue;
-        const key = `${swim.eventDistance}|${swim.eventStroke}|${swim.course}`;
-        const existing = bestByEvent.get(key);
-        if (!existing || swim.timeHundredths < existing.pbHundredths) {
-          bestByEvent.set(key, {
-            eventDistance: swim.eventDistance,
-            eventStroke: swim.eventStroke,
-            course: swim.course,
-            pbHundredths: swim.timeHundredths,
-          });
-        }
-      }
-      const focus = focusEventsForSwimmer({
-        pbsByEvent: Array.from(bestByEvent.values()),
-        swimmer: { sex, birthDate },
-        meetStartDate: meet.startDate,
-        sets: [resolvedSet],
-        cutsBySet,
-        n: 3,
-      });
-      const focusEvents: MeetResultFocusEvent[] = focus.map((entry) => {
-        // The shared helper encodes "N.NN s to <level>" in its label; strip
-        // back to the level name so the client can re-render in its own
-        // style.
-        const levelName = entry.label.replace(/^.*to /, "");
-        return {
-          eventDistance: entry.eventDistance,
-          eventStroke: entry.eventStroke,
-          course: entry.course,
-          levelName,
-          secondsAway: entry.secondsAway,
-          percentAway: entry.percentAway,
+          ...results,
         };
       });
 
@@ -1707,11 +1625,11 @@ meetsRouter.get(
         swimmerId,
         firstName,
         lastName,
-        ageGroupLabel,
+        sex,
+        ageGroup: ageToGroup(ageOnDate(birthDate, meet.startDate)),
         events,
-        focusEvents,
-        hasPbAtThisMeet,
-        hasNewCutAtThisMeet,
+        ...countOutcomes(events),
+        dqCount: events.filter((event) => event.isDq).length,
       });
     }
 
@@ -1722,30 +1640,13 @@ meetsRouter.get(
       return a.firstName.localeCompare(b.firstName);
     });
 
-    // Still-to-enter: entered swimmers with no saved swim at this meet.
-    const swimmersWithResults = cards.length;
-    const stillToEnter: MeetResultStillToEnter[] = [];
-    for (const entry of entryRows) {
-      if (!bySwimmer.has(entry.swimmerId)) {
-        stillToEnter.push({
-          swimmerId: entry.swimmerId,
-          firstName: entry.firstName,
-          lastName: entry.lastName,
-        });
-      }
-    }
-    stillToEnter.sort((a, b) => {
-      const last = a.lastName.localeCompare(b.lastName);
-      if (last !== 0) return last;
-      return a.firstName.localeCompare(b.firstName);
-    });
-
+    const allEvents = cards.flatMap((card) => card.events);
     const summary: MeetResultSummary = {
-      pbCount,
-      newCutCount,
-      swimmersMovedUp,
-      swimmersStillToEnter: stillToEnter.length,
-      swimmersWithResults,
+      ...countOutcomes(allEvents),
+      dqCount: allEvents.filter((event) => event.isDq).length,
+      swimCount: allEvents.length,
+      swimmerCount: swimmerIds.length,
+      enteredCount: cards.length,
     };
 
     const response: MeetResultsResponse = {
@@ -1757,13 +1658,10 @@ meetsRouter.get(
         course: meet.course,
         standardSetId: setRow.id,
         standardSetName: setRow.name,
-        standardSetKind: setRow.kind,
-        canChangeCourse: swimRows.length === 0,
-        hasSwims: swimRows.length > 0,
       },
       summary,
       swimmers: cards,
-      stillToEnter,
+      closestToCut: closestToCut(closestCandidates),
     };
     res.json(response);
   }),

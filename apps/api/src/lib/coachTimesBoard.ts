@@ -302,24 +302,25 @@ interface ScanOutput {
     course: Course;
     levelName: string;
   }>;
-  // PBs set at the most recent meet (keyed by its meet id).
-  pbsAtMeet: Map<string, Set<string>>;
+  // PBs at the most recent meet, by the same rule as the Meets list: beat the
+  // best from before the meet. First swims don't count.
+  recentMeetPbCount: number;
 }
 
-function scanSwimHistories(
+export function scanSwimHistories(
   swimsBySwimmer: Map<string, MeetSwimRow[]>,
   swimmersById: Map<string, SwimmerRow>,
   set: ResolvedSet,
   lookup: CutLookup,
   seasonStart: string,
-  mostRecentMeetId: string | null,
+  mostRecentMeet: { meetId: string; startDate: string } | null,
 ): ScanOutput {
   const pbs = new Map<
     string,
     { pbHundredths: number; meetId: string | null; meetName: string | null }
   >();
   const newCutsThisSeason: ScanOutput["newCutsThisSeason"] = [];
-  const pbsAtMeet = new Map<string, Set<string>>();
+  let recentMeetPbCount = 0;
 
   for (const [swimmerId, swimList] of swimsBySwimmer) {
     const swimmer = swimmersById.get(swimmerId);
@@ -336,8 +337,20 @@ function scanSwimHistories(
     // birthday still scores against the swimmer's then-age group. The
     // alternative (age-today) would misattribute cuts the swimmer no
     // longer qualifies for.
+    // The best in each event before the most recent meet started.
+    const bestBeforeRecentMeet = new Map<string, number>();
     for (const swim of ordered) {
       const key = `${swim.eventDistance}|${swim.eventStroke}|${swim.course}`;
+      if (mostRecentMeet !== null) {
+        const bestBefore = bestBeforeRecentMeet.get(key);
+        if (swim.meetId === mostRecentMeet.meetId) {
+          if (bestBefore !== undefined && swim.timeHundredths < bestBefore) {
+            recentMeetPbCount += 1;
+          }
+        } else if (swim.swumOn < mostRecentMeet.startDate) {
+          bestBeforeRecentMeet.set(key, Math.min(bestBefore ?? Infinity, swim.timeHundredths));
+        }
+      }
       const prevBest = runningBest.get(key);
       const isPb = prevBest === undefined || swim.timeHundredths < prevBest;
       if (!isPb) continue;
@@ -355,16 +368,6 @@ function scanSwimHistories(
           meetName: swim.meetName,
         },
       );
-      // PBs at the most recent meet.
-      if (mostRecentMeetId !== null && swim.meetId === mostRecentMeetId) {
-        const key2 = `${swim.meetId}`;
-        let bucket = pbsAtMeet.get(key2);
-        if (!bucket) {
-          bucket = new Set();
-          pbsAtMeet.set(key2, bucket);
-        }
-        bucket.add(`${swimmerId}|${key}`);
-      }
       // Age group on meet start date (fallback to swum_on if we have no
       // meet date — shouldn't happen for ADR 0045 rows, but keeps the
       // function defensive).
@@ -426,7 +429,7 @@ function scanSwimHistories(
       }
     }
   }
-  return { pbs, newCutsThisSeason, pbsAtMeet };
+  return { pbs, newCutsThisSeason, recentMeetPbCount };
 }
 
 // Pick the "closest to cut" row for one swimmer across every event they
@@ -856,6 +859,7 @@ export async function computeCoachTimesBoard(
     .select({
       id: meets.id,
       name: meets.name,
+      startDate: meets.startDate,
     })
     .from(meets)
     .innerJoin(meetSwims, eq(meetSwims.meetId, meets.id))
@@ -864,7 +868,11 @@ export async function computeCoachTimesBoard(
     .orderBy(desc(meets.startDate), desc(meets.createdAt))
     .limit(1);
   const mostRecentMeetWithSwims = mostRecentMeetWithSwimsRow[0]
-    ? { meetId: mostRecentMeetWithSwimsRow[0].id, name: mostRecentMeetWithSwimsRow[0].name }
+    ? {
+        meetId: mostRecentMeetWithSwimsRow[0].id,
+        name: mostRecentMeetWithSwimsRow[0].name,
+        startDate: mostRecentMeetWithSwimsRow[0].startDate,
+      }
     : null;
 
   const scan = scanSwimHistories(
@@ -873,7 +881,7 @@ export async function computeCoachTimesBoard(
     setDetail.resolved,
     setDetail.lookup,
     seasonStart,
-    mostRecentMeetWithSwims?.meetId ?? null,
+    mostRecentMeetWithSwims,
   );
 
   // New-cuts tile.
@@ -886,13 +894,12 @@ export async function computeCoachTimesBoard(
   };
 
   // PBs at the most recent meet. The scan above only counted PBs for
-  // filtered swimmers at the `mostRecentMeetId` that was passed to
-  // `scanSwimHistories`; those always match.
+  // filtered swimmers at that meet.
   const mostRecentPbs = mostRecentMeetWithSwims
     ? {
         meetId: mostRecentMeetWithSwims.meetId,
         meetName: mostRecentMeetWithSwims.name,
-        pbCount: scan.pbsAtMeet.get(mostRecentMeetWithSwims.meetId)?.size ?? 0,
+        pbCount: scan.recentMeetPbCount,
       }
     : null;
 

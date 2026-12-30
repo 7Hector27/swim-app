@@ -702,8 +702,8 @@ describe("GET /coach/times-board", () => {
       expect(body.summary.newCuts.cutCount).toBeGreaterThanOrEqual(1);
       expect(body.summary.newCuts.swimmerCount).toBeGreaterThanOrEqual(1);
 
-      // There IS a most-recent meet with PBs — this swimmer PB'd twice
-      // this season (first swim is trivially a PB, second swim is faster).
+      // There IS a most-recent meet with a PB: the second swim beat the first
+      // one, which had nothing to beat and doesn't count.
       // The second swim happens at "Winter Open" (newest), so the tile's
       // meetId is either our Winter Open or a newer meet from another suite.
       // We assert the shape, not the specific meet id.

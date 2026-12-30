@@ -34,3 +34,8 @@ export function courseName(course: Course): string {
 export function swimTime(row: { timeHundredths: number | null }): string | null {
   return row.timeHundredths === null ? null : formatSwimTime(row.timeHundredths);
 }
+
+// "1.32", or "1:02.10" for a minute and up.
+export function formatGap(hundredths: number): string {
+  return hundredths >= 6000 ? formatSwimTime(hundredths) : (hundredths / 100).toFixed(2);
+}

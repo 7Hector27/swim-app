@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CoachSwimmer, StandardSetSummary } from "@swim-app/shared";
 
@@ -86,6 +86,10 @@ describe("new meet", () => {
     await user.type(screen.getByLabelText("Meet name"), "Winter Splash");
     await user.click(screen.getByRole("button", { name: /^Seahawks/ }));
     expect(screen.getByText("1 picked")).toBeInTheDocument();
+    const groups = within(screen.getByRole("group", { name: "Add a group" }));
+    expect(
+      groups.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Everyone2", "Seahawks1"]);
     await user.click(
       screen.getByRole("button", { name: "Create and enter times" }),
     );

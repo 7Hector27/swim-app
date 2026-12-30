@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { CoachSwimmer, MeetGroup, StandardSetSummary } from "@swim-app/shared";
+import type { MeetGroup, StandardSetSummary } from "@swim-app/shared";
 
 import BackLink from "@/components/BackLink";
 import CoachPageHeader from "@/components/CoachPageHeader";
@@ -12,12 +12,13 @@ import {
   pickDefaultSetId,
   useMeetDetails,
 } from "@/components/MeetDetailsFields/useMeetDetails";
+import SwimmerPicker from "@/components/SwimmerPicker";
+import type { PickerSwimmer } from "@/components/SwimmerPicker/helpers";
 
 import { createMeetWithEntries } from "./actions";
-import SwimmerPicker from "./SwimmerPicker";
 
 interface CoachNewMeetContentProps {
-  swimmers: CoachSwimmer[];
+  swimmers: PickerSwimmer[];
   groups: MeetGroup[];
   // The cut sets valid today, the form's starting date.
   standardSets: StandardSetSummary[];
@@ -93,13 +94,21 @@ export default function CoachNewMeetContent({
             <h2 className="mb-4 text-2xl text-heading">Meet details</h2>
             <MeetDetailsFields state={state} />
           </section>
-          <SwimmerPicker
-            swimmers={swimmers}
-            groups={groups}
-            startDate={state.details.startDate || todayIso}
-            selectedIds={selectedIds}
-            onChange={setSelectedIds}
-          />
+          <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-7">
+            <div className="mb-1 flex items-baseline justify-between gap-3">
+              <h2 className="text-2xl text-heading">Who&apos;s swimming</h2>
+              <p aria-live="polite" className="flex-none text-sm font-bold text-accent">
+                {selectedIds.size} picked
+              </p>
+            </div>
+            <SwimmerPicker
+              swimmers={swimmers}
+              groups={groups}
+              startDate={state.details.startDate || todayIso}
+              selectedIds={selectedIds}
+              onChange={setSelectedIds}
+            />
+          </section>
         </div>
 
         {errorMessage !== null && (

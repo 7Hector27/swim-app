@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
+import { toPickerSwimmer } from "@/components/SwimmerPicker/helpers";
 import CoachNewMeetContent from "@/content/CoachNewMeetContent";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
@@ -31,7 +32,7 @@ export default async function CoachNewMeetPage() {
 
   return (
     <CoachNewMeetContent
-      swimmers={swimmersResult.data}
+      swimmers={swimmersResult.data.map(toPickerSwimmer)}
       // Without the groups the coach can still pick swimmers one by one.
       groups={groupsResult.ok ? groupsResult.groups : []}
       standardSets={setsResult.sets}

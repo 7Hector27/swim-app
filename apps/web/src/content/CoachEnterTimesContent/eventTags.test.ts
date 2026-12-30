@@ -93,7 +93,7 @@ describe("eventTags", () => {
       "PB, 2.54 faster",
       "0.46 to BB",
     ]);
-    expect(labels(4100, null)).toEqual(["PB, first time swum", "1.00 to B"]);
+    expect(labels(4100, null)).toEqual(["First swim", "1.00 to B"]);
   });
 
   it("says how far off the PB a slower swim is", () => {

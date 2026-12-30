@@ -137,7 +137,7 @@ export default function CoachEnterTimesContent({
   const pbCount = meet.swims.filter((swim) => {
     if (swim.isDq || swim.timeHundredths === null) return false;
     const best = bestsBySwimmer.get(swim.swimmerId)?.get(`${eventKeyOf(swim)}|${swim.course}`);
-    return best === undefined || swim.timeHundredths < best.timeHundredths;
+    return best !== undefined && swim.timeHundredths < best.timeHundredths;
   }).length;
 
   const addableSwimmers = swimmers

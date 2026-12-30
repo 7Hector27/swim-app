@@ -61,6 +61,7 @@ const testMeet = {
   standardSetName: "USA Swimming Motivational",
   pbCount: 0,
   newCutCount: 0,
+  firstSwimCount: 0,
   dqCount: 0,
   swimmerCount: 1,
   enteredCount: 1,

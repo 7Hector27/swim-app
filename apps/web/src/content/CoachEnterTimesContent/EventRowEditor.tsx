@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { PersonalBest } from "@swim-app/shared";
 
+import StatChip from "@/components/StatChip";
 import TimeInput from "@/components/TimeInput";
 import { eventName } from "@/lib/swimLabels";
 
 import { isRowChanged, type EventRow } from "./eventRows";
 import EventSelect from "./EventSelect";
-import { eventTags, type EventTag, type SwimmerCutContext } from "./eventTags";
+import { eventTags, type SwimmerCutContext } from "./eventTags";
 
 interface EventRowEditorProps {
   row: EventRow;
@@ -16,13 +17,6 @@ interface EventRowEditorProps {
   onEdit: (changes: Partial<EventRow>) => void;
   onRemove: () => void;
 }
-
-const TAG_TONES: Record<EventTag["tone"], string> = {
-  pb: "bg-pill-countdown-background text-pill-countdown-text",
-  cut: "bg-cut-background text-cut-text",
-  neutral: "bg-surface-soft text-text",
-  dq: "bg-danger/12 text-danger",
-};
 
 function hintFor(row: EventRow, bestBefore: PersonalBest | null): string {
   if (row.event === null) return "Pick an event to save this swim.";
@@ -130,11 +124,8 @@ export default function EventRowEditor({
       ) : (
         <ul aria-live="polite" className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
-            <li
-              key={tag.label}
-              className={`${TAG_TONES[tag.tone]} rounded-full px-2.5 py-1 text-xs font-bold`}
-            >
-              {tag.label}
+            <li key={tag.label}>
+              <StatChip tone={tag.tone}>{tag.label}</StatChip>
             </li>
           ))}
           {row.saved !== null && isRowChanged(row) && (

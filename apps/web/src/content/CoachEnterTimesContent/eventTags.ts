@@ -1,7 +1,6 @@
 import {
   cutsForLevelsSet,
   cutsForQualifyingSet,
-  formatSwimTime,
   type Course,
   type CutLookup,
   type CutLookupKey,
@@ -12,10 +11,13 @@ import {
   type StandardSetDetail,
 } from "@swim-app/shared";
 
+import type { StatChipTone } from "@/components/StatChip/StatChip";
+import { formatGap } from "@/lib/swimLabels";
+
 import type { EventRow, SwimEvent } from "./eventRows";
 
 export interface EventTag {
-  tone: "pb" | "cut" | "neutral" | "dq";
+  tone: StatChipTone;
   label: string;
 }
 
@@ -67,18 +69,11 @@ export function buildCutLookup(set: StandardSetDetail): CutLookup {
   return { get: (key) => times.get(cutLookupKey(key)) };
 }
 
-// "1.32", or "1:02.10" for a minute and up.
-function formatGap(hundredths: number): string {
-  return hundredths >= 6000
-    ? formatSwimTime(hundredths)
-    : (hundredths / 100).toFixed(2);
-}
-
 function pbTag(
   timeHundredths: number,
   bestBefore: PersonalBest | null,
 ): EventTag {
-  if (bestBefore === null) return { tone: "pb", label: "PB, first time swum" };
+  if (bestBefore === null) return { tone: "neutral", label: "First swim" };
   const gap = timeHundredths - bestBefore.timeHundredths;
   if (gap < 0) return { tone: "pb", label: `PB, ${formatGap(-gap)} faster` };
   if (gap === 0)
