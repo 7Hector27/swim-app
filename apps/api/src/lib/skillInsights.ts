@@ -10,6 +10,7 @@ import {
   compareGrades,
   gradeRank,
   headPositionFromGrades,
+  labelSkills,
   latestEffectiveRatings,
   orderByEvaluationDate,
   uniqueScreenSkillSlugs,
@@ -28,6 +29,7 @@ import {
   type SkillInsightsResponse,
   type SortOrderMap,
   type StartGradeResult,
+  type Stroke,
 } from "@swim-app/shared";
 
 import { db } from "../db/client";
@@ -50,6 +52,7 @@ export interface InsightCatalogSkill {
   id: string;
   slug: string;
   name: string;
+  stroke: Stroke | null;
   type: "rubric" | "measured" | "score" | "composite" | "rollup";
   parentSkillId: string | null;
   ratedPerSide: boolean;
@@ -189,9 +192,22 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
     evaluations.map((evaluation, index) => [evaluation.sessionId, index]),
   );
 
-  const nameBySlug = new Map(catalog.map((skill) => [skill.slug, skill.name]));
   const skillTypeBySlug = new Map(catalog.map((skill) => [skill.slug, skill.type]));
   const skillById = new Map(catalog.map((skill) => [skill.id, skill]));
+  const labelById = labelSkills(catalog);
+  function startOf(skill: InsightCatalogSkill): InsightCatalogSkill | undefined {
+    const parent = skill.parentSkillId ? skillById.get(skill.parentSkillId) : undefined;
+    return parent?.type === "composite" ? parent : undefined;
+  }
+  // The name on its own, for when another skill mentions this one. A part of a
+  // start is told apart by its start instead of its stroke.
+  const nameBySlug = new Map(
+    catalog.map((skill) => {
+      const start = startOf(skill);
+      const label = start ? `${start.name}: ${skill.name}` : labelById.get(skill.id);
+      return [skill.slug, label ?? skill.name];
+    }),
+  );
   const composites = catalog
     .filter((skill) => skill.type === "composite")
     .map((composite) => ({
@@ -333,7 +349,8 @@ export function buildSkillInsights(input: SkillInsightsInput): SkillInsightsResp
       return {
         skillId: skill.id,
         slug: skill.slug,
-        name: skill.name,
+        // A part of a start is listed with parentName, so its plain name is enough.
+        name: startOf(skill) ? skill.name : (labelById.get(skill.id) ?? skill.name),
         parentSlug: parent?.slug ?? null,
         parentName: parent?.name ?? null,
         isComposite,
@@ -436,6 +453,7 @@ export async function computeSkillInsights(swimmerId: string): Promise<SkillInsi
         id: skills.id,
         slug: skills.slug,
         name: skills.name,
+        stroke: skills.stroke,
         type: skills.type,
         parentSkillId: skills.parentSkillId,
         ratedPerSide: skills.ratedPerSide,

@@ -15,6 +15,7 @@ function catalogSkill(
     id: `id-${slug}`,
     slug,
     name: `Name of ${slug}`,
+    stroke: null,
     type: "rubric",
     parentSkillId: null,
     ratedPerSide: false,
@@ -93,6 +94,32 @@ function groupOf(result: ReturnType<typeof insights>, slug: string) {
 }
 
 describe("buildSkillInsights", () => {
+  it("tells skills with the same name apart, also where another skill mentions them", () => {
+    const catalog = [
+      catalogSkill("breakout-free", { name: "Breakout", stroke: "free" }),
+      catalogSkill("breakout-fly", { name: "Breakout", stroke: "fly" }),
+      catalogSkill("track-start", { name: "Track start", type: "composite" }),
+      catalogSkill("track-reaction", { name: "Reaction", parentSkillId: "id-track-start" }),
+      catalogSkill("relay-start", { name: "Relay start", type: "composite" }),
+      catalogSkill("relay-reaction", { name: "Reaction", parentSkillId: "id-relay-start" }),
+    ];
+    const result = insights([rating("breakout-free", 10, 2), rating("breakout-fly", 10, 1)], {
+      catalog,
+      graph: { "breakout-free": ["breakout-fly", "track-reaction"] },
+    });
+    const breakout = skillOf(result, "breakout-free");
+    expect(breakout.name).toBe("Breakout (Freestyle)");
+    expect(breakout.waitingOnName).toBe("Breakout (Butterfly)");
+    expect(breakout.builtOn.map((foundation) => foundation.name)).toEqual([
+      "Breakout (Butterfly)",
+      "Track start: Reaction",
+    ]);
+    expect(skillOf(result, "track-reaction")).toMatchObject({
+      name: "Reaction",
+      parentName: "Track start",
+    });
+  });
+
   it("lists only evaluations with a rating that still counts, oldest first", () => {
     const result = insights([
       rating("core-stability", 16, 3),

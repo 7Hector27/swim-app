@@ -33,6 +33,7 @@ const CATALOG = [
   ...skill,
   id: `id-${skill.slug}`,
   name: `Name of ${skill.slug}`,
+  stroke: null,
   ratedPerSide: false,
 }));
 

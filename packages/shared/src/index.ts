@@ -1147,3 +1147,4 @@ export {
 
 export * from "./schemas/skillInsights";
 export * from "./schemas/achievements";
+export { labelSkills } from "./lib/skillLabels";
