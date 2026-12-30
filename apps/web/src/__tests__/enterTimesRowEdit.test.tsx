@@ -425,4 +425,39 @@ describe("CoachEnterTimesContent — row-level editing", () => {
     );
     expect(screen.queryByRole("button", { name: /skip/i })).toBeNull();
   });
+
+  it("locks the form while saving and goes to unsaved swimmers before leaving edit mode", async () => {
+    let finishSave: (result: { status: "success" }) => void = () => {};
+    mockSaveSwimmerBatch.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    searchParamsMap.set("swimmer", SWIMMER_ID);
+    searchParamsMap.set("mode", "edit");
+    const user = userEvent.setup();
+    render(
+      <CoachEnterTimesContent
+        meet={MEET}
+        swimmers={[SWIMMER, SWIMMER_B]}
+        entries={ENTRIES_TWO}
+        standardSet={STANDARD_SET}
+        pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
+      />,
+    );
+    await user.selectOptions(screen.getByRole("combobox"), "100|back");
+    await user.click(screen.getByRole("button", { name: /Avery Kim/ }));
+    await user.click(screen.getByRole("button", { name: /add event/i }));
+    await user.selectOptions(screen.getByRole("combobox"), "50|free");
+    await user.click(screen.getByRole("button", { name: "DQ 50 Free" }));
+    await user.click(screen.getByRole("button", { name: "Save and next: Riley" }));
+
+    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Riley Nguyen/ })).toBeDisabled();
+
+    finishSave({ status: "success" });
+    expect(await screen.findByRole("heading", { name: "Riley Nguyen" })).toBeInTheDocument();
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
 });

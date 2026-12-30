@@ -31,7 +31,8 @@ publish, and the final club names aren't confirmed.
   blank on January 1. The add-group button on New meet uses the latest year that
   has registrations.
 - **Public fields.** `GET /leaderboard/boards` returns first name, last initial,
-  age group, time and cut. It never returns exact age, meet name, or anything
+  gender, age group, rank, time, cut, and how far the swim is from its cut. It
+  never returns exact age, meet name, or anything
   about a list under the minimum. Response schemas are strict, so an extra field
   fails instead of leaking.
 - **Coach fields.** `GET /coach/leaderboard/boards` adds exact age, meet name and
@@ -41,6 +42,10 @@ publish, and the final club names aren't confirmed.
 
 ## Consequences
 
+- The distance from a cut uses the swimmer's own USA Swimming bracket. That set
+  splits 15-16 and 17-18, so someone comparing a public 15-18 row with the
+  published cuts can work out which of the two applies. It doesn't reveal the
+  exact age, and younger groups sit inside a single bracket.
 - A swimmer in a small age group can now appear publicly on Everyone, where before
   they needed two others of the same age group. They must still be opted in.
 - The board ids stay `master`, `club` and `isl`, whatever the names become.

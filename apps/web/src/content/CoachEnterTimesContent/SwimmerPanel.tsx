@@ -7,7 +7,12 @@ import {
 
 import { eventKeyOf, eventName } from "@/lib/swimLabels";
 
-import { newRow, removeRow, type SwimEvent, type SwimmerDraft } from "./eventRows";
+import {
+  newRow,
+  removeRow,
+  type SwimEvent,
+  type SwimmerDraft,
+} from "./eventRows";
 import EventRowEditor from "./EventRowEditor";
 import type { SwimmerCutContext } from "./eventTags";
 
@@ -28,8 +33,19 @@ interface SwimmerPanelProps {
 
 function PlusIcon() {
   return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-      <path d="M5 1v8M1 5h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 1v8M1 5h8"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -45,11 +61,14 @@ export default function SwimmerPanel({
   onChange,
   footer,
 }: SwimmerPanelProps) {
-  const usedKeys = draft.rows.flatMap((row) => (row.event === null ? [] : [eventKeyOf(row.event)]));
+  const usedKeys = draft.rows.flatMap((row) =>
+    row.event === null ? [] : [eventKeyOf(row.event)],
+  );
   const quickEvents = lastMeetEvents.filter(
     (event) =>
-      DISTANCES_BY_COURSE[context.course][event.eventStroke].includes(event.eventDistance) &&
-      !usedKeys.includes(eventKeyOf(event)),
+      DISTANCES_BY_COURSE[context.course][event.eventStroke].includes(
+        event.eventDistance,
+      ) && !usedKeys.includes(eventKeyOf(event)),
   );
 
   function addRow(event: SwimEvent | null): void {
@@ -67,7 +86,9 @@ export default function SwimmerPanel({
             {groupLabel !== null && `${groupLabel}. `}Cuts update as you type.
           </p>
         </div>
-        <p className="mt-1.5 flex-none text-sm font-bold text-text-secondary">{position}</p>
+        <p className="mt-1.5 flex-none text-sm font-bold text-text-secondary">
+          {position}
+        </p>
       </header>
 
       <ul className="mt-2 divide-y divide-border border-b border-border">
@@ -79,7 +100,9 @@ export default function SwimmerPanel({
                 row={row}
                 takenKeys={new Set(usedKeys.filter((key) => key !== ownKey))}
                 bestBefore={
-                  ownKey === null ? null : (bestsByEvent.get(`${ownKey}|${context.course}`) ?? null)
+                  ownKey === null
+                    ? null
+                    : (bestsByEvent.get(`${ownKey}|${context.course}`) ?? null)
                 }
                 context={context}
                 onEdit={(changes) =>
@@ -96,13 +119,17 @@ export default function SwimmerPanel({
           );
         })}
         {draft.rows.length === 0 && (
-          <li className="py-5 text-sm text-text-secondary">No events yet. Add one below.</li>
+          <li className="py-5 text-sm text-text-secondary">
+            No events yet. Add one below.
+          </li>
         )}
       </ul>
 
       <div className="mt-4">
         {quickEvents.length > 0 && (
-          <p className="mb-2 text-xs font-bold text-text-secondary">Swam last time</p>
+          <p className="mb-2 text-xs font-bold text-text-secondary">
+            Swam last time
+          </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {quickEvents.map((event) => (

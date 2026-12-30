@@ -46,12 +46,16 @@ export const LEADERBOARD_BOARDS: readonly LeaderboardBoardConfig[] = [
   },
 ];
 
-export function leaderboardBoardConfig(boardId: LeaderboardBoardId): LeaderboardBoardConfig {
+export function leaderboardBoardConfig(
+  boardId: LeaderboardBoardId,
+): LeaderboardBoardConfig {
   const config = LEADERBOARD_BOARDS.find((board) => board.id === boardId);
   if (!config) throw new Error(`Unknown leaderboard board: ${boardId}`);
   return config;
 }
 
 export function leagueDisplayName(league: League): string {
-  return LEADERBOARD_BOARDS.find((board) => board.league === league)?.name ?? league;
+  return (
+    LEADERBOARD_BOARDS.find((board) => board.league === league)?.name ?? league
+  );
 }

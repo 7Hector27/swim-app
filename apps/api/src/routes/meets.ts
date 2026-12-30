@@ -619,9 +619,9 @@ meetsRouter.get(
   }),
 );
 
-// ── PUT /meets/:id/entries ───────────────────────────────────────────────────
-// Full replacement of the roster. Deletes existing entries for the meet and
-// inserts the given swimmerIds (deduped). Empty array clears the list.
+// ── DELETE /meets/:id/entries/:swimmerId ─────────────────────────────────────
+// Takes one swimmer off the roster ("Skip, didn't swim"). Refused once they
+// have a swim at the meet.
 
 meetsRouter.delete(
   "/meets/:id/entries/:swimmerId",
@@ -654,6 +654,10 @@ meetsRouter.delete(
     res.status(204).end();
   }),
 );
+
+// ── PUT /meets/:id/entries ───────────────────────────────────────────────────
+// Full replacement of the roster. Deletes existing entries for the meet and
+// inserts the given swimmerIds (deduped). Empty array clears the list.
 
 meetsRouter.put(
   "/meets/:id/entries",
@@ -902,25 +906,13 @@ meetsRouter.get(
       return;
     }
 
-    // Swimmer scope: everyone on the meet's entries list, plus anyone who
-    // already has a swim at this meet (they were added ad-hoc). Only active
-    // swimmers participate.
-    const entryRows = await db
-      .select({ swimmerId: meetEntries.swimmerId })
-      .from(meetEntries)
-      .innerJoin(swimmers, eq(swimmers.id, meetEntries.swimmerId))
-      .where(and(eq(meetEntries.meetId, meetId), isNull(swimmers.archivedAt)));
-    const swimmerWithSwimRows = await db
-      .selectDistinct({ swimmerId: meetSwims.swimmerId })
-      .from(meetSwims)
-      .innerJoin(swimmers, eq(swimmers.id, meetSwims.swimmerId))
-      .where(and(eq(meetSwims.meetId, meetId), isNull(swimmers.archivedAt)));
-    const swimmerIds = Array.from(
-      new Set<string>([
-        ...entryRows.map((row) => row.swimmerId),
-        ...swimmerWithSwimRows.map((row) => row.swimmerId),
-      ]),
-    );
+    // Every active swimmer, not just the roster: the coach can add someone on
+    // the enter-times screen, and their bests have to be there right away.
+    const activeSwimmers = await db
+      .select({ id: swimmers.id })
+      .from(swimmers)
+      .where(isActiveSwimmer);
+    const swimmerIds = activeSwimmers.map((swimmer) => swimmer.id);
 
     if (swimmerIds.length === 0) {
       const response: PbsBeforeMeetResponse = { rows: [] };
@@ -947,7 +939,7 @@ meetsRouter.get(
           eq(meetSwims.isDq, false),
           isNotNull(meetSwims.timeHundredths),
           ne(meetSwims.meetId, meetId),
-              lt(meetSwims.swumOn, meet.startDate),
+          lt(meetSwims.swumOn, meet.startDate),
         ),
       )
       .groupBy(meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course);

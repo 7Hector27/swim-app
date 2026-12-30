@@ -32,7 +32,8 @@ export default function SwimmerPicker({
   const [showAll, setShowAll] = useState(false);
 
   const matches = swimmersInOrder(swimmers, query);
-  const isShortened = !showAll && query.trim() === "" && matches.length > FIRST_SHOWN;
+  const isShortened =
+    !showAll && query.trim() === "" && matches.length > FIRST_SHOWN;
   const shown = isShortened ? matches.slice(0, FIRST_SHOWN) : matches;
 
   const groupButtons = [
@@ -53,7 +54,10 @@ export default function SwimmerPicker({
     <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-7">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-2xl text-heading">Who&apos;s swimming</h2>
-        <p aria-live="polite" className="flex-none text-sm font-bold text-accent">
+        <p
+          aria-live="polite"
+          className="flex-none text-sm font-bold text-accent"
+        >
           {selectedIds.size} picked
         </p>
       </div>
@@ -75,33 +79,43 @@ export default function SwimmerPicker({
           <button
             key={group.label}
             type="button"
-            aria-pressed={group.swimmerIds.every((swimmerId) => selectedIds.has(swimmerId))}
+            aria-pressed={group.swimmerIds.every((swimmerId) =>
+              selectedIds.has(swimmerId),
+            )}
             onClick={() => onChange(toggleGroup(selectedIds, group.swimmerIds))}
             className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-bold text-text transition-transform duration-150 active:scale-[0.97] aria-pressed:border-accent"
           >
             {group.label}
-            <span className="font-semibold text-text-secondary">{group.swimmerIds.length}</span>
+            <span className="font-semibold text-text-secondary">
+              {group.swimmerIds.length}
+            </span>
           </button>
         ))}
       </div>
 
       {shown.length === 0 ? (
         <p className="py-6 text-sm text-text-secondary">
-          {swimmers.length === 0 ? "No active swimmers yet." : `No swimmers match "${query.trim()}".`}
+          {swimmers.length === 0
+            ? "No active swimmers yet."
+            : `No swimmers match "${query.trim()}".`}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-border">
           {shown.map((swimmer) => {
             const isPicked = selectedIds.has(swimmer.id);
             const ageGroup = meetGroupLabel(swimmer, startDate);
-            const leagues = leaguesOf(swimmer.id).map(leagueDisplayName).join(", ");
+            const leagues = leaguesOf(swimmer.id)
+              .map(leagueDisplayName)
+              .join(", ");
             return (
               <li key={swimmer.id}>
                 <label className="flex min-h-13 cursor-pointer items-center gap-3 py-1.5">
                   <input
                     type="checkbox"
                     checked={isPicked}
-                    onChange={() => onChange(toggleGroup(selectedIds, [swimmer.id]))}
+                    onChange={() =>
+                      onChange(toggleGroup(selectedIds, [swimmer.id]))
+                    }
                     className="h-6 w-6 flex-none accent-accent"
                   />
                   <span

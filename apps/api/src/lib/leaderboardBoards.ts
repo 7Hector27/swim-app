@@ -84,7 +84,10 @@ interface BoardEntry {
   cuts: readonly LeaderboardCut[];
 }
 
-type ListKey = Pick<CoachLeaderboardList, "course" | "eventDistance" | "eventStroke" | "group">;
+type ListKey = Pick<
+  CoachLeaderboardList,
+  "course" | "eventDistance" | "eventStroke" | "group"
+>;
 
 const AGE_RANGE_BY_GROUP: Record<AgeGroup, readonly [number, number]> = {
   "6-under": [0, 6],
@@ -96,7 +99,13 @@ const AGE_RANGE_BY_GROUP: Record<AgeGroup, readonly [number, number]> = {
 };
 const AGE_GROUP_ORDER = Object.keys(AGE_RANGE_BY_GROUP) as AgeGroup[];
 const COURSE_ORDER: readonly Course[] = ["scy", "scm", "lcm"];
-const STROKE_ORDER: readonly SwimStroke[] = ["free", "back", "breast", "fly", "im"];
+const STROKE_ORDER: readonly SwimStroke[] = [
+  "free",
+  "back",
+  "breast",
+  "fly",
+  "im",
+];
 // The pool view draws one flag per level, B to AAAA.
 const LEVEL_COUNT = Object.keys(STANDARD_ORDER).length;
 
@@ -105,21 +114,35 @@ function cutKey(
   sex: Sex,
   swim: Pick<BestSwim, "course" | "eventDistance" | "eventStroke">,
 ): string {
-  return [ageGroupKey, sex, swim.course, swim.eventDistance, swim.eventStroke].join("|");
+  return [
+    ageGroupKey,
+    sex,
+    swim.course,
+    swim.eventDistance,
+    swim.eventStroke,
+  ].join("|");
 }
 
 // Slowest cut first. Events missing a level are dropped so flags always line up.
-function indexCuts(standards: readonly RawStandard[]): Map<string, LeaderboardCut[]> {
+function indexCuts(
+  standards: readonly RawStandard[],
+): Map<string, LeaderboardCut[]> {
   const cutsByKey = new Map<string, LeaderboardCut[]>();
   for (const standard of standards) {
     const key = cutKey(standard.ageGroup, standard.sex, standard);
     const cuts = cutsByKey.get(key) ?? [];
-    cuts.push({ name: standard.standardName, cutHundredths: standard.cutTimeHundredths });
+    cuts.push({
+      name: standard.standardName,
+      cutHundredths: standard.cutTimeHundredths,
+    });
     cutsByKey.set(key, cuts);
   }
   for (const [key, cuts] of cutsByKey) {
     if (cuts.length !== LEVEL_COUNT) cutsByKey.delete(key);
-    else cuts.sort((left, right) => STANDARD_ORDER[left.name] - STANDARD_ORDER[right.name]);
+    else
+      cuts.sort(
+        (left, right) => STANDARD_ORDER[left.name] - STANDARD_ORDER[right.name],
+      );
   }
   return cutsByKey;
 }
@@ -133,7 +156,8 @@ function sharedCutBracket(
   const [youngest, oldest] = AGE_RANGE_BY_GROUP[ageGroup];
   const bracket = brackets.find(
     ({ minAge, maxAge }) =>
-      (minAge === null || minAge <= youngest) && (maxAge === null || maxAge >= oldest),
+      (minAge === null || minAge <= youngest) &&
+      (maxAge === null || maxAge >= oldest),
   );
   return bracket?.key ?? null;
 }
@@ -146,12 +170,14 @@ function compareLists(left: ListKey, right: ListKey): number {
   const groupRank = (list: ListKey) =>
     list.group === null
       ? 0
-      : AGE_GROUP_ORDER.indexOf(list.group.ageGroup) * 2 + (list.group.sex === "female" ? 0 : 1);
+      : AGE_GROUP_ORDER.indexOf(list.group.ageGroup) * 2 +
+        (list.group.sex === "female" ? 0 : 1);
   return (
     COURSE_ORDER.indexOf(left.course) - COURSE_ORDER.indexOf(right.course) ||
     groupRank(left) - groupRank(right) ||
     left.eventDistance - right.eventDistance ||
-    STROKE_ORDER.indexOf(left.eventStroke) - STROKE_ORDER.indexOf(right.eventStroke)
+    STROKE_ORDER.indexOf(left.eventStroke) -
+      STROKE_ORDER.indexOf(right.eventStroke)
   );
 }
 
@@ -163,27 +189,25 @@ function rankList(
 ): CoachLeaderboardList {
   const ranked = rankLeaderboardSwims(config.ranking, entries);
   const leaderHundredths = ranked[0]?.timeHundredths ?? 0;
-  const rows = ranked.map(
-    (entry): CoachLeaderboardRow => ({
-      rank: entry.rank,
-      firstName: entry.firstName,
-      lastInitial: entry.lastInitial,
-      ageGroup: entry.ageGroup,
-      sex: entry.sex,
-      time: formatSwimTime(entry.timeHundredths),
-      cut: entry.cut,
-      percentPastCut: roundToTenth(entry.percentPastCut),
-      percentToFirstCut: roundToTenth(entry.percentToFirstCut),
-      lanePosition: lanePosition({
-        ranking: config.ranking,
-        swim: entry,
-        leaderHundredths,
-        hasFlags,
-      }),
-      age: entry.age,
-      meetName: entry.meetName,
+  const rows = ranked.map((entry): CoachLeaderboardRow => ({
+    rank: entry.rank,
+    firstName: entry.firstName,
+    lastInitial: entry.lastInitial,
+    ageGroup: entry.ageGroup,
+    sex: entry.sex,
+    time: formatSwimTime(entry.timeHundredths),
+    cut: entry.cut,
+    percentPastCut: roundToTenth(entry.percentPastCut),
+    percentToFirstCut: roundToTenth(entry.percentToFirstCut),
+    lanePosition: lanePosition({
+      ranking: config.ranking,
+      swim: entry,
+      leaderHundredths,
+      hasFlags,
     }),
-  );
+    age: entry.age,
+    meetName: entry.meetName,
+  }));
   return { ...key, hasFlags, rows };
 }
 
@@ -193,9 +217,14 @@ function buildListsFor(
   data: BoardData,
   ageDates: ReadonlyMap<string, string>,
 ): BuiltBoard {
-  const swimmerById = new Map(data.swimmers.map((swimmer) => [swimmer.id, swimmer]));
+  const swimmerById = new Map(
+    data.swimmers.map((swimmer) => [swimmer.id, swimmer]),
+  );
   const cutsByKey = indexCuts(data.standards);
-  const grouped = new Map<string, { key: ListKey; hasFlags: boolean; entries: BoardEntry[] }>();
+  const grouped = new Map<
+    string,
+    { key: ListKey; hasFlags: boolean; entries: BoardEntry[] }
+  >();
 
   for (const swim of data.bestSwims) {
     const swimmer = swimmerById.get(swim.swimmerId);
@@ -206,13 +235,19 @@ function buildListsFor(
     if (ageGroup === null) continue;
 
     const groupBracket =
-      config.ranking === "time" ? sharedCutBracket(ageGroup, data.ageGroups) : null;
-    const bracket = groupBracket ?? ageGroupKeyFor(swimmer.birthDate, ageDate, data.ageGroups);
-    const cuts = (bracket && cutsByKey.get(cutKey(bracket, swimmer.sex, swim))) || [];
+      config.ranking === "time"
+        ? sharedCutBracket(ageGroup, data.ageGroups)
+        : null;
+    const bracket =
+      groupBracket ??
+      ageGroupKeyFor(swimmer.birthDate, ageDate, data.ageGroups);
+    const cuts =
+      (bracket && cutsByKey.get(cutKey(bracket, swimmer.sex, swim))) || [];
     // Without a published cut there is nothing to compare across ages.
     if (config.ranking === "cuts" && cuts.length === 0) continue;
 
-    const group = config.ranking === "cuts" ? null : { sex: swimmer.sex, ageGroup };
+    const group =
+      config.ranking === "cuts" ? null : { sex: swimmer.sex, ageGroup };
     const mapKey = [
       swim.course,
       swim.eventDistance,
@@ -227,7 +262,8 @@ function buildListsFor(
         eventStroke: swim.eventStroke,
         group,
       },
-      hasFlags: config.ranking === "cuts" || (groupBracket !== null && cuts.length > 0),
+      hasFlags:
+        config.ranking === "cuts" || (groupBracket !== null && cuts.length > 0),
       entries: [],
     };
     list.entries.push({
@@ -249,7 +285,11 @@ function buildListsFor(
     if (entries.length >= MIN_SWIMMERS_PER_EVENT_LIST) {
       lists.push(rankList(config, key, entries, hasFlags));
     } else {
-      notPublic.push({ ...key, boardId: config.id, swimmerCount: entries.length });
+      notPublic.push({
+        ...key,
+        boardId: config.id,
+        swimmerCount: entries.length,
+      });
     }
   }
   return {
@@ -259,12 +299,17 @@ function buildListsFor(
   };
 }
 
-function ageDatesForYear(data: BoardData, league: League, year: number): Map<string, string> {
+function ageDatesForYear(
+  data: BoardData,
+  league: League,
+  year: number,
+): Map<string, string> {
   return new Map(
     data.registrations
       .filter(
         (registration) =>
-          registration.league === league && registration.seasonStartYear === year,
+          registration.league === league &&
+          registration.seasonStartYear === year,
       )
       // Summer league scores swimmers at their registration age (ADR 023).
       .map((registration) => [
@@ -277,11 +322,17 @@ function ageDatesForYear(data: BoardData, league: League, year: number): Map<str
 export function buildLeaderboardBoards(data: BoardData): BuiltBoard[] {
   return LEADERBOARD_BOARDS.map((config) => {
     if (config.league === null) {
-      const everyone = new Map(data.swimmers.map((swimmer) => [swimmer.id, data.today]));
+      const everyone = new Map(
+        data.swimmers.map((swimmer) => [swimmer.id, data.today]),
+      );
       return buildListsFor(config, data, everyone);
     }
     const year = currentSeasonStartYear(config.league, data.today);
-    const current = buildListsFor(config, data, ageDatesForYear(data, config.league, year));
+    const current = buildListsFor(
+      config,
+      data,
+      ageDatesForYear(data, config.league, year),
+    );
     if (current.lists.length > 0 || !config.keepsPreviousYear) return current;
     const previous = buildListsFor(
       config,
@@ -293,7 +344,9 @@ export function buildLeaderboardBoards(data: BoardData): BuiltBoard[] {
 }
 
 // Copies the public fields by name, so a new coach-only field can't slip out.
-export function toPublicList(list: CoachLeaderboardList): PublicLeaderboardList {
+export function toPublicList(
+  list: CoachLeaderboardList,
+): PublicLeaderboardList {
   return {
     course: list.course,
     eventDistance: list.eventDistance,
@@ -319,7 +372,12 @@ async function loadBestSwims(swimmerIds: string[]): Promise<BestSwim[]> {
   if (swimmerIds.length === 0) return [];
   const rows = await db
     .selectDistinctOn(
-      [meetSwims.swimmerId, meetSwims.eventDistance, meetSwims.eventStroke, meetSwims.course],
+      [
+        meetSwims.swimmerId,
+        meetSwims.eventDistance,
+        meetSwims.eventStroke,
+        meetSwims.course,
+      ],
       {
         swimmerId: meetSwims.swimmerId,
         eventDistance: meetSwims.eventDistance,
@@ -348,7 +406,9 @@ async function loadBestSwims(swimmerIds: string[]): Promise<BestSwim[]> {
       asc(meetSwims.swumOn),
     );
   return rows.flatMap((row) =>
-    row.timeHundredths === null ? [] : [{ ...row, timeHundredths: row.timeHundredths }],
+    row.timeHundredths === null
+      ? []
+      : [{ ...row, timeHundredths: row.timeHundredths }],
   );
 }
 
@@ -356,29 +416,32 @@ async function loadBestSwims(swimmerIds: string[]): Promise<BestSwim[]> {
 // coach tab shows what families see.
 export async function loadLeaderboardBoards(): Promise<BuiltBoard[]> {
   const today = todayLA();
-  const [swimmerRows, registrations, { ageGroups, standards }] = await Promise.all([
-    db
-      .select({
-        id: swimmers.id,
-        firstName: swimmers.firstName,
-        lastName: swimmers.lastName,
-        birthDate: swimmers.birthDate,
-        sex: swimmers.sex,
-      })
-      .from(swimmers)
-      .where(and(isActiveSwimmer, eq(swimmers.isPublic, true))),
-    db
-      .select({
-        swimmerId: leagueRegistrations.swimmerId,
-        league: leagueRegistrations.league,
-        seasonStartYear: leagueRegistrations.seasonStartYear,
-        registeredOn: leagueRegistrations.registeredOn,
-      })
-      .from(leagueRegistrations)
-      .where(isNull(leagueRegistrations.withdrawnAt)),
-    loadStandardsForSet("usa-swimming", today),
-  ]);
-  const bestSwims = await loadBestSwims(swimmerRows.map((swimmer) => swimmer.id));
+  const [swimmerRows, registrations, { ageGroups, standards }] =
+    await Promise.all([
+      db
+        .select({
+          id: swimmers.id,
+          firstName: swimmers.firstName,
+          lastName: swimmers.lastName,
+          birthDate: swimmers.birthDate,
+          sex: swimmers.sex,
+        })
+        .from(swimmers)
+        .where(and(isActiveSwimmer, eq(swimmers.isPublic, true))),
+      db
+        .select({
+          swimmerId: leagueRegistrations.swimmerId,
+          league: leagueRegistrations.league,
+          seasonStartYear: leagueRegistrations.seasonStartYear,
+          registeredOn: leagueRegistrations.registeredOn,
+        })
+        .from(leagueRegistrations)
+        .where(isNull(leagueRegistrations.withdrawnAt)),
+      loadStandardsForSet("usa-swimming", today),
+    ]);
+  const bestSwims = await loadBestSwims(
+    swimmerRows.map((swimmer) => swimmer.id),
+  );
   return buildLeaderboardBoards({
     today,
     swimmers: swimmerRows,

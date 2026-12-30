@@ -29,7 +29,12 @@ export interface MeetListStandards {
 }
 
 function eventKey(swim: MeetListSwim): string {
-  return [swim.swimmerId, swim.eventDistance, swim.eventStroke, swim.course].join("|");
+  return [
+    swim.swimmerId,
+    swim.eventDistance,
+    swim.eventStroke,
+    swim.course,
+  ].join("|");
 }
 
 // `swims` is every swim by an active swimmer, not only the listed meets':
@@ -47,7 +52,10 @@ export function buildMeetList(input: {
   const swimsByEvent = new Map<string, MeetListSwim[]>();
   for (const swim of swims) {
     if (swim.meetId !== null) {
-      swimsByMeet.set(swim.meetId, [...(swimsByMeet.get(swim.meetId) ?? []), swim]);
+      swimsByMeet.set(swim.meetId, [
+        ...(swimsByMeet.get(swim.meetId) ?? []),
+        swim,
+      ]);
     }
     if (!swim.isDq && swim.timeHundredths !== null) {
       const key = eventKey(swim);

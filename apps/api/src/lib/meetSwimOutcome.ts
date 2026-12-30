@@ -72,7 +72,10 @@ export function meetSwimOutcome(input: {
   };
 
   if (set.kind === "levels") {
-    const current = cutsForLevelsSet({ ...common, pbHundredths: swim.timeHundredths });
+    const current = cutsForLevelsSet({
+      ...common,
+      pbHundredths: swim.timeHundredths,
+    });
     const previous =
       bestBeforeHundredths === null
         ? null
@@ -84,10 +87,14 @@ export function meetSwimOutcome(input: {
     outcome.nextLevelName = current.next?.level.name ?? null;
     outcome.nextLevelSecondsAway = current.next?.secondsAway ?? null;
   } else {
-    const current = cutsForQualifyingSet({ ...common, pbHundredths: swim.timeHundredths });
+    const current = cutsForQualifyingSet({
+      ...common,
+      pbHundredths: swim.timeHundredths,
+    });
     const wasQualified =
       bestBeforeHundredths !== null &&
-      cutsForQualifyingSet({ ...common, pbHundredths: bestBeforeHundredths }).qualified;
+      cutsForQualifyingSet({ ...common, pbHundredths: bestBeforeHundredths })
+        .qualified;
     if (current.qualified && current.cut !== null) {
       outcome.qualifiedLevelName = current.cut.level.name;
       outcome.isNewlyQualifiedAtThisMeet = !wasQualified;
@@ -95,6 +102,7 @@ export function meetSwimOutcome(input: {
       outcome.secondsAwayToQualify = current.secondsAway;
     }
   }
-  outcome.isNewCut = outcome.isNewLevelAtThisMeet || outcome.isNewlyQualifiedAtThisMeet;
+  outcome.isNewCut =
+    outcome.isNewLevelAtThisMeet || outcome.isNewlyQualifiedAtThisMeet;
   return outcome;
 }

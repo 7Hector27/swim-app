@@ -15,9 +15,16 @@ const YOUNG_CUTS: LeaderboardCut[] = [
   { name: "AAA", cutHundredths: 3600 },
   { name: "AAAA", cutHundredths: 3400 },
 ];
-const OLDER_CUTS = YOUNG_CUTS.map((cut) => ({ ...cut, cutHundredths: cut.cutHundredths - 1200 }));
+const OLDER_CUTS = YOUNG_CUTS.map((cut) => ({
+  ...cut,
+  cutHundredths: cut.cutHundredths - 1200,
+}));
 
-function swim(name: string, timeHundredths: number, cuts: LeaderboardCut[] = YOUNG_CUTS) {
+function swim(
+  name: string,
+  timeHundredths: number,
+  cuts: LeaderboardCut[] = YOUNG_CUTS,
+) {
   return { name, timeHundredths, cuts };
 }
 
@@ -38,7 +45,10 @@ describe("rankLeaderboardSwims by cuts", () => {
       swim("older, 0.4% past", 2590, OLDER_CUTS),
       swim("younger, 1% past", 3762),
     ]);
-    expect(ranked.map(({ name }) => name)).toEqual(["younger, 1% past", "older, 0.4% past"]);
+    expect(ranked.map(({ name }) => name)).toEqual([
+      "younger, 1% past",
+      "older, 0.4% past",
+    ]);
     expect(ranked[0]!.percentPastCut).toBeCloseTo(1);
   });
 
@@ -49,11 +59,17 @@ describe("rankLeaderboardSwims by cuts", () => {
       swim("B", 5000),
     ]);
     expect(ranked.map(({ name }) => name)).toEqual(["B", "near", "far"]);
-    expect(ranked[1]).toMatchObject({ cut: null, percentPastCut: null, percentToFirstCut: 2 });
+    expect(ranked[1]).toMatchObject({
+      cut: null,
+      percentPastCut: null,
+      percentToFirstCut: 2,
+    });
   });
 
   it("leaves out swims with no published cuts", () => {
-    expect(rankLeaderboardSwims("cuts", [swim("25 free", 1800, [])])).toEqual([]);
+    expect(rankLeaderboardSwims("cuts", [swim("25 free", 1800, [])])).toEqual(
+      [],
+    );
   });
 });
 
@@ -77,26 +93,41 @@ describe("lanePosition", () => {
 
   it("puts a swimmer exactly on a cut at that flag", () => {
     for (const ranking of ["cuts", "time"] as const) {
-      expect(lanePosition({ ...base, ranking, swim: swim("A", 4000) })).toBeCloseTo(
-        laneFlagPosition(2),
-      );
+      expect(
+        lanePosition({ ...base, ranking, swim: swim("A", 4000) }),
+      ).toBeCloseTo(laneFlagPosition(2));
     }
   });
 
-  it.each(["cuts", "time"] as const)("never puts a lower rank ahead (%s)", (ranking) => {
-    const times = Array.from({ length: 80 }, (_, index) => 3000 + index * 50);
-    const positions = rankLeaderboardSwims(
-      ranking,
-      times.map((time) => swim(String(time), time)),
-    ).map((ranked) => lanePosition({ ...base, ranking, swim: ranked }));
-    expect(positions).toEqual([...positions].sort((left, right) => right - left));
-    expect(Math.max(...positions)).toBeLessThanOrEqual(1);
-    expect(Math.min(...positions)).toBeGreaterThan(0);
-  });
+  it.each(["cuts", "time"] as const)(
+    "never puts a lower rank ahead (%s)",
+    (ranking) => {
+      const times = Array.from({ length: 80 }, (_, index) => 3000 + index * 50);
+      const positions = rankLeaderboardSwims(
+        ranking,
+        times.map((time) => swim(String(time), time)),
+      ).map((ranked) => lanePosition({ ...base, ranking, swim: ranked }));
+      expect(positions).toEqual(
+        [...positions].sort((left, right) => right - left),
+      );
+      expect(Math.max(...positions)).toBeLessThanOrEqual(1);
+      expect(Math.min(...positions)).toBeGreaterThan(0);
+    },
+  );
 
   it("measures against the leader when there are no flags", () => {
-    const leader = lanePosition({ ...base, hasFlags: false, ranking: "time", swim: swim("1", 3300, []) });
-    const second = lanePosition({ ...base, hasFlags: false, ranking: "time", swim: swim("2", 3500, []) });
+    const leader = lanePosition({
+      ...base,
+      hasFlags: false,
+      ranking: "time",
+      swim: swim("1", 3300, []),
+    });
+    const second = lanePosition({
+      ...base,
+      hasFlags: false,
+      ranking: "time",
+      swim: swim("2", 3500, []),
+    });
     expect(second).toBeLessThan(leader);
   });
 });

@@ -22,7 +22,10 @@ export default function Trophy({ initials, medal }: TrophyProps) {
       />
       <path d="M16 2h48v26c0 15-10 25-24 25S16 43 16 28z" />
       <path d="M36 52h8v12h-8zM25 64h30l3 10H22zM18 75h44v9H18z" />
-      <path className={styles.trophyShade} d="M21 8h5v20c0 7 3 12 7 16-8-3-12-9-12-17z" />
+      <path
+        className={styles.trophyShade}
+        d="M21 8h5v20c0 7 3 12 7 16-8-3-12-9-12-17z"
+      />
       <text x="40" y="33" textAnchor="middle" className={styles.trophyInitials}>
         {initials}
       </text>

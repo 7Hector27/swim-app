@@ -15,16 +15,23 @@ export function meetStatChips(meet: MeetListItem): MeetStatChip[] {
   const chips: MeetStatChip[] = [
     { tone: "neutral", label: counted(meet.swimCount, "swim", "swims") },
   ];
-  if (meet.pbCount > 0) chips.push({ tone: "pb", label: counted(meet.pbCount, "PB", "PBs") });
+  if (meet.pbCount > 0)
+    chips.push({ tone: "pb", label: counted(meet.pbCount, "PB", "PBs") });
   if (meet.newCutCount > 0) {
-    chips.push({ tone: "cut", label: counted(meet.newCutCount, "new cut", "new cuts") });
+    chips.push({
+      tone: "cut",
+      label: counted(meet.newCutCount, "new cut", "new cuts"),
+    });
   }
-  if (meet.dqCount > 0) chips.push({ tone: "dq", label: counted(meet.dqCount, "DQ", "DQs") });
+  if (meet.dqCount > 0)
+    chips.push({ tone: "dq", label: counted(meet.dqCount, "DQ", "DQs") });
   return chips;
 }
 
 export function newestFirst(meets: readonly MeetListItem[]): MeetListItem[] {
-  return [...meets].sort((left, right) => right.startDate.localeCompare(left.startDate));
+  return [...meets].sort((left, right) =>
+    right.startDate.localeCompare(left.startDate),
+  );
 }
 
 // The latest meet that has started and still has swimmers without a time.
@@ -34,7 +41,8 @@ export function meetNeedingTimes(
 ): MeetListItem | null {
   return (
     newestFirst(meets).find(
-      (meet) => meet.startDate <= todayIso && meet.enteredCount < meet.swimmerCount,
+      (meet) =>
+        meet.startDate <= todayIso && meet.enteredCount < meet.swimmerCount,
     ) ?? null
   );
 }
@@ -47,6 +55,9 @@ export function listedMeets(
   query: string,
 ): MeetListItem[] {
   const words = query.trim().toLowerCase();
-  if (words === "") return newestFirst(meets).filter((meet) => meet.id !== highlighted?.id);
-  return newestFirst(meets).filter((meet) => meet.name.toLowerCase().includes(words));
+  if (words === "")
+    return newestFirst(meets).filter((meet) => meet.id !== highlighted?.id);
+  return newestFirst(meets).filter((meet) =>
+    meet.name.toLowerCase().includes(words),
+  );
 }

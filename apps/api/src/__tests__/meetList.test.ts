@@ -15,7 +15,15 @@ const SET: ResolvedSet = {
     { id: "b", name: "B", displayOrder: 1 },
     { id: "bb", name: "BB", displayOrder: 2 },
   ],
-  ageGroups: [{ id: "young", key: "10-under", label: "10 & under", minAge: null, maxAge: 10 }],
+  ageGroups: [
+    {
+      id: "young",
+      key: "10-under",
+      label: "10 & under",
+      minAge: null,
+      maxAge: 10,
+    },
+  ],
 };
 const CUTS: CutLookup = {
   get: ({ levelId, eventDistance }) =>
@@ -37,7 +45,12 @@ function meet(id: string, startDate: string) {
   };
 }
 
-function swim(meetId: string, swumOn: string, time: number | null, isDq = false): MeetListSwim {
+function swim(
+  meetId: string,
+  swumOn: string,
+  time: number | null,
+  isDq = false,
+): MeetListSwim {
   return {
     meetId,
     swimmerId: "judy",
@@ -72,11 +85,21 @@ describe("buildMeetList", () => {
   });
 
   it("keeps a meet's PB and new cut after a later meet beats them", () => {
-    expect(list[0]).toMatchObject({ swimCount: 1, pbCount: 1, newCutCount: 1, dqCount: 0 });
+    expect(list[0]).toMatchObject({
+      swimCount: 1,
+      pbCount: 1,
+      newCutCount: 1,
+      dqCount: 0,
+    });
   });
 
   it("never counts a DQ as a PB or a cut", () => {
-    expect(list[1]).toMatchObject({ swimCount: 2, pbCount: 1, newCutCount: 1, dqCount: 1 });
+    expect(list[1]).toMatchObject({
+      swimCount: 2,
+      pbCount: 1,
+      newCutCount: 1,
+      dqCount: 1,
+    });
   });
 
   it("counts who still needs times, including swimmers added on the day", () => {
@@ -87,7 +110,11 @@ describe("buildMeetList", () => {
 
 describe("lastMeetEventsBySwimmer", () => {
   it("returns the newest meet's events once each", () => {
-    const row = (meetId: string, meetStartDate: string, eventDistance: number) => ({
+    const row = (
+      meetId: string,
+      meetStartDate: string,
+      eventDistance: number,
+    ) => ({
       swimmerId: "judy",
       meetId,
       meetStartDate,
@@ -109,7 +136,11 @@ describe("lastMeetEventsBySwimmer", () => {
 
 describe("buildMeetGroups", () => {
   const registrations = [
-    { swimmerId: "judy", league: "summer_league" as const, seasonStartYear: 2026 },
+    {
+      swimmerId: "judy",
+      league: "summer_league" as const,
+      seasonStartYear: 2026,
+    },
     { swimmerId: "lily", league: "club" as const, seasonStartYear: 2026 },
   ];
 

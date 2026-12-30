@@ -19,7 +19,9 @@ export default function SearchField({
   className = "",
 }: SearchFieldProps) {
   const shapeClass =
-    shape === "pill" ? "rounded-full bg-surface-raised" : "rounded-xl bg-background";
+    shape === "pill"
+      ? "rounded-full bg-surface-raised"
+      : "rounded-xl bg-background";
 
   return (
     <label className={`relative block ${className}`}>
@@ -32,15 +34,30 @@ export default function SearchField({
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-text-secondary"
       >
-        <circle cx="6" cy="6" r="4.75" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <circle
+          cx="6"
+          cy="6"
+          r="4.75"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M9.5 9.5L13 13"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
       </svg>
       {value === "" && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-10 -translate-y-1/2 text-sm text-text-secondary"
         >
-          <span className={shortPlaceholder === undefined ? "" : "hidden tablet:inline"}>
+          <span
+            className={
+              shortPlaceholder === undefined ? "" : "hidden tablet:inline"
+            }
+          >
             {label}
           </span>
           {shortPlaceholder !== undefined && (

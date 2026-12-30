@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { MIN_SWIMMERS_PER_EVENT_LIST, type NotPublicList } from "@swim-app/shared";
+import {
+  MIN_SWIMMERS_PER_EVENT_LIST,
+  type NotPublicList,
+} from "@swim-app/shared";
 
 import { groupKey, listTitle } from "@/lib/leaderboardLabels";
 import { courseShort } from "@/lib/swimLabels";
@@ -13,7 +16,9 @@ const FIRST_SHOWN = 5;
 
 function listLabel(list: NotPublicList): string {
   const title = listTitle(list.boardId, list);
-  return list.course === "scy" ? title : `${title}, ${courseShort(list.course)}`;
+  return list.course === "scy"
+    ? title
+    : `${title}, ${courseShort(list.course)}`;
 }
 
 export default function NotPublicCard({ lists }: NotPublicCardProps) {
@@ -25,8 +30,8 @@ export default function NotPublicCard({ lists }: NotPublicCardProps) {
       <div>
         <h2 className="text-xl text-heading">Not public yet</h2>
         <p className="mt-1 text-sm text-text-secondary">
-          A list goes public once {MIN_SWIMMERS_PER_EVENT_LIST} opted-in swimmers have a time. Only
-          you see these.
+          A list goes public once {MIN_SWIMMERS_PER_EVENT_LIST} opted-in
+          swimmers have a time. Only you see these.
         </p>
       </div>
       <div>
@@ -36,17 +41,24 @@ export default function NotPublicCard({ lists }: NotPublicCardProps) {
               key={`${list.boardId}|${list.course}|${groupKey(list.group)}|${list.eventDistance}|${list.eventStroke}`}
               className="flex min-h-14 items-center justify-between gap-4 py-3"
             >
-              <span className="text-sm font-bold text-text">{listLabel(list)}</span>
+              <span className="text-sm font-bold text-text">
+                {listLabel(list)}
+              </span>
               <span className="flex flex-none items-center gap-2 text-xs text-text-secondary">
                 <span aria-hidden="true" className="flex gap-1">
-                  {Array.from({ length: MIN_SWIMMERS_PER_EVENT_LIST }, (_, index) => (
-                    <span
-                      key={index}
-                      className={`h-2.5 w-2.5 rounded-full ${
-                        index < list.swimmerCount ? "bg-accent" : "bg-surface-soft"
-                      }`}
-                    />
-                  ))}
+                  {Array.from(
+                    { length: MIN_SWIMMERS_PER_EVENT_LIST },
+                    (_, index) => (
+                      <span
+                        key={index}
+                        className={`h-2.5 w-2.5 rounded-full ${
+                          index < list.swimmerCount
+                            ? "bg-accent"
+                            : "bg-surface-soft"
+                        }`}
+                      />
+                    ),
+                  )}
                 </span>
                 {list.swimmerCount} of {MIN_SWIMMERS_PER_EVENT_LIST} swimmers
               </span>

@@ -21,7 +21,13 @@ export interface EventRow {
   // Null when empty, or for a DQ with no measured time.
   timeHundredths: number | null;
   isDq: boolean;
-  saved: ({ swimId: string; timeHundredths: number | null; isDq: boolean } & SwimEvent) | null;
+  saved:
+    | ({
+        swimId: string;
+        timeHundredths: number | null;
+        isDq: boolean;
+      } & SwimEvent)
+    | null;
 }
 
 export interface SwimmerDraft {
@@ -40,10 +46,15 @@ export function newRow(event: SwimEvent | null): EventRow {
   };
 }
 
-export function draftFromSwims(swims: readonly MeetSwimResponse[]): SwimmerDraft {
+export function draftFromSwims(
+  swims: readonly MeetSwimResponse[],
+): SwimmerDraft {
   return {
     rows: swims.map((swim) => {
-      const event = { eventDistance: swim.eventDistance, eventStroke: swim.eventStroke };
+      const event = {
+        eventDistance: swim.eventDistance,
+        eventStroke: swim.eventStroke,
+      };
       return {
         clientId: swim.id,
         event,
@@ -88,27 +99,55 @@ export function removeRow(draft: SwimmerDraft, clientId: string): SwimmerDraft {
   return {
     rows: draft.rows.filter((candidate) => candidate !== row),
     removedSwimIds:
-      row.saved === null ? draft.removedSwimIds : [...draft.removedSwimIds, row.saved.swimId],
+      row.saved === null
+        ? draft.removedSwimIds
+        : [...draft.removedSwimIds, row.saved.swimId],
   };
 }
 
-export type SaveChanges = Pick<SaveSwimmerBatchInput, "creates" | "patches" | "deletes">;
+export type SaveChanges = Pick<
+  SaveSwimmerBatchInput,
+  "creates" | "patches" | "deletes"
+>;
 
 // What to send to the server, or what to fix first.
 export function buildSaveChanges(
   draft: SwimmerDraft,
   course: SaveSwimmerBatchInput["creates"][number]["course"],
 ): { ok: true; changes: SaveChanges } | { ok: false; message: string } {
-  const changes: SaveChanges = { creates: [], patches: [], deletes: [...draft.removedSwimIds] };
+  const changes: SaveChanges = {
+    creates: [],
+    patches: [],
+    deletes: [...draft.removedSwimIds],
+  };
   for (const row of draft.rows) {
-    if (row.event === null) return { ok: false, message: "Pick an event for every row." };
+    if (row.event === null)
+      return { ok: false, message: "Pick an event for every row." };
     if (!row.isDq && row.timeHundredths === null) {
-      return { ok: false, message: `Enter a time for ${eventName(row.event)} or mark it DQ.` };
+      return {
+        ok: false,
+        message: `Enter a time for ${eventName(row.event)} or mark it DQ.`,
+      };
     }
     const timeString =
-      row.timeHundredths === null ? undefined : formatSwimTime(row.timeHundredths);
-    if (row.saved === null) {
-      changes.creates.push({ ...row.event, course, timeString, isDq: row.isDq });
+      row.timeHundredths === null
+        ? undefined
+        : formatSwimTime(row.timeHundredths);
+    // A save can't blank a stored time, so a DQ whose time was cleared is
+    // replaced with a new one. Both happen in the same transaction.
+    const isTimeCleared =
+      row.saved !== null &&
+      row.saved.timeHundredths !== null &&
+      timeString === undefined;
+    if (row.saved !== null && isTimeCleared)
+      changes.deletes.push(row.saved.swimId);
+    if (row.saved === null || isTimeCleared) {
+      changes.creates.push({
+        ...row.event,
+        course,
+        timeString,
+        isDq: row.isDq,
+      });
     } else if (isRowChanged(row)) {
       changes.patches.push({
         swimId: row.saved.swimId,

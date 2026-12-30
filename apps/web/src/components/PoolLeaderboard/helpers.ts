@@ -7,7 +7,11 @@ import type { LeaderboardListView, LeaderboardRowView } from "./types";
 
 export type MedalTone = "gold" | "silver" | "bronze";
 
-const MEDAL_BY_RANK: Record<number, MedalTone> = { 1: "gold", 2: "silver", 3: "bronze" };
+const MEDAL_BY_RANK: Record<number, MedalTone> = {
+  1: "gold",
+  2: "silver",
+  3: "bronze",
+};
 
 export function medalFor(rank: number): MedalTone | null {
   return MEDAL_BY_RANK[rank] ?? null;
@@ -32,8 +36,10 @@ export function podiumSubline(
   row: LeaderboardRowView,
 ): string | null {
   if (ranking === "time") return row.meetName ?? null;
-  if (row.percentPastCut !== null) return `${row.percentPastCut.toFixed(1)}% past it`;
-  if (row.percentToFirstCut !== null) return `${row.percentToFirstCut.toFixed(1)}% from B`;
+  if (row.percentPastCut !== null)
+    return `${row.percentPastCut.toFixed(1)}% past it`;
+  if (row.percentToFirstCut !== null)
+    return `${row.percentToFirstCut.toFixed(1)}% from B`;
   return null;
 }
 
@@ -69,6 +75,7 @@ const MARKER_CLEARANCE = 0.08;
 // Labels sit left of the marker unless the trail is too short to hold them.
 export function labelFitsLeft(lanePosition: number, label: string): boolean {
   return (
-    lanePosition >= 0.5 || lanePosition >= MARKER_CLEARANCE + label.length * LABEL_CHARACTER_WIDTH
+    lanePosition >= 0.5 ||
+    lanePosition >= MARKER_CLEARANCE + label.length * LABEL_CHARACTER_WIDTH
   );
 }

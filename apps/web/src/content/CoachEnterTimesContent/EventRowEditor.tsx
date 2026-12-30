@@ -26,7 +26,8 @@ const TAG_TONES: Record<EventTag["tone"], string> = {
 
 function hintFor(row: EventRow, bestBefore: PersonalBest | null): string {
   if (row.event === null) return "Pick an event to save this swim.";
-  if (bestBefore === null) return "No time yet in this event. Type a time or mark DQ.";
+  if (bestBefore === null)
+    return "No time yet in this event. Type a time or mark DQ.";
   return `PB ${bestBefore.timeString}. Type a time or mark DQ.`;
 }
 
@@ -75,10 +76,18 @@ export default function EventRowEditor({
           <button
             type="button"
             aria-label={`Remove ${rowName}`}
-            onClick={() => (row.saved === null ? onRemove() : setIsConfirmingRemove(true))}
+            onClick={() =>
+              row.saved === null ? onRemove() : setIsConfirmingRemove(true)
+            }
             className="ml-auto flex h-11 w-11 flex-none items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-surface-soft hover:text-text"
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
               <path
                 d="M2 2l8 8M10 2l-8 8"
                 stroke="currentColor"
@@ -91,7 +100,11 @@ export default function EventRowEditor({
       </div>
 
       {isConfirmingRemove && (
-        <div role="group" aria-label="Confirm remove" className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Confirm remove"
+          className="flex flex-wrap items-center gap-2"
+        >
           <p className="text-sm text-text">Remove this saved swim?</p>
           <button
             type="button"
@@ -111,7 +124,9 @@ export default function EventRowEditor({
       )}
 
       {tags.length === 0 ? (
-        <p className="text-sm text-text-secondary">{hintFor(row, bestBefore)}</p>
+        <p className="text-sm text-text-secondary">
+          {hintFor(row, bestBefore)}
+        </p>
       ) : (
         <ul aria-live="polite" className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
@@ -123,7 +138,9 @@ export default function EventRowEditor({
             </li>
           ))}
           {row.saved !== null && isRowChanged(row) && (
-            <li className="px-1 py-1 text-xs font-bold text-text-secondary">Unsaved</li>
+            <li className="px-1 py-1 text-xs font-bold text-text-secondary">
+              Unsaved
+            </li>
           )}
         </ul>
       )}

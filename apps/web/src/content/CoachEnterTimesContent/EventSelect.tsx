@@ -1,4 +1,8 @@
-import { DISTANCES_BY_COURSE, type Course, type SwimStroke } from "@swim-app/shared";
+import {
+  DISTANCES_BY_COURSE,
+  type Course,
+  type SwimStroke,
+} from "@swim-app/shared";
 
 import { eventKeyOf, eventName } from "@/lib/swimLabels";
 
@@ -20,10 +24,18 @@ const STROKES: { stroke: SwimStroke; label: string }[] = [
   { stroke: "im", label: "IM" },
 ];
 
-export default function EventSelect({ course, value, takenKeys, onChange }: EventSelectProps) {
+export default function EventSelect({
+  course,
+  value,
+  takenKeys,
+  onChange,
+}: EventSelectProps) {
   function handleChange(key: string): void {
     const [distance, stroke] = key.split("|");
-    onChange({ eventDistance: Number(distance), eventStroke: stroke as SwimStroke });
+    onChange({
+      eventDistance: Number(distance),
+      eventStroke: stroke as SwimStroke,
+    });
   }
 
   return (
@@ -59,7 +71,12 @@ export default function EventSelect({ course, value, takenKeys, onChange }: Even
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text"
       >
-        <path d="M1 1.5l5 5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        <path
+          d="M1 1.5l5 5 5-5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
       </svg>
     </span>
   );

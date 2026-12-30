@@ -34,7 +34,11 @@ export function resolveSet(set: StandardSetDetail): ResolvedSet {
     id: set.id,
     key: set.key,
     kind: set.kind,
-    levels: set.levels.map(({ id, name, displayOrder }) => ({ id, name, displayOrder })),
+    levels: set.levels.map(({ id, name, displayOrder }) => ({
+      id,
+      name,
+      displayOrder,
+    })),
     ageGroups: set.ageGroups.map(({ id, key, label, minAge, maxAge }) => ({
       id,
       key,
@@ -57,21 +61,32 @@ function cutLookupKey(key: CutLookupKey): string {
 }
 
 export function buildCutLookup(set: StandardSetDetail): CutLookup {
-  const times = new Map(set.cuts.map((cut) => [cutLookupKey(cut), cut.cutTimeHundredths]));
+  const times = new Map(
+    set.cuts.map((cut) => [cutLookupKey(cut), cut.cutTimeHundredths]),
+  );
   return { get: (key) => times.get(cutLookupKey(key)) };
 }
 
 // "1.32", or "1:02.10" for a minute and up.
 function formatGap(hundredths: number): string {
-  return hundredths >= 6000 ? formatSwimTime(hundredths) : (hundredths / 100).toFixed(2);
+  return hundredths >= 6000
+    ? formatSwimTime(hundredths)
+    : (hundredths / 100).toFixed(2);
 }
 
-function pbTag(timeHundredths: number, bestBefore: PersonalBest | null): EventTag {
+function pbTag(
+  timeHundredths: number,
+  bestBefore: PersonalBest | null,
+): EventTag {
   if (bestBefore === null) return { tone: "pb", label: "PB, first time swum" };
   const gap = timeHundredths - bestBefore.timeHundredths;
   if (gap < 0) return { tone: "pb", label: `PB, ${formatGap(-gap)} faster` };
-  if (gap === 0) return { tone: "neutral", label: `Matches PB ${bestBefore.timeString}` };
-  return { tone: "neutral", label: `${formatGap(gap)} off PB ${bestBefore.timeString}` };
+  if (gap === 0)
+    return { tone: "neutral", label: `Matches PB ${bestBefore.timeString}` };
+  return {
+    tone: "neutral",
+    label: `${formatGap(gap)} off PB ${bestBefore.timeString}`,
+  };
 }
 
 function cutTag(
@@ -84,13 +99,21 @@ function cutTag(
   const common = { ...event, ...context, ageGroup: context.ageGroup };
 
   if (context.set.kind === "levels") {
-    const current = cutsForLevelsSet({ ...common, pbHundredths: timeHundredths });
+    const current = cutsForLevelsSet({
+      ...common,
+      pbHundredths: timeHundredths,
+    });
     const previousOrder =
       bestBefore === null
         ? 0
-        : (cutsForLevelsSet({ ...common, pbHundredths: bestBefore.timeHundredths }).reached
-            ?.displayOrder ?? 0);
-    if (current.reached !== null && current.reached.displayOrder > previousOrder) {
+        : (cutsForLevelsSet({
+            ...common,
+            pbHundredths: bestBefore.timeHundredths,
+          }).reached?.displayOrder ?? 0);
+    if (
+      current.reached !== null &&
+      current.reached.displayOrder > previousOrder
+    ) {
       return { tone: "cut", label: `New ${current.reached.name} cut` };
     }
     if (current.next === null) return null;
@@ -100,17 +123,24 @@ function cutTag(
     };
   }
 
-  const current = cutsForQualifyingSet({ ...common, pbHundredths: timeHundredths });
+  const current = cutsForQualifyingSet({
+    ...common,
+    pbHundredths: timeHundredths,
+  });
   if (current.cut === null) return null;
   const levelName = current.cut.level.name;
   if (!current.qualified) {
     return current.secondsAway === null
       ? null
-      : { tone: "neutral", label: `${current.secondsAway.toFixed(2)} to ${levelName}` };
+      : {
+          tone: "neutral",
+          label: `${current.secondsAway.toFixed(2)} to ${levelName}`,
+        };
   }
   const wasQualified =
     bestBefore !== null &&
-    cutsForQualifyingSet({ ...common, pbHundredths: bestBefore.timeHundredths }).qualified;
+    cutsForQualifyingSet({ ...common, pbHundredths: bestBefore.timeHundredths })
+      .qualified;
   return wasQualified ? null : { tone: "cut", label: `New ${levelName} cut` };
 }
 
@@ -123,5 +153,8 @@ export function eventTags(
   if (row.isDq) return [{ tone: "dq", label: "DQ, doesn't count" }];
   if (row.event === null || row.timeHundredths === null) return [];
   const cut = cutTag(row.event, row.timeHundredths, bestBefore, context);
-  return [pbTag(row.timeHundredths, bestBefore), ...(cut === null ? [] : [cut])];
+  return [
+    pbTag(row.timeHundredths, bestBefore),
+    ...(cut === null ? [] : [cut]),
+  ];
 }

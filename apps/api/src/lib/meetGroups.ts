@@ -30,11 +30,13 @@ export function buildMeetGroups(
       registrations
         .filter(
           (registration) =>
-            registration.league === league && registration.seasonStartYear === seasonStartYear,
+            registration.league === league &&
+            registration.seasonStartYear === seasonStartYear,
         )
         .map((registration) => registration.swimmerId);
     const current = idsFor(year);
-    const swimmerIds = current.length === 0 && keepsPreviousYear ? idsFor(year - 1) : current;
+    const swimmerIds =
+      current.length === 0 && keepsPreviousYear ? idsFor(year - 1) : current;
     return [{ league, swimmerIds }];
   });
 }

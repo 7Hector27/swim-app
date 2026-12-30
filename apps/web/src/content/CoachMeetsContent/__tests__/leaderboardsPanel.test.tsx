@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CoachLeaderboardBoardsResponse, CoachLeaderboardRow } from "@swim-app/shared";
+import type {
+  CoachLeaderboardBoardsResponse,
+  CoachLeaderboardRow,
+} from "@swim-app/shared";
 
 import LeaderboardsPanel from "../LeaderboardsPanel";
 
@@ -53,9 +56,15 @@ const DATA: CoachLeaderboardBoardsResponse = {
 describe("coach leaderboards panel", () => {
   it("says when a board has nothing public, and lists what's close", () => {
     render(<LeaderboardsPanel data={DATA} />);
-    expect(screen.getByText(/nothing is public on this board yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Not public yet" })).toBeInTheDocument();
-    expect(screen.getByText("Club Swim, Boys 11-12, 100 Fly")).toBeInTheDocument();
+    expect(
+      screen.getByText(/nothing is public on this board yet/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Not public yet" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Club Swim, Boys 11-12, 100 Fly"),
+    ).toBeInTheDocument();
     expect(screen.getByText("2 of 3 swimmers")).toBeInTheDocument();
   });
 

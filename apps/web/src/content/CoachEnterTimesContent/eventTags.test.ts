@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { PersonalBest, StandardSetDetail } from "@swim-app/shared";
 
-import { nextSwimmerId } from "./eventRows";
-import { buildCutLookup, eventTags, resolveSet, type SwimmerCutContext } from "./eventTags";
+import { buildSaveChanges, nextSwimmerId } from "./eventRows";
+import {
+  buildCutLookup,
+  eventTags,
+  resolveSet,
+  type SwimmerCutContext,
+} from "./eventTags";
 
 const FREE_50 = { eventDistance: 50, eventStroke: "free" as const };
-const AGE_GROUP = { id: "group", key: "9-10", label: "9-10", minAge: 9, maxAge: 10 };
+const AGE_GROUP = {
+  id: "group",
+  key: "9-10",
+  label: "9-10",
+  minAge: 9,
+  maxAge: 10,
+};
 
 const SET: StandardSetDetail = {
   id: "set",
@@ -20,8 +31,22 @@ const SET: StandardSetDetail = {
   ],
   ageGroups: [AGE_GROUP],
   cuts: [
-    { ...FREE_50, ageGroupId: "group", course: "scy", sex: "female", levelId: "b", cutTimeHundredths: 4000 },
-    { ...FREE_50, ageGroupId: "group", course: "scy", sex: "female", levelId: "bb", cutTimeHundredths: 3600 },
+    {
+      ...FREE_50,
+      ageGroupId: "group",
+      course: "scy",
+      sex: "female",
+      levelId: "b",
+      cutTimeHundredths: 4000,
+    },
+    {
+      ...FREE_50,
+      ageGroupId: "group",
+      course: "scy",
+      sex: "female",
+      levelId: "bb",
+      cutTimeHundredths: 3600,
+    },
   ],
 } as unknown as StandardSetDetail;
 
@@ -34,22 +59,40 @@ const CONTEXT: SwimmerCutContext = {
 };
 
 function best(timeHundredths: number, timeString: string): PersonalBest {
-  return { ...FREE_50, course: "scy", timeHundredths, timeString, swimId: "swim" };
+  return {
+    ...FREE_50,
+    course: "scy",
+    timeHundredths,
+    timeString,
+    swimId: "swim",
+  };
 }
 
-function labels(timeHundredths: number | null, before: PersonalBest | null, isDq = false) {
-  return eventTags({ event: FREE_50, timeHundredths, isDq }, before, CONTEXT).map(
-    (tag) => tag.label,
-  );
+function labels(
+  timeHundredths: number | null,
+  before: PersonalBest | null,
+  isDq = false,
+) {
+  return eventTags(
+    { event: FREE_50, timeHundredths, isDq },
+    before,
+    CONTEXT,
+  ).map((tag) => tag.label);
 }
 
 describe("eventTags", () => {
   it("shows a PB with the gain and the cut it newly reaches", () => {
-    expect(labels(3950, best(4082, "40.82"))).toEqual(["PB, 1.32 faster", "New B cut"]);
+    expect(labels(3950, best(4082, "40.82"))).toEqual([
+      "PB, 1.32 faster",
+      "New B cut",
+    ]);
   });
 
   it("shows the distance to the next cut when no new one is reached", () => {
-    expect(labels(3646, best(3900, "39.00"))).toEqual(["PB, 2.54 faster", "0.46 to BB"]);
+    expect(labels(3646, best(3900, "39.00"))).toEqual([
+      "PB, 2.54 faster",
+      "0.46 to BB",
+    ]);
     expect(labels(4100, null)).toEqual(["PB, first time swum", "1.00 to B"]);
   });
 
@@ -74,5 +117,40 @@ describe("nextSwimmerId", () => {
 
   it("is null when the current swimmer is the last one left", () => {
     expect(nextSwimmerId(["a", "done"], needsTimes, "a")).toBeNull();
+  });
+});
+
+describe("buildSaveChanges", () => {
+  it("replaces a saved DQ whose time was cleared", () => {
+    const result = buildSaveChanges(
+      {
+        rows: [
+          {
+            clientId: "row",
+            event: FREE_50,
+            timeHundredths: null,
+            isDq: true,
+            saved: {
+              ...FREE_50,
+              swimId: "swim",
+              timeHundredths: 3400,
+              isDq: true,
+            },
+          },
+        ],
+        removedSwimIds: [],
+      },
+      "scy",
+    );
+    expect(result).toEqual({
+      ok: true,
+      changes: {
+        creates: [
+          { ...FREE_50, course: "scy", timeString: undefined, isDq: true },
+        ],
+        patches: [],
+        deletes: ["swim"],
+      },
+    });
   });
 });

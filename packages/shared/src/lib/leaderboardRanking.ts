@@ -22,7 +22,8 @@ export interface CutStanding {
   percentToFirstCut: number | null;
 }
 
-export type RankedSwim<T extends RankableSwim> = T & CutStanding & { rank: number };
+export type RankedSwim<T extends RankableSwim> = T &
+  CutStanding & { rank: number };
 
 function reachedIndexOf(swim: RankableSwim): number {
   return reachedCutIndex(swim.cuts, swim.timeHundredths);
@@ -34,7 +35,9 @@ export function cutStanding(swim: RankableSwim): CutStanding {
     return {
       cut: reached.name,
       percentPastCut:
-        ((reached.cutHundredths - swim.timeHundredths) / reached.cutHundredths) * 100,
+        ((reached.cutHundredths - swim.timeHundredths) /
+          reached.cutHundredths) *
+        100,
       percentToFirstCut: null,
     };
   }
@@ -43,7 +46,8 @@ export function cutStanding(swim: RankableSwim): CutStanding {
     cut: null,
     percentPastCut: null,
     percentToFirstCut: first
-      ? ((swim.timeHundredths - first.cutHundredths) / first.cutHundredths) * 100
+      ? ((swim.timeHundredths - first.cutHundredths) / first.cutHundredths) *
+        100
       : null,
   };
 }
@@ -54,10 +58,16 @@ function compareByCuts(left: RankableSwim, right: RankableSwim): number {
   if (indexDifference !== 0) return indexDifference;
   const leftStanding = cutStanding(left);
   const rightStanding = cutStanding(right);
-  if (leftStanding.percentPastCut !== null && rightStanding.percentPastCut !== null) {
+  if (
+    leftStanding.percentPastCut !== null &&
+    rightStanding.percentPastCut !== null
+  ) {
     return rightStanding.percentPastCut - leftStanding.percentPastCut;
   }
-  return (leftStanding.percentToFirstCut ?? 0) - (rightStanding.percentToFirstCut ?? 0);
+  return (
+    (leftStanding.percentToFirstCut ?? 0) -
+    (rightStanding.percentToFirstCut ?? 0)
+  );
 }
 
 // The single ranking rule for every leaderboard.
@@ -74,7 +84,8 @@ export function rankLeaderboardSwims<T extends RankableSwim>(
   const compare =
     ranking === "cuts"
       ? compareByCuts
-      : (left: RankableSwim, right: RankableSwim) => left.timeHundredths - right.timeHundredths;
+      : (left: RankableSwim, right: RankableSwim) =>
+          left.timeHundredths - right.timeHundredths;
   const sorted = swims
     .filter((swim) => ranking === "time" || swim.cuts.length > 0)
     .sort(compare);
@@ -120,13 +131,16 @@ export function lanePosition(input: {
 
   if (!hasFlags || swim.cuts.length === 0) {
     return clampTrail(
-      LEADER_POSITION_WITHOUT_FLAGS * (1 - 2 * (swim.timeHundredths / leaderHundredths - 1)),
+      LEADER_POSITION_WITHOUT_FLAGS *
+        (1 - 2 * (swim.timeHundredths / leaderHundredths - 1)),
     );
   }
 
   if (standing.percentPastCut === null) {
     const percentAway = standing.percentToFirstCut ?? 0;
-    return clampTrail(FIRST_FLAG_POSITION * (1 - Math.min(percentAway / 30, 1)));
+    return clampTrail(
+      FIRST_FLAG_POSITION * (1 - Math.min(percentAway / 30, 1)),
+    );
   }
 
   const reachedIndex = reachedIndexOf(swim);

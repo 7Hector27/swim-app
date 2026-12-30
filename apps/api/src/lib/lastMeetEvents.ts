@@ -20,7 +20,8 @@ export function lastMeetEventsBySwimmer(
   const latest = new Map<string, DatedMeetEvent>();
   for (const row of rows) {
     const current = latest.get(row.swimmerId);
-    if (!current || row.meetStartDate > current.meetStartDate) latest.set(row.swimmerId, row);
+    if (!current || row.meetStartDate > current.meetStartDate)
+      latest.set(row.swimmerId, row);
   }
 
   const events = new Map<string, LastMeetEvent[]>();
@@ -29,10 +30,14 @@ export function lastMeetEventsBySwimmer(
     const list = events.get(row.swimmerId) ?? [];
     const alreadyListed = list.some(
       (event) =>
-        event.eventDistance === row.eventDistance && event.eventStroke === row.eventStroke,
+        event.eventDistance === row.eventDistance &&
+        event.eventStroke === row.eventStroke,
     );
     if (!alreadyListed) {
-      list.push({ eventDistance: row.eventDistance, eventStroke: row.eventStroke });
+      list.push({
+        eventDistance: row.eventDistance,
+        eventStroke: row.eventStroke,
+      });
     }
     events.set(row.swimmerId, list);
   }
@@ -54,7 +59,12 @@ export async function loadLastMeetEvents(
     })
     .from(meetSwims)
     .innerJoin(meets, eq(meets.id, meetSwims.meetId))
-    .where(and(inArray(meetSwims.swimmerId, swimmerIds), lt(meets.startDate, beforeDate)))
+    .where(
+      and(
+        inArray(meetSwims.swimmerId, swimmerIds),
+        lt(meets.startDate, beforeDate),
+      ),
+    )
     .orderBy(meetSwims.eventDistance, meetSwims.eventStroke);
   return lastMeetEventsBySwimmer(rows);
 }

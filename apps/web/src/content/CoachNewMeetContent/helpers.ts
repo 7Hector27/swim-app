@@ -23,7 +23,9 @@ export function toggleGroup(
   groupIds: readonly string[],
 ): Set<string> {
   const next = new Set(selectedIds);
-  const isFullyPicked = groupIds.every((swimmerId) => selectedIds.has(swimmerId));
+  const isFullyPicked = groupIds.every((swimmerId) =>
+    selectedIds.has(swimmerId),
+  );
   for (const swimmerId of groupIds) {
     if (isFullyPicked) next.delete(swimmerId);
     else next.add(swimmerId);

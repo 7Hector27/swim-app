@@ -5,7 +5,13 @@ import {
   type LeaderboardRanking,
 } from "@swim-app/shared";
 
-import { displayName, initialsOf, labelFitsLeft, lanesNote, medalFor } from "./helpers";
+import {
+  displayName,
+  initialsOf,
+  labelFitsLeft,
+  lanesNote,
+  medalFor,
+} from "./helpers";
 import styles from "./PoolLeaderboard.module.css";
 import type { LeaderboardListView } from "./types";
 
@@ -33,7 +39,9 @@ export default function Lanes({ list, ranking }: LanesProps) {
       className="flex flex-col overflow-hidden rounded-card border border-divider-section bg-card text-text-on-section px-4 pt-5 pb-5 tablet:px-6"
     >
       <header className="flex items-baseline justify-between gap-3">
-        <h3 className="flex-none font-body text-sm font-bold text-text-on-section">The lanes</h3>
+        <h3 className="flex-none font-body text-sm font-bold text-text-on-section">
+          The lanes
+        </h3>
         <p className="text-right text-xs text-text-secondary-on-section">
           <span className="tablet:hidden">{note.short}</span>
           <span className="hidden tablet:inline">{note.long}</span>
@@ -54,7 +62,10 @@ export default function Lanes({ list, ranking }: LanesProps) {
           {list.rows.map((row, index) => {
             const name = displayName(row);
             const medal = medalFor(row.rank);
-            const isLabelLeft = labelFitsLeft(row.lanePosition, `${name} ${row.time}`);
+            const isLabelLeft = labelFitsLeft(
+              row.lanePosition,
+              `${name} ${row.time}`,
+            );
             return (
               <li
                 key={index}
@@ -73,9 +84,13 @@ export default function Lanes({ list, ranking }: LanesProps) {
                         isLabelLeft ? styles.labelLeft : styles.labelRight
                       }`}
                     >
-                      <strong className="font-bold text-text-on-section">{name}</strong>{" "}
+                      <strong className="font-bold text-text-on-section">
+                        {name}
+                      </strong>{" "}
                       <span className="tabular-nums">{row.time}</span>
-                      {row.cut !== null && <span className="sr-only">, {row.cut} cut</span>}
+                      {row.cut !== null && (
+                        <span className="sr-only">, {row.cut} cut</span>
+                      )}
                     </span>
                   </div>
                 </div>

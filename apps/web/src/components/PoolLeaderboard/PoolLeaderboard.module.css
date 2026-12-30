@@ -8,7 +8,11 @@
   --medal: var(--color-medal-bronze);
 }
 .plain {
-  --medal: color-mix(in srgb, var(--color-accent-on-section) 60%, var(--color-card));
+  --medal: color-mix(
+    in srgb,
+    var(--color-accent-on-section) 60%,
+    var(--color-card)
+  );
 }
 
 /* ── On the blocks ─────────────────────────────────────────────────────── */
@@ -58,7 +62,11 @@
 .blockTop {
   width: 88%;
   height: 16px;
-  background: color-mix(in srgb, var(--color-text-on-section) 17%, var(--color-section));
+  background: color-mix(
+    in srgb,
+    var(--color-text-on-section) 17%,
+    var(--color-section)
+  );
   clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%);
 }
 .blockFace {
@@ -70,10 +78,24 @@
   padding-top: 8px;
   border-top: 4px solid var(--medal);
   border-radius: 6px 6px 0 0;
-  background: color-mix(in srgb, var(--color-text-on-section) 10%, var(--color-section));
+  background: color-mix(
+    in srgb,
+    var(--color-text-on-section) 10%,
+    var(--color-section)
+  );
   font-size: 1.5rem;
   font-weight: 600;
   line-height: 1.1;
+}
+.blockGrip {
+  width: 42px;
+  height: 3px;
+  margin-top: 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-text-on-section) 22%, transparent) 0 12px,
+    transparent 12px 15px
+  );
 }
 .gold .blockFace {
   height: 88px;
@@ -90,10 +112,18 @@
   margin-top: -4px;
 }
 .waterBack {
-  fill: color-mix(in srgb, var(--color-accent-on-section) 26%, var(--color-section));
+  fill: color-mix(
+    in srgb,
+    var(--color-accent-on-section) 26%,
+    var(--color-section)
+  );
 }
 .waterFront {
-  fill: color-mix(in srgb, var(--color-accent-on-section) 38%, var(--color-section));
+  fill: color-mix(
+    in srgb,
+    var(--color-accent-on-section) 38%,
+    var(--color-section)
+  );
 }
 
 /* ── The lanes ─────────────────────────────────────────────────────────── */
@@ -109,7 +139,11 @@
   position: absolute;
   inset: 0 0 0 var(--number-width);
   border-top: 2px solid
-    color-mix(in srgb, var(--color-text-secondary-on-section) 45%, var(--color-card));
+    color-mix(
+      in srgb,
+      var(--color-text-secondary-on-section) 45%,
+      var(--color-card)
+    );
 }
 .flag {
   position: absolute;
@@ -233,7 +267,11 @@
   bottom: 0;
   width: 4px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text-secondary-on-section) 55%, var(--color-card));
+  background: color-mix(
+    in srgb,
+    var(--color-text-secondary-on-section) 55%,
+    var(--color-card)
+  );
 }
 
 @media (min-width: 769px) {

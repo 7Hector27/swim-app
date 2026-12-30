@@ -3,13 +3,16 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MeetListItem } from "@swim-app/shared";
 
-const { mockDeleteMeet, mockPatchMeetHeader, mockLoadCutSets, mockRefresh } = vi.hoisted(() => ({
-  mockDeleteMeet: vi.fn(),
-  mockPatchMeetHeader: vi.fn(),
-  mockLoadCutSets: vi.fn(),
-  mockRefresh: vi.fn(),
+const { mockDeleteMeet, mockPatchMeetHeader, mockLoadCutSets, mockRefresh } =
+  vi.hoisted(() => ({
+    mockDeleteMeet: vi.fn(),
+    mockPatchMeetHeader: vi.fn(),
+    mockLoadCutSets: vi.fn(),
+    mockRefresh: vi.fn(),
+  }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: mockRefresh }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 vi.mock("../actions", () => ({ deleteMeet: mockDeleteMeet }));
 vi.mock("@/content/CoachMeetDetailContent/actions", () => ({
   patchMeetHeader: mockPatchMeetHeader,
@@ -65,17 +68,28 @@ beforeEach(() => {
   mockLoadCutSets.mockResolvedValue(null);
   mockDeleteMeet.mockResolvedValue({ status: "success" });
   mockPatchMeetHeader.mockResolvedValue({ status: "success" });
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+  HTMLDialogElement.prototype.showModal = function showModal(
+    this: HTMLDialogElement,
+  ) {
     this.setAttribute("open", "");
   };
 });
 
 describe("MeetsPanel", () => {
   it("asks for times for the latest started meet that is missing some", () => {
-    render(<MeetsPanel meets={[FINISHED, MISSING_TIMES, UPCOMING]} todayIso={TODAY} />);
+    render(
+      <MeetsPanel
+        meets={[FINISHED, MISSING_TIMES, UPCOMING]}
+        todayIso={TODAY}
+      />,
+    );
     const card = within(screen.getByRole("region", { name: "Times needed" }));
-    expect(card.getByRole("heading", { name: "Winter Splash" })).toBeInTheDocument();
-    expect(card.getByText("Wed, Dec 30, SCY, USA Swimming cuts")).toBeInTheDocument();
+    expect(
+      card.getByRole("heading", { name: "Winter Splash" }),
+    ).toBeInTheDocument();
+    expect(
+      card.getByText("Wed, Dec 30, SCY, USA Swimming cuts"),
+    ).toBeInTheDocument();
     expect(card.getByText("2 of 6 swimmers entered")).toBeInTheDocument();
     expect(card.getByRole("link", { name: "Enter times" })).toHaveAttribute(
       "href",
@@ -101,7 +115,10 @@ describe("MeetsPanel", () => {
   it("filters by name", async () => {
     const user = userEvent.setup();
     render(<MeetsPanel meets={[FINISHED, UPCOMING]} todayIso={TODAY} />);
-    await user.type(screen.getByRole("searchbox", { name: /search meets/i }), "spring");
+    await user.type(
+      screen.getByRole("searchbox", { name: /search meets/i }),
+      "spring",
+    );
     expect(screen.queryByText("Holiday Classic")).toBeNull();
     expect(screen.getByText("Spring Open")).toBeInTheDocument();
   });
@@ -109,10 +126,14 @@ describe("MeetsPanel", () => {
   it("deletes only after the confirm step", async () => {
     const user = userEvent.setup();
     render(<MeetsPanel meets={[FINISHED]} todayIso={TODAY} />);
-    await user.click(screen.getByRole("button", { name: "More for Holiday Classic" }));
+    await user.click(
+      screen.getByRole("button", { name: "More for Holiday Classic" }),
+    );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(mockDeleteMeet).not.toHaveBeenCalled();
-    expect(screen.getByText(/its 5 recorded swims will be permanently deleted/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/its 5 recorded swims will be permanently deleted/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(mockDeleteMeet).toHaveBeenCalledWith("meet-1", { status: "idle" });
@@ -122,7 +143,9 @@ describe("MeetsPanel", () => {
   it("edits a meet without sending an unchanged pool, which is locked once it has swims", async () => {
     const user = userEvent.setup();
     render(<MeetsPanel meets={[FINISHED]} todayIso={TODAY} />);
-    await user.click(screen.getByRole("button", { name: "More for Holiday Classic" }));
+    await user.click(
+      screen.getByRole("button", { name: "More for Holiday Classic" }),
+    );
     await user.click(screen.getByRole("menuitem", { name: "Edit" }));
 
     expect(screen.getByRole("radio", { name: /SCM/ })).toBeDisabled();
@@ -140,10 +163,15 @@ describe("MeetsPanel", () => {
   });
 
   it("keeps the dialog open with the reason when an edit is refused", async () => {
-    mockPatchMeetHeader.mockResolvedValue({ status: "error", message: "Dates clash." });
+    mockPatchMeetHeader.mockResolvedValue({
+      status: "error",
+      message: "Dates clash.",
+    });
     const user = userEvent.setup();
     render(<MeetsPanel meets={[FINISHED]} todayIso={TODAY} />);
-    await user.click(screen.getByRole("button", { name: "More for Holiday Classic" }));
+    await user.click(
+      screen.getByRole("button", { name: "More for Holiday Classic" }),
+    );
     await user.click(screen.getByRole("menuitem", { name: "Edit" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Dates clash.")).toBeInTheDocument();

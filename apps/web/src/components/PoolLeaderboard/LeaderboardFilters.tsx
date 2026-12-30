@@ -1,7 +1,12 @@
 import type { Course } from "@swim-app/shared";
 
 import { groupKey, groupLabel } from "@/lib/leaderboardLabels";
-import { courseName, courseShort, eventKeyOf, eventName } from "@/lib/swimLabels";
+import {
+  courseName,
+  courseShort,
+  eventKeyOf,
+  eventName,
+} from "@/lib/swimLabels";
 
 import type { LeaderboardSelection } from "./useLeaderboardSelection";
 
@@ -37,7 +42,13 @@ const CHIP_TONES = {
   },
 } as const;
 
-function FilterSelect({ label, value, options, tone, onChange }: FilterSelectProps) {
+function FilterSelect({
+  label,
+  value,
+  options,
+  tone,
+  onChange,
+}: FilterSelectProps) {
   return (
     <span className="relative flex-none">
       <select
@@ -62,7 +73,12 @@ function FilterSelect({ label, value, options, tone, onChange }: FilterSelectPro
           tone === "page" ? "text-text" : "text-text-on-section"
         }`}
       >
-        <path d="M1 1.5l5 5 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        <path
+          d="M1 1.5l5 5 5-5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
       </svg>
     </span>
   );
@@ -74,11 +90,12 @@ export default function LeaderboardFilters({
   alwaysShowCourse = false,
 }: LeaderboardFiltersProps) {
   const { course, courses, group, groups, events, list } = selection;
-  const showCourse = courses.length > 1 || (alwaysShowCourse && courses.length > 0);
+  const showCourse =
+    courses.length > 1 || (alwaysShowCourse && courses.length > 0);
   const showGroup = groups.length > 0;
 
   return (
-    <div className="-mx-page flex max-w-[100vw] items-center gap-2 overflow-x-auto px-page py-1 tablet:mx-0 tablet:max-w-full tablet:flex-wrap tablet:overflow-visible tablet:px-0">
+    <div className="-mx-(--page-padding) flex max-w-[100vw] items-center gap-2 overflow-x-auto px-(--page-padding) py-1 tablet:mx-0 tablet:max-w-full tablet:flex-wrap tablet:overflow-visible tablet:px-0">
       {showCourse && (
         <FilterSelect
           label="Course"
@@ -110,7 +127,11 @@ export default function LeaderboardFilters({
           className={`h-6 w-px flex-none ${tone === "page" ? "bg-border" : "bg-divider-section"}`}
         />
       )}
-      <div role="group" aria-label="Event" className="flex gap-2 tablet:flex-wrap">
+      <div
+        role="group"
+        aria-label="Event"
+        className="flex gap-2 tablet:flex-wrap"
+      >
         {events.map((option) => {
           const isActive = option === list;
           return (

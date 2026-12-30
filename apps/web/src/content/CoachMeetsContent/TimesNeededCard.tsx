@@ -9,7 +9,9 @@ interface TimesNeededCardProps {
 }
 
 export default function TimesNeededCard({ meet }: TimesNeededCardProps) {
-  const percentEntered = Math.round((meet.enteredCount / meet.swimmerCount) * 100);
+  const percentEntered = Math.round(
+    (meet.enteredCount / meet.swimmerCount) * 100,
+  );
 
   return (
     <section

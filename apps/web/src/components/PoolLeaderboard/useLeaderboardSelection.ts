@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { Course, LeaderboardBoardId, LeaderboardGroup } from "@swim-app/shared";
+import type {
+  Course,
+  LeaderboardBoardId,
+  LeaderboardGroup,
+} from "@swim-app/shared";
 
 import { groupKey } from "@/lib/leaderboardLabels";
 import { eventKeyOf } from "@/lib/swimLabels";
@@ -39,17 +43,23 @@ export function useLeaderboardSelection(
 
   const lists = boards.find((board) => board.id === boardId)?.lists ?? [];
   const courses = [...new Set(lists.map((list) => list.course))];
-  const course = courses.includes(chosenCourse) ? chosenCourse : (courses[0] ?? "scy");
+  const course = courses.includes(chosenCourse)
+    ? chosenCourse
+    : (courses[0] ?? "scy");
 
   const courseLists = lists.filter((list) => list.course === course);
   const groups = uniqueGroups(courseLists);
   const group =
-    chosenGroup !== null && groups.some((option) => groupKey(option) === chosenGroup)
+    chosenGroup !== null &&
+    groups.some((option) => groupKey(option) === chosenGroup)
       ? chosenGroup
       : busiestGroupKey(courseLists);
 
   const events = courseLists.filter((list) => groupKey(list.group) === group);
-  const list = events.find((option) => eventKeyOf(option) === chosenEvent) ?? events[0] ?? null;
+  const list =
+    events.find((option) => eventKeyOf(option) === chosenEvent) ??
+    events[0] ??
+    null;
 
   return {
     boardId,

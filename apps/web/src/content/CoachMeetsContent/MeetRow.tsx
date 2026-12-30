@@ -45,7 +45,8 @@ export default function MeetRow({ meet, onEdit, onDelete }: MeetRowProps) {
           {meet.name}
         </Link>
         <p className="text-sm text-text-secondary">
-          {meetDatesLabel(meet.startDate, meet.endDate)}, {courseShort(meet.course)}
+          {meetDatesLabel(meet.startDate, meet.endDate)},{" "}
+          {courseShort(meet.course)}
         </p>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
           {meetStatChips(meet).map((chip) => (
@@ -66,7 +67,12 @@ export default function MeetRow({ meet, onEdit, onDelete }: MeetRowProps) {
         aria-hidden="true"
         className="mr-2 hidden flex-none text-text tablet:block"
       >
-        <path d="M1.5 1l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        <path
+          d="M1.5 1l5 5-5 5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
       </svg>
       <MeetRowMenu meetName={meet.name} onEdit={onEdit} onDelete={onDelete} />
     </li>

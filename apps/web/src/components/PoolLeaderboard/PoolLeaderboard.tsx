@@ -11,7 +11,10 @@ interface PoolLeaderboardProps {
 
 // One leaderboard list: the podium and the pool. Always sits on the navy
 // section surface, on the homepage, /leaderboard and the coach tab.
-export default function PoolLeaderboard({ list, ranking }: PoolLeaderboardProps) {
+export default function PoolLeaderboard({
+  list,
+  ranking,
+}: PoolLeaderboardProps) {
   return (
     <div className="grid grid-cols-1 gap-4 desktop:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] desktop:gap-6">
       <Podium list={list} ranking={ranking} />

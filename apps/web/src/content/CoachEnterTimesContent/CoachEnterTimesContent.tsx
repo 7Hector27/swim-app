@@ -127,10 +127,11 @@ export default function CoachEnterTimesContent({
       : (drafts.get(activeId) ?? draftFromSwims(savedSwims.get(activeId) ?? []));
 
   // Swimmers without times come first, then anyone left with unsaved edits.
-  const upNextId =
-    nextSwimmerId(railIds, needsTimes, activeId) ??
-    unsavedIds.find((swimmerId) => swimmerId !== activeId) ??
-    null;
+  // Editing from the results page only goes on to someone with unsaved edits.
+  const otherUnsavedId = unsavedIds.find((swimmerId) => swimmerId !== activeId) ?? null;
+  const upNextId = isEditMode
+    ? otherUnsavedId
+    : (nextSwimmerId(railIds, needsTimes, activeId) ?? otherUnsavedId);
   const upNextName = upNextId === null ? undefined : swimmerById.get(upNextId)?.firstName;
 
   const pbCount = meet.swims.filter((swim) => {
@@ -167,7 +168,7 @@ export default function CoachEnterTimesContent({
       next.delete(swimmerId);
       return next;
     });
-    if (isEditMode || upNextId === null) {
+    if (upNextId === null) {
       router.push(meetHref);
       return;
     }
@@ -214,8 +215,8 @@ export default function CoachEnterTimesContent({
 
   function saveLabel(): string {
     if (isSaving) return "Saving…";
-    if (isEditMode) return "Save changes";
-    return upNextName === undefined ? "Save and finish" : `Save and next: ${upNextName}`;
+    if (upNextName !== undefined) return `Save and next: ${upNextName}`;
+    return isEditMode ? "Save changes" : "Save and finish";
   }
 
   return (
@@ -253,81 +254,84 @@ export default function CoachEnterTimesContent({
       />
 
       <div className="mx-auto grid max-w-content items-start gap-3 px-page pt-4 pb-16 tablet:pb-24 desktop:grid-cols-[17.5rem_minmax(0,1fr)] desktop:gap-6">
-        <div className="min-w-0">
-          <SwimmerRail
-            swimmers={railIds.flatMap((swimmerId) => swimmerById.get(swimmerId) ?? [])}
-            swimCounts={
-              new Map([...savedSwims].map(([swimmerId, swims]) => [swimmerId, swims.length]))
-            }
-            activeId={activeId}
-            canAdd={addableSwimmers.length > 0}
-            onSelect={selectSwimmer}
-            onAdd={() => setIsAdding(true)}
-          />
-        </div>
+        {/* Locked while saving, so nothing typed or opened mid-save is lost. */}
+        <fieldset disabled={isSaving} className="contents">
+          <div className="min-w-0">
+            <SwimmerRail
+              swimmers={railIds.flatMap((swimmerId) => swimmerById.get(swimmerId) ?? [])}
+              swimCounts={
+                new Map([...savedSwims].map(([swimmerId, swims]) => [swimmerId, swims.length]))
+              }
+              activeId={activeId}
+              canAdd={addableSwimmers.length > 0}
+              onSelect={selectSwimmer}
+              onAdd={() => setIsAdding(true)}
+            />
+          </div>
 
-        {activeSwimmer === undefined ? (
-          <p className="rounded-card border border-border bg-surface-raised p-6 text-text-secondary">
-            {addableSwimmers.length > 0
-              ? "Nobody is on this meet yet. Add a swimmer to start."
-              : "No active swimmers yet."}
-          </p>
-        ) : (
-          <SwimmerPanel
-            key={activeSwimmer.id}
-            swimmer={activeSwimmer}
-            groupLabel={meetGroupLabel(activeSwimmer, meet.startDate)}
-            position={`${railIds.indexOf(activeSwimmer.id) + 1} of ${railIds.length}`}
-            draft={draft}
-            context={{
-              course: meet.course,
-              sex: activeSwimmer.sex,
-              // The server places swimmers by exact birthday on the first day.
-              ageGroup:
-                set.ageGroups.find(
-                  (group) =>
-                    group.key ===
-                    swimmerAgeGroups.find((row) => row.swimmerId === activeSwimmer.id)?.ageGroupKey,
-                ) ?? null,
-              set,
-              cuts,
-            }}
-            bestsByEvent={bestsBySwimmer.get(activeSwimmer.id) ?? new Map()}
-            lastMeetEvents={
-              pbsBefore.find((row) => row.swimmerId === activeSwimmer.id)?.lastMeetEvents ?? []
-            }
-            onChange={changeDraft}
-            footer={
-              <div className="mt-5">
-                {errorMessage !== null && (
-                  <p role="alert" className="mb-3 text-sm font-semibold text-danger">
-                    {errorMessage}
-                  </p>
-                )}
-                <div className="flex flex-col gap-1 tablet:flex-row-reverse tablet:items-center tablet:justify-between">
-                  <button
-                    type="button"
-                    disabled={!canSave}
-                    onClick={handleSave}
-                    className="min-h-12 rounded-button bg-button-primary-background px-6 font-bold text-button-primary-text transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
-                  >
-                    {saveLabel()}
-                  </button>
-                  {canSkip && (
+          {activeSwimmer === undefined ? (
+            <p className="rounded-card border border-border bg-surface-raised p-6 text-text-secondary">
+              {addableSwimmers.length > 0
+                ? "Nobody is on this meet yet. Add a swimmer to start."
+                : "No active swimmers yet."}
+            </p>
+          ) : (
+            <SwimmerPanel
+              key={activeSwimmer.id}
+              swimmer={activeSwimmer}
+              groupLabel={meetGroupLabel(activeSwimmer, meet.startDate)}
+              position={`${railIds.indexOf(activeSwimmer.id) + 1} of ${railIds.length}`}
+              draft={draft}
+              context={{
+                course: meet.course,
+                sex: activeSwimmer.sex,
+                // The server places swimmers by exact birthday on the first day.
+                ageGroup:
+                  set.ageGroups.find(
+                    (group) =>
+                      group.key ===
+                      swimmerAgeGroups.find((row) => row.swimmerId === activeSwimmer.id)?.ageGroupKey,
+                  ) ?? null,
+                set,
+                cuts,
+              }}
+              bestsByEvent={bestsBySwimmer.get(activeSwimmer.id) ?? new Map()}
+              lastMeetEvents={
+                pbsBefore.find((row) => row.swimmerId === activeSwimmer.id)?.lastMeetEvents ?? []
+              }
+              onChange={changeDraft}
+              footer={
+                <div className="mt-5">
+                  {errorMessage !== null && (
+                    <p role="alert" className="mb-3 text-sm font-semibold text-danger">
+                      {errorMessage}
+                    </p>
+                  )}
+                  <div className="flex flex-col gap-1 tablet:flex-row-reverse tablet:items-center tablet:justify-between">
                     <button
                       type="button"
-                      disabled={isSaving}
-                      onClick={handleSkip}
-                      className="min-h-11 text-sm font-bold text-text-secondary hover:text-text disabled:opacity-60"
+                      disabled={!canSave}
+                      onClick={handleSave}
+                      className="min-h-12 rounded-button bg-button-primary-background px-6 font-bold text-button-primary-text transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
                     >
-                      Skip, didn&apos;t swim
+                      {saveLabel()}
                     </button>
-                  )}
+                    {canSkip && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={handleSkip}
+                        className="min-h-11 text-sm font-bold text-text-secondary hover:text-text disabled:opacity-60"
+                      >
+                        Skip, didn&apos;t swim
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            }
-          />
-        )}
+              }
+            />
+          )}
+        </fieldset>
       </div>
 
       <AddSwimmerSheet

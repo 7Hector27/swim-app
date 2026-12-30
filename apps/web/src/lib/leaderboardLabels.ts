@@ -28,7 +28,11 @@ export function groupKey(group: LeaderboardGroup | null): string {
 // "Seahawks, Girls 9-10, 50 Free"
 export function listTitle(
   boardId: LeaderboardBoardId,
-  list: { group: LeaderboardGroup | null; eventDistance: number; eventStroke: SwimStroke },
+  list: {
+    group: LeaderboardGroup | null;
+    eventDistance: number;
+    eventStroke: SwimStroke;
+  },
 ): string {
   return [
     leaderboardBoardConfig(boardId).name,

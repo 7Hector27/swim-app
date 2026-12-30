@@ -9,7 +9,9 @@ const { mockGetUser, mockDbSelect, mockLoadBoards } = vi.hoisted(() => ({
   mockLoadBoards: vi.fn(),
 }));
 
-vi.mock("../lib/supabase", () => ({ supabase: { auth: { getUser: mockGetUser } } }));
+vi.mock("../lib/supabase", () => ({
+  supabase: { auth: { getUser: mockGetUser } },
+}));
 vi.mock("../db/client", () => ({ db: { select: mockDbSelect } }));
 vi.mock("../lib/leaderboardBoards", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/leaderboardBoards")>()),
@@ -17,7 +19,10 @@ vi.mock("../lib/leaderboardBoards", async (importOriginal) => ({
 }));
 
 import { createApp } from "../app";
-import { buildLeaderboardBoards, type BoardData } from "../lib/leaderboardBoards";
+import {
+  buildLeaderboardBoards,
+  type BoardData,
+} from "../lib/leaderboardBoards";
 
 const app = createApp(pino({ level: "silent" }));
 const TODAY = "2026-12-30";
@@ -43,8 +48,16 @@ function cutsFor(ageGroup: string, slowest: number): BoardData["standards"] {
 }
 
 function boardData(
-  people: Array<{ birthDate: string; time: number; distance?: number; lastName?: string }>,
-  registration: { league: "club" | "summer_league"; year: number } | null = null,
+  people: Array<{
+    birthDate: string;
+    time: number;
+    distance?: number;
+    lastName?: string;
+  }>,
+  registration: {
+    league: "club" | "summer_league";
+    year: number;
+  } | null = null,
 ): BoardData {
   return {
     today: TODAY,
@@ -101,8 +114,16 @@ describe("buildLeaderboardBoards", () => {
     );
     expect(built.lists).toHaveLength(1);
     expect(built.lists[0]!.group).toBeNull();
-    expect(built.lists[0]!.rows.map((row) => row.firstName)).toEqual(["Name1", "Name2", "Name0"]);
-    expect(built.lists[0]!.rows[0]).toMatchObject({ rank: 1, cut: "AA", ageGroup: "9-10" });
+    expect(built.lists[0]!.rows.map((row) => row.firstName)).toEqual([
+      "Name1",
+      "Name2",
+      "Name0",
+    ]);
+    expect(built.lists[0]!.rows[0]).toMatchObject({
+      rank: 1,
+      cut: "AA",
+      ageGroup: "9-10",
+    });
   });
 
   it("splits club boards by age group and ranks by time", () => {
@@ -121,17 +142,24 @@ describe("buildLeaderboardBoards", () => {
       group: { sex: "female", ageGroup: "9-10" },
       hasFlags: true,
     });
-    expect(built.lists[0]!.rows.map((row) => row.time)).toEqual(["39.00", "40.00", "41.00"]);
+    expect(built.lists[0]!.rows.map((row) => row.time)).toEqual([
+      "39.00",
+      "40.00",
+      "41.00",
+    ]);
     expect(built.notPublic).toMatchObject([
       { boardId: "club", swimmerCount: 1, group: { ageGroup: "15-18" } },
     ]);
   });
 
   it("never lists fewer than the minimum, and reports the count without names", () => {
-    const people = Array.from({ length: MIN_SWIMMERS_PER_EVENT_LIST - 1 }, () => ({
-      birthDate: NINE,
-      time: 4000,
-    }));
+    const people = Array.from(
+      { length: MIN_SWIMMERS_PER_EVENT_LIST - 1 },
+      () => ({
+        birthDate: NINE,
+        time: 4000,
+      }),
+    );
     const built = board(boardData(people), "master");
     expect(built.lists).toEqual([]);
     expect(built.notPublic).toHaveLength(1);
@@ -151,20 +179,34 @@ describe("buildLeaderboardBoards", () => {
       "club",
     );
     expect(built.lists[0]!.hasFlags).toBe(false);
-    expect(built.lists[0]!.rows.map((row) => row.cut)).toEqual(["BB", "B", null]);
+    expect(built.lists[0]!.rows.map((row) => row.cut)).toEqual([
+      "BB",
+      "B",
+      null,
+    ]);
   });
 
   it("keeps events with no cuts off Everyone but on club boards without flags", () => {
     const data = boardData(
-      [1800, 1900, 2000].map((time) => ({ birthDate: NINE, time, distance: 25 })),
+      [1800, 1900, 2000].map((time) => ({
+        birthDate: NINE,
+        time,
+        distance: 25,
+      })),
       { league: "club", year: 2026 },
     );
     expect(board(data, "master")).toMatchObject({ lists: [], notPublic: [] });
-    expect(board(data, "club").lists[0]).toMatchObject({ eventDistance: 25, hasFlags: false });
+    expect(board(data, "club").lists[0]).toMatchObject({
+      eventDistance: 25,
+      hasFlags: false,
+    });
   });
 
   it("keeps last year's Seahawks board until the new year fills a list", () => {
-    const people = [4000, 4100, 4200].map((time) => ({ birthDate: NINE, time }));
+    const people = [4000, 4100, 4200].map((time) => ({
+      birthDate: NINE,
+      time,
+    }));
     const data = {
       ...boardData(people, { league: "summer_league", year: 2026 }),
       today: "2027-01-02",
@@ -179,8 +221,13 @@ describe("buildLeaderboardBoards", () => {
   });
 
   it("does not carry last year over on the Club Swim board", () => {
-    const people = [4000, 4100, 4200].map((time) => ({ birthDate: NINE, time }));
-    expect(board(boardData(people, { league: "club", year: 2025 }), "club").lists).toEqual([]);
+    const people = [4000, 4100, 4200].map((time) => ({
+      birthDate: NINE,
+      time,
+    }));
+    expect(
+      board(boardData(people, { league: "club", year: 2025 }), "club").lists,
+    ).toEqual([]);
   });
 });
 
@@ -203,13 +250,26 @@ describe("leaderboard board routes", () => {
   });
 
   function signInAs(role: "coach" | "parent") {
-    const profile = { id: "aaaaaaaa-0000-0000-0000-000000000001", role, ageAttestedAt: new Date(), disabledAt: null };
+    const profile = {
+      id: "aaaaaaaa-0000-0000-0000-000000000001",
+      role,
+      ageAttestedAt: new Date(),
+      disabledAt: null,
+    };
     mockGetUser.mockResolvedValue({
-      data: { user: { id: profile.id, email: "user@example.com", email_confirmed_at: "2026-10-26T17:00:00.000Z" } },
+      data: {
+        user: {
+          id: profile.id,
+          email: "user@example.com",
+          email_confirmed_at: "2026-10-26T17:00:00.000Z",
+        },
+      },
       error: null,
     });
     mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([profile]) }),
+      from: vi
+        .fn()
+        .mockReturnValue({ where: vi.fn().mockResolvedValue([profile]) }),
     });
   }
 
@@ -221,7 +281,9 @@ describe("leaderboard board routes", () => {
   it("sends the public only the agreed fields", async () => {
     const res = await request(app).get("/leaderboard/boards");
     expect(res.status).toBe(200);
-    expect(res.body.boards.map((entry: { id: string }) => entry.id)).toEqual(["master"]);
+    expect(res.body.boards.map((entry: { id: string }) => entry.id)).toEqual([
+      "master",
+    ]);
     expect(Object.keys(res.body.boards[0].lists[0].rows[0]).sort()).toEqual(
       [
         "ageGroup",
@@ -237,7 +299,14 @@ describe("leaderboard board routes", () => {
       ].sort(),
     );
     const text = JSON.stringify(res.body);
-    for (const hidden of ["Alvarez", "Winter Meet 2", "notPublic", "swimmerCount", "swimmer-0", NINE]) {
+    for (const hidden of [
+      "Alvarez",
+      "Winter Meet 2",
+      "notPublic",
+      "swimmerCount",
+      "swimmer-0",
+      NINE,
+    ]) {
       expect(text).not.toContain(hidden);
     }
   });
@@ -248,8 +317,13 @@ describe("leaderboard board routes", () => {
       .get("/coach/leaderboard/boards")
       .set("Authorization", "Bearer token");
     expect(res.status).toBe(200);
-    expect(res.body.boards[0].lists[0].rows[0]).toMatchObject({ age: 9, meetName: "Winter Meet 2" });
-    expect(res.body.notPublic).toMatchObject([{ boardId: "club", swimmerCount: 2 }]);
+    expect(res.body.boards[0].lists[0].rows[0]).toMatchObject({
+      age: 9,
+      meetName: "Winter Meet 2",
+    });
+    expect(res.body.notPublic).toMatchObject([
+      { boardId: "club", swimmerCount: 2 },
+    ]);
   });
 
   it("refuses parents and signed-out visitors on the coach route", async () => {
@@ -258,7 +332,9 @@ describe("leaderboard board routes", () => {
       .get("/coach/leaderboard/boards")
       .set("Authorization", "Bearer token");
     expect(parent.status).toBe(403);
-    expect((await request(app).get("/coach/leaderboard/boards")).status).toBe(401);
+    expect((await request(app).get("/coach/leaderboard/boards")).status).toBe(
+      401,
+    );
     expect(mockLoadBoards).not.toHaveBeenCalled();
   });
 });

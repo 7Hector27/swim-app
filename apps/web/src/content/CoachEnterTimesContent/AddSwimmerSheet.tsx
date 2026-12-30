@@ -31,7 +31,12 @@ export default function AddSwimmerSheet({
       title="Add a swimmer"
       subtitle="They join this meet when you save their times."
     >
-      <SearchField label="Search swimmers" value={query} onChange={setQuery} shape="box" />
+      <SearchField
+        label="Search swimmers"
+        value={query}
+        onChange={setQuery}
+        shape="box"
+      />
       {matches.length === 0 && (
         <p className="py-6 text-sm text-text-secondary">No swimmers match.</p>
       )}

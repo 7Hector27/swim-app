@@ -29,9 +29,12 @@ export default function MeetDetailsFields({
 }: MeetDetailsFieldsProps) {
   const { details, cutSets, isSetAutoPicked } = state;
   const fieldId = useId();
-  const [isMultiDay, setIsMultiDay] = useState(details.endDate !== details.startDate);
+  const [isMultiDay, setIsMultiDay] = useState(
+    details.endDate !== details.startDate,
+  );
   const [isChoosingSet, setIsChoosingSet] = useState(false);
-  const activeSet = cutSets.find((set) => set.id === details.standardSetId) ?? null;
+  const activeSet =
+    cutSets.find((set) => set.id === details.standardSetId) ?? null;
 
   function toggleMultiDay(): void {
     if (isMultiDay) state.update({ endDate: details.startDate });
@@ -72,11 +75,17 @@ export default function MeetDetailsFields({
               aria-label="Last day"
               value={details.endDate}
               min={details.startDate}
-              onChange={(event) => state.update({ endDate: event.target.value })}
+              onChange={(event) =>
+                state.update({ endDate: event.target.value })
+              }
               className={FIELD_CLASS}
             />
           ) : (
-            <p className={`${FIELD_CLASS} flex items-center text-text-secondary`}>Same day</p>
+            <p
+              className={`${FIELD_CLASS} flex items-center text-text-secondary`}
+            >
+              Same day
+            </p>
           )}
         </div>
         <button
@@ -141,11 +150,14 @@ export default function MeetDetailsFields({
         ) : (
           <div className="flex min-h-14 items-center justify-between gap-3 rounded-xl bg-cut-background px-3.5 py-2 text-cut-text">
             <div className="min-w-0">
-              <p className="text-sm font-bold">{activeSet?.name ?? "No cuts cover this date"}</p>
+              <p className="text-sm font-bold">
+                {activeSet?.name ?? "No cuts cover this date"}
+              </p>
               {activeSet !== null && (
                 <p className="text-xs">
                   {isSetAutoPicked && "Picked for you from the date. "}
-                  {activeSet.validTo !== null && `Valid to ${longDateLabel(activeSet.validTo)}.`}
+                  {activeSet.validTo !== null &&
+                    `Valid to ${longDateLabel(activeSet.validTo)}.`}
                 </p>
               )}
             </div>

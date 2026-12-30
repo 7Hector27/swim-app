@@ -10,11 +10,23 @@ interface SwimmerRailProps {
   onAdd: () => void;
 }
 
-function StatusDot({ isDone, isActive }: { isDone: boolean; isActive: boolean }) {
+function StatusDot({
+  isDone,
+  isActive,
+}: {
+  isDone: boolean;
+  isActive: boolean;
+}) {
   if (isDone) {
     return (
       <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-success text-surface-raised">
-        <svg width="12" height="10" viewBox="0 0 12 10" fill="none" aria-hidden="true">
+        <svg
+          width="12"
+          height="10"
+          viewBox="0 0 12 10"
+          fill="none"
+          aria-hidden="true"
+        >
           <path
             d="M1.5 5.5l3 3 6-7"
             stroke="currentColor"
@@ -51,7 +63,9 @@ export default function SwimmerRail({
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [activeId]);
 
-  const doneCount = swimmers.filter((swimmer) => swimCounts.has(swimmer.id)).length;
+  const doneCount = swimmers.filter((swimmer) =>
+    swimCounts.has(swimmer.id),
+  ).length;
 
   return (
     <nav
@@ -64,7 +78,7 @@ export default function SwimmerRail({
           {doneCount} of {swimmers.length} done
         </p>
       </div>
-      <ul className="-mx-page flex gap-1 overflow-x-auto px-page [scrollbar-width:none] desktop:mx-0 desktop:max-h-[34rem] desktop:flex-col desktop:overflow-x-visible desktop:overflow-y-auto desktop:px-0">
+      <ul className="-mx-(--page-padding) flex gap-1 overflow-x-auto px-(--page-padding) [scrollbar-width:none] desktop:mx-0 desktop:max-h-[34rem] desktop:flex-col desktop:overflow-x-visible desktop:overflow-y-auto desktop:px-0">
         {swimmers.map((swimmer) => {
           const isActive = swimmer.id === activeId;
           const swimCount = swimCounts.get(swimmer.id) ?? 0;
@@ -76,7 +90,9 @@ export default function SwimmerRail({
                 aria-current={isActive ? "true" : undefined}
                 onClick={() => onSelect(swimmer.id)}
                 className={`flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left whitespace-nowrap text-text desktop:whitespace-normal ${
-                  isActive ? "bg-pill-manager-background font-bold" : "font-semibold"
+                  isActive
+                    ? "bg-pill-manager-background font-bold"
+                    : "font-semibold"
                 }`}
               >
                 <StatusDot isDone={swimCount > 0} isActive={isActive} />

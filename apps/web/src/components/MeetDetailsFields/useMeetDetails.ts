@@ -21,24 +21,39 @@ export function pickDefaultSetId(sets: readonly CutSetOption[]): string {
   return (sets.find((set) => set.key === DEFAULT_SET_KEY) ?? sets[0])?.id ?? "";
 }
 
+// Date inputs report years like 0002 while a year is being typed.
+const EARLIEST_START_DATE = "2000-01-01";
+
 // State for the meet details form, shared by the new-meet page and the edit
-// dialog. The cut set follows the date until the coach picks one.
+// dialog. A cut set the coach chose stays while it covers the date; otherwise
+// the default for that date is used.
 export function useMeetDetails(
-  initial: MeetDetails,
+  { standardSetId: initialSetId, ...initialFields }: MeetDetails,
   initialSets: CutSetOption[],
   startsAutoPicked: boolean,
 ) {
-  const [details, setDetails] = useState(initial);
+  const [fields, setFields] = useState(initialFields);
   const [cutSets, setCutSets] = useState(initialSets);
-  const [isSetAutoPicked, setIsSetAutoPicked] = useState(startsAutoPicked);
+  const [chosenSetId, setChosenSetId] = useState(
+    startsAutoPicked ? null : initialSetId,
+  );
   const latestRequest = useRef(0);
 
-  function update(changes: Partial<MeetDetails>): void {
-    setDetails((current) => ({ ...current, ...changes }));
+  const isSetAutoPicked = !cutSets.some((set) => set.id === chosenSetId);
+  const details: MeetDetails = {
+    ...fields,
+    standardSetId:
+      isSetAutoPicked || chosenSetId === null
+        ? pickDefaultSetId(cutSets)
+        : chosenSetId,
+  };
+
+  function update(changes: Partial<Omit<MeetDetails, "standardSetId">>): void {
+    setFields((current) => ({ ...current, ...changes }));
   }
 
   async function changeStartDate(startDate: string): Promise<void> {
-    setDetails((current) => ({
+    setFields((current) => ({
       ...current,
       startDate,
       // One-day meets stay one day; a last day before the first follows it.
@@ -47,17 +62,13 @@ export function useMeetDetails(
           ? startDate
           : current.endDate,
     }));
-    if (startDate === "") return;
 
     latestRequest.current += 1;
     const request = latestRequest.current;
+    if (startDate < EARLIEST_START_DATE) return;
     const sets = await loadCutSets(startDate).catch(() => null);
     // Ignore a slow answer for a date the coach has since changed.
-    if (sets === null || request !== latestRequest.current) return;
-    setCutSets(sets);
-    if (sets.some((set) => set.id === details.standardSetId)) return;
-    setIsSetAutoPicked(true);
-    update({ standardSetId: pickDefaultSetId(sets) });
+    if (sets !== null && request === latestRequest.current) setCutSets(sets);
   }
 
   // Adds the sets for a saved meet's date, keeping its own set as a choice
@@ -69,12 +80,15 @@ export function useMeetDetails(
     ]);
   }, []);
 
-  function chooseSet(standardSetId: string): void {
-    setIsSetAutoPicked(false);
-    update({ standardSetId });
-  }
-
-  return { details, cutSets, isSetAutoPicked, update, changeStartDate, chooseSet, addSets };
+  return {
+    details,
+    cutSets,
+    isSetAutoPicked,
+    update,
+    changeStartDate,
+    chooseSet: setChosenSetId,
+    addSets,
+  };
 }
 
 export type MeetDetailsState = ReturnType<typeof useMeetDetails>;
@@ -82,10 +96,11 @@ export type MeetDetailsState = ReturnType<typeof useMeetDetails>;
 // The first thing to fix before saving, or null when the form is ready.
 export function meetDetailsError(details: MeetDetails): string | null {
   if (details.name.trim() === "") return "Add a meet name.";
-  if (details.startDate === "") return "Pick a date.";
+  if (details.startDate < EARLIEST_START_DATE) return "Pick a date.";
   if (details.endDate < details.startDate) {
     return "The last day must be on or after the first day.";
   }
-  if (details.standardSetId === "") return "No cuts cover this date. Pick another date.";
+  if (details.standardSetId === "")
+    return "No cuts cover this date. Pick another date.";
   return null;
 }

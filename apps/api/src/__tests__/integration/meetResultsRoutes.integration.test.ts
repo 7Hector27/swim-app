@@ -271,12 +271,6 @@ describe("GET /coach/meets/:id/pbs-before", () => {
       // A 50 free at the TARGET meet — this one must not count as "before".
       await createSwim(coach.accessToken, swimmerId, target, 50, "free", "33.00", "2025-07-01");
 
-      // Need the swimmer on the roster for the pbs-before scope.
-      await request(app)
-        .put(`/coach/meets/${target}/entries`)
-        .set("Authorization", `Bearer ${coach.accessToken}`)
-        .send({ swimmerIds: [swimmerId] });
-
       const res = await request(app)
         .get(`/coach/meets/${target}/pbs-before`)
         .set("Authorization", `Bearer ${coach.accessToken}`);
@@ -300,6 +294,57 @@ describe("GET /coach/meets/:id/pbs-before", () => {
       expect(pbsByKey.get("50|free|scy")?.timeHundredths).toBe(3400);
       // 100 back: 1:25.00 = 8500. The DQ row at 1:20.00 is excluded.
       expect(pbsByKey.get("100|back|scy")?.timeHundredths).toBe(8500);
+    } finally {
+      if (createdMeetIds.size > 0) {
+        const meetIds = [...createdMeetIds];
+        await adminDb().delete(meetEntries).where(inArray(meetEntries.meetId, meetIds));
+        await adminDb().delete(meetSwims).where(inArray(meetSwims.meetId, meetIds));
+        await adminDb().delete(meets).where(inArray(meets.id, meetIds));
+        createdMeetIds.clear();
+      }
+      await parent.cleanup();
+      await coach.cleanup();
+    }
+  });
+});
+
+describe("DELETE /coach/meets/:id/entries/:swimmerId", () => {
+  it("takes a swimmer without swims off the meet, and refuses once they have one", async () => {
+    const parent = await createTestUser("skip-entry-parent");
+    const coach = await createTestUser("skip-entry-coach");
+    await makeCoach(coach.userId);
+    try {
+      const swimmerA = await createParentSwimmer(parent.accessToken, { firstName: "Ava" });
+      const swimmerB = await createParentSwimmer(parent.accessToken, { firstName: "Ben" });
+      const target = await createMeet(coach.accessToken, "Skip Meet", "2025-07-01");
+      await request(app)
+        .put(`/coach/meets/${target}/entries`)
+        .set("Authorization", `Bearer ${coach.accessToken}`)
+        .send({ swimmerIds: [swimmerA, swimmerB] });
+      await createSwim(coach.accessToken, swimmerA, target, 50, "free", "35.00", "2025-07-01");
+
+      function removeEntry(swimmerId: string, accessToken: string) {
+        return request(app)
+          .delete(`/coach/meets/${target}/entries/${swimmerId}`)
+          .set("Authorization", `Bearer ${accessToken}`);
+      }
+      async function listedMeet() {
+        const response = await request(app)
+          .get("/coach/meets")
+          .set("Authorization", `Bearer ${coach.accessToken}`);
+        return (response.body as Array<{ id: string }>).find((meet) => meet.id === target);
+      }
+
+      expect((await removeEntry(swimmerB, parent.accessToken)).status).toBe(403);
+      expect(await listedMeet()).toMatchObject({ swimmerCount: 2, enteredCount: 1, pbCount: 1 });
+
+      const refused = await removeEntry(swimmerA, coach.accessToken);
+      expect(refused.status).toBe(409);
+      expect(refused.body).toEqual({ error: "swimmer_has_swims" });
+
+      expect((await removeEntry(swimmerB, coach.accessToken)).status).toBe(204);
+      expect(await listedMeet()).toMatchObject({ swimmerCount: 1, enteredCount: 1 });
+      expect((await removeEntry(swimmerB, coach.accessToken)).status).toBe(404);
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];

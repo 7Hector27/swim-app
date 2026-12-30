@@ -59,12 +59,16 @@ export default function PublicLeaderboards({
       </div>
 
       {list !== null && (
-        <PoolLeaderboard list={list} ranking={leaderboardBoardConfig(boardId).ranking} />
+        <PoolLeaderboard
+          list={list}
+          ranking={leaderboardBoardConfig(boardId).ranking}
+        />
       )}
 
       <div className="flex flex-col items-start gap-4 tablet:flex-row tablet:items-center tablet:justify-between">
         <p className="text-sm text-text-secondary-on-section">
-          First name and last initial only. Swimmers appear when their family opts in.
+          First name and last initial only. Swimmers appear when their family
+          opts in.
         </p>
         {action}
       </div>
