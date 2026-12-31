@@ -154,7 +154,7 @@ export default function FindSwimmerCard({ initialResult }: Props) {
 
       <Link
         href="/coach/swimmers"
-        className="mt-3 inline-block text-sm font-bold text-link transition-colors duration-150 hover:text-link-hover"
+        className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-link transition-colors duration-150 hover:text-link-hover"
       >
         View all swimmers ›
       </Link>

@@ -354,13 +354,17 @@ export default function CoachNav() {
       >
         {/* `relative` anchors the notification panel to this row's edges. */}
         <div className="relative mx-auto max-w-content px-page flex items-center justify-between h-[var(--header-height)]">
-          <Link href="/" aria-label="Axiom Aquatics home">
-            <ThemeLogo variant="auto" onDark />
+          <Link
+            href="/"
+            aria-label="Axiom Aquatics home"
+            className="inline-flex min-h-11 min-w-11 items-center"
+          >
+            <ThemeLogo variant="auto" lockupFrom="desktop" onDark />
           </Link>
 
           {/* Desktop center links — hidden on mobile. Active tab gets
               a 2px accent underline flush with the header bottom edge. */}
-          <nav className="hidden tablet:flex items-center gap-7" aria-label="Coach navigation">
+          <nav className="hidden tablet:flex items-center gap-4 desktop:gap-7" aria-label="Coach navigation">
             {desktop.map((link) => {
               const active = isCoachLinkActive(link.href, pathname);
               return (

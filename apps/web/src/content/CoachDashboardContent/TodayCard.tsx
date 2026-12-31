@@ -137,7 +137,7 @@ export default function TodayCard({ initialItems, today, initialResult }: Props)
               void navigate(addDays(viewDate, -1));
             }}
             aria-label="Previous day"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:border-text-secondary hover:text-text"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:border-text-secondary hover:text-text"
           >
             <ChevronLeft />
           </button>
@@ -150,14 +150,14 @@ export default function TodayCard({ initialItems, today, initialResult }: Props)
               void navigate(addDays(viewDate, 1));
             }}
             aria-label="Next day"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:border-text-secondary hover:text-text"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:border-text-secondary hover:text-text"
           >
             <ChevronRight />
           </button>
         </div>
         <Link
           href={`/coach/schedule?date=${viewDate}`}
-          className="text-sm font-bold text-link transition-colors duration-150 hover:text-link-hover"
+          className="inline-flex min-h-11 items-center text-sm font-bold text-link transition-colors duration-150 hover:text-link-hover"
         >
           Full schedule ›
         </Link>

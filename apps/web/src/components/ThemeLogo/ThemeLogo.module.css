@@ -13,15 +13,3 @@
 :global(:root[data-theme="dark"]) .dark {
   display: block;
 }
-
-/* lockupWrap hides both lockup images on mobile regardless of child .light { display: block }.
-   At tablet+ it collapses to display: contents so children lay out normally. */
-.lockupWrap {
-  display: none;
-}
-
-@media (min-width: 769px) {
-  .lockupWrap {
-    display: contents;
-  }
-}

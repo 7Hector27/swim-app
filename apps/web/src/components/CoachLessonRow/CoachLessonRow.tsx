@@ -219,7 +219,7 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
 
   return (
     <article className={`${rowFrame} overflow-hidden`}>
-      <div className="flex flex-col gap-3 p-4 tablet:grid tablet:grid-cols-[96px_1fr_auto] tablet:items-center tablet:gap-5 tablet:p-5">
+      <div className="flex flex-col gap-3 p-4 tablet:grid tablet:grid-cols-[96px_minmax(0,1fr)] tablet:items-start desktop:grid-cols-[96px_minmax(0,1fr)_auto] desktop:items-center tablet:gap-5 tablet:p-5">
         {/* Time block. On phone it rides on one line with the status
             pill; on tablet+ it becomes the left column. */}
         <div className="flex items-baseline justify-between gap-3 tablet:flex-col tablet:items-start tablet:justify-center tablet:gap-1">
@@ -344,15 +344,16 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
         </div>
 
         {/* Right action rail — wraps to full width on phone (handled by
-            the parent flex-col). On tablet+ it sits on its own column. */}
+            the parent flex-col). On tablet it sits under the lesson text;
+            on desktop it gets its own column. */}
         <div
-          className={`flex items-center gap-2 ${
+          className={`flex items-center gap-2 tablet:col-start-2 desktop:col-start-auto ${
             isPending ? "flex-col items-stretch tablet:flex-row tablet:items-center" : "flex-wrap"
           }`}
         >
           {isPending ? (
             <>
-              <form id={approveFormId} action={approveFormAction} />
+              <form id={approveFormId} action={approveFormAction} className="hidden" />
               <button
                 type="submit"
                 form={approveFormId}
@@ -410,7 +411,7 @@ export default function CoachLessonRow({ item, isUpNext = false, requestedBy }: 
         </div>
 
         {(approveState.status === "error" || declineState.status === "error") && (
-          <div className="text-sm text-danger tablet:col-span-3">
+          <div className="text-sm text-danger tablet:col-span-2 desktop:col-span-3">
             {approveState.status === "error" ? approveState.message : null}
             {declineState.status === "error" ? declineState.message : null}
           </div>
@@ -478,7 +479,7 @@ function LastFocusBox({ swimmers }: { swimmers: CoachLessonSwimmer[] }) {
         {swimmers.map((swimmer) => (
           <div key={swimmer.swimmerId} className="flex items-baseline gap-2">
             {showPerSwimmerLabels && (
-              <span className="w-12 flex-none text-xs font-extrabold text-text-secondary">
+              <span className="min-w-12 flex-none text-xs font-extrabold text-text-secondary">
                 {swimmer.firstName}
               </span>
             )}

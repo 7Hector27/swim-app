@@ -123,6 +123,23 @@ describe("CoachFamiliesContent", () => {
     expect(callout.textContent).toMatch(/^\s*2\s+families are running low/i);
   });
 
+  it("keeps the desktop columns lined up for a family with no swimmers", () => {
+    render(
+      <CoachFamiliesContent
+        page={makePage([FAMILIES[0]!, FAMILIES[3]!])}
+        sort="activity_desc"
+        search=""
+        initialNeedsAttention={[]}
+      />,
+    );
+    // Both rows fill the same grid cells, so Balance never slides under
+    // the Swimmers header.
+    const cellCounts = screen
+      .getAllByTestId("families-row")
+      .map((row) => row.firstElementChild?.childElementCount);
+    expect(cellCounts).toEqual([5, 5]);
+  });
+
   it("hides the low callout when nobody is low", () => {
     render(
       <CoachFamiliesContent

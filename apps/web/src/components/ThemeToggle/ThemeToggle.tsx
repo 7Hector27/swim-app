@@ -59,7 +59,7 @@ export default function ThemeToggle() {
       type="button"
       onClick={handleToggle}
       aria-label="Toggle color theme"
-      className="flex items-center justify-center w-10 h-10 rounded-button bg-icon-button-background text-heading hover:opacity-80 transition-opacity duration-150"
+      className="flex shrink-0 items-center justify-center w-11 h-11 rounded-button bg-icon-button-background text-heading hover:opacity-80 transition-opacity duration-150"
     >
       <span className={styles.moon}><MoonIcon /></span>
       <span className={styles.sun}><SunIcon /></span>

@@ -216,8 +216,8 @@ export default async function CoachDashboardContent({ accessToken, profile }: Pr
           {/* Pull the first row of cards up on top of the wave divider.
               The negative margin uses the same height the wave occupies
               so the first card lands near the wave crest. */}
-          <div className="relative z-[2] -mt-14 flex flex-col gap-5 tablet:-mt-24 tablet:flex-row tablet:items-start tablet:gap-5 desktop:-mt-28">
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
+          <div className="relative z-[2] -mt-14 flex flex-col gap-5 tablet:-mt-24 desktop:-mt-28 desktop:flex-row desktop:items-start">
+            <div className="flex w-full min-w-0 flex-col gap-5 desktop:flex-1">
               <WaitingOnYouCard
                 initialBookings={pendingLessons}
                 initialPools={pendingPools}
@@ -234,7 +234,7 @@ export default async function CoachDashboardContent({ accessToken, profile }: Pr
                 initialResult={scheduleSection}
               />
             </div>
-            <div className="flex w-full flex-col gap-5 tablet:w-[340px] tablet:flex-none">
+            <div className="flex w-full flex-col gap-5 desktop:w-[340px] desktop:flex-none">
               <ThisWeekCard
                 initialResult={weekSection}
                 todayDate={today}

@@ -158,7 +158,7 @@ export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
 
       {coachDisplay ? (
         // Coach-side avatar chip: initials circle on the section tone +
-        // display name + chevron, joined to the nav by a left divider.
+        // display name (desktop only) + chevron, joined to the nav by a left divider.
         // Matches dash4-desktop-light.html (section 3 of the header).
         <button
           ref={triggerRef}
@@ -179,7 +179,7 @@ export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
           >
             {coachDisplay.initials}
           </span>
-          <span className="text-sm font-bold">{coachDisplay.label}</span>
+          <span className="hidden text-sm font-bold desktop:inline">{coachDisplay.label}</span>
           <span className="text-text-secondary-on-section">
             <ChevronDown open={isOpen} />
           </span>

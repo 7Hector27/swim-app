@@ -127,7 +127,11 @@ export default function ParentNav({ hasAnyBoard }: ParentNavProps) {
         }`}
       >
         <div className="mx-auto max-w-content px-page flex items-center justify-between h-[var(--header-height)]">
-          <Link href="/" aria-label="Axiom Aquatics home">
+          <Link
+            href="/"
+            aria-label="Axiom Aquatics home"
+            className="inline-flex min-h-11 min-w-11 items-center"
+          >
             <ThemeLogo variant="auto" onDark />
           </Link>
 

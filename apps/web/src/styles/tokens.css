@@ -17,8 +17,8 @@
      "bluer navy" raised-card trio (navy tile, brighter top edge, muted
      side border) so stacked cards lift off the dark background without
      shadows or gradients. Introduced for the lesson-detail rebuild and
-     shared with the Families list so all coach raised surfaces use the
-     same hex values in one place. */
+     shared so all coach raised surfaces use the same hex values in one
+     place. */
   --color-card-raised-bg: #FFFFFF;
   --color-card-raised-border: #DDE3EC;
   --color-card-raised-top-edge: #DDE3EC;
@@ -27,18 +27,9 @@
      page's soft surface. */
   --color-card-inset-bg: #EBEFF5;
 
-  /* Coach families list surfaces. The list container sits BEHIND the
-     family rows; in light mode it matches `--color-surface-raised` so
-     rows separated by a hairline border read as one card. In dark mode
-     the container is a touch darker than the row tiles so each row
-     visibly lifts off the surface with a lighter top edge (no shadows,
-     per the dark families mock). Dark values alias the generic
-     --color-card-raised-* trio above so the Families list and the coach
-     lesson-detail raised cards track the same hex. Light values stay on
-     white because the Families list has always been a white container. */
-  --color-families-list-bg: #FFFFFF;
-  --color-families-row-bg: var(--color-card-raised-bg);
-  --color-families-row-edge: var(--color-card-raised-top-edge);
+  /* Coach families list card. Rows sit flat on it, split by hairline
+     dividers. Light is a soft off-white rather than pure white. */
+  --color-families-list-bg: #FBFCFE;
 
   /* Lines */
   --color-border: #DDE3EC;
@@ -203,7 +194,7 @@
   --color-card: #1B2C50;
   --color-surface-raised: #1B2C50;
   /* Dark raised-card trio: navy tile, brighter top edge, muted side
-     border. The lesson-detail cards and the Families row tiles both
+     border. The coach raised cards all
      paint from these so the dark coach surfaces read uniformly. */
   --color-card-raised-bg: #1E3160;
   --color-card-raised-border: #2C4176;
@@ -211,9 +202,6 @@
   /* Inset surface inside a raised card — the Last focus box and HOME POOL
      tag pill sit on this so they visibly sink below the surrounding tile. */
   --color-card-inset-bg: #2B4278;
-  /* Dark families list: container reads slightly darker than the row
-     tile so each row lifts off with a lighter top edge. The row + edge
-     values track --color-card-raised-* above. */
   --color-families-list-bg: #162448;
 
   --color-border: #2F4478;

@@ -268,7 +268,7 @@ export default function CoachFamiliesContent({
                 type="button"
                 onClick={handleClearSearch}
                 data-testid="families-search-clear"
-                className="absolute right-3 top-1/2 -translate-y-1/2 min-h-[32px] px-2 text-xs font-semibold text-text-secondary hover:text-text"
+                className="absolute right-3 top-1/2 -translate-y-1/2 min-h-11 px-2 text-xs font-semibold text-text-secondary hover:text-text"
               >
                 Clear
               </button>
@@ -300,7 +300,7 @@ export default function CoachFamiliesContent({
                   handleSortChange(event.target.value as CoachFamiliesSortKey)
                 }
                 data-testid="families-sort-select"
-                className="min-h-[36px] pl-3 pr-8 rounded-full bg-transparent text-heading font-bold text-sm appearance-none cursor-pointer focus:outline-none"
+                className="min-h-11 pl-3 pr-8 rounded-full bg-transparent text-heading font-bold text-sm appearance-none cursor-pointer focus:outline-none"
                 aria-label="Sort by"
               >
                 {SORT_OPTIONS.map((option) => (
@@ -330,17 +330,17 @@ export default function CoachFamiliesContent({
 
       {/* List card */}
       <div
-        className="rounded-card border border-border bg-families-list p-4 tablet:p-6"
+        className="rounded-card overflow-hidden border border-border bg-families-list-bg pt-4 pb-2 tablet:pt-6"
         data-testid="families-list"
       >
-        <p className="text-xs text-text-secondary mb-3">
+        <p className="text-xs text-text-secondary mb-3 px-4 tablet:px-6">
           {page.total} {page.total === 1 ? "family" : "families"} · Low on funds
           means less than one lesson left
         </p>
 
         {/* Desktop column header */}
         <div
-          className="hidden tablet:grid gap-4 pb-2 text-xs font-extrabold tracking-wider uppercase text-text-secondary"
+          className="hidden tablet:grid gap-4 px-6 pb-2 text-xs font-extrabold tracking-wider uppercase text-text-secondary"
           style={{ gridTemplateColumns: "1.2fr 1.6fr 0.7fr 0.9fr 24px" }}
         >
           <span>FAMILY</span>
@@ -351,7 +351,7 @@ export default function CoachFamiliesContent({
         </div>
 
         {visibleItems.length === 0 ? (
-          <p className="text-sm text-text-secondary py-8 text-center">
+          <p className="text-sm text-text-secondary px-4 py-8 text-center">
             {chipFilter === "low"
               ? "No families match that filter on this page."
               : search === ""
@@ -359,7 +359,7 @@ export default function CoachFamiliesContent({
                 : "No families match that search."}
           </p>
         ) : (
-          <ul className="flex flex-col">
+          <ul className="flex flex-col divide-y divide-border border-t border-border">
             {visibleItems.map((family) => (
               <FamilyRow key={family.householdId} family={family} />
             ))}
@@ -367,7 +367,7 @@ export default function CoachFamiliesContent({
         )}
 
         {showMoreCount > 0 && (
-          <div className="pt-4 mt-2 border-t border-border text-center">
+          <div className="pt-2 border-t border-border text-center">
             <button
               type="button"
               onClick={showNextPage}
@@ -428,7 +428,7 @@ function FamilyRow({ family }: FamilyRowProps) {
         href={`/coach/families/${family.householdId}`}
         prefetch={false}
         data-testid="families-row"
-        className="group block rounded-card bg-families-row border border-transparent dark:border-border dark:border-t-[color:var(--color-families-row-edge)] mt-2 first:mt-0 px-4 py-3 tablet:py-4 hover:brightness-[1.04] motion-reduce:transition-none focus:outline-2 focus:outline-focus-ring"
+        className="group block min-h-11 px-4 py-3 tablet:px-6 tablet:py-4 transition-colors duration-150 hover:bg-surface-soft focus-visible:bg-surface-soft focus-visible:-outline-offset-2"
       >
         {/* Desktop grid */}
         <div
@@ -485,7 +485,7 @@ function FamilyRow({ family }: FamilyRowProps) {
             )}
           </div>
 
-          <span className="justify-self-end text-text-secondary group-hover:text-text">
+          <span className="justify-self-end text-text-secondary group-hover:text-text group-focus-visible:text-text">
             <ChevronRightIcon />
           </span>
         </div>
@@ -554,7 +554,8 @@ interface SwimmerChipsProps {
 }
 
 function SwimmerChips({ swimmers, extra }: SwimmerChipsProps) {
-  if (swimmers.length === 0) return null;
+  // Keep the empty element so the desktop grid columns stay lined up.
+  if (swimmers.length === 0) return <div />;
   return (
     <div
       className="grid gap-x-1.5 gap-y-1.5"
@@ -566,7 +567,7 @@ function SwimmerChips({ swimmers, extra }: SwimmerChipsProps) {
         return (
           <span
             key={swimmer.id}
-            className="inline-flex items-center gap-1.5 h-[30px] pl-0.5 pr-2.5 rounded-full bg-[color:color-mix(in_srgb,var(--color-accent)_9%,var(--color-families-row-bg))] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 h-[30px] pl-0.5 pr-2.5 rounded-full bg-[color:color-mix(in_srgb,var(--color-accent)_12%,transparent)] whitespace-nowrap"
           >
             <span
               aria-hidden="true"
@@ -585,7 +586,7 @@ function SwimmerChips({ swimmers, extra }: SwimmerChipsProps) {
         );
       })}
       {extra > 0 && (
-        <span className="inline-flex items-center h-[30px] px-3 rounded-full bg-surface-soft text-xs font-bold text-text-secondary">
+        <span className="inline-flex items-center justify-self-start h-[30px] px-3 rounded-full bg-[color:color-mix(in_srgb,var(--color-accent)_12%,transparent)] text-xs font-bold text-text-secondary">
           +{extra}
         </span>
       )}
@@ -605,7 +606,7 @@ interface FilterChipProps {
 
 function FilterChip({ active, label, count, onClick, tone = "default" }: FilterChipProps) {
   const activeClass = active
-    ? "bg-ink text-text-on-section"
+    ? "bg-ink text-background"
     : tone === "warning"
       ? "border border-pending-border text-heading"
       : "border border-border text-heading";
@@ -614,7 +615,7 @@ function FilterChip({ active, label, count, onClick, tone = "default" }: FilterC
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex-none inline-flex items-center h-[40px] px-4 rounded-full text-sm font-bold ${activeClass}`}
+      className={`flex-none inline-flex items-center h-11 px-4 rounded-full text-sm font-bold ${activeClass}`}
     >
       {label}
       <span className="ml-1.5 text-xs font-extrabold opacity-75">{count}</span>
