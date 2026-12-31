@@ -10,19 +10,19 @@ import styles from "./CoachBioSection.module.css";
 
 const coachPhotos: CoachPhoto[] = [
   {
-    src: "/images/coach/Jason-1.jpg",
+    src: "/images/coach/Jason-1.webp",
     alt: "Coach Jason Guzman smiling beside an outdoor pool",
   },
   {
-    src: "/images/coach/Jason-2.jpg",
+    src: "/images/coach/Jason-2.webp",
     alt: "Coach Jason Guzman holding a trophy at a swim meet",
   },
   {
-    src: "/images/coach/Jason-3.jpg",
+    src: "/images/coach/Jason-3.webp",
     alt: "Coach Jason Guzman in front of a full crowd at a swim meet",
   },
   {
-    src: "/images/coach/Jason-4.jpg",
+    src: "/images/coach/Jason-4.webp",
     alt: "Coach Jason Guzman on the pool deck in a Stonegate Seahawks shirt",
   },
 ];

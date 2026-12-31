@@ -31,7 +31,7 @@ export function buildStructuredData(siteUrl: string): Record<string, unknown> {
         name: "Jason Guzman",
         jobTitle: "Swim coach",
         url: coachId,
-        image: new URL("/images/coach/Jason-4.jpg", siteUrl).href,
+        image: new URL("/images/coach/Jason-4.webp", siteUrl).href,
         worksFor: { "@id": businessId },
         sameAs: [siteLinks.instagram.url],
       },
