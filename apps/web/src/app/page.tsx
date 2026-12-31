@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
+
 import { fetchHousehold } from "@/lib/api/households";
 import { fetchMe } from "@/lib/api/me";
 import HomepageContent from "@/content/HomepageContent";
 import type { CtaVariant } from "@/content/HomepageContent/CtaBandSection";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   const me = await fetchMe();

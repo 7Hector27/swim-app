@@ -139,4 +139,13 @@ describe("CoachPhotoDeck", () => {
 
     expect(screen.getByAltText("Photo A")).toBeInTheDocument();
   });
+
+  it("stays quiet for screen readers while rotating, and speaks once held", () => {
+    mockMatchMedia(false);
+    const { container } = render(<CoachPhotoDeck photos={photos} />);
+    const photoArea = container.querySelector("[aria-live]");
+    expect(photoArea).toHaveAttribute("aria-live", "off");
+    fireEvent.mouseEnter(screen.getByTestId("coach-photo-deck"));
+    expect(photoArea).toHaveAttribute("aria-live", "polite");
+  });
 });

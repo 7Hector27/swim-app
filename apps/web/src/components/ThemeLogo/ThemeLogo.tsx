@@ -53,7 +53,8 @@ export default function ThemeLogo({
           src="/logos/axiom-aquatics-emblem.webp"
           alt={alt}
           width={40}
-          height={40}
+          height={35}
+          priority
           className={`h-auto max-w-none ${emblemClass}`}
         />
         {/* Lockup from the chosen breakpoint up */}
@@ -63,7 +64,8 @@ export default function ThemeLogo({
             alt=""
             aria-hidden
             width={width ?? 140}
-            height={height ?? 40}
+            height={height ?? 32}
+            loading="eager"
             className={`h-auto max-w-none ${lockupClass}`}
           />
         ) : (

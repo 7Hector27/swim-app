@@ -37,6 +37,12 @@ export default function SiteNav() {
 
   return (
     <>
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[60] focus:inline-flex focus:h-12 focus:items-center focus:rounded-button focus:bg-button-primary-background focus:px-5 focus:text-sm focus:font-bold focus:text-button-primary-text"
+      >
+        Skip to content
+      </a>
       <div ref={sentinelRef} aria-hidden="true" className="h-px" />
       <nav
         className={`sticky top-0 z-50 bg-section text-text-on-section border-b transition-colors duration-200 ${scrolled ? "border-divider-section" : "border-transparent"}`}
@@ -59,7 +65,7 @@ export default function SiteNav() {
             </Link>
             <Link
               href="/faq"
-              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
+              className="inline-flex min-w-11 items-center justify-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
             >
               FAQ
             </Link>

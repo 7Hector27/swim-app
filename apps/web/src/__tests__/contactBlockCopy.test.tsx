@@ -31,7 +31,7 @@ describe("ContactBlock", () => {
       render(<ContactBlock />);
 
       const button = screen.getByRole("button", {
-        name: "Copy Coach Jason's email address",
+        name: `${siteLinks.email}, copy Coach Jason's email address`,
       });
 
       await act(async () => {
@@ -42,6 +42,7 @@ describe("ContactBlock", () => {
       expect(screen.getByRole("status")).toHaveTextContent(
         "Email address copied to clipboard",
       );
+      expect(screen.getByTestId("copied-icon")).toBeInTheDocument();
     });
 
     it("clears the Copied announcement after the confirmation delay", async () => {
@@ -49,7 +50,7 @@ describe("ContactBlock", () => {
       try {
         render(<ContactBlock />);
         const button = screen.getByRole("button", {
-          name: "Copy Coach Jason's email address",
+          name: `${siteLinks.email}, copy Coach Jason's email address`,
         });
 
         await act(async () => {
@@ -72,7 +73,7 @@ describe("ContactBlock", () => {
     it("renders the full email address inside the button", () => {
       render(<ContactBlock />);
       const button = screen.getByRole("button", {
-        name: "Copy Coach Jason's email address",
+        name: `${siteLinks.email}, copy Coach Jason's email address`,
       });
       expect(button).toHaveTextContent(siteLinks.email);
     });
@@ -96,7 +97,7 @@ describe("ContactBlock", () => {
 
       render(<ContactBlock />);
       const button = screen.getByRole("button", {
-        name: "Copy Coach Jason's email address",
+        name: `${siteLinks.email}, copy Coach Jason's email address`,
       });
 
       await act(async () => {
@@ -115,14 +116,16 @@ describe("ContactBlock", () => {
   describe("Phone and Instagram pills", () => {
     it("phone pill uses a tel: href with Coach Jason's aria-label", () => {
       render(<ContactBlock />);
-      const phone = screen.getByRole("link", { name: "Call Coach Jason" });
+      const phone = screen.getByRole("link", {
+        name: `${siteLinks.phone.display}, call Coach Jason`,
+      });
       expect(phone).toHaveAttribute("href", `tel:${siteLinks.phone.tel}`);
     });
 
     it("Instagram pill opens in a new tab with Coach Jason's aria-label", () => {
       render(<ContactBlock />);
       const ig = screen.getByRole("link", {
-        name: /Message Coach Jason on Instagram/,
+        name: /^Instagram, message Coach Jason/,
       });
       expect(ig).toHaveAttribute("href", siteLinks.instagram.url);
       expect(ig).toHaveAttribute("target", "_blank");

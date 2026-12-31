@@ -57,7 +57,7 @@ export default function ContactBlock({ prompt, onDark = false }: ContactBlockPro
   // for the darkSectionContrast guard and gives white text on dark navy
   // (~16:1 ratio on light pages, ~11:1 on dark pages).
   const pillClass =
-    "inline-flex items-center gap-2 min-h-10 py-1.5 px-4 rounded-full border border-divider-section bg-card text-text-on-section text-sm font-semibold transition-colors duration-150 hover:border-accent-on-section focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]";
+    "inline-flex items-center gap-2 min-h-11 py-1.5 px-4 rounded-full border border-divider-section bg-card text-text-on-section text-sm font-semibold transition-colors duration-150 hover:border-accent-on-section focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]";
 
   const iconColor = "text-accent-on-section";
 
@@ -75,7 +75,7 @@ export default function ContactBlock({ prompt, onDark = false }: ContactBlockPro
         <button
           type="button"
           onClick={handleCopy}
-          aria-label="Copy Coach Jason's email address"
+          aria-label={`${siteLinks.email}, copy Coach Jason's email address`}
           className={`${pillClass} max-w-full cursor-pointer`}
         >
           <MailIcon className={iconColor} />
@@ -89,13 +89,13 @@ export default function ContactBlock({ prompt, onDark = false }: ContactBlockPro
             aria-hidden="true"
             className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-accent-on-section/20 text-accent-on-section shrink-0"
           >
-            <CopyIcon />
+            {copied ? <CheckIcon /> : <CopyIcon />}
           </span>
         </button>
 
         <a
           href={`tel:${siteLinks.phone.tel}`}
-          aria-label="Call Coach Jason"
+          aria-label={`${siteLinks.phone.display}, call Coach Jason`}
           className={pillClass}
         >
           <PhoneIcon className={iconColor} />
@@ -106,12 +106,11 @@ export default function ContactBlock({ prompt, onDark = false }: ContactBlockPro
           href={siteLinks.instagram.url}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Message Coach Jason on Instagram"
+          aria-label="Instagram, message Coach Jason (opens in a new tab)"
           className={pillClass}
         >
           <InstagramIcon className={iconColor} />
           Instagram
-          <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </div>
 
@@ -182,6 +181,25 @@ function InstagramIcon({ className }: IconProps) {
       <rect x="3" y="3" width="18" height="18" rx="5" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      data-testid="copied-icon"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 13l4 4L19 7" />
     </svg>
   );
 }
