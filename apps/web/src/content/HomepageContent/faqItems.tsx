@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
+import FaqAgesAnswer from "@/components/FaqAgesAnswer";
 import { formatPrice } from "@/lib/formatPrice";
 import { siteLinks } from "@/lib/siteLinks";
 
-import FaqAgesAnswer from "./FaqAgesAnswer";
 import FaqAgesChips from "./FaqAgesChips";
 import FaqLengthsGrid from "./FaqLengthsGrid";
 import FaqPricingTable from "./FaqPricingTable";

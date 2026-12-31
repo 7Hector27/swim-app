@@ -58,6 +58,11 @@ function press(name: string) {
   act(() => navigation.rerender());
 }
 
+function pickCourse(course: string) {
+  fireEvent.change(screen.getByRole("combobox", { name: "Course" }), { target: { value: course } });
+  act(() => navigation.rerender());
+}
+
 function pressed(group: string): string | null {
   return screen
     .getByRole("group", { name: group })
@@ -94,6 +99,24 @@ describe("leaderboard address", () => {
     expect(window.location.search).toBe("?board=master&event=50-free");
     press("Club Swim");
     expect(window.location.search).toBe("?board=club&group=male-9-10&event=25-free");
+  });
+
+  it("brings back an event the other course doesn't have", () => {
+    open("", [{ id: "master", lists: [list(50, null), list(100, null), list(50, null, "lcm")] }]);
+    press("100 Free");
+    pickCourse("lcm");
+    expect(window.location.search).toBe("?board=master&course=lcm&event=50-free");
+    pickCourse("scy");
+    expect(window.location.search).toBe("?board=master&course=scy&event=100-free");
+  });
+
+  it("forgets earlier picks when a link changes the address", () => {
+    open("?board=club&group=male-9-10&event=25-free");
+    press("Everyone");
+    window.history.replaceState(null, "", "/leaderboard?board=club&group=female-7-8&event=100-free");
+    act(() => navigation.rerender());
+    press("25 Free");
+    expect(window.location.search).toBe("?board=club&group=female-7-8&event=25-free");
   });
 
   it("names the course only when there is a choice", () => {

@@ -27,7 +27,8 @@ export function useAddressSelection(
   );
   const view = resolveLeaderboardView(boards, addressChoice);
   // The address only names what is on screen. This remembers an age group or
-  // event the current board doesn't have, for when the visitor switches back.
+  // event the current board or course doesn't have, for when the visitor
+  // switches back.
   const [picks, setPicks] = useState<Omit<LeaderboardChoice, "boardId">>({
     course: addressChoice.course,
     group: addressChoice.group,
@@ -36,14 +37,17 @@ export function useAddressSelection(
 
   function handlePick(change: Partial<LeaderboardChoice>) {
     const { boardId = view.boardId, ...picked } = change;
-    const nextPicks = { ...picks, ...picked };
-    setPicks(nextPicks);
-    const base = change.boardId === undefined ? addressChoice : nextPicks;
-    const nextView = resolveLeaderboardView(boards, {
-      ...base,
-      ...picked,
-      boardId,
+    // A link can change the address without a pick here. Then the remembered
+    // picks no longer lead to what is on screen, and the address wins.
+    const remembered = resolveLeaderboardView(boards, {
+      ...picks,
+      boardId: view.boardId,
     });
+    const { boardId: _boardId, ...addressPicks } = addressChoice;
+    const isCurrent = viewToAddress(remembered) === viewToAddress(view);
+    const nextPicks = { ...(isCurrent ? picks : addressPicks), ...picked };
+    setPicks(nextPicks);
+    const nextView = resolveLeaderboardView(boards, { ...nextPicks, boardId });
     window.history.replaceState(
       null,
       "",

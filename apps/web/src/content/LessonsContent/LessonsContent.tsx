@@ -8,8 +8,8 @@ import {
   type SwimmerCount,
 } from "@swim-app/shared";
 
+import FaqAgesAnswer from "@/components/FaqAgesAnswer";
 import WaveDivider from "@/components/WaveDivider";
-import FaqAgesAnswer from "@/content/HomepageContent/FaqAgesAnswer";
 import { formatPrice } from "@/lib/formatPrice";
 import { siteLinks } from "@/lib/siteLinks";
 
@@ -42,6 +42,55 @@ const EXPECTATIONS = [
 
 interface Props {
   isAuthenticatedParent: boolean;
+}
+
+function LengthCard({ duration }: { duration: LessonDurationMinutes }) {
+  const groupSizes = SWIMMER_COUNTS.filter((count) =>
+    LENGTHS_ALLOWED_BY_GROUP[count].includes(duration),
+  );
+
+  return (
+    <article className="rounded-card border border-border bg-surface-soft p-6 flex flex-col gap-4">
+      <h3 className="text-heading text-2xl">{duration} minutes</h3>
+      <ul className="flex flex-col">
+        {groupSizes.map((count) => (
+          <li
+            key={count}
+            className="flex items-baseline justify-between gap-4 border-t border-border py-2.5"
+          >
+            <span className="text-text-secondary">{SIZE_LABEL[count]}</span>
+            <span className="text-text font-bold tabular-nums">
+              {formatPrice(priceForLesson(duration, count))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+function BookLink({ isAuthenticatedParent }: Props) {
+  const className =
+    "inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold px-8 h-[52px] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none";
+
+  if (isAuthenticatedParent) {
+    return (
+      <Link href="/dashboard/book" className={className}>
+        Book a lesson
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={siteLinks.booking ?? "/signup"}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+    >
+      Book a lesson
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
 }
 
 export default function LessonsContent({ isAuthenticatedParent }: Props) {
@@ -133,54 +182,5 @@ export default function LessonsContent({ isAuthenticatedParent }: Props) {
       </section>
       <WaveDivider from="background" to="section" />
     </main>
-  );
-}
-
-function LengthCard({ duration }: { duration: LessonDurationMinutes }) {
-  const groupSizes = SWIMMER_COUNTS.filter((count) =>
-    LENGTHS_ALLOWED_BY_GROUP[count].includes(duration),
-  );
-
-  return (
-    <article className="rounded-card border border-border bg-surface-soft p-6 flex flex-col gap-4">
-      <h3 className="text-heading text-2xl">{duration} minutes</h3>
-      <ul className="flex flex-col">
-        {groupSizes.map((count) => (
-          <li
-            key={count}
-            className="flex items-baseline justify-between gap-4 border-t border-border py-2.5"
-          >
-            <span className="text-text-secondary">{SIZE_LABEL[count]}</span>
-            <span className="text-text font-bold tabular-nums">
-              {formatPrice(priceForLesson(duration, count))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </article>
-  );
-}
-
-function BookLink({ isAuthenticatedParent }: Props) {
-  const className =
-    "inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold px-8 h-[52px] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none";
-
-  if (isAuthenticatedParent) {
-    return (
-      <Link href="/dashboard/book" className={className}>
-        Book a lesson
-      </Link>
-    );
-  }
-  return (
-    <a
-      href={siteLinks.booking ?? "/signup"}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={className}
-    >
-      Book a lesson
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
   );
 }

@@ -1,7 +1,7 @@
 // Short homepage version of the ages answer: one intro line plus four
 // age-band chips. The /faq page keeps the richer FaqAgesAnswer cards.
 
-import styles from "./FaqAgesAnswer.module.css";
+import styles from "@/components/FaqAgesAnswer/FaqAgesAnswer.module.css";
 
 interface AgeChip {
   ages: string;

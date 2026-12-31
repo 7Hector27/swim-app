@@ -98,7 +98,7 @@ export default function PrivacyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Public leaderboards</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  Our leaderboards are public, and anyone can view them. A swimmer appears only if the household owner agrees to it. We then show the swimmer&apos;s first name, last initial, gender, age group, rank, swim time, and qualifying standard. We never show a birth date, exact age, or meet name.
+                  Our leaderboards are public, and anyone can view them. A swimmer appears only if the household owner agrees to it. We then show the swimmer&apos;s first name, last initial, gender, age group, rank, swim time, qualifying standard, and how close the time is to that standard or how far past it. We never show a birth date, exact age, or meet name.
                 </p>
                 <p className="text-text-secondary leading-relaxed">
                   Anyone in your household, or Coach Jason, can take a swimmer off the leaderboards at any time.
