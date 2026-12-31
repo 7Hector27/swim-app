@@ -134,6 +134,8 @@ The slot generator in `apps/api/src/lib/slots.ts` already steps the 15-minute ca
 
 ## Amendments
 
+- **2026-12-31: the balance hours line is based on one swimmer.** `approximatePrivateHours` now always uses the 1-swimmer rate, and the line reads "About N hours of one-on-one lessons" on every parent and coach surface. The group-rate figure read as if it were private hours, so a 3-swimmer family with $684 saw "3 hours of private lessons" instead of 5.5. Packages, top-ups and the "What this covers" grid still use the effective group size.
+
 - **ADR 036 (payments).** Adds a new ledger entry type `legacy_hours_import`. Adds `effectiveCount` and 4-kid gating at every charge site (parent booking, coach booking, package checkout, lesson topup). The webhook re-validation surface is unchanged.
 - **ADR 029 (coach booking).** Coach-booked lessons honor `always_charge_one_kid_rate` for pricing. The 4-kid gate does not apply to coach paths.
 - **ADR 030 (parent batch booking).** Each `BatchPick` is refined by `isParentBookableLength`. Batch 4-kid picks are rejected when `allow_four_kid_lessons` is off.

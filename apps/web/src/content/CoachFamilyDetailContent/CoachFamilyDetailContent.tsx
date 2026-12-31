@@ -22,6 +22,7 @@ import InlineError from "@/components/InlineError";
 import SwimmerAvatar, {
   type SwimmerAvatarTone,
 } from "@/components/SwimmerAvatar";
+import { formatBalanceCoverage } from "@/lib/formatBalanceCoverage";
 import { formatDollars } from "@/lib/formatDollars";
 import {
   approveParentHomePoolAction,
@@ -1974,8 +1975,7 @@ function BalanceHeaderCard({
         {formatDollars(balanceCents)}
       </p>
       <p className="mt-1 text-sm text-text-secondary-on-section">
-        About {approximatePrivateHours}{" "}
-        {approximatePrivateHours === 1 ? "hr" : "hrs"} of private lessons
+        {formatBalanceCoverage(balanceCents, approximatePrivateHours)}
       </p>
       <div className="mt-4 flex gap-2">
         <button

@@ -33,6 +33,8 @@ const baseProps = {
   bestEvent: null,
   onLeaderboards: false,
   colorIndex: 0,
+  canBook: true,
+  canRemove: true,
   removeAction: mockRemoveAction,
 };
 
@@ -159,6 +161,44 @@ describe("SwimmerCard", () => {
 
     expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledOnce();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("overflow menu closes on Escape while focus is still on the trigger", () => {
+    render(<SwimmerCard {...baseProps} />);
+    const trigger = screen.getByRole("button", { name: /more options for morgan/i });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("hides the options menu from anyone who can't remove a swimmer", () => {
+    render(<SwimmerCard {...baseProps} canRemove={false} />);
+    expect(screen.queryByRole("button", { name: /more options/i })).not.toBeInTheDocument();
+  });
+
+  it("offers View progress instead of Book first lesson to viewers", () => {
+    render(<SwimmerCard {...baseProps} isNewSwimmer={true} canBook={false} />);
+    expect(screen.queryByRole("link", { name: /book first lesson/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view progress/i })).toBeInTheDocument();
+  });
+
+  it("Book first lesson carries the swimmer to the booking page", () => {
+    render(<SwimmerCard {...baseProps} isNewSwimmer={true} />);
+    expect(screen.getByRole("link", { name: /book first lesson/i })).toHaveAttribute(
+      "href",
+      "/dashboard/book?swimmer=swimmer-abc",
+    );
+  });
+
+  it("the remove dialog says records are kept and is named by its title", () => {
+    render(<SwimmerCard {...baseProps} />);
+    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute(
+      "aria-labelledby",
+      screen.getByText("Remove Morgan?").id,
+    );
+    expect(
+      screen.getByText("This removes Morgan from your account. Past lesson records are kept."),
+    ).toBeInTheDocument();
   });
 
   it("does not render any parent or guardian name on the card", () => {

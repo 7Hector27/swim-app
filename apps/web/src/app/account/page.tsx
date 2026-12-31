@@ -4,6 +4,7 @@ import AccountContent from "@/content/AccountContent";
 import { fetchDeletionPreview } from "@/lib/api/accountDeletion";
 import { fetchBalance } from "@/lib/api/balance";
 import { fetchGoogleCalendarStatus } from "@/lib/api/googleCalendar";
+import { fetchHousehold } from "@/lib/api/households";
 import { fetchLocations, fetchUpcomingLessons } from "@/lib/api/lessons";
 import { fetchSwimmers } from "@/lib/api/swimmers";
 import { publicEnv } from "@/lib/env";
@@ -46,6 +47,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
     swimmersResult,
     upcomingResult,
     locationsResult,
+    householdResult,
   ] = await Promise.all([
     auth.profile.role === "coach"
       ? fetchGoogleCalendarStatus(auth.accessToken)
@@ -57,6 +59,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
       ? fetchUpcomingLessons(auth.accessToken, { limit: 1 })
       : Promise.resolve(null),
     isParent ? fetchLocations(auth.accessToken) : Promise.resolve(null),
+    isParent ? fetchHousehold(auth.accessToken) : Promise.resolve(null),
   ]);
 
   const resolvedParams = await searchParams;
@@ -66,6 +69,10 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
   const googleConnectError = googleParam === "error";
   const googleDisconnectError = googleParam === "disconnect_error";
 
+  const isViewer =
+    householdResult !== null &&
+    householdResult.ok &&
+    householdResult.household?.myRole === "viewer";
   const balanceCents = balanceResult !== null ? balanceResult.balanceCents : null;
   const swimmerCount =
     swimmersResult !== null && swimmersResult.ok ? swimmersResult.data.length : null;
@@ -91,6 +98,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
       vapidPublicKey={publicEnv.vapidPublicKey}
       deletionPreview={deletionPreview}
       balanceCents={balanceCents}
+      isViewer={isViewer}
       swimmerCount={swimmerCount}
       nextLesson={nextLesson}
       homePools={homePools}

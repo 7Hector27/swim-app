@@ -111,6 +111,7 @@ interface Props {
   householdFailed?: boolean;
   initialView?: "week" | "month";
   initialDate?: string;
+  initialSwimmerId?: string;
   // Authoritative household balance in cents, fetched server-side and
   // passed down so the bottom bar and review sheet can show a pre-submit
   // shortfall guard. `null` means the fetch failed; the UI falls back to
@@ -284,6 +285,7 @@ export default function BookCalendarContent({
   householdFailed = false,
   initialView = "week",
   initialDate,
+  initialSwimmerId,
   balanceCents: initialBalanceCents = null,
   preselectedLocationId,
   oneOffClosures = [],
@@ -333,9 +335,10 @@ export default function BookCalendarContent({
   // resolver's winner the next time they navigated a week.
   const [pickedByUser, setPickedByUser] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState<30 | 45 | 60>(30);
-  const [swimmerIds, setSwimmerIds] = useState<string[]>(
-    swimmers.length === 1 ? [swimmers[0]!.id] : [],
-  );
+  const [swimmerIds, setSwimmerIds] = useState<string[]>(() => {
+    if (initialSwimmerId !== undefined) return [initialSwimmerId];
+    return swimmers.length === 1 ? [swimmers[0]!.id] : [];
+  });
   // Nonce (not a boolean): CalendarConfigRow re-plays scroll + highlight +
   // focus on every new value, so repeated Confirm / Review taps keep working
   // after the user has already seen the message once.

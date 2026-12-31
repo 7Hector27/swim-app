@@ -10,9 +10,10 @@ const LA = "America/Los_Angeles";
 interface Props {
   lessons: UpcomingLesson[];
   total: number;
+  canBook: boolean;
 }
 
-export default function UpcomingLessonsCard({ lessons, total }: Props) {
+export default function UpcomingLessonsCard({ lessons, total, canBook }: Props) {
   if (lessons.length === 0) {
     return (
       <section>
@@ -20,12 +21,14 @@ export default function UpcomingLessonsCard({ lessons, total }: Props) {
         <div className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
           <div className="flex flex-col items-center gap-4 py-8 text-center">
             <p className="text-sm text-text-secondary">No upcoming lessons booked yet.</p>
-            <BookLink
-              href="/dashboard/book"
-              className="inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90"
-            >
-              Book a lesson
-            </BookLink>
+            {canBook && (
+              <BookLink
+                href="/dashboard/book"
+                className="inline-flex items-center justify-center rounded-full bg-button-primary-background text-button-primary-text font-bold text-sm px-5 h-11 transition-opacity hover:opacity-90"
+              >
+                Book a lesson
+              </BookLink>
+            )}
           </div>
         </div>
       </section>
@@ -39,7 +42,7 @@ export default function UpcomingLessonsCard({ lessons, total }: Props) {
         {total > lessons.length && (
           <Link
             href="/dashboard/lessons"
-            className="text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
+            className="inline-flex items-center min-h-11 -my-3 text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
           >
             See all {total}
           </Link>
@@ -83,7 +86,7 @@ function LessonRow({ lesson, isLast }: { lesson: UpcomingLesson; isLast: boolean
         className="flex-none w-[50px] h-[54px] rounded-[13px] bg-surface-soft flex flex-col items-center justify-center self-start"
         aria-hidden="true"
       >
-        <span className="text-xs font-bold tracking-widest text-accent">{dayLabel}</span>
+        <span className="text-xs font-bold tracking-widest text-accent-on-soft">{dayLabel}</span>
         <span className="font-heading font-bold text-xl leading-none text-text">{dateLabel}</span>
       </div>
 

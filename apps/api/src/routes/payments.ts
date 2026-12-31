@@ -24,7 +24,6 @@ import {
   balanceDisplayType,
   BalanceHistoryQuerySchema,
   CheckoutSessionBodySchema,
-  hourlyRateCents,
   type BalanceHistoryEntry,
   type BalanceHistoryQuery,
   type BalanceHistoryResponse,
@@ -42,6 +41,7 @@ import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { requireCurrentPolicyAcceptance } from "../middleware/requireCurrentPolicyAcceptance";
 import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
+import { requireHouseholdRole } from "../middleware/requireHouseholdRole";
 import { requireParent } from "../middleware/requireParent";
 import { requireUser } from "../middleware/requireUser";
 import { validate } from "../middleware/validate";
@@ -106,21 +106,17 @@ balanceRouter.get(
   requireUser,
   requireParent,
   requireHouseholdMember,
+  // Viewers don't see the family's money (docs/accounts.md).
+  requireHouseholdRole("manager"),
   validate({}),
   asyncHandler(async (req, res) => {
     const [balanceCents, pricing] = await Promise.all([
       getHouseholdBalance(req.householdId),
       loadHouseholdPricing(req.householdId),
     ]);
-    // ADR 043: the balance card "≈ N hours" line uses the family's
-    // effective-group hourly rate so the hours reflect what they actually
-    // buy. The grid below uses priceForLesson directly per cell.
     const response: BalanceResponse = {
       balanceCents,
-      approximatePrivateHours: approximatePrivateHours(
-        balanceCents,
-        hourlyRateCents(pricing.effectiveUsualGroupSize),
-      ),
+      approximatePrivateHours: approximatePrivateHours(balanceCents),
       effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
       alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
       allowFourKidLessons: pricing.allowFourKidLessons,
@@ -173,6 +169,7 @@ balanceRouter.get(
   requireUser,
   requireParent,
   requireHouseholdMember,
+  requireHouseholdRole("manager"),
   validate({ query: BalanceHistoryQuerySchema }),
   asyncHandler(async (req, res) => {
     const query = req.query as unknown as BalanceHistoryQuery;

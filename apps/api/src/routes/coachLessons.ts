@@ -37,7 +37,6 @@ import {
   UndoNoShowBodySchema,
   approximatePrivateHours,
   closureCoversDate,
-  hourlyRateCents,
   yearlyClosureCoversDate,
   priceForLesson,
   type LessonDurationMinutes,
@@ -45,7 +44,6 @@ import {
 } from "@swim-app/shared";
 import { db } from "../db/client";
 import { requireLiveLessonFields, requireLiveLocationId } from "../db/liveLesson";
-import { loadHouseholdPricing } from "../lib/householdPricing";
 import {
   availabilityConfig,
   availabilityOverrides,
@@ -1773,7 +1771,6 @@ coachLessonsRouter.get(
       lastEvalMap,
       totalsMap,
       lastFocusRows,
-      householdPricing,
       balanceCents,
       ownerRows,
       bookedByRow,
@@ -1782,7 +1779,6 @@ coachLessonsRouter.get(
       fetchLessonDetailLastEvals(swimmerIds),
       fetchLessonDetailLessonTotals(swimmerIds),
       fetchLatestFocus(swimmerIds),
-      loadHouseholdPricing(liveLesson.householdId),
       getHouseholdBalance(liveLesson.householdId),
       // Picks the household's owner (role='owner') with the oldest
       // joined_at — matches the parent's "primary contact" convention
@@ -1875,10 +1871,7 @@ coachLessonsRouter.get(
           ownerEmail: ownerRow?.email ?? null,
           ownerPhone: ownerRow?.phone ?? null,
           balanceCents,
-          approximatePrivateHours: approximatePrivateHours(
-            balanceCents,
-            hourlyRateCents(householdPricing.effectiveUsualGroupSize),
-          ),
+          approximatePrivateHours: approximatePrivateHours(balanceCents),
         };
 
     const booking: CoachLessonDetailBooking = {

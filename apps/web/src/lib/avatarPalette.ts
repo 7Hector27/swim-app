@@ -18,7 +18,7 @@ export interface AvatarPaletteEntry {
 
 export const AVATAR_PALETTE: AvatarPaletteEntry[] = [
   {
-    light: "bg-[#FFE3D8] text-[#C2410C]",
+    light: "bg-[#FFE3D8] text-[#B43A0A]",
     dark: "dark:bg-[#4A2A20] dark:text-[#FFB59A]",
     fill: "bg-[#C2410C] dark:bg-[#FFB59A]",
   },

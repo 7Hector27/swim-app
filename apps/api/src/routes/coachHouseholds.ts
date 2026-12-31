@@ -46,7 +46,6 @@ import {
   CoachLegacyHoursImportBodySchema,
   COACH_FAMILIES_PAGE_SIZE,
   CoachUpdateHouseholdBillingBodySchema,
-  hourlyRateCents,
   HouseholdBillingSummarySchema,
   IdParamsSchema,
   type BalanceHistoryEntry,
@@ -669,15 +668,9 @@ coachHouseholdsRouter.get(
       getHouseholdBalance(id),
       loadHouseholdPricing(id),
     ]);
-    // ADR 043: the coach family-detail view uses the same effective-group
-    // hourly basis the parent surface shows, so the numbers Jason sees
-    // match what the family sees.
     const response: BalanceResponse = {
       balanceCents,
-      approximatePrivateHours: approximatePrivateHours(
-        balanceCents,
-        hourlyRateCents(pricing.effectiveUsualGroupSize),
-      ),
+      approximatePrivateHours: approximatePrivateHours(balanceCents),
       effectiveUsualGroupSize: pricing.effectiveUsualGroupSize,
       alwaysChargeOneKidRate: pricing.alwaysChargeOneKidRate,
       allowFourKidLessons: pricing.allowFourKidLessons,

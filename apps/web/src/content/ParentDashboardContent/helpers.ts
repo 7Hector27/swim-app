@@ -27,6 +27,13 @@ export function bookingDialogStateFor(
   return { kind: "none" };
 }
 
+// The old lesson time arrives in the URL (?from=...), so it can be damaged or
+// repeated. Anything that isn't a real date is dropped.
+export function parseMovedFrom(rawValue: string | string[] | undefined): string | undefined {
+  if (typeof rawValue !== "string") return undefined;
+  return Number.isNaN(Date.parse(rawValue)) ? undefined : rawValue;
+}
+
 const LA = "America/Los_Angeles";
 
 export function swimmerClubName(swimmer: ParentSwimmer, clubs: Club[]): string | null {

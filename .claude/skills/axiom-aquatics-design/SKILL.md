@@ -40,6 +40,7 @@ Dark values follow the "bluer navy" palette (ADR 046, supersedes the dark values
 | `--color-text-on-section`           | `#FFFFFF` | `#EEF1FA` | Text inside sections and cards                                |
 | `--color-text-secondary-on-section` | `#A9B3C7` | `#B2BEDC` | Supporting text inside sections and cards                     |
 | `--color-accent`                    | `#1440F0` | `#7390FF` | Electric blue: buttons, links, small highlights on the page   |
+| `--color-accent-on-soft`            | `#1440F0` | `#93AAFF` | Accent-colored text on `--color-surface-soft` |
 | `--color-accent-on-section`         | `#7C96FF` | `#7390FF` | Blue on dark sections and cards (step numerals, ranks, links) |
 | `--color-ink`                       | `#141A2E` | `#EEF1FA` | Reserved for ink-colored decorative elements                  |
 | `--color-link`                      | `#1440F0` | `#7390FF` | Links                                                         |

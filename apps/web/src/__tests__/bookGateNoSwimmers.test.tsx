@@ -14,17 +14,54 @@
 //
 // Tests use real BookGateProvider so the gate logic runs end-to-end.
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
+const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: mockPush }),
 }));
 
 import { BookGateProvider, BookLink } from "../components/BookGate/BookGate";
 import BookPageAutoGate from "../components/BookGate/BookPageAutoGate";
 
+// jsdom doesn't implement HTMLDialogElement methods
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = vi.fn();
+  HTMLDialogElement.prototype.close = vi.fn();
+});
+
+describe("BookGate low-funds modal", () => {
+  it("keeps the chosen swimmer when browsing times anyway", () => {
+    render(
+      <BookGateProvider swimmerCount={1} balanceCents={0} isViewer={false}>
+        <BookLink href="/dashboard/book?swimmer=swimmer-abc">Book first lesson</BookLink>
+      </BookGateProvider>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Book first lesson" }));
+    fireEvent.click(screen.getByTestId("book-gate-browse-anyway"));
+    expect(mockPush).toHaveBeenCalledWith("/dashboard/book?swimmer=swimmer-abc");
+  });
+});
+
 describe("BookGate — no-swimmers modal", () => {
+  it("opens as a modal dialog, closes on Escape and gives focus back to the link", () => {
+    render(
+      <BookGateProvider swimmerCount={0} balanceCents={100_000} isViewer={false}>
+        <BookLink>Book a lesson</BookLink>
+      </BookGateProvider>,
+    );
+    const link = screen.getByRole("link", { name: "Book a lesson" });
+    link.focus();
+    fireEvent.click(link);
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledOnce();
+
+    // Pressing Escape on a native modal dialog fires "cancel".
+    fireEvent(screen.getByTestId("book-gate-modal"), new Event("cancel", { cancelable: true }));
+    expect(screen.queryByText("Add your swimmer first")).not.toBeInTheDocument();
+    expect(link).toHaveFocus();
+  });
+
   it("opens the 'Add your swimmer first' modal and preventDefaults the click when a BookLink fires with swimmerCount=0", () => {
     render(
       <BookGateProvider swimmerCount={0} balanceCents={100_000} isViewer={false}>

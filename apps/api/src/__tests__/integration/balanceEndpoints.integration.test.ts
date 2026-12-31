@@ -10,6 +10,8 @@ import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  createTestUserInHousehold,
+  clearHouseholdBalanceForTest,
   seedHouseholdBalanceForTest,
   type TestUser,
 } from "./helpers";
@@ -19,9 +21,21 @@ import { approximatePrivateHours } from "@swim-app/shared";
 const app = createApp(pino({ level: "silent" }));
 
 let owner: TestUser;
+let manager: TestUser;
+let viewer: TestUser;
 
 beforeAll(async () => {
   owner = await createTestUser("balance-endpoints-owner");
+  manager = await createTestUserInHousehold(
+    "balance-endpoints-manager",
+    owner.householdId,
+    "manager",
+  );
+  viewer = await createTestUserInHousehold(
+    "balance-endpoints-viewer",
+    owner.householdId,
+    "viewer",
+  );
 });
 
 afterAll(async () => {
@@ -31,8 +45,42 @@ afterAll(async () => {
       sql`DELETE FROM household_balance_ledger WHERE household_id = ${owner.householdId}::uuid`,
     );
   });
+  await viewer.cleanup();
+  await manager.cleanup();
   await owner.cleanup();
   await closeAdminDb();
+});
+
+describe("household roles", () => {
+  it.each(["/me/balance", "/me/balance/history"])("refuses a viewer on %s", async (path) => {
+    const res = await request(app).get(path).set("Authorization", `Bearer ${viewer.accessToken}`);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "Forbidden" });
+  });
+
+  it("leaves the balance out of a viewer's deletion preview", async () => {
+    await seedHouseholdBalanceForTest({
+      householdId: owner.householdId,
+      actorId: owner.userId,
+      amountCents: 1_000,
+    });
+    const res = await request(app)
+      .post("/me/deletion/preview")
+      .set("Authorization", `Bearer ${viewer.accessToken}`)
+      .send({});
+    expect(res.status).toBe(200);
+    expect(res.body.callerRole).toBe("viewer");
+    expect(res.body.balanceCents).toBeNull();
+    expect(res.body.cashOutPreview).toBeNull();
+    await clearHouseholdBalanceForTest(owner.householdId);
+  });
+
+  it.each(["/me/balance", "/me/balance/history"])("allows a manager on %s", async (path) => {
+    const res = await request(app)
+      .get(path)
+      .set("Authorization", `Bearer ${manager.accessToken}`);
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("GET /me/balance", () => {

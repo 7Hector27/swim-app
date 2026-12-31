@@ -1,1 +1,1 @@
-export { default, CoverageToggle } from "./BalanceCoverage";
+export { CoverageToggle } from "./BalanceCoverage";

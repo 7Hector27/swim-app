@@ -11,6 +11,7 @@ const LA = "America/Los_Angeles";
 
 interface Props {
   featured: FeaturedReturningSwimmer;
+  canBook: boolean;
 }
 
 // Returning-family hero: replaces NextLessonCard on /dashboard when the
@@ -21,7 +22,7 @@ interface Props {
 //
 // Copy, pronouns, and fallback branches are resolved up front by
 // buildReturningHeroCopy; this component just renders what it's handed.
-export default function ReturningFamilyHero({ featured }: Props) {
+export default function ReturningFamilyHero({ featured, canBook }: Props) {
   const { headline, body } = buildReturningHeroCopy(featured);
   const shortDate = formatShortDate(featured.lastPastAtIso);
 
@@ -43,11 +44,13 @@ export default function ReturningFamilyHero({ featured }: Props) {
           >
             {headline}
           </p>
-          <p
-            className={`mt-2 text-base text-hero-text-secondary leading-relaxed max-w-[440px] ${styles.item}`}
-          >
-            {renderBody(body, featured.nextSkillName)}
-          </p>
+          {canBook && (
+            <p
+              className={`mt-2 text-base text-hero-text-secondary leading-relaxed max-w-[440px] ${styles.item}`}
+            >
+              {renderBody(body, featured.nextSkillName)}
+            </p>
+          )}
 
           {featured.skillsRated && (
             <div
@@ -61,16 +64,18 @@ export default function ReturningFamilyHero({ featured }: Props) {
           )}
         </div>
 
-        <div
-          className={`relative mt-4 min-[1024px]:mt-0 min-[1024px]:w-[220px] min-[1024px]:flex-none flex flex-col justify-center ${styles.item}`}
-        >
-          <BookLink
-            href={featured.bookHref}
-            className={`flex items-center justify-center h-[46px] px-4.5 rounded-full bg-white text-hero-chip-text font-bold text-base ${styles.actionButton}`}
+        {canBook && (
+          <div
+            className={`relative mt-4 min-[1024px]:mt-0 min-[1024px]:w-[220px] min-[1024px]:flex-none flex flex-col justify-center ${styles.item}`}
           >
-            Book next lesson
-          </BookLink>
-        </div>
+            <BookLink
+              href={featured.bookHref}
+              className={`flex items-center justify-center h-[46px] px-4.5 rounded-full bg-white text-hero-chip-text font-bold text-base ${styles.actionButton}`}
+            >
+              Book next lesson
+            </BookLink>
+          </div>
+        )}
       </div>
     </NextLessonHero>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import AccountBalanceContent from "@/content/AccountBalanceContent";
+import BalanceViewerNotice from "@/components/BalanceViewerNotice";
 import { fetchBalance, fetchBalanceHistory } from "@/lib/api/balance";
 import { fetchHousehold } from "@/lib/api/households";
 import { requireAuth } from "@/lib/requireAuth";
@@ -22,6 +23,10 @@ export default async function AccountBalancePage({ searchParams }: BalancePagePr
     fetchBalanceHistory(auth.accessToken),
     fetchHousehold(auth.accessToken),
   ]);
+
+  if (householdResult.ok && householdResult.household?.myRole === "viewer") {
+    return <BalanceViewerNotice />;
+  }
 
   const resolvedParams = await searchParams;
   const topupRaw = Array.isArray(resolvedParams.topup)

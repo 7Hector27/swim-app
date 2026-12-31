@@ -3,17 +3,14 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import type { BalanceResponse, SwimmerCount } from "@swim-app/shared";
+import type { SwimmerCount } from "@swim-app/shared";
 import {
   LENGTHS_ALLOWED_BY_GROUP,
   clampSwimmerCount,
-  lessonTypeLabel,
   lessonsCoveredBy,
 } from "@swim-app/shared";
 
-import { formatApproxHours } from "@/lib/formatApproxHours";
-
-// Shared hours line + "See what this covers" expandable used by both
+// "See what this covers" expandable used by both
 // /account/balance's big card and the parent dashboard's compact tile.
 // Matches docs/mocks/dashboard/balance-what-this-covers.html: ink-style
 // pill radiogroup for group size (same look as /book's mode switch) and
@@ -21,72 +18,16 @@ import { formatApproxHours } from "@/lib/formatApproxHours";
 // group (LENGTHS_ALLOWED_BY_GROUP). On the dashboard the trigger lives
 // to the right of the "See history" row via the inlineTrigger prop.
 
-// Price of the cheapest private lesson (30 min × 1 swimmer). Balances
-// below this threshold can't book anything, so we drop the hours line
-// for an actionable sentence and hide the expandable.
-const MIN_LESSON_PRICE_CENTS = 6_000;
-
 const PRESS_BUTTON_CLASS =
   "transition-[transform,opacity] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transform-none";
 
-// Pill labels read as "1 kid", "2 kids" — distinct from lessonTypeLabel
-// ("private" / "2-kid") which is tuned for the hours line.
+// Pill labels read as "1 kid", "2 kids".
 const GROUP_PILL_LABEL: Record<SwimmerCount, string> = {
   1: "1 kid",
   2: "2 kids",
   3: "3 kids",
   4: "4 kids",
 };
-
-interface Props {
-  balance: BalanceResponse;
-  // Both call sites style the hours line on top of a card chrome of
-  // their own. The default is the secondary muted body text used in
-  // both /account/balance and the dashboard tile.
-  hoursLineClassName?: string;
-}
-
-export default function BalanceCoverage({
-  balance,
-  hoursLineClassName = "font-body text-sm text-text-secondary mt-1",
-}: Props) {
-  const effectiveGroup: SwimmerCount = balance.effectiveUsualGroupSize;
-  const groupLabel = lessonTypeLabel(effectiveGroup);
-  const showHoursLine = balance.balanceCents >= MIN_LESSON_PRICE_CENTS;
-  // The 1-kid-rate override is already baked into
-  // effectiveUsualGroupSize (collapses to 1) and into
-  // approximatePrivateHours (server computed at the effective rate),
-  // so the hours line reads "≈ N hours of private lessons" naturally.
-  // Explain why in the tooltip.
-  const tooltip = balance.alwaysChargeOneKidRate
-    ? "Your family is charged at the 1-swimmer rate ($120/hr) on every lesson."
-    : `Based on a ${effectiveGroup}-swimmer lesson at your family's usual group size.`;
-
-  if (!showHoursLine) {
-    return (
-      <p className={hoursLineClassName} data-testid="balance-not-enough">
-        Not quite enough for a 30-minute lesson
-      </p>
-    );
-  }
-
-  return (
-    <>
-      <p
-        className={hoursLineClassName}
-        title={tooltip}
-        data-testid="balance-hours-line"
-      >
-        {formatApproxHours(balance.approximatePrivateHours)} of {groupLabel} lessons
-      </p>
-      <CoverageToggle
-        balanceCents={balance.balanceCents}
-        effectiveGroup={effectiveGroup}
-        allowFourKidLessons={balance.allowFourKidLessons}
-      />
-    </>
-  );
-}
 
 // Stacked trigger (divider above + full-width "See what this covers")
 // by default; inline trigger ("What this covers" on the right of a

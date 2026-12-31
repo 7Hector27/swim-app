@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 
+import BalanceViewerNotice from "@/components/BalanceViewerNotice";
 import BalanceHistoryContent from "@/content/BalanceHistoryContent";
 import { fetchBalance, fetchBalanceHistory } from "@/lib/api/balance";
+import { fetchHousehold } from "@/lib/api/households";
 import { requireAuth } from "@/lib/requireAuth";
 
 export const metadata: Metadata = {
@@ -12,10 +14,15 @@ export default async function AccountBalanceHistoryPage() {
   const auth = await requireAuth();
   if (!auth) return null;
 
-  const [historyPage, balance] = await Promise.all([
+  const [historyPage, balance, householdResult] = await Promise.all([
     fetchBalanceHistory(auth.accessToken),
     fetchBalance(auth.accessToken),
+    fetchHousehold(auth.accessToken),
   ]);
+
+  if (householdResult.ok && householdResult.household?.myRole === "viewer") {
+    return <BalanceViewerNotice />;
+  }
 
   return (
     <BalanceHistoryContent

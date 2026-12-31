@@ -31,7 +31,7 @@ const baseLesson: UpcomingLesson = {
 
 describe("UpcomingLessonsCard — empty state", () => {
   it("shows empty message and book link when no lessons", () => {
-    render(<UpcomingLessonsCard lessons={[]} total={0} />);
+    render(<UpcomingLessonsCard canBook lessons={[]} total={0} />);
     expect(screen.getByText(/No upcoming lessons booked yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Book a lesson/i })).toBeInTheDocument();
   });
@@ -39,29 +39,29 @@ describe("UpcomingLessonsCard — empty state", () => {
 
 describe("UpcomingLessonsCard — lesson row", () => {
   it("renders day-of-week and date number for the lesson", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     expect(screen.getByText("MON")).toBeInTheDocument();
     expect(screen.getByText("19")).toBeInTheDocument();
   });
 
   it("renders time range in '4:00 to 4:30 PM' form", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     const timeEl = screen.getByText(/4:00/);
     expect(timeEl.textContent).toMatch(/4:00 to 4:30 PM/);
   });
 
   it("renders location name", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     expect(screen.getByText(/Egret Park/)).toBeInTheDocument();
   });
 
   it("renders swimmer first name", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     expect(screen.getByText(/Alex/)).toBeInTheDocument();
   });
 
   it("whole card is a link to the lesson detail page", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     const links = screen.getAllByRole("link");
     const lessonLink = links.find(
       (el) => (el as HTMLAnchorElement).href?.includes(`/dashboard/lessons/${LESSON_ID}`),
@@ -70,38 +70,38 @@ describe("UpcomingLessonsCard — lesson row", () => {
   });
 
   it("shows no status badge for approved lessons", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={1} />);
     expect(screen.queryByText("Confirmed")).not.toBeInTheDocument();
     expect(screen.queryByText("Waiting for Jason")).not.toBeInTheDocument();
   });
 
   it("shows 'Waiting for Jason' badge for pending lessons", () => {
     const pendingLesson: UpcomingLesson = { ...baseLesson, status: "pending", approvedAt: null };
-    render(<UpcomingLessonsCard lessons={[pendingLesson]} total={1} />);
+    render(<UpcomingLessonsCard canBook lessons={[pendingLesson]} total={1} />);
     expect(screen.getByText("Waiting for Jason")).toBeInTheDocument();
   });
 });
 
 describe("UpcomingLessonsCard — heading and See all", () => {
   it("renders the 'Coming up' heading", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Coming up");
   });
 
   it("shows 'See all N' link when total exceeds shown lessons", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson, baseLesson, baseLesson]} total={17} />);
     const seeAll = screen.getByRole("link", { name: /See all 17/i });
     expect(seeAll).toBeInTheDocument();
     expect((seeAll as HTMLAnchorElement).href).toContain("/dashboard/lessons");
   });
 
   it("hides 'See all' when shown lessons equals total (no more exist)", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson, baseLesson]} total={2} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson, baseLesson]} total={2} />);
     expect(screen.queryByRole("link", { name: /See all/i })).not.toBeInTheDocument();
   });
 
   it("See all link surfaces the real API total, not the shown count", () => {
-    render(<UpcomingLessonsCard lessons={[baseLesson]} total={9} />);
+    render(<UpcomingLessonsCard canBook lessons={[baseLesson]} total={9} />);
     expect(screen.getByRole("link", { name: /See all 9/i })).toBeInTheDocument();
   });
 });

@@ -202,7 +202,10 @@ export async function previewAccountDeletion(
   // parent knows deletion won't auto-refund. Reading without the
   // balance lock is safe: the preview is advisory, and confirm doesn't
   // gate on this value (Part B is still blocked on Jason).
-  const balanceCents = await getHouseholdBalance(householdId, tx);
+  // Viewers never see the balance (docs/accounts.md), and they only ever
+  // take the leave path, which has no cash-out.
+  const balanceCents =
+    membership.role === "viewer" ? null : await getHouseholdBalance(householdId, tx);
 
   const [householdRows, memberRows, swimmerRows, pastCount, futureCount] = await Promise.all([
     tx.select({ name: households.name }).from(households).where(eq(households.id, householdId)).limit(1),
@@ -256,7 +259,7 @@ export async function previewAccountDeletion(
   // so the parent sees the same split the confirm flow will apply.
   // Advisory read (no balance lock) — the confirm path re-reads inside
   // the deletion transaction while holding the lock.
-  const cashOutPreview = balanceCents > 0
+  const cashOutPreview = balanceCents !== null && balanceCents > 0
     ? await getCashOutBreakdown(householdId, tx)
     : null;
 

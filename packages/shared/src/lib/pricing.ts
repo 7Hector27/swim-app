@@ -100,18 +100,12 @@ export function packagePrice(
   return { creditCents, priceCents, bonusCents };
 }
 
-// Floor the balance to the nearest half-hour of a lesson at the given hourly
-// rate (cents). Defaults to the 1-swimmer private rate ($120/hr) so existing
-// callers keep their behavior; the balance endpoint passes the household's
-// effective-group rate in so the "≈ N hours" line reflects what parents
-// actually buy.
-export function approximatePrivateHours(
-  balanceCents: number,
-  hourlyRateCentsOverride: number = HOURLY_RATE_CENTS[1],
-): number {
+// Floor the balance to the nearest half-hour of a one-on-one lesson. Always
+// the 1-swimmer rate ($120/hr), whatever the family's usual group size, so the
+// number matches the "one-on-one lessons" wording (ADR 043, amended).
+export function approximatePrivateHours(balanceCents: number): number {
   if (balanceCents <= 0) return 0;
-  const halfHourCents = hourlyRateCentsOverride / 2;
-  if (halfHourCents <= 0) return 0;
+  const halfHourCents = HOURLY_RATE_CENTS[1] / 2;
   return Math.floor(balanceCents / halfHourCents) / 2;
 }
 

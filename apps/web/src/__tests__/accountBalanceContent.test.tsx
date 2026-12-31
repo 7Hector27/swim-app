@@ -62,7 +62,7 @@ describe("AccountBalanceContent — balance card", () => {
       />,
     );
     expect(screen.getByText("$240.00")).toBeInTheDocument();
-    expect(screen.getByText(/≈ 2 hours of private lessons/)).toBeInTheDocument();
+    expect(screen.getByText("About 2 hours of one-on-one lessons")).toBeInTheDocument();
   });
 
   it("handles a null balance by rendering $0.00", () => {
@@ -80,7 +80,7 @@ describe("AccountBalanceContent — balance card", () => {
 });
 
 // Hours line threshold: below the cheapest private lesson ($60 = 30
-// min × 1 swimmer) we drop the "≈ N hours" line in favor of an
+// min × 1 swimmer) we drop the "About N hours" line in favor of an
 // actionable sentence. The hours figure always rounds DOWN (the API's
 // approximatePrivateHours already floors to the nearest half-hour),
 // so a balance that could cover 0.5 hours exactly shows 0.5, and a
@@ -100,10 +100,10 @@ describe("AccountBalanceContent — hours line threshold", () => {
     expect(
       screen.getByText("Not quite enough for a 30-minute lesson"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/of private lessons/)).toBeNull();
+    expect(screen.queryByText(/of one-on-one lessons/)).toBeNull();
   });
 
-  it("at $60 (exactly one 30-minute lesson) shows ≈ 0.5 hours", () => {
+  it("at $60 (exactly one 30-minute lesson) shows enough for one more lesson", () => {
     render(
       <AccountBalanceContent
         balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
@@ -115,16 +115,13 @@ describe("AccountBalanceContent — hours line threshold", () => {
     );
     // $60.00 appears both in the balance card and in the default
     // buy-lessons total (one 30-min × 1 swimmer lesson), so assert
-    // via the balance card's hours-line testid. formatApproxHours's
-    // output is a separate text node from " of private lessons";
-    // assert on textContent instead of a regex against one node.
-    expect(screen.getByTestId("balance-hours-line").textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "≈ 0.5 hours of private lessons",
+    // via the balance card's hours-line testid.
+    expect(screen.getByTestId("balance-coverage-line")).toHaveTextContent(
+      "Enough for 1 more 30-minute lesson",
     );
-    expect(screen.queryByTestId("balance-not-enough")).toBeNull();
   });
 
-  it("at $130 (one 60-minute lesson plus change) shows ≈ 1 hour, floored", () => {
+  it("at $130 (one 60-minute lesson plus change) shows about 1 hour, floored", () => {
     render(
       <AccountBalanceContent
         balance={{ balanceCents: 13_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
@@ -135,10 +132,9 @@ describe("AccountBalanceContent — hours line threshold", () => {
       />,
     );
     expect(screen.getByText("$130.00")).toBeInTheDocument();
-    expect(screen.getByTestId("balance-hours-line").textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "≈ 1 hour of private lessons",
+    expect(screen.getByTestId("balance-coverage-line")).toHaveTextContent(
+      "About 1 hour of one-on-one lessons",
     );
-    expect(screen.queryByTestId("balance-not-enough")).toBeNull();
   });
 });
 

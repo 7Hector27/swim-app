@@ -14,6 +14,7 @@ import CoachPageHeader from "@/components/CoachPageHeader";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import LessonStatusBadge from "@/components/LessonStatusBadge";
 import SwimmerAvatar from "@/components/SwimmerAvatar";
+import { formatBalanceCoverage } from "@/lib/formatBalanceCoverage";
 import { formatDollars } from "@/lib/formatDollars";
 import ActionToast, { type ActionToastKind } from "./ActionToast";
 import {
@@ -587,9 +588,7 @@ function FamilyCard({ family }: { family: CoachLessonDetailFamily }) {
             {formatDollars(family.balanceCents)}
           </p>
           <p className="text-xs text-text-secondary text-right">
-            About {formatHours(family.approximatePrivateHours)}
-            <br />
-            of private lessons
+            {formatBalanceCoverage(family.balanceCents, family.approximatePrivateHours)}
           </p>
         </div>
       </div>
@@ -1024,13 +1023,4 @@ function formatMonthYearFromDate(isoDate: string): string {
     month: "short",
     year: "numeric",
   }).format(new Date(Date.UTC(year, month - 1, day)));
-}
-
-function formatHours(hours: number): string {
-  if (hours === 0) return "0 hrs";
-  // The pricing module already floors to the nearest half-hour, so the
-  // numeric value is always integer or .5 — show at most one decimal.
-  const rounded = Math.round(hours * 2) / 2;
-  const label = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-  return `${label} hrs`;
 }

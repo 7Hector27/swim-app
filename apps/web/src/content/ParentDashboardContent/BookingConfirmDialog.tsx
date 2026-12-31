@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { UpcomingLesson } from "@swim-app/shared";
 
+import { isBackdropClick } from "@/lib/isBackdropClick";
 import styles from "./BookingConfirmDialog.module.css";
 
 // `lesson` is omitted when the details fetch failed. Rendering the dialog
@@ -12,6 +13,9 @@ import styles from "./BookingConfirmDialog.module.css";
 // server page for how this is triggered.
 interface Props {
   lesson?: UpcomingLesson;
+  isRescheduled?: boolean;
+  // Omitted when the old time is missing or damaged; the "From" row is
+  // then left out.
   movedFrom?: string;
 }
 
@@ -36,7 +40,12 @@ function CalendarIcon() {
   );
 }
 
-export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
+export default function BookingConfirmDialog({
+  lesson,
+  isRescheduled = false,
+  movedFrom,
+}: Props) {
+  const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
@@ -61,15 +70,7 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
   }, [dismiss]);
 
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    ) {
-      dismiss();
-    }
+    if (isBackdropClick(event)) dismiss();
   }
 
   const lessonIdForView = lesson?.id;
@@ -78,7 +79,6 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
     router.push(`/dashboard/lessons/${lessonIdForView}`);
   }
 
-  const isRescheduled = movedFrom !== undefined;
   const hasDetails = lesson !== undefined;
   const isConfirmed = lesson?.status === "approved";
 
@@ -111,7 +111,12 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
   const useSuccessEyebrow = hasDetails ? isConfirmed || isRescheduled : true;
 
   return (
-    <dialog ref={dialogRef} onClick={handleBackdropClick} className={styles.dialog}>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClick={handleBackdropClick}
+      className={styles.dialog}
+    >
       <div className="flex flex-col gap-5" data-testid="booking-confirm-dialog">
         <div className="flex flex-col gap-1">
           <span
@@ -119,7 +124,7 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
           >
             {eyebrow}
           </span>
-          <h2 className="text-lg font-semibold text-text-on-section leading-tight">
+          <h2 id={titleId} className="text-lg font-semibold text-text-on-section leading-tight">
             {title}
           </h2>
           {hasDetails && !isConfirmed && !isRescheduled && (
@@ -139,12 +144,14 @@ export default function BookingConfirmDialog({ lesson, movedFrom }: Props) {
           <div className="flex flex-col gap-3 text-sm border-t border-divider-section pt-4">
             {isRescheduled ? (
               <>
-                <div className="flex justify-between gap-4">
-                  <span className="text-text-secondary-on-section flex-shrink-0">From</span>
-                  <span className="font-semibold text-text-on-section text-right">
-                    {formatDateTime(movedFrom)}
-                  </span>
-                </div>
+                {movedFrom !== undefined && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-text-secondary-on-section flex-shrink-0">From</span>
+                    <span className="font-semibold text-text-on-section text-right">
+                      {formatDateTime(movedFrom)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-4">
                   <span className="text-text-secondary-on-section flex-shrink-0">To</span>
                   <span className="font-semibold text-text-on-section text-right">

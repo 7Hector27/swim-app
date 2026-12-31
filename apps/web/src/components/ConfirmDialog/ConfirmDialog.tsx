@@ -1,8 +1,9 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useId, type RefObject } from "react";
 
 import PendingLabel from "@/components/PendingLabel";
+import { isBackdropClick } from "@/lib/isBackdropClick";
 
 import styles from "./ConfirmDialog.module.css";
 
@@ -40,26 +41,26 @@ export default function ConfirmDialog({
   children,
   onCancel,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+
   function handleBackdropClick(event: React.MouseEvent<HTMLDialogElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    ) {
-      onCancel();
-    }
+    if (isBackdropClick(event)) onCancel();
   }
 
   const confirmBase =
     "inline-flex items-center justify-center rounded-button font-bold text-sm px-5 h-11 transition-opacity duration-150 disabled:opacity-60 hover:opacity-90 active:scale-[0.97]";
 
   return (
-    <dialog ref={dialogRef} onClick={handleBackdropClick} className={styles.dialog}>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClick={handleBackdropClick}
+      className={styles.dialog}
+    >
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h2
+            id={titleId}
             className="text-lg font-heading font-semibold text-heading leading-tight"
             style={{ fontVariationSettings: '"SOFT" 100, "WONK" 0' }}
           >

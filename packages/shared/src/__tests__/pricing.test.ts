@@ -245,13 +245,7 @@ describe("approximatePrivateHours", () => {
     expect(approximatePrivateHours(240_000)).toBe(20);
   });
 
-  it("accepts a rate override so the balance endpoint can show hours at the effective group rate", () => {
-    // 2-kid rate is $160/hr = 16000 cents; half-hour = 8000 cents.
-    // $240 → exactly 1.5 hours of 2-kid lessons.
-    expect(approximatePrivateHours(24_000, 16_000)).toBe(1.5);
-    // $319.99 just under 2 hours → 1.5.
-    expect(approximatePrivateHours(31_999, 16_000)).toBe(1.5);
-    // $320 → exactly 2 hours.
-    expect(approximatePrivateHours(32_000, 16_000)).toBe(2);
+  it("covers 5.5 one-on-one hours for $684, whatever the family size", () => {
+    expect(approximatePrivateHours(68_400)).toBe(5.5);
   });
 });

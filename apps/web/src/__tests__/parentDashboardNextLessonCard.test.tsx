@@ -60,7 +60,7 @@ describe("Dashboard next-lesson card — stretched link to lesson detail", () =>
       id: "d-1",
       startsAt: "2026-12-31T17:00:00-08:00",
     });
-    render(<NextLessonCard lesson={lesson} />);
+    render(<NextLessonCard canReschedule lesson={lesson} />);
     const link = screen.getByRole("link", {
       name: /^Lesson details, Thu, Dec 31, 5:00 to 5:30 PM, Timmy$/,
     });
@@ -72,7 +72,7 @@ describe("Dashboard next-lesson card — stretched link to lesson detail", () =>
       id: "d-2",
       startsAt: "2026-12-31T17:00:00-08:00",
     });
-    render(<NextLessonCard lesson={lesson} />);
+    render(<NextLessonCard canReschedule lesson={lesson} />);
     const calendar = screen.getByRole("link", { name: /Calendar/ });
     const reschedule = screen.getByRole("link", { name: /Reschedule/ });
     expect(calendar).toHaveAttribute("href", "/api/lessons/d-2/calendar.ics");
@@ -86,7 +86,7 @@ describe("Dashboard next-lesson card — stretched link to lesson detail", () =>
       id: "d-3",
       startsAt: "2026-12-31T17:00:00-08:00",
     });
-    const { container } = render(<NextLessonCard lesson={lesson} />);
+    const { container } = render(<NextLessonCard canReschedule lesson={lesson} />);
     const hrefs = Array.from(container.querySelectorAll("a")).map((anchor) =>
       anchor.getAttribute("href"),
     );
@@ -103,9 +103,14 @@ describe("Dashboard next-lesson card — stretched link to lesson detail", () =>
       id: "d-4",
       startsAt: "2026-12-28T17:00:00-08:00", // Tomorrow relative to pinned date
     });
-    render(<NextLessonCard lesson={lesson} />);
+    render(<NextLessonCard canReschedule lesson={lesson} />);
     expect(screen.queryByText(/^Tomorrow$/)).toBeNull();
     expect(screen.queryByText(/^Today$/)).toBeNull();
     expect(screen.getByText(/^Details$/)).toBeInTheDocument();
+  });
+
+  it("hides Reschedule from viewers", () => {
+    render(<NextLessonCard canReschedule={false} lesson={makeLesson({ id: "d-5", startsAt: "2026-12-31T17:00:00-08:00" })} />);
+    expect(screen.queryByRole("link", { name: /reschedule/i })).toBeNull();
   });
 });

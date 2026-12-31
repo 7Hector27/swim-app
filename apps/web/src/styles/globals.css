@@ -59,6 +59,7 @@
   --color-text-on-section: var(--color-text-on-section);
   --color-text-secondary-on-section: var(--color-text-secondary-on-section);
   --color-accent: var(--color-accent);
+  --color-accent-on-soft: var(--color-accent-on-soft);
   --color-accent-on-section: var(--color-accent-on-section);
   --color-ink: var(--color-ink);
   --color-link: var(--color-link);

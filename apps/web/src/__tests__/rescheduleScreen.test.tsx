@@ -559,7 +559,7 @@ describe("from/to modal after reschedule", () => {
     };
 
     render(
-      <BookingConfirmDialog lesson={rescheduledLesson} movedFrom={OLD_STARTS_AT} />,
+      <BookingConfirmDialog lesson={rescheduledLesson} isRescheduled movedFrom={OLD_STARTS_AT} />,
     );
 
     expect(screen.getByText("Rescheduled")).toBeInTheDocument();

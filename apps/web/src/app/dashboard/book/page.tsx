@@ -120,6 +120,11 @@ export default async function BookPage(props: {
   const hasHomePool = locationsResult.data.some(
     (location) => location.isHomePool && location.approvalStatus !== "rejected",
   );
+  // ?swimmer=<id> preselects who the lesson is for. Ids that aren't on this
+  // account are ignored.
+  const initialSwimmerId = swimmersResult.data.find(
+    (swimmer) => swimmer.id === searchParams["swimmer"],
+  )?.id;
   const oneOffClosures = oneOffResult.ok ? oneOffResult.data : [];
   const yearlyClosures = yearlyResult.ok ? yearlyResult.data : [];
   // Server-side first-pass resolver run so the first render already
@@ -150,6 +155,7 @@ export default async function BookPage(props: {
           allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
           hasHomePool={hasHomePool}
           {...(initialDate !== undefined && { initialDate })}
+          {...(initialSwimmerId !== undefined && { initialSwimmerId })}
         />
       </main>
     </div>
