@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 export interface FaqTopic {
   anchor: string;
   label: string;
-  questionCount: number;
 }
 
 interface TopicListProps {
@@ -62,15 +61,9 @@ export default function TopicList({ topics }: TopicListProps) {
               href={`#${topic.anchor}`}
               onClick={() => handleTopicClick(topic.anchor)}
               aria-current={topic.anchor === activeAnchor ? "true" : undefined}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-transparent px-3.5 text-sm font-bold text-text-secondary transition-colors duration-150 hover:text-heading aria-[current=true]:border-border aria-[current=true]:bg-surface-raised aria-[current=true]:text-heading"
+              className="flex min-h-11 items-center rounded-card border border-transparent px-3.5 text-sm font-bold text-text-secondary transition-colors duration-150 hover:text-heading aria-[current=true]:border-border aria-[current=true]:bg-surface-raised aria-[current=true]:text-heading"
             >
-              {topic.label}{" "}
-              <span className="text-xs font-semibold text-text-secondary tabular-nums">
-                {topic.questionCount}{" "}
-                <span className="sr-only">
-                  {topic.questionCount === 1 ? "question" : "questions"}
-                </span>
-              </span>
+              {topic.label}
             </a>
           </li>
         ))}

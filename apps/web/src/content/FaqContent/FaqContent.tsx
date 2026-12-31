@@ -7,10 +7,9 @@ import TopicList from "./TopicList";
 
 const GROUPS = getFaqItemsByCategory();
 
-const TOPICS = GROUPS.map(({ category, items }) => ({
+const TOPICS = GROUPS.map(({ category }) => ({
   anchor: faqAnchorFor(category),
   label: category,
-  questionCount: items.length,
 }));
 
 interface FaqContentProps {

@@ -116,15 +116,13 @@ describe("/faq FaqContent", () => {
   it("renders a category chip for every rendered group, each anchored at #category-slug", () => {
     render(<FaqContent isAuthenticatedParent={false} />);
 
-    // Chips on phones, a sticky list with question counts on wider screens.
+    // Chips on phones, a sticky list on wider screens.
     const [chips, sideList] = screen.getAllByRole("navigation", { name: "FAQ topics" });
     const groups = getFaqItemsByCategory();
-    for (const { category, items } of groups) {
+    for (const { category } of groups) {
       const chip = within(chips!).getByRole("link", { name: category });
       expect(chip).toHaveAttribute("href", `#${faqAnchorFor(category)}`);
-      const listLink = within(sideList!).getByRole("link", {
-        name: `${category} ${items.length} ${items.length === 1 ? "question" : "questions"}`,
-      });
+      const listLink = within(sideList!).getByRole("link", { name: category });
       expect(listLink).toHaveAttribute("href", `#${faqAnchorFor(category)}`);
       // The section it targets must exist with that id.
       expect(document.getElementById(faqAnchorFor(category))).not.toBeNull();
@@ -145,7 +143,7 @@ describe("/faq FaqContent", () => {
 
     // A clicked topic wins over what passes by during the jump to it.
     const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
-    fireEvent.click(screen.getByRole("link", { name: "Getting ready 1 question" }));
+    fireEvent.click(screen.getAllByRole("link", { name: "Getting ready" }).at(-1)!);
     act(() => reportVisible("category-lessons", true));
     expect(current()).toBe("#category-getting-ready");
     now.mockReturnValue(12_000);
