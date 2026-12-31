@@ -224,6 +224,13 @@ describe("/dashboard/lessons/[id] — isViewer fail-safe default", () => {
     batchMode: null,
   };
 
+  it("shows the 404 page for an ID that could never be real", async () => {
+    mockFetchLesson.mockResolvedValue({ ok: false, status: 422 });
+    const { default: Page } = await import("../app/dashboard/lessons/[id]/page");
+    await expect(Page({ params: Promise.resolve({ id: "abc" }) })).rejects.toThrow();
+    expect(mockNotFound).toHaveBeenCalled();
+  });
+
   it("passes isViewer=true to the content when household fetch fails", async () => {
     mockFetchLesson.mockResolvedValue({ ok: true, lesson: LESSON });
     mockFetchHousehold.mockResolvedValue({ ok: false, status: 500 });
@@ -311,6 +318,13 @@ describe("/dashboard/lessons/[id]/reschedule — isViewer fail-safe", () => {
     batchId: null,
     batchMode: null,
   };
+
+  it("shows the 404 page for an ID that could never be real", async () => {
+    mockFetchLesson.mockResolvedValue({ ok: false, status: 422 });
+    const { default: Page } = await import("../app/dashboard/lessons/[id]/reschedule/page");
+    await expect(Page({ params: Promise.resolve({ id: "abc" }) })).rejects.toThrow();
+    expect(mockNotFound).toHaveBeenCalled();
+  });
 
   it("redirects an unenrolled parent (household=null) to the lesson detail instead of rendering the form", async () => {
     mockFetchLesson.mockResolvedValue({ ok: true, lesson: LESSON });

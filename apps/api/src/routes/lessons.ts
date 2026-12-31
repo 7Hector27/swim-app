@@ -32,6 +32,7 @@ import {
   BatchPreviewBodySchema,
   BatchSubmitBodySchema,
   CreateLessonBodySchema,
+  IdParamsSchema,
   HOUSEHOLD_ROLE_RANK,
   RangeAvailabilityQuerySchema,
   UpdateLessonBodySchema,
@@ -1667,7 +1668,7 @@ lessonsRouter.get(
   "/:id/calendar.ics",
   requireParent,
   requireHouseholdMember,
-  validate({}),
+  validate({ params: IdParamsSchema }),
   asyncHandler(async (req, res) => {
     const id = req.params.id as string;
 
@@ -1741,7 +1742,7 @@ lessonsRouter.get(
   "/:id",
   requireParent,
   requireHouseholdMember,
-  validate({}),
+  validate({ params: IdParamsSchema }),
   asyncHandler(async (req, res) => {
     const id = req.params.id as string;
 
@@ -1830,7 +1831,7 @@ lessonsRouter.get(
 lessonsRouter.delete(
   "/:id",
   requireParentOrCoach,
-  validate({}),
+  validate({ params: IdParamsSchema }),
   asyncHandler(async (req, res) => {
     const id = req.params.id as string;
     const profileId = req.profile.id;
@@ -1951,7 +1952,7 @@ lessonsRouter.delete(
 lessonsRouter.patch(
   "/:id",
   requireParentOrCoach,
-  validate({ body: UpdateLessonBodySchema }),
+  validate({ params: IdParamsSchema, body: UpdateLessonBodySchema }),
   asyncHandler(async (req, res) => {
     const id = req.params.id as string;
     const profileId = req.profile.id;

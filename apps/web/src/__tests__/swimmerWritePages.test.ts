@@ -176,6 +176,19 @@ describe("parent swimmer edit page — all data treated as primary", () => {
     ).rejects.toThrow(/Failed to load clubs/);
   });
 
+  it.each([404, 422])("shows the 404 page when the swimmer lookup answers %i", async (status) => {
+    mockRequireAuth.mockResolvedValue(PARENT_AUTH);
+    mockFetchSwimmer.mockResolvedValue({ ok: false, status });
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: null });
+    mockFetchSwimmers.mockResolvedValue({ ok: true, data: [] });
+    mockFetchClubs.mockResolvedValue({ ok: true, data: [] });
+
+    const { default: EditPage } = await import("../app/dashboard/swimmers/[id]/edit/page");
+    await expect(EditPage({ params: Promise.resolve({ id: "abc" }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+  });
+
   it("does not throw on the happy path", async () => {
     mockRequireAuth.mockResolvedValue(PARENT_AUTH);
     mockFetchSwimmer.mockResolvedValue({
