@@ -6,7 +6,7 @@ const { mockFetchMe, mockSummary } = vi.hoisted(() => ({
   mockSummary: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/lessons" }));
 vi.mock("@/lib/logout", () => ({ logout: vi.fn() }));
 vi.mock("@/lib/api/me", () => ({ fetchMe: mockFetchMe }));
 vi.mock("@/lib/api/leaderboard", () => ({ fetchLeaderboardSummary: mockSummary }));
@@ -83,6 +83,13 @@ describe("links to the lessons page", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(labels()).toHaveLength(3);
     expect(trigger).toHaveFocus();
+  });
+
+  it("marks the current page in the header and the phone menu", () => {
+    render(<SiteNav />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const current = screen.getAllByRole("link", { current: "page" });
+    expect(current.map((link) => link.textContent)).toEqual(["Lessons", "Lessons"]);
   });
 
   it("links from the footer, How lessons work and pricing", () => {

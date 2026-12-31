@@ -9,20 +9,41 @@ describe("LessonsContent", () => {
     expect(container.textContent).not.toMatch(/\[|\]/);
   });
 
-  it("lists rate card prices only for the group sizes that can book each length", () => {
+  it("shows one price table with rate card prices and Not offered for the rest", () => {
     render(<LessonsContent isAuthenticatedParent={false} />);
-    const pricesFor = (heading: string) => {
-      const card = screen.getByRole("heading", { name: heading }).closest("article");
-      return within(card!).getAllByRole("listitem").map((item) => item.textContent);
-    };
-    expect(pricesFor("30 minutes")).toEqual(["1 swimmer$60"]);
-    expect(pricesFor("45 minutes")).toEqual(["1 swimmer$90", "2 siblings$120"]);
-    expect(pricesFor("60 minutes")).toEqual([
-      "1 swimmer$120",
-      "2 siblings$160",
-      "3 siblings$216",
-      "4 siblings*$288",
+    const table = screen.getByRole("table");
+    expect(
+      within(table).getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Swimmers", "30 min", "45 min", "60 min"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(
+      rows.map((row) => [
+        within(row).getByRole("rowheader").textContent,
+        ...within(row).getAllByRole("cell").map((cell) => cell.textContent),
+      ]),
+    ).toEqual([
+      ["1 swimmer", "$60", "$90", "$120"],
+      ["2 siblings", "Not offered", "$120", "$160"],
+      ["3 siblings", "Not offered", "Not offered", "$216"],
+      ["4 siblings*", "Not offered", "Not offered", "$288"],
     ]);
+  });
+
+  it("shows four questions from the FAQ and links to the rest", () => {
+    const { container } = render(<LessonsContent isAuthenticatedParent={false} />);
+    expect(
+      Array.from(container.querySelectorAll("summary"), (summary) => summary.textContent),
+    ).toEqual([
+      "Where are lessons held?",
+      "What should I bring?",
+      "What ages and levels do you teach?",
+      "When do you teach?",
+    ]);
+    expect(screen.getByRole("link", { name: "See all questions" })).toHaveAttribute("href", "/faq");
+    expect(screen.getByRole("link", { name: "FAQ has the full list" })).toHaveAttribute(
+      "href",
+      "/faq#faq-bring",
+    );
   });
 
   it.each([

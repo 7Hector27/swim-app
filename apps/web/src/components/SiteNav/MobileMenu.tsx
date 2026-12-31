@@ -68,7 +68,8 @@ export default function MobileMenu() {
             <Link
               href={link.href}
               onClick={() => setIsOpen(false)}
-              className="flex h-12 items-center font-semibold"
+              aria-current={pathname === link.href ? "page" : undefined}
+              className="flex h-12 items-center font-semibold decoration-accent-on-section decoration-2 underline-offset-8 aria-[current=page]:underline"
             >
               {link.label}
             </Link>

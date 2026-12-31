@@ -14,18 +14,32 @@ interface FaqAccordionProps {
   // category chips can anchor-scroll to the group. On the homepage it's
   // left undefined.
   containerId?: string;
+  // "card" wraps the questions in one rounded card.
+  look?: "lines" | "card";
+  // Set on the page background, where the text follows the theme instead of
+  // the always-dark navy section.
+  onPage?: boolean;
 }
 
-export default function FaqAccordion({ items, containerId }: FaqAccordionProps) {
+export default function FaqAccordion({
+  items,
+  containerId,
+  look = "lines",
+  onPage = false,
+}: FaqAccordionProps) {
   return (
     <div
       id={containerId}
-      className="border-t border-divider-section"
+      className={`${onPage ? styles.onPage : ""} ${
+        look === "card"
+          ? "rounded-card border border-border bg-surface-raised px-4 tablet:px-6"
+          : "border-t border-divider-section"
+      }`}
     >
       {items.map((item) => (
         <details
           key={item.id}
-          className="group border-b border-divider-section"
+          className={`group border-b border-divider-section ${look === "card" ? "last:border-b-0" : ""}`}
         >
           <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none text-text-on-section font-semibold text-base select-none hover:text-accent-on-section transition-colors duration-150 [&::-webkit-details-marker]:hidden">
             {item.question}

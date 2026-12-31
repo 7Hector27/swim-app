@@ -65,7 +65,8 @@ export default function SiteNav() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="inline-flex h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold text-text-secondary-on-section transition-colors duration-150 hover:text-text-on-section"
+                  aria-current={pathname === link.href ? "page" : undefined}
+                  className="inline-flex h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold text-text-secondary-on-section decoration-accent-on-section decoration-2 underline-offset-8 transition-colors duration-150 hover:text-text-on-section aria-[current=page]:text-text-on-section aria-[current=page]:underline"
                 >
                   {link.label}
                 </Link>

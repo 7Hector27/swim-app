@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import FaqContent from "../content/FaqContent/FaqContent";
 import FaqSection from "../content/HomepageContent/FaqSection";
@@ -11,6 +11,21 @@ import {
   getFaqItemsByCategory,
   getHomepageFaqItems,
 } from "../content/HomepageContent/faqItems";
+
+let reportVisible: (anchor: string, isIntersecting: boolean) => void;
+
+vi.stubGlobal(
+  "IntersectionObserver",
+  class {
+    constructor(callback: (entries: unknown[]) => void) {
+      reportVisible = (anchor, isIntersecting) =>
+        callback([{ target: document.getElementById(anchor), isIntersecting }]);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
 
 describe("FAQ data model", () => {
   it("every id listed in HOMEPAGE_FAQ_ORDER points at an onHomepage item", () => {
@@ -84,7 +99,7 @@ describe("Homepage FaqSection", () => {
 
 describe("/faq FaqContent", () => {
   it("renders every FAQ item, grouped under each non-empty category", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
 
     const groups = getFaqItemsByCategory();
     for (const { category, items } of groups) {
@@ -99,20 +114,46 @@ describe("/faq FaqContent", () => {
   });
 
   it("renders a category chip for every rendered group, each anchored at #category-slug", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
 
-    const nav = screen.getByRole("navigation", { name: /faq categories/i });
+    // Chips on phones, a sticky list with question counts on wider screens.
+    const [chips, sideList] = screen.getAllByRole("navigation", { name: "FAQ topics" });
     const groups = getFaqItemsByCategory();
-    for (const { category } of groups) {
-      const link = within(nav).getByRole("link", { name: category });
-      expect(link).toHaveAttribute("href", `#${faqAnchorFor(category)}`);
+    for (const { category, items } of groups) {
+      const chip = within(chips!).getByRole("link", { name: category });
+      expect(chip).toHaveAttribute("href", `#${faqAnchorFor(category)}`);
+      const listLink = within(sideList!).getByRole("link", {
+        name: `${category} ${items.length} ${items.length === 1 ? "question" : "questions"}`,
+      });
+      expect(listLink).toHaveAttribute("href", `#${faqAnchorFor(category)}`);
       // The section it targets must exist with that id.
       expect(document.getElementById(faqAnchorFor(category))).not.toBeNull();
     }
   });
 
+  it("highlights the topic in view", () => {
+    render(<FaqContent isAuthenticatedParent={false} />);
+    const current = () =>
+      document.querySelector("nav [aria-current='true']")?.getAttribute("href");
+    expect(current()).toBe("#category-lessons");
+
+    act(() => reportVisible("category-progress", true));
+    expect(current()).toBe("#category-progress");
+    // Between two topics nothing is in view, so the last one stays highlighted.
+    act(() => reportVisible("category-progress", false));
+    expect(current()).toBe("#category-progress");
+
+    // A clicked topic wins until the visitor scrolls.
+    fireEvent.click(screen.getByRole("link", { name: "Getting ready 1 question" }));
+    act(() => reportVisible("category-lessons", true));
+    expect(current()).toBe("#category-getting-ready");
+    fireEvent.wheel(window);
+    act(() => reportVisible("category-lessons", true));
+    expect(current()).toBe("#category-lessons");
+  });
+
   it("renders the h1 and subhead copy", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
     expect(
       screen.getByRole("heading", { level: 1, name: /frequently asked questions/i }),
     ).toBeInTheDocument();
@@ -122,7 +163,7 @@ describe("/faq FaqContent", () => {
   });
 
   it("renders the lesson lengths grid inside the How long is a lesson answer", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
     const table = screen.getByRole("table", {
       name: /which lesson lengths work for which group sizes/i,
     });
@@ -142,7 +183,7 @@ describe("/faq FaqContent", () => {
   });
 
   it("group lessons answer points at the length question instead of duplicating the lengths grid", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
     // One lengths grid on the page, not two.
     expect(
       screen.getAllByRole("table", {
@@ -157,7 +198,7 @@ describe("/faq FaqContent", () => {
   });
 
   it("renders the simplified sibling pricing table inside the group lessons answer", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
     const caption = screen.getByText(/family lesson pricing/i);
     const table = caption.closest("table");
     expect(table).not.toBeNull();
@@ -193,7 +234,7 @@ describe("/faq FaqContent", () => {
   });
 
   it("the group lessons answer links the package savings to /pricing", () => {
-    render(<FaqContent />);
+    render(<FaqContent isAuthenticatedParent={false} />);
     expect(screen.getByText(/save 10% or 20%/i)).toBeInTheDocument();
     expect(
       screen.getByText(/with a cannonball or deep end package/i),

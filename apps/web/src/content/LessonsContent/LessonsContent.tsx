@@ -1,186 +1,144 @@
 import Link from "next/link";
 
-import {
-  LENGTHS_ALLOWED_BY_GROUP,
-  SWIMMER_COUNTS,
-  priceForLesson,
-  type LessonDurationMinutes,
-  type SwimmerCount,
-} from "@swim-app/shared";
+import { priceForLesson } from "@swim-app/shared";
 
+import BookLessonLink from "@/components/BookLessonLink";
+import ContactBox from "@/components/ContactBox";
+import FaqAccordion from "@/components/FaqAccordion";
 import FaqAgesAnswer from "@/components/FaqAgesAnswer";
+import PageHero from "@/components/PageHero";
 import WaveDivider from "@/components/WaveDivider";
+import { getLessonsFaqItems } from "@/content/HomepageContent/faqItems";
 import { formatPrice } from "@/lib/formatPrice";
-import { siteLinks } from "@/lib/siteLinks";
 
-const DURATIONS: readonly LessonDurationMinutes[] = [30, 45, 60];
+import LessonPriceTable from "./LessonPriceTable";
+import LessonSteps from "./LessonSteps";
 
-const SIZE_LABEL: Record<SwimmerCount, string> = {
-  1: "1 swimmer",
-  2: "2 siblings",
-  3: "3 siblings",
-  4: "4 siblings*",
-};
+const AT_A_GLANCE = [
+  { label: "Where", value: "Your home pool or a nearby community pool in Irvine" },
+  { label: "Lengths", value: "30, 45 or 60 minutes" },
+  { label: "Who", value: "Ages 3 to 99, every level" },
+  { label: "Price", value: `From ${formatPrice(priceForLesson(30, 1))} for a 30-minute lesson` },
+];
 
-const EXPECTATIONS = [
-  {
-    title: "I come to you",
-    description:
-      "Lessons are at your home pool or a nearby community pool in the Irvine area. No pool? Ask and I'll suggest a nearby option.",
-  },
-  {
-    title: "Your goal sets the plan",
-    description:
-      "Water safety, learning to swim, a cleaner stroke, team tryouts or masters racing. I build each lesson around where you or your swimmer are today.",
-  },
-  {
-    title: "You see the progress",
-    description:
-      "I rate every skill from 1 to 5 and update the ratings after each evaluation, so you always know what's mastered and what's next.",
-  },
-] as const;
+const GEAR = ["Training swimsuit", "Goggles", "Kickboard", "Fins", "Towel"] as const;
 
-interface Props {
+const TEXT_LINK =
+  "inline-flex min-h-11 items-center font-bold text-link transition-colors duration-150 hover:text-link-hover";
+
+interface LessonsContentProps {
   isAuthenticatedParent: boolean;
 }
 
-function LengthCard({ duration }: { duration: LessonDurationMinutes }) {
-  const groupSizes = SWIMMER_COUNTS.filter((count) =>
-    LENGTHS_ALLOWED_BY_GROUP[count].includes(duration),
-  );
-
+function AtAGlance() {
   return (
-    <article className="rounded-card border border-border bg-surface-soft p-6 flex flex-col gap-4">
-      <h3 className="text-heading text-2xl">{duration} minutes</h3>
-      <ul className="flex flex-col">
-        {groupSizes.map((count) => (
-          <li
-            key={count}
-            className="flex items-baseline justify-between gap-4 border-t border-border py-2.5"
+    <div className="rounded-card border border-divider-section bg-card px-5 py-5 text-text-on-section tablet:px-6">
+      <h2 className="font-body text-sm font-bold text-accent-on-section">At a glance</h2>
+      <dl className="mt-1">
+        {AT_A_GLANCE.map((row) => (
+          <div
+            key={row.label}
+            className="grid grid-cols-[76px_1fr] items-baseline gap-3 border-t border-divider-section py-3 first:border-t-0 last:pb-0"
           >
-            <span className="text-text-secondary">{SIZE_LABEL[count]}</span>
-            <span className="text-text font-bold tabular-nums">
-              {formatPrice(priceForLesson(duration, count))}
-            </span>
-          </li>
+            <dt className="text-sm text-text-secondary-on-section">{row.label}</dt>
+            <dd className="font-bold">{row.value}</dd>
+          </div>
         ))}
-      </ul>
-    </article>
+      </dl>
+    </div>
   );
 }
 
-function BookLink({ isAuthenticatedParent }: Props) {
-  const className =
-    "inline-flex items-center justify-center rounded-button bg-button-primary-background text-button-primary-text font-bold px-8 h-[52px] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:transform-none";
+export default function LessonsContent({ isAuthenticatedParent }: LessonsContentProps) {
+  const questions = getLessonsFaqItems().map((item) => ({
+    id: item.id,
+    question: item.question,
+    answer: item.homepageAnswer ?? item.answer,
+  }));
 
-  if (isAuthenticatedParent) {
-    return (
-      <Link href="/dashboard/book" className={className}>
-        Book a lesson
-      </Link>
-    );
-  }
   return (
-    <a
-      href={siteLinks.booking ?? "/signup"}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={className}
-    >
-      Book a lesson
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
-  );
-}
-
-export default function LessonsContent({ isAuthenticatedParent }: Props) {
-  return (
-    <main id="main">
-      <section className="bg-background">
-        <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
-          <div className="max-w-2xl flex flex-col items-start gap-5">
-            <h1 className="text-heading">Private swim lessons in Irvine</h1>
-            <p className="text-text-secondary text-lg leading-relaxed">
-              Just you, your swimmer, or siblings together, with my full
-              attention for the whole lesson. I teach kids, teens and adults,
-              from first splash to race day.
-            </p>
-            <BookLink isAuthenticatedParent={isAuthenticatedParent} />
-          </div>
-
-          <h2 className="text-heading mt-16 tablet:mt-24 mb-8">What to expect</h2>
-          <div className="grid gap-8 tablet:grid-cols-3">
-            {EXPECTATIONS.map((expectation) => (
-              <div key={expectation.title} className="flex flex-col gap-2">
-                <h3 className="text-text text-lg font-bold font-body">
-                  {expectation.title}
-                </h3>
-                <p className="text-text-secondary leading-relaxed">
-                  {expectation.description}
-                </p>
-              </div>
-            ))}
-          </div>
+    <main id="main" className="bg-background">
+      <PageHero
+        title="Private swim lessons in Irvine"
+        description="Just you, your swimmer, or siblings together, with my full attention for the whole lesson. I teach kids, teens and adults, from first splash to race day."
+        aside={<AtAGlance />}
+      >
+        <div className="mt-7 flex flex-col gap-3 tablet:flex-row tablet:flex-wrap">
+          <BookLessonLink isAuthenticatedParent={isAuthenticatedParent} />
+          <Link
+            href="/pricing"
+            className="inline-flex h-[52px] w-full items-center justify-center rounded-button border-2 border-divider-section px-7 font-bold text-text-on-section transition-[transform,border-color] duration-150 hover:border-accent-on-section active:scale-[0.97] motion-reduce:transform-none tablet:w-auto"
+          >
+            See prices
+          </Link>
         </div>
+      </PageHero>
+
+      <section className="mx-auto max-w-content px-page pt-6 pb-10 tablet:pt-10 tablet:pb-16">
+        <h2 className="text-heading">How a lesson works</h2>
+        <p className="mt-2 mb-4 leading-relaxed text-text-secondary tablet:mb-8">
+          From booking to your first lap, here is what happens.
+        </p>
+        <LessonSteps />
       </section>
 
       <WaveDivider from="background" to="section" />
       <section className="bg-section text-text-on-section">
-        <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
-          <h2 className="text-text-on-section mb-4">Who I teach</h2>
+        <div className="mx-auto max-w-content px-page pt-6 pb-4">
+          <h2 className="mb-3 text-text-on-section">Who I teach</h2>
           <FaqAgesAnswer />
         </div>
       </section>
       <WaveDivider from="section" to="background" />
 
-      <section className="bg-background">
-        <div className="mx-auto max-w-content px-page py-16 tablet:py-24 flex flex-col gap-8">
-          <div className="max-w-2xl flex flex-col gap-3">
-            <h2 className="text-heading">Pick a lesson length</h2>
-            <p className="text-text-secondary leading-relaxed">
-              Prices are per lesson, not per swimmer. Siblings share one lesson,
-              and I never mix swimmers from different families.
-            </p>
-          </div>
-          <div className="grid gap-4 tablet:grid-cols-3">
-            {DURATIONS.map((duration) => (
-              <LengthCard key={duration} duration={duration} />
-            ))}
-          </div>
-          <div className="flex flex-col items-start gap-1 text-text-secondary text-sm">
-            <p>Swimmers age 3 take 30-minute lessons.</p>
-            <p>*Lessons for 4 siblings require my approval.</p>
-            <Link
-              href="/pricing"
-              className="inline-flex items-center min-h-11 text-link font-semibold underline hover:text-link-hover"
-            >
-              See packages and save 10% or 20%
-            </Link>
-          </div>
-        </div>
-      </section>
+      <div className="mx-auto flex max-w-content flex-col gap-14 px-page pt-6 pb-16 tablet:gap-[72px] tablet:pt-10 tablet:pb-20">
+        <section>
+          <h2 className="text-heading">Prices</h2>
+          <p className="mt-2 mb-6 leading-relaxed text-text-secondary">
+            Siblings share one lesson, and I never mix swimmers from different families.
+          </p>
+          <LessonPriceTable />
+          <p className="mt-4 text-sm leading-relaxed text-text-secondary">
+            Prices are per lesson, not per swimmer. Swimmers age 3 take 30-minute lessons.
+            *Lessons for 4 siblings need my approval.
+          </p>
+          <Link href="/pricing" className={TEXT_LINK}>
+            See packages and save 10% or 20%
+          </Link>
+        </section>
 
-      <section className="bg-background">
-        <div className="mx-auto max-w-content px-page pb-16 tablet:pb-24">
-          <div className="rounded-card bg-surface-soft border border-border p-6 tablet:p-10 flex flex-col items-start gap-4">
-            <h2 className="text-heading">Ready to get in the water?</h2>
-            <p className="text-text-secondary leading-relaxed max-w-xl">
-              Bring a training swimsuit, goggles, a kickboard, fins and a towel.
-              The{" "}
-              {/* A plain link: client navigation would not open the answer. */}
-              <a
-                href="/faq#faq-bring"
-                className="text-text font-semibold underline"
+        <section>
+          <h2 className="mb-6 text-heading">Common questions</h2>
+          <FaqAccordion items={questions} onPage />
+          <Link href="/faq" className={`mt-3 ${TEXT_LINK}`}>
+            See all questions
+          </Link>
+        </section>
+
+        <ContactBox
+          heading="Ready to get in the water?"
+          isAuthenticatedParent={isAuthenticatedParent}
+        >
+          <p className="text-sm text-text-secondary-on-section">What to bring</p>
+          <ul className="flex flex-wrap gap-2">
+            {GEAR.map((item) => (
+              <li
+                key={item}
+                className="rounded-button border border-divider-section bg-card px-3.5 py-2 text-sm font-semibold text-text-on-section"
               >
-                FAQ has the full list
-              </a>
-              .
-            </p>
-            <BookLink isAuthenticatedParent={isAuthenticatedParent} />
-          </div>
-        </div>
-      </section>
-      <WaveDivider from="background" to="section" />
+                {item}
+              </li>
+            ))}
+          </ul>
+          {/* A plain link: client navigation would not open the answer. */}
+          <a
+            href="/faq#faq-bring"
+            className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-text-on-section underline decoration-accent-on-section underline-offset-4"
+          >
+            FAQ has the full list
+          </a>
+        </ContactBox>
+      </div>
     </main>
   );
 }

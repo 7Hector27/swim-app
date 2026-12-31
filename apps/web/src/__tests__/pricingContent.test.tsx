@@ -5,7 +5,7 @@
 // after a parent notices a mismatch with the FAQ.
 
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 
 import {
@@ -30,21 +30,38 @@ function pickSize(size: SwimmerCount) {
 describe("PricingContent — defaults", () => {
   it("defaults to 1 swimmer", () => {
     render(<PricingContent isAuthenticatedParent={false} />);
-    expect(screen.getByTestId("pricing-size-1")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("pricing-size-2")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("pricing-size-1")).toBeChecked();
+    expect(screen.getByTestId("pricing-size-2")).not.toBeChecked();
   });
 
   it("shows the signed-out Book CTA pointing at /signup when siteLinks.booking is null", () => {
     render(<PricingContent isAuthenticatedParent={false} />);
-    const link = screen.getByRole("link", { name: /^Book a lesson/ });
-    // When siteLinks.booking is null the hero fallback is /signup.
-    expect(link).toHaveAttribute("href", "/signup");
+    const links = screen.getAllByRole("link", { name: /^Book a lesson/ });
+    expect(links).toHaveLength(2);
+    // When siteLinks.booking is null the fallback is /signup.
+    for (const link of links) expect(link).toHaveAttribute("href", "/signup");
   });
 
   it("shows the authenticated Book CTA pointing at /dashboard/book", () => {
     render(<PricingContent isAuthenticatedParent={true} />);
-    const link = screen.getByRole("link", { name: "Book a lesson" });
-    expect(link).toHaveAttribute("href", "/dashboard/book");
+    const links = screen.getAllByRole("link", { name: "Book a lesson" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/dashboard/book");
+  });
+
+  it("shows no prices above the picker", () => {
+    render(<PricingContent isAuthenticatedParent={false} />);
+    const topSection = screen.getByRole("heading", { level: 1 }).closest("section");
+    expect(topSection?.textContent).not.toMatch(/\$/);
+  });
+
+  it("offers the group sizes as one radio group with a visible question", () => {
+    render(<PricingContent isAuthenticatedParent={false} />);
+    const group = screen.getByRole("radiogroup", { name: "How many swimmers in the lesson?" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios).toHaveLength(4);
+    // Arrow keys only move between radios that share a name.
+    expect(new Set(radios.map((radio) => radio.getAttribute("name"))).size).toBe(1);
   });
 });
 
@@ -93,25 +110,19 @@ describe("PricingContent — per-swimmer subtitle for siblings", () => {
   }
 });
 
-describe("PricingContent — four-sibling approval note", () => {
-  it("shows the approval note only when 4 siblings is selected", async () => {
+describe("PricingContent — note and captions per group size", () => {
+  it.each([
+    [1, "Swimmers age 3 take 30-minute lessons.", "per lesson"],
+    [2, "", "per lesson, both swimmers"],
+    [3, "", "per lesson, all 3 swimmers"],
+    [4, "Lessons for 4 siblings require my approval.", "per lesson, all 4 swimmers"],
+  ] as const)("%s swimmers", async (size, note, caption) => {
     render(<PricingContent isAuthenticatedParent={false} />);
-    expect(screen.queryByTestId("pricing-four-sibling-note")).toBeNull();
-
-    for (const size of [1, 2, 3] as const) {
-      await pickSize(size);
-      expect(screen.queryByTestId("pricing-four-sibling-note")).toBeNull();
-    }
-
-    await pickSize(4);
-    const note = screen.getByTestId("pricing-four-sibling-note");
-    expect(note).toHaveTextContent(
-      "Lessons for 4 siblings require my approval.",
-    );
-
-    // And it disappears on return to any other size.
-    await pickSize(1);
-    expect(screen.queryByTestId("pricing-four-sibling-note")).toBeNull();
+    await pickSize(size);
+    expect(screen.getByTestId("pricing-note").textContent).toBe(note);
+    const tile = screen.getByTestId(`pricing-rate-${size}-60`);
+    expect(within(tile).getByText(caption)).toBeInTheDocument();
+    expect(screen.queryAllByText("Needs my approval")).toHaveLength(size === 4 ? 1 : 0);
   });
 });
 
@@ -124,6 +135,7 @@ describe("PricingContent — package prices match the shared pricing", () => {
       const card = screen.getByTestId(`pricing-package-cannonball-${size}`);
       expect(card).toHaveTextContent(formatPrice(result.priceCents));
       expect(card).toHaveTextContent(formatPrice(result.creditCents));
+      expect(card).toHaveTextContent(`Free credit ${formatPrice(result.bonusCents)}`);
       expect(card).toHaveTextContent("10% off");
       expect(card).toHaveTextContent("About 10 hours");
     });
@@ -135,6 +147,7 @@ describe("PricingContent — package prices match the shared pricing", () => {
       const card = screen.getByTestId(`pricing-package-deep_end-${size}`);
       expect(card).toHaveTextContent(formatPrice(result.priceCents));
       expect(card).toHaveTextContent(formatPrice(result.creditCents));
+      expect(card).toHaveTextContent(`Free credit ${formatPrice(result.bonusCents)}`);
       expect(card).toHaveTextContent("20% off");
       expect(card).toHaveTextContent("About 20 hours");
       expect(card).toHaveTextContent("Best value");

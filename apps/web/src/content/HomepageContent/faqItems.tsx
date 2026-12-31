@@ -239,6 +239,17 @@ export function getHomepageFaqItems(): FaqItem[] {
   });
 }
 
+// The four questions on /lessons, in order.
+const LESSONS_FAQ_ORDER: ReadonlyArray<FaqItem["id"]> = ["location", "bring", "ages", "when"];
+
+export function getLessonsFaqItems(): FaqItem[] {
+  return LESSONS_FAQ_ORDER.map((id) => {
+    const item = FAQ_ITEMS.find((candidate) => candidate.id === id);
+    if (!item) throw new Error(`LESSONS_FAQ_ORDER references missing item: ${id}`);
+    return item;
+  });
+}
+
 export function getFaqItemsByCategory(): Array<{ category: FaqCategory; items: FaqItem[] }> {
   return FAQ_CATEGORIES.map((category) => ({
     category,
