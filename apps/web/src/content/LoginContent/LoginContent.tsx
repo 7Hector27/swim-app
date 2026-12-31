@@ -12,6 +12,7 @@ import Button from "@/components/Button";
 import PasswordInput from "@/components/PasswordInput";
 
 import { login } from "./actions";
+import { loginFieldErrors, type LoginFieldErrors } from "./helpers";
 
 interface LoginContentProps {
   notice?: string;
@@ -21,7 +22,10 @@ interface LoginContentProps {
 export default function LoginContent({ notice, returnTo }: LoginContentProps) {
   const [state, formAction, isPending] = useActionState(login, { error: null });
   const [email, setEmail] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (state.error) {
@@ -46,6 +50,15 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
   const signupHref =
     returnTo !== undefined ? `/signup?returnTo=${encodeURIComponent(returnTo)}` : "/signup";
 
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const password = passwordRef.current?.value ?? "";
+    const errors = loginFieldErrors(email.trim(), password);
+    setFieldErrors(errors);
+    if (!errors.email && !errors.password) return;
+    event.preventDefault();
+    (errors.email ? emailRef : passwordRef).current?.focus();
+  }
+
   return (
     <AuthShell
       title="Welcome back."
@@ -66,7 +79,12 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
         </p>
       )}
 
-      <form action={formAction} noValidate className="flex flex-col gap-[18px]">
+      <form
+        action={formAction}
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex flex-col gap-[18px]"
+      >
         {returnTo !== undefined && (
           <input type="hidden" name="returnTo" value={returnTo} />
         )}
@@ -75,15 +93,26 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
             Email
           </label>
           <input
+            ref={emailRef}
             id="email"
             name="email"
             type="email"
             autoComplete="email"
             required
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setFieldErrors(({ email: _cleared, ...rest }) => rest);
+            }}
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
             className={AUTH_INPUT_CLASSES}
           />
+          {fieldErrors.email && (
+            <p id="email-error" className="text-danger text-sm">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -91,12 +120,25 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
             Password
           </label>
           <PasswordInput
+            ref={passwordRef}
             id="password"
             name="password"
             autoComplete="current-password"
             required
+            onChange={() =>
+              setFieldErrors(({ password: _cleared, ...rest }) => rest)
+            }
+            aria-invalid={fieldErrors.password ? true : undefined}
+            aria-describedby={
+              fieldErrors.password ? "password-error" : undefined
+            }
             inputClassName={AUTH_PASSWORD_INPUT_CLASSES}
           />
+          {fieldErrors.password && (
+            <p id="password-error" className="text-danger text-sm">
+              {fieldErrors.password}
+            </p>
+          )}
           <div className="flex justify-end">
             <Link
               href="/forgot-password"

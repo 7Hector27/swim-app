@@ -2,6 +2,15 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSafeReturnTo } from "@swim-app/shared";
 
+// Everything under these needs a signed-in user.
+const PRIVATE_PATHS = ["/dashboard", "/coach", "/account", "/household"];
+
+function isPrivatePath(path: string): boolean {
+  return PRIVATE_PATHS.some(
+    (privatePath) => path === privatePath || path.startsWith(`${privatePath}/`),
+  );
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -27,7 +36,18 @@ export async function updateSession(request: NextRequest) {
   // getClaims() validates the JWT locally but cannot refresh an expired token.
   // getUser() makes the network call that triggers Supabase's token rotation,
   // which is the only reason this middleware exists.
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+
+  // getUser() may have changed the Supabase cookies in supabaseResponse via the
+  // setAll closure above. Carry them onto the redirect so a rotated or cleared
+  // session isn't silently dropped when the browser follows the 307.
+  function redirectTo(target: URL): NextResponse {
+    const redirectResponse = NextResponse.redirect(target);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  }
 
   // Redirect logged-in users away from /login and /signup here rather than
   // inside the page's server render. If the page handled it, the shared
@@ -42,15 +62,23 @@ export async function updateSession(request: NextRequest) {
       const destination =
         returnToRaw && isSafeReturnTo(returnToRaw, siteUrl) ? returnToRaw : "/dashboard";
       const target = new URL(destination, request.url);
-      // getUser() may have refreshed the Supabase cookies into supabaseResponse
-      // via the setAll closure above. Carry those forward on the redirect so a
-      // rotated session isn't silently dropped when the browser follows the 307.
-      const redirectResponse = NextResponse.redirect(target);
-      supabaseResponse.cookies.getAll().forEach((cookie) => {
-        redirectResponse.cookies.set(cookie);
-      });
-      return redirectResponse;
+      return redirectTo(target);
     }
+  }
+
+  // Signed-out visitors log in first, then land on the page they asked for.
+  // Only page loads: a form post handles its own expired session. An unreachable
+  // auth server doesn't mean signed out, so that falls through to the page.
+  const { pathname, search } = request.nextUrl;
+  if (
+    !userData.user &&
+    userError?.name !== "AuthRetryableFetchError" &&
+    request.method === "GET" &&
+    isPrivatePath(pathname)
+  ) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("returnTo", `${pathname}${search}`);
+    return redirectTo(loginUrl);
   }
 
   return supabaseResponse;

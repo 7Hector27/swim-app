@@ -9,8 +9,9 @@ export async function login(
   _prev: { error: string | null },
   formData: FormData,
 ): Promise<{ error: string | null }> {
+  const email = formData.get("email");
   const parsed = LoginBodySchema.safeParse({
-    email: formData.get("email"),
+    email: typeof email === "string" ? email.trim() : email,
     password: formData.get("password"),
   });
 

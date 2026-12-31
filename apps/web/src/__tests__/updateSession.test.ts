@@ -35,6 +35,7 @@ type CookieToSet = { name: string; value: string; options: Record<string, unknow
 function wireSupabaseStub(options?: {
   rotateCookies?: CookieToSet[];
   user?: { id: string } | null;
+  error?: { name: string } | null;
 }) {
   mockCreateServerClient.mockImplementation((_url, _key, config) => {
     const cookiesConfig = (config as { cookies: { setAll: (c: CookieToSet[]) => void } }).cookies;
@@ -44,7 +45,7 @@ function wireSupabaseStub(options?: {
           if (options?.rotateCookies && options.rotateCookies.length > 0) {
             cookiesConfig.setAll(options.rotateCookies);
           }
-          return { data: { user: options?.user ?? null } };
+          return { data: { user: options?.user ?? null }, error: options?.error ?? null };
         },
       },
     };
@@ -160,5 +161,42 @@ describe("updateSession — rotated Supabase cookies survive the redirect", () =
     expect(res.status).toBe(307);
     const rotated = res.cookies.get("sb-test-auth-token");
     expect(rotated?.value).toBe("rotated-value");
+  });
+});
+
+describe("updateSession — signed-out visitors on private pages", () => {
+  it.each([
+    ["/dashboard", "/dashboard"],
+    ["/coach/meets/meet-1?tab=times", "/coach/meets/meet-1?tab=times"],
+    ["/account", "/account"],
+    ["/household", "/household"],
+  ])("sends %s to login and remembers it", async (path, returnTo) => {
+    wireSupabaseStub({ user: null });
+    const res = await updateSession(new NextRequest(`${SITE_URL}${path}`));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe(
+      `${SITE_URL}/login?returnTo=${encodeURIComponent(returnTo)}`,
+    );
+  });
+
+  it.each(["/", "/pricing", "/coaching", "/invite/abc", "/api/signout"])(
+    "leaves %s alone",
+    async (path) => {
+      wireSupabaseStub({ user: null });
+      const res = await updateSession(new NextRequest(`${SITE_URL}${path}`));
+      expect(res.headers.get("location")).toBeNull();
+    },
+  );
+
+  it("doesn't redirect a form post, which handles its own expired session", async () => {
+    wireSupabaseStub({ user: null });
+    const res = await updateSession(new NextRequest(`${SITE_URL}/account`, { method: "POST" }));
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("doesn't treat an unreachable auth server as signed out", async () => {
+    wireSupabaseStub({ user: null, error: { name: "AuthRetryableFetchError" } });
+    const res = await updateSession(new NextRequest(`${SITE_URL}/dashboard`));
+    expect(res.headers.get("location")).toBeNull();
   });
 });
