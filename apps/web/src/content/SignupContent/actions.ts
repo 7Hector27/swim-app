@@ -3,9 +3,12 @@
 import { isSafeReturnTo, SignUpBodySchema } from "@swim-app/shared";
 
 import { publicEnv } from "@/lib/env";
-import { mapZodErrors } from "@/lib/mapZodErrors";
 import { createClient } from "@/lib/supabase/server";
-import { mapApiResponse, type SignupState } from "./helpers";
+import {
+  mapApiResponse,
+  signupFieldErrors,
+  type SignupState,
+} from "./helpers";
 
 export type ResendConfirmationState =
   | { status: "idle" }
@@ -23,18 +26,7 @@ export async function signup(
       : undefined;
 
   const passwordRaw = formData.get("password");
-  const confirmPasswordRaw = formData.get("confirmPassword");
-
-  if (
-    typeof passwordRaw === "string" &&
-    typeof confirmPasswordRaw === "string" &&
-    passwordRaw !== confirmPasswordRaw
-  ) {
-    return {
-      status: "field_errors",
-      errors: { confirmPassword: "Passwords don't match." },
-    };
-  }
+  const emailRaw = formData.get("email");
 
   // ADR 036 Phase 8 Part B Stop 3: carry the three policy versions the
   // server-rendered page actually showed. Hidden inputs on
@@ -48,7 +40,7 @@ export async function signup(
 
   const raw = {
     fullName: formData.get("fullName"),
-    email: formData.get("email"),
+    email: typeof emailRaw === "string" ? emailRaw.trim() : emailRaw,
     phone: (formData.get("phone") as string | null)?.trim() || null,
     password: passwordRaw,
     birthDate: formData.get("birthDate"),
@@ -61,17 +53,23 @@ export async function signup(
     ...(returnTo !== undefined && { returnTo }),
   };
 
+  const errors = signupFieldErrors(raw, formData.get("confirmPassword"));
   const parsed = SignUpBodySchema.safeParse(raw);
-  if (!parsed.success) {
-    return { status: "field_errors", errors: mapZodErrors(parsed.error.issues) };
+  if (!parsed.success || Object.keys(errors).length > 0) {
+    return { status: "field_errors", errors };
   }
 
   let responseBody: unknown = null;
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/signup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(parsed.data),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed.data),
+    });
+  } catch {
+    return { status: "error", message: "Something went wrong. Please try again." };
+  }
 
   if (response.status !== 201) {
     try {

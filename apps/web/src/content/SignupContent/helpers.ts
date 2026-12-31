@@ -1,3 +1,5 @@
+import { PASSWORD_MIN_LENGTH, SignUpBodySchema } from "@swim-app/shared";
+
 import { isApiBody, mapZodErrors } from "@/lib/mapZodErrors";
 
 export type SignupState =
@@ -15,6 +17,58 @@ const AGE_ERROR =
   "You must be 18 or older to create an account. Ask a parent or guardian to sign up.";
 
 export { AGE_ERROR };
+
+// Page order, so focus lands on the first field that needs fixing.
+export const SIGNUP_FIELDS = [
+  "fullName",
+  "email",
+  "phone",
+  "birthDate",
+  "password",
+  "confirmPassword",
+  "acceptedTerms",
+] as const;
+
+// The schema's own messages are written for developers.
+function signupMessage(field: string, isEmpty: boolean): string | null {
+  switch (field) {
+    case "fullName":
+      return "Enter your full name.";
+    case "email":
+      return isEmpty ? "Enter your email." : "Enter a valid email address.";
+    case "birthDate":
+      return "Enter your date of birth.";
+    case "password":
+      return isEmpty
+        ? "Enter a password."
+        : `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+    case "acceptedTerms":
+      return "Agree to the policies to create an account.";
+    default:
+      return null;
+  }
+}
+
+// Checks everything at once, on the page and again on the server.
+export function signupFieldErrors(
+  body: Record<string, unknown>,
+  confirmPassword: unknown,
+): Record<string, string> {
+  const parsed = SignUpBodySchema.safeParse(body);
+  const schemaErrors = parsed.success ? {} : mapZodErrors(parsed.error.issues);
+  const errors = Object.fromEntries(
+    Object.entries(schemaErrors).map(([field, message]) => [
+      field,
+      signupMessage(field, !body[field]) ?? message,
+    ]),
+  );
+  return {
+    ...errors,
+    ...(body["password"] !== confirmPassword && {
+      confirmPassword: "Passwords don't match.",
+    }),
+  };
+}
 
 export function mapApiResponse(
   status: number,

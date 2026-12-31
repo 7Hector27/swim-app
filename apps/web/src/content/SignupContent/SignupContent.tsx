@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { calculateAge, todayLA } from "@swim-app/shared";
 
@@ -12,11 +19,16 @@ import {
 } from "@/components/AuthShell/authInputClasses";
 import PasswordChecks from "@/components/AuthShell/PasswordChecks";
 import Button from "@/components/Button";
+import FieldError from "@/components/FieldError";
 import PasswordInput from "@/components/PasswordInput";
 
 import { signup } from "./actions";
-import FieldError from "./FieldError";
-import { AGE_ERROR, type SignupState } from "./helpers";
+import {
+  AGE_ERROR,
+  SIGNUP_FIELDS,
+  signupFieldErrors,
+  type SignupState,
+} from "./helpers";
 import SuccessScreen from "./SuccessScreen";
 
 interface SignupContentProps {
@@ -32,6 +44,21 @@ interface SignupContentProps {
 
 const initialState: SignupState = { status: "idle" };
 
+// A new tab, so reading a policy never costs someone the form they filled in.
+function PolicyLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-link font-bold hover:text-link-hover"
+    >
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
 export default function SignupContent({
   returnTo,
   termsVersion,
@@ -39,7 +66,9 @@ export default function SignupContent({
   paymentsRefundVersion,
 }: SignupContentProps) {
   const [state, formAction, isPending] = useActionState(signup, initialState);
-  const [confirmPasswordError, setConfirmPasswordError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -57,10 +86,30 @@ export default function SignupContent({
   const ageError =
     birthDate !== "" && calculateAge(birthDate, todayLA()) < 18 ? AGE_ERROR : "";
 
-  useEffect(() => {
-    if (state.status === "error" || state.status === "field_errors") {
-      errorRef.current?.focus();
+  function showFieldErrors(errors: Record<string, string>) {
+    setFieldErrors(errors);
+    const firstField = SIGNUP_FIELDS.find((field) => errors[field]);
+    if (firstField) {
+      formRef.current
+        ?.querySelector<HTMLInputElement>(`[name="${firstField}"]`)
+        ?.focus();
     }
+  }
+
+  function clearFieldError(field: string) {
+    setFieldErrors(({ [field]: _cleared, ...rest }) => rest);
+  }
+
+  function errorProps(field: string) {
+    return {
+      "aria-invalid": fieldErrors[field] ? true : undefined,
+      "aria-describedby": fieldErrors[field] ? `${field}-error` : undefined,
+    };
+  }
+
+  useEffect(() => {
+    if (state.status === "error") errorRef.current?.focus();
+    if (state.status === "field_errors") showFieldErrors(state.errors);
   }, [state]);
 
   // Clear the dismiss flag as soon as a new submission starts, so the
@@ -86,16 +135,32 @@ export default function SignupContent({
     );
   }
 
-  const fieldErrors = state.status === "field_errors" ? state.errors : {};
   const topError = state.status === "error" ? state.message : "";
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    if (password !== confirmPassword) {
-      event.preventDefault();
-      setConfirmPasswordError("Passwords don't match.");
-      return;
-    }
-    setConfirmPasswordError("");
+    const errors = signupFieldErrors(
+      {
+        fullName,
+        email: email.trim(),
+        phone: phone.trim() || null,
+        password,
+        birthDate,
+        acceptedTerms,
+        acceptedPolicyVersions: {
+          terms: termsVersion,
+          privacy: privacyVersion,
+          payments_refund: paymentsRefundVersion,
+        },
+      },
+      confirmPassword,
+    );
+    // Sent by hand because React resets the form after an action finishes,
+    // which would untick the policies box on every failed attempt.
+    event.preventDefault();
+    showFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
   }
 
   const loginHref =
@@ -116,6 +181,7 @@ export default function SignupContent({
       }
     >
       <form
+        ref={formRef}
         action={formAction}
         noValidate
         onSubmit={handleSubmit}
@@ -159,10 +225,15 @@ export default function SignupContent({
             autoComplete="name"
             required
             value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
+            maxLength={100}
+            onChange={(event) => {
+              setFullName(event.target.value);
+              clearFieldError("fullName");
+            }}
+            {...errorProps("fullName")}
             className={AUTH_INPUT_CLASSES}
           />
-          <FieldError message={fieldErrors["fullName"]} />
+          <FieldError id="fullName-error" message={fieldErrors["fullName"]} />
         </div>
 
         <div className="grid grid-cols-1 gap-[18px] tablet:grid-cols-2 tablet:gap-[14px]">
@@ -178,10 +249,14 @@ export default function SignupContent({
               autoComplete="email"
               required
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                clearFieldError("email");
+              }}
+              {...errorProps("email")}
               className={AUTH_INPUT_CLASSES}
             />
-            <FieldError message={fieldErrors["email"]} />
+            <FieldError id="email-error" message={fieldErrors["email"]} />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -195,10 +270,15 @@ export default function SignupContent({
               type="tel"
               autoComplete="tel"
               value={phone}
-              onChange={(event) => setPhone(event.target.value)}
+              maxLength={30}
+              onChange={(event) => {
+                setPhone(event.target.value);
+                clearFieldError("phone");
+              }}
+              {...errorProps("phone")}
               className={AUTH_INPUT_CLASSES}
             />
-            <FieldError message={fieldErrors["phone"]} />
+            <FieldError id="phone-error" message={fieldErrors["phone"]} />
           </div>
         </div>
 
@@ -213,9 +293,11 @@ export default function SignupContent({
             autoComplete="bday"
             required
             value={birthDate}
+            aria-invalid={ageError || fieldErrors["birthDate"] ? true : undefined}
             aria-describedby="birthDate-age-error"
             onChange={(event) => {
               setBirthDate(event.target.value);
+              clearFieldError("birthDate");
             }}
             className={AUTH_INPUT_CLASSES}
           />
@@ -239,10 +321,14 @@ export default function SignupContent({
               autoComplete="new-password"
               required
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                clearFieldError("password");
+              }}
+              {...errorProps("password")}
               inputClassName={AUTH_PASSWORD_INPUT_CLASSES}
             />
-            <FieldError message={fieldErrors["password"]} />
+            <FieldError id="password-error" message={fieldErrors["password"]} />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -257,12 +343,14 @@ export default function SignupContent({
               value={confirmPassword}
               onChange={(event) => {
                 setConfirmPassword(event.target.value);
-                if (confirmPasswordError) setConfirmPasswordError("");
+                clearFieldError("confirmPassword");
               }}
+              {...errorProps("confirmPassword")}
               inputClassName={AUTH_PASSWORD_INPUT_CLASSES}
             />
             <FieldError
-              message={confirmPasswordError || fieldErrors["confirmPassword"]}
+              id="confirmPassword-error"
+              message={fieldErrors["confirmPassword"]}
             />
           </div>
         </div>
@@ -274,28 +362,27 @@ export default function SignupContent({
             <input
               name="acceptedTerms"
               type="checkbox"
+              checked={acceptedTerms}
+              onChange={(event) => {
+                setAcceptedTerms(event.target.checked);
+                clearFieldError("acceptedTerms");
+              }}
+              {...errorProps("acceptedTerms")}
               className="mt-0.5 w-[22px] h-[22px] shrink-0 rounded-md accent-button-primary-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2"
             />
             <span>
               I agree to the{" "}
-              <a href="/terms" className="text-link font-bold hover:text-link-hover">
-                Terms of Service
-              </a>
+              <PolicyLink href="/terms">Terms of Service</PolicyLink>
               ,{" "}
-              <a href="/privacy" className="text-link font-bold hover:text-link-hover">
-                Privacy Policy
-              </a>
+              <PolicyLink href="/privacy">Privacy Policy</PolicyLink>
               , and{" "}
-              <a
-                href="/refund-policy"
-                className="text-link font-bold hover:text-link-hover"
-              >
+              <PolicyLink href="/refund-policy">
                 Payments &amp; Refund Policy
-              </a>
+              </PolicyLink>
               .
             </span>
           </label>
-          <FieldError message={fieldErrors["acceptedTerms"]} />
+          <FieldError id="acceptedTerms-error" message={fieldErrors["acceptedTerms"]} />
         </div>
 
         <Button type="submit" disabled={isPending || !!ageError} className="w-full">

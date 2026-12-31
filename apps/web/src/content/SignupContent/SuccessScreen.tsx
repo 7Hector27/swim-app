@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useActionState,
   useCallback,
@@ -125,6 +126,10 @@ export default function SuccessScreen({ email, returnTo, onSignUpAgain }: Props)
     [onSignUpAgain],
   );
 
+  const loginHref =
+    returnTo !== undefined
+      ? `/login?returnTo=${encodeURIComponent(returnTo)}`
+      : "/login";
   const showInviteRow = isInviteReturnTo(returnTo);
 
   return (
@@ -151,14 +156,23 @@ export default function SuccessScreen({ email, returnTo, onSignUpAgain }: Props)
           Check your email.
         </h2>
         <p className="text-sm text-text leading-relaxed">
-          We sent a confirmation link to{" "}
           <strong
             data-testid="signup-success-email"
             className="text-heading break-all"
           >
             {email}
           </strong>
-          . Click it to activate your account.
+        </p>
+        <p className="text-sm text-text leading-relaxed">
+          If this email is new here, a confirmation link is on its way. Already
+          have an account?{" "}
+          <Link
+            href={loginHref}
+            className="text-link font-bold hover:text-link-hover"
+          >
+            Log in
+          </Link>
+          .
         </p>
         <p className="text-xs text-text-secondary leading-normal">
           It can take a minute. Check your spam folder too.

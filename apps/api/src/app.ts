@@ -220,9 +220,22 @@ export function createApp(logger: Logger) {
       },
     });
 
+    // An email that already has an account gets the same answer as a new one,
+    // so signup can't be used to find out who is registered. Supabase either
+    // names it in the error or returns a placeholder user with no identities.
+    const errorCode = (error as { code?: string } | null)?.code;
+    if (
+      errorCode === "user_already_exists" ||
+      errorCode === "email_exists" ||
+      data.user?.identities?.length === 0
+    ) {
+      res.status(201).end();
+      return;
+    }
+
     if (error || !data.user) {
       req.log.warn(
-        { code: (error as { code?: string } | null)?.code, status: (error as { status?: number } | null)?.status },
+        { code: errorCode, status: (error as { status?: number } | null)?.status },
         "signUp failed",
       );
       res.status(400).json({ error: "Could not create account" });

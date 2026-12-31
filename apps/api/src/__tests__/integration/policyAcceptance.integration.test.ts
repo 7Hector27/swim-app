@@ -175,6 +175,21 @@ afterAll(async () => {
   await closeAdminDb();
 });
 
+describe("POST /auth/signup — email that already has an account", () => {
+  it("answers like a new signup and changes nothing", async () => {
+    const existing = await createTestUser("signup-existing");
+    createdTestUsers.push(existing);
+
+    const res = await signUpUser({ email: existing.email });
+
+    expect(res.status).toBe(201);
+    const users = await adminDb().execute(
+      sql`select id from auth.users where email = ${existing.email}`,
+    );
+    expect(users.map((user) => user["id"])).toEqual([existing.userId]);
+  });
+});
+
 describe("POST /auth/signup — policy acceptance writes", () => {
   it("inserts three user_policy_acceptances rows with source='signup'", async () => {
     const email = uniqueEmail("policy-signup-ok");
