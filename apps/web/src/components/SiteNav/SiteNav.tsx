@@ -9,6 +9,9 @@ import ProfileMenu from "@/components/ProfileMenu";
 import ThemeLogo from "@/components/ThemeLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
+import { SITE_NAV_LINKS } from "./links";
+import MobileMenu from "./MobileMenu";
+
 export default function SiteNav() {
   const { isSignedIn } = useSession();
   const pathname = usePathname();
@@ -56,19 +59,18 @@ export default function SiteNav() {
             <ThemeLogo variant="auto" onDark />
           </Link>
 
-          <div className="flex items-center gap-1 tablet:gap-3">
-            <Link
-              href="/pricing"
-              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
-            >
-              Pricing
-            </Link>
-            <Link
-              href="/faq"
-              className="inline-flex min-w-11 items-center justify-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
-            >
-              FAQ
-            </Link>
+          <div className="flex items-center gap-2 tablet:gap-3">
+            <div className="hidden items-center gap-3 tablet:flex">
+              {SITE_NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="inline-flex h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold text-text-secondary-on-section transition-colors duration-150 hover:text-text-on-section"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
             <ThemeToggle />
             {isSignedIn ? (
               <ProfileMenu />
@@ -80,6 +82,7 @@ export default function SiteNav() {
                 {signedOutLabel}
               </Link>
             )}
+            <MobileMenu />
           </div>
         </div>
       </nav>

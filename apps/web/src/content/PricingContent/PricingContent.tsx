@@ -60,6 +60,12 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
             or a nearby community pool. Pay per lesson, or save with a package.
             Siblings can share a lesson.
           </p>
+          <Link
+            href="/lessons"
+            className="mx-auto inline-flex min-h-11 items-center font-bold text-link transition-colors duration-150 hover:text-link-hover"
+          >
+            Learn more about lessons
+          </Link>
         </header>
 
         {/* Swimmer-count picker */}

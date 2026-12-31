@@ -14,7 +14,7 @@ interface FooterLink {
 function buildFooterColumns(hasAnyBoard: boolean): Array<{ heading: string; items: FooterLink[] }> {
   const exploreItems: FooterLink[] = [
     { label: "Home", href: "/" },
-    { label: "Lessons", href: "/#lessons" },
+    { label: "Lessons", href: "/lessons" },
     { label: "Pricing", href: "/pricing" },
   ];
   if (hasAnyBoard) exploreItems.push({ label: "Leaderboards", href: "/leaderboard" });

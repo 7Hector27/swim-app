@@ -1,0 +1,35 @@
+.digits {
+  font-family: var(--font-heading);
+  font-size: 236px;
+  font-weight: 700;
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 0;
+  font-variant-numeric: lining-nums;
+  text-anchor: middle;
+}
+
+/* A slow drift, so the water feels alive without pulling the eye. */
+.bubble {
+  animation: drift 5s ease-in-out infinite alternate;
+}
+
+.bubble:nth-child(even) {
+  animation-duration: 6.5s;
+  animation-delay: -2s;
+}
+
+@keyframes drift {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
