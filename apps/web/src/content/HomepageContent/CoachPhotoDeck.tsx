@@ -261,8 +261,9 @@ export default function CoachPhotoDeck({ photos }: Props) {
                   src={photo.src}
                   alt={isActive ? photo.alt : ""}
                   fill
-                  sizes="(max-width: 440px) 100vw, 400px"
+                  sizes="(min-width: 1248px) 400px, 100vw"
                   className={`${styles.image}${isActive && !prefersReduced ? ` ${styles.imageKenBurns}` : ""}`}
+                  priority={index === 0}
                 />
                 {isActive && !prefersReduced && (
                   <div className={styles.causticOverlay} aria-hidden="true" />

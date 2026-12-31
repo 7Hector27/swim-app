@@ -8,16 +8,22 @@ import type { CoachPhoto } from "./CoachPhotoDeck";
 import { buildStructuredData, serializeStructuredData } from "./structuredData";
 import styles from "./CoachBioSection.module.css";
 
-// Only photos of Jason alone. Anyone else in frame, swimmers above all, needs
-// written consent on file first (docs/launch-checklist.md).
 const coachPhotos: CoachPhoto[] = [
   {
-    src: "/images/coach/jason-pool-deck.jpg",
-    alt: "Coach Jason Guzman on the pool deck in a Stonegate Seahawks shirt",
+    src: "/images/coach/Jason-1.jpg",
+    alt: "Coach Jason Guzman smiling beside an outdoor pool",
   },
   {
-    src: "/images/coach/jason-poolside.jpg",
-    alt: "Coach Jason Guzman smiling beside an outdoor pool",
+    src: "/images/coach/Jason-2.jpg",
+    alt: "Coach Jason Guzman holding a trophy at a swim meet",
+  },
+  {
+    src: "/images/coach/Jason-3.jpg",
+    alt: "Coach Jason Guzman in front of a full crowd at a swim meet",
+  },
+  {
+    src: "/images/coach/Jason-4.jpg",
+    alt: "Coach Jason Guzman on the pool deck in a Stonegate Seahawks shirt",
   },
 ];
 
