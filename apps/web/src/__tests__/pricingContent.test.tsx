@@ -49,6 +49,12 @@ describe("PricingContent — defaults", () => {
     for (const link of links) expect(link).toHaveAttribute("href", "/dashboard/book");
   });
 
+  it("closes with the contact box", () => {
+    render(<PricingContent isAuthenticatedParent={false} />);
+    const box = screen.getByRole("heading", { name: "Questions about pricing?" }).closest("section");
+    expect(within(box!).getByText("Contact me.")).toBeInTheDocument();
+  });
+
   it("shows no prices above the picker", () => {
     render(<PricingContent isAuthenticatedParent={false} />);
     const topSection = screen.getByRole("heading", { level: 1 }).closest("section");

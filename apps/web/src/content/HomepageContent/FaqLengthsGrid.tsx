@@ -10,7 +10,7 @@
 // FAQ never includes it, and the group lessons answer points here
 // rather than duplicating the grid). Colors + typography resolve from
 // the on-section tokens; on /faq those are remapped to theme-aware
-// values by the page surface class, so the grid reads correctly in
+// values by the accordion's onPage class, so the grid reads correctly in
 // both light and dark modes. Uses a <table> with table-fixed layout so
 // the colgroup widths apply, and keeps the chip styles on a <div>
 // inside each <td>. Flex utilities on a <td> itself would override

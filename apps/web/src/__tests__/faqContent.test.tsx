@@ -143,13 +143,25 @@ describe("/faq FaqContent", () => {
     act(() => reportVisible("category-progress", false));
     expect(current()).toBe("#category-progress");
 
-    // A clicked topic wins until the visitor scrolls.
+    // A clicked topic wins over what passes by during the jump to it.
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
     fireEvent.click(screen.getByRole("link", { name: "Getting ready 1 question" }));
     act(() => reportVisible("category-lessons", true));
     expect(current()).toBe("#category-getting-ready");
-    fireEvent.wheel(window);
+    now.mockReturnValue(12_000);
     act(() => reportVisible("category-lessons", true));
     expect(current()).toBe("#category-lessons");
+    now.mockRestore();
+  });
+
+  it.each([
+    [false, "/signup"],
+    [true, "/dashboard/book"],
+  ])("closes with the contact box, signed in as a parent: %s", (isAuthenticatedParent, href) => {
+    render(<FaqContent isAuthenticatedParent={isAuthenticatedParent} />);
+    const box = screen.getByRole("heading", { name: "Still have questions?" }).closest("section");
+    expect(within(box!).getByText("Contact me.")).toBeInTheDocument();
+    expect(within(box!).getByRole("link", { name: /Book a lesson/ })).toHaveAttribute("href", href);
   });
 
   it("renders the h1 and subhead copy", () => {

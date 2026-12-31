@@ -7,7 +7,7 @@
 // savings vs the 1-swimmer baseline.
 //
 // Lives on /faq only (the homepage FAQ never includes the group
-// lessons item). Uses on-section tokens; on /faq the pageSurface class
+// lessons item). Uses on-section tokens; on /faq the accordion's onPage class
 // remaps those to theme-aware values, so the table reads as a light
 // table on light pages and a dark table on dark pages.
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
+import { priceForLesson } from "@swim-app/shared";
+
+import { formatPrice } from "../lib/formatPrice";
 import LessonsContent from "../content/LessonsContent";
 
 describe("LessonsContent", () => {
@@ -26,6 +29,28 @@ describe("LessonsContent", () => {
       ["2 siblings", "Not offered", "$120", "$160"],
       ["3 siblings", "Not offered", "Not offered", "$216"],
       ["4 siblings*", "Not offered", "Not offered", "$288"],
+    ]);
+  });
+
+  it("sums up lessons at a glance with the rate card price", () => {
+    render(<LessonsContent isAuthenticatedParent={false} />);
+    expect(screen.getAllByRole("definition").map((row) => row.textContent)).toEqual([
+      "Your home pool or a nearby community pool in Irvine",
+      "30, 45 or 60 minutes",
+      "Ages 3 to 99, every level",
+      `From ${formatPrice(priceForLesson(30, 1))} for a 30-minute lesson`,
+    ]);
+  });
+
+  it("lists the gear in the closing box", () => {
+    render(<LessonsContent isAuthenticatedParent={false} />);
+    const box = screen.getByRole("heading", { name: "Ready to get in the water?" }).closest("section");
+    expect(within(box!).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Training swimsuit",
+      "Goggles",
+      "Kickboard",
+      "Fins",
+      "Towel",
     ]);
   });
 

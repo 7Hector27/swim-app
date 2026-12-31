@@ -15,7 +15,7 @@ interface PageHeroProps {
 export default function PageHero({ title, description, children, aside }: PageHeroProps) {
   return (
     <>
-      <section className="bg-section text-text-on-section">
+      <section className="bg-section text-text-on-section [--color-focus-ring:var(--color-accent-on-section)]">
         <div
           className={`mx-auto grid max-w-content items-center gap-8 px-page pt-8 pb-4 tablet:pt-14 desktop:gap-14 ${
             aside ? "tablet:grid-cols-[1fr_340px] desktop:grid-cols-[1fr_420px]" : ""

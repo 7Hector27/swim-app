@@ -12,12 +12,15 @@ interface TopicListProps {
   topics: readonly FaqTopic[];
 }
 
+// How long the smooth scroll to a clicked topic can take. The highlight ignores
+// what passes by until then. On tall screens the last topics never reach the
+// top of the page, so the click itself has to highlight them.
+const JUMP_DURATION_MS = 1200;
+
 // Sticky topic list beside the questions. Highlights the topic in view.
 export default function TopicList({ topics }: TopicListProps) {
   const [activeAnchor, setActiveAnchor] = useState(topics[0]?.anchor);
-  // A clicked topic stays highlighted until the visitor scrolls. On tall
-  // screens the last topics can never reach the top of the page.
-  const isPinnedRef = useRef(false);
+  const lastClickAtRef = useRef(-Infinity);
 
   useEffect(() => {
     const visibleAnchors = new Set<string>();
@@ -29,7 +32,8 @@ export default function TopicList({ topics }: TopicListProps) {
           else visibleAnchors.delete(entry.target.id);
         }
         const firstVisible = topics.find((topic) => visibleAnchors.has(topic.anchor));
-        if (firstVisible && !isPinnedRef.current) setActiveAnchor(firstVisible.anchor);
+        const isJumping = performance.now() - lastClickAtRef.current < JUMP_DURATION_MS;
+        if (firstVisible && !isJumping) setActiveAnchor(firstVisible.anchor);
       },
       { rootMargin: "-100px 0px -60% 0px" },
     );
@@ -40,21 +44,8 @@ export default function TopicList({ topics }: TopicListProps) {
     return () => observer.disconnect();
   }, [topics]);
 
-  useEffect(() => {
-    const unpin = () => {
-      isPinnedRef.current = false;
-    };
-    const userScrollEvents = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
-    for (const eventName of userScrollEvents) {
-      window.addEventListener(eventName, unpin, { passive: true });
-    }
-    return () => {
-      for (const eventName of userScrollEvents) window.removeEventListener(eventName, unpin);
-    };
-  }, []);
-
   function handleTopicClick(anchor: string) {
-    isPinnedRef.current = true;
+    lastClickAtRef.current = performance.now();
     setActiveAnchor(anchor);
   }
 
