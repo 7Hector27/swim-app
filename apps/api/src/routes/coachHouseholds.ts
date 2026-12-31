@@ -28,7 +28,6 @@ import {
   exists,
   ilike,
   inArray,
-  lt,
   or,
   sql,
   type SQL,
@@ -36,7 +35,6 @@ import {
 
 import {
   approximatePrivateHours,
-  balanceDisplayType,
   BalanceEntryTypeSchema,
   BalanceHistoryQuerySchema,
   CashOutBreakdownSchema,
@@ -48,7 +46,6 @@ import {
   CoachUpdateHouseholdBillingBodySchema,
   HouseholdBillingSummarySchema,
   IdParamsSchema,
-  type BalanceHistoryEntry,
   type BalanceHistoryQuery,
   type BalanceHistoryResponse,
   type BalanceResponse,
@@ -82,8 +79,7 @@ import {
 } from "../db/schema";
 import { loadCoachSwimmerList } from "../lib/coachSwimmerList";
 import { loadHouseholdPricing } from "../lib/householdPricing";
-import { loadLessonLedgerMeta } from "../lib/lessonLedgerMeta";
-import { isPackageTier } from "../lib/ledgerFieldTypes";
+import { loadBalanceHistoryPage } from "../lib/balanceHistoryPage";
 import { getEnv } from "../lib/env";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validate } from "../middleware/validate";
@@ -681,34 +677,9 @@ coachHouseholdsRouter.get(
 
 // ── GET /coach/households/:householdId/balance/history ─────────────────────
 //
-// Reverse-chronological ledger view, same shape + cursor scheme as
-// /me/balance/history. Centralizing the cursor helpers in a shared module
-// would be premature — one more caller is fine; both implementations stay
-// on the same (createdAt, id) convention so the cursor an older /me row
-// produces parses correctly on either route.
+// Same shape and paging as /me/balance/history, through the same loader.
 
 const HISTORY_PAGE_SIZE = 10;
-
-interface HistoryCursor {
-  createdAt: string;
-  id: string;
-}
-
-function encodeCursor(cursor: HistoryCursor): string {
-  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
-}
-
-function decodeCursor(raw: string | undefined): HistoryCursor | null {
-  if (!raw) return null;
-  try {
-    const decoded = Buffer.from(raw, "base64url").toString("utf8");
-    const parsed = JSON.parse(decoded) as Partial<HistoryCursor>;
-    if (typeof parsed.createdAt !== "string" || typeof parsed.id !== "string") return null;
-    return { createdAt: parsed.createdAt, id: parsed.id };
-  } catch {
-    return null;
-  }
-}
 
 coachHouseholdsRouter.get(
   "/households/:id/balance/history",
@@ -716,7 +687,6 @@ coachHouseholdsRouter.get(
   asyncHandler(async (req, res) => {
     const { id } = req.params as unknown as IdParams;
     const query = req.query as unknown as BalanceHistoryQuery;
-    const cursor = decodeCursor(query.cursor);
 
     const householdRows = await db
       .select({ id: households.id })
@@ -728,113 +698,12 @@ coachHouseholdsRouter.get(
       return;
     }
 
-    const whereClauses = [eq(householdBalanceLedger.householdId, id)];
-    if (cursor) {
-      whereClauses.push(
-        or(
-          lt(householdBalanceLedger.createdAt, new Date(cursor.createdAt)),
-          and(
-            eq(householdBalanceLedger.createdAt, new Date(cursor.createdAt)),
-            lt(householdBalanceLedger.id, cursor.id),
-          ),
-        )!,
-      );
-    }
-
-    const rows = await db
-      .select({
-        id: householdBalanceLedger.id,
-        entryType: householdBalanceLedger.entryType,
-        amountCents: householdBalanceLedger.amountCents,
-        reason: householdBalanceLedger.reason,
-        lessonId: householdBalanceLedger.lessonId,
-        packageTier: householdBalanceLedger.packageTier,
-        cardLast4: householdBalanceLedger.cardLast4,
-        createdAt: householdBalanceLedger.createdAt,
-      })
-      .from(householdBalanceLedger)
-      .where(and(...whereClauses))
-      .orderBy(desc(householdBalanceLedger.createdAt), desc(householdBalanceLedger.id))
-      .limit(HISTORY_PAGE_SIZE + 1);
-
-    const hasMore = rows.length > HISTORY_PAGE_SIZE;
-    const pageRows = rows.slice(0, HISTORY_PAGE_SIZE);
-
-    if (pageRows.length === 0) {
-      const emptyResponse: BalanceHistoryResponse = { entries: [], nextCursor: null };
-      res.json(emptyResponse);
-      return;
-    }
-
-    // One query per page to pull lesson time + swimmer roster for any
-    // lesson-tied rows. See payments.ts for the parent-side mirror.
-    const lessonMeta = await loadLessonLedgerMeta(
-      pageRows.map((row) => row.lessonId).filter((id): id is string => id !== null),
-    );
-
-    // Running-balance-after-each-row: same approach as /me/balance/history.
-    // Fetch SUM for everything strictly older than the earliest row on this
-    // page, then walk oldest→newest adding each row's amount.
-    const earliest = pageRows[pageRows.length - 1]!;
-    const sumRows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(${householdBalanceLedger.amountCents}), 0)`,
-      })
-      .from(householdBalanceLedger)
-      .where(
-        and(
-          eq(householdBalanceLedger.householdId, id),
-          or(
-            lt(householdBalanceLedger.createdAt, earliest.createdAt),
-            and(
-              eq(householdBalanceLedger.createdAt, earliest.createdAt),
-              lt(householdBalanceLedger.id, earliest.id),
-            ),
-          )!,
-        ),
-      );
-    let acc = Number(sumRows[0]?.sum ?? "0");
-    const reversed = [...pageRows].reverse();
-    const runningById = new Map<string, number>();
-    for (const row of reversed) {
-      acc += row.amountCents;
-      runningById.set(row.id, acc);
-    }
-
-    const entries: BalanceHistoryEntry[] = pageRows.map((row) => {
-      const meta = row.lessonId ? lessonMeta.get(row.lessonId) ?? null : null;
-      return {
-        id: row.id,
-        entryType: row.entryType,
-        amountCents: row.amountCents,
-        runningBalanceCents: runningById.get(row.id) ?? 0,
-        createdAt: row.createdAt.toISOString(),
-        displayType: balanceDisplayType({
-          entryType: row.entryType,
-          amountCents: row.amountCents,
-          reason: row.reason,
-          lessonStartsAt: meta?.lessonStartsAt ?? null,
-          lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
-        }),
-        lessonId: meta ? row.lessonId : null,
-        lessonStartsAt: meta?.lessonStartsAt ?? null,
-        lessonDurationMinutes: meta?.lessonDurationMinutes ?? null,
-        lessonType: meta?.lessonType ?? null,
-        lessonSwimmerCount: meta?.lessonSwimmerCount ?? null,
-        lessonSwimmerNames: meta?.lessonSwimmerNames ?? null,
-        lessonLocationName: meta?.lessonLocationName ?? null,
-        packageTier: isPackageTier(row.packageTier) ? row.packageTier : null,
-        cardLast4: row.cardLast4,
-        reason: row.reason,
-      };
+    const response: BalanceHistoryResponse = await loadBalanceHistoryPage({
+      householdId: id,
+      cursor: query.cursor,
+      filter: query.filter ?? "all",
+      pageSize: HISTORY_PAGE_SIZE,
     });
-    const last = pageRows[pageRows.length - 1]!;
-    const response: BalanceHistoryResponse = {
-      entries,
-      nextCursor: hasMore
-        ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id })
-        : null,
-    };
     res.json(response);
   }),
 );

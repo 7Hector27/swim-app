@@ -16,8 +16,12 @@ vi.mock("@/content/AccountBalanceContent/actions", () => ({
   startPackageCheckoutAction: vi.fn(),
   startLessonTopupAction: (...args: Parameters<typeof startLessonTopupMock>) =>
     startLessonTopupMock(...args),
-  fetchMoreHistoryAction: vi.fn(),
+  fetchHistoryAction: vi.fn(),
   refreshBalanceAction: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 
 import AccountBalanceContent from "@/content/AccountBalanceContent/AccountBalanceContent";
@@ -38,11 +42,16 @@ function renderAt(swimmerCount: 1 | 2 | 3 | 4 = 1) {
         allowFourKidLessons: swimmerCount === 4,
       }}
       initialHistory={emptyHistory}
-      activeSwimmerCount={swimmerCount}
       topupState={null}
       resumeBookingReturnTo={null}
     />,
   );
+}
+
+function pressIncrease(times: number) {
+  for (let press = 0; press < times; press += 1) {
+    fireEvent.click(screen.getByRole("button", { name: /increase quantity/i }));
+  }
 }
 
 function pickDuration(label: RegExp) {
@@ -69,8 +78,7 @@ describe("Buy single lessons — quantity-aware form", () => {
   it("updates the total when the parent bumps quantity and length", () => {
     renderAt(1);
     pickDuration(/45 min/);
-    const input = screen.getByTestId("buy-lessons-quantity") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "4" } });
+    pressIncrease(3);
     // 4 × 45 min × 1 swimmer × $120/h = $360
     expect(screen.getByTestId("buy-lessons-total").textContent).toMatch(
       /4 × 45-minute private lessons/,
@@ -80,16 +88,14 @@ describe("Buy single lessons — quantity-aware form", () => {
 
   it("clamps quantity to 1..20 via the + / − buttons", () => {
     renderAt(1);
-    const input = screen.getByTestId("buy-lessons-quantity") as HTMLInputElement;
     const dec = screen.getByRole("button", { name: /decrease quantity/i });
     const inc = screen.getByRole("button", { name: /increase quantity/i });
 
     // Starts at 1 — decrement is disabled.
     expect((dec as HTMLButtonElement).disabled).toBe(true);
 
-    // Clamp above max via direct entry.
-    fireEvent.change(input, { target: { value: "50" } });
-    expect(input.value).toBe("20");
+    pressIncrease(25);
+    expect(screen.getByRole("group", { name: "How many lessons" })).toHaveTextContent("20");
     // At the ceiling, increment is disabled.
     expect((inc as HTMLButtonElement).disabled).toBe(true);
   });
@@ -101,12 +107,22 @@ describe("Buy single lessons — quantity-aware form", () => {
       "Buy 1 lesson \u00B7 $60.00",
     );
     // Bump to 3 and the label pluralizes and the total updates.
-    fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "3" },
-    });
+    pressIncrease(2);
     expect(screen.getByTestId("buy-lessons-submit").textContent?.trim()).toBe(
       "Buy 3 lessons \u00B7 $180.00",
     );
+  });
+
+  it("moves between swimmer counts with the arrow keys", () => {
+    renderAt(1);
+    const privateOption = screen.getByRole("radio", { name: "Private" });
+    privateOption.focus();
+    fireEvent.keyDown(privateOption, { key: "ArrowRight" });
+    const twoKids = screen.getByRole("radio", { name: "2 kids" });
+    expect(twoKids).toHaveAttribute("aria-checked", "true");
+    expect(twoKids).toHaveFocus();
+    expect(twoKids).toHaveAttribute("tabindex", "0");
+    expect(privateOption).toHaveAttribute("tabindex", "-1");
   });
 
   it("disables the lengths disallowed for the selected group (2 kids → 30 min disabled)", () => {
@@ -127,9 +143,7 @@ describe("Buy single lessons — quantity-aware form", () => {
     });
     renderAt(2);
     pickDuration(/45 min/);
-    fireEvent.change(screen.getByTestId("buy-lessons-quantity"), {
-      target: { value: "3" },
-    });
+    pressIncrease(2);
     await act(async () => {
       fireEvent.click(screen.getByTestId("buy-lessons-submit"));
     });

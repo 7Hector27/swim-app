@@ -103,3 +103,43 @@ export async function enqueueCashRefundNeedsManualNotification(
     .returning({ id: coachNotifications.id });
   return inserted[0]?.id ?? null;
 }
+
+export interface EnqueueUncreditedPaymentArgs {
+  checkoutSessionId: string;
+  amountCents: number;
+  stripePaymentIntentId: string | null;
+  siteUrl: string;
+}
+
+/**
+ * Alert the coach that a payment arrived for a household that no longer
+ * exists, so the card was charged and nothing was credited. Shares the
+ * "refund by hand" category, because that is what the coach has to do.
+ */
+export async function enqueueUncreditedPaymentNotification(
+  tx: Tx,
+  args: EnqueueUncreditedPaymentArgs,
+): Promise<string | null> {
+  const coach = await getActiveCoachProfile();
+  if (!coach) return null;
+
+  const inserted = await tx
+    .insert(coachNotifications)
+    .values({
+      profileId: coach.id,
+      category: "cash_refund_needs_manual_handling",
+      urgency: "standard",
+      payload: {
+        listTitle: "Refund needs your attention",
+        kind: "cash_refund_needs_manual_handling",
+        jobId: null,
+        amountCents: args.amountCents,
+        reason: "Paid after the family's account closed. Refund it in Stripe",
+        stripePaymentIntentId: args.stripePaymentIntentId,
+      },
+      clickUrl: `${args.siteUrl}/coach/families`,
+      tag: `uncredited-payment:${args.checkoutSessionId}`,
+    })
+    .returning({ id: coachNotifications.id });
+  return inserted[0]?.id ?? null;
+}

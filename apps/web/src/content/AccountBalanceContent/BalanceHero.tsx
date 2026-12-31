@@ -16,7 +16,9 @@ export default function BalanceHero({ balance }: Props) {
   const targetCents = balance?.balanceCents ?? 0;
   const animatedCents = useCountUp(targetCents, 900);
 
-  const rightSlot = (
+  const rightSlot = balance === null ? (
+    <p className="text-sm text-text-secondary-on-section">Balance unavailable</p>
+  ) : (
     <div>
       <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
         CURRENT BALANCE
@@ -27,14 +29,12 @@ export default function BalanceHero({ balance }: Props) {
       >
         {formatDollars(animatedCents)}
       </div>
-      {balance !== null && (
-        <p
-          className="mt-0.5 text-sm text-text-secondary-on-section"
-          data-testid="balance-coverage-line"
-        >
-          {formatBalanceCoverage(balance.balanceCents, balance.approximatePrivateHours)}
-        </p>
-      )}
+      <p
+        className="mt-0.5 text-sm text-text-secondary-on-section"
+        data-testid="balance-coverage-line"
+      >
+        {formatBalanceCoverage(balance.balanceCents, balance.approximatePrivateHours)}
+      </p>
     </div>
   );
 

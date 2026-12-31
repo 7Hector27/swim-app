@@ -10,11 +10,13 @@
 //   1. Verify signature on the RAW request body → invalid ⇒ caller 400s.
 //   2. Insert into stripe_events (ON CONFLICT DO NOTHING). Zero rows
 //      returned ⇒ replay, respond 200 without touching the ledger.
-//   3. Dispatch by event type. For v1 only `checkout.session.completed`
-//      credits balance; other types record only.
+//   3. Dispatch by event type. `checkout.session.completed` credits a
+//      payment that is already paid. A bank payment is still clearing then,
+//      and `checkout.session.async_payment_succeeded` credits it days later.
 //   4. Re-validate the session metadata against our pricing module and
 //      verify the household exists. Any mismatch ⇒ log warn, do NOT
 //      credit, still respond 200 so Stripe doesn't retry a policy refusal.
+//      A missing household also alerts the coach, who refunds it by hand.
 //   5. Under the per-household balance lock, insert the ledger + audit
 //      row(s) with ON CONFLICT DO NOTHING on `stripe_checkout_session_id`
 //      — the belt-and-suspenders Layer 2 idempotency guard.
@@ -33,6 +35,7 @@ import {
   stripeEvents,
 } from "../../db/schema";
 import { getHouseholdBalance } from "../balance/ledger";
+import { enqueueUncreditedPaymentNotification } from "../balance/notifications";
 import { enqueueBalanceFundedEmail } from "../emails/balanceFundedOutbox";
 import { sendLessonEmailOutboxRow } from "../emails/sender";
 import { getStripe } from "./client";
@@ -40,6 +43,11 @@ import { CheckoutMetadataSchema, type CheckoutMetadata } from "./metadata";
 
 // Caller hands the raw buffer + signature header; the webhook route does not
 // parse JSON before calling us (Stripe's signature covers the bytes exactly).
+const CREDITING_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+]);
+
 export interface WebhookInput {
   rawBody: Buffer;
   signature: string | undefined;
@@ -93,9 +101,9 @@ export async function processWebhook(input: WebhookInput): Promise<WebhookResult
     return { status: 400, reason: "signature_invalid" };
   }
 
-  // v1 only credits on checkout.session.completed. Other event types are
-  // returned 200 with no DB write — Stripe stops retrying once it sees 200.
-  if (event.type !== "checkout.session.completed") {
+  // Other event types are returned 200 with no DB write — Stripe stops
+  // retrying once it sees 200.
+  if (!CREDITING_EVENT_TYPES.has(event.type)) {
     input.logger.info(
       { eventId: event.id, type: event.type },
       "stripe webhook ignored event type",
@@ -168,10 +176,9 @@ async function handleCheckoutCompleted(
     // payment methods (bank debits, some wallets) may still be settling.
     // Credit only when Stripe says the funds are in: payment_status "paid".
     // Any other value (unpaid, no_payment_required) means the money isn't
-    // ours and we must not move balance. Stripe resends the event when
-    // the payment_status transitions to paid (checkout.session.async_payment_succeeded
-    // and a second completed), and our idempotency layers collapse those
-    // into a single credit when the time comes.
+    // ours and we must not move balance. Once a bank payment clears, Stripe
+    // sends checkout.session.async_payment_succeeded as a new event for the
+    // same session, and that one credits it.
     if (session.payment_status !== "paid") {
       logger.warn(
         {
@@ -230,6 +237,20 @@ async function handleCheckoutCompleted(
       return { result: { status: 200, reason: "amount_mismatch" }, fundedOutboxId: null };
     }
 
+    // Enter the per-household balance lock before any ledger read-or-write.
+    // Mirrors the parent-booking pattern (ADR 036 §1 concurrency) and keeps
+    // the credit atomic against concurrent lesson charges for the same
+    // household. It comes before the household check because joining another
+    // family deletes the household under this same lock.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + metadata.householdId}))`,
+    );
+
+    const paymentIntentId =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id ?? null;
+
     const householdRows = await tx
       .select({ id: households.id })
       .from(households)
@@ -241,25 +262,18 @@ async function handleCheckoutCompleted(
         { eventId: event.id, sessionId: session.id, householdId: metadata.householdId },
         "stripe webhook household missing — no credit",
       );
+      await enqueueUncreditedPaymentNotification(tx, {
+        checkoutSessionId: session.id,
+        amountCents: expectedAmount,
+        stripePaymentIntentId: paymentIntentId,
+        siteUrl,
+      });
       await tx
         .update(stripeEvents)
         .set({ processedAt: new Date() })
         .where(eq(stripeEvents.stripeEventId, event.id));
       return { result: { status: 200, reason: "household_missing" }, fundedOutboxId: null };
     }
-
-    // Enter the per-household balance lock before any ledger read-or-write.
-    // Mirrors the parent-booking pattern (ADR 036 §1 concurrency) and keeps
-    // the credit atomic against concurrent lesson charges for the same
-    // household.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + metadata.householdId}))`,
-    );
-
-    const paymentIntentId =
-      typeof session.payment_intent === "string"
-        ? session.payment_intent
-        : session.payment_intent?.id ?? null;
 
     const cardLast4 = cardLast4FromSession(session);
 
@@ -268,6 +282,7 @@ async function handleCheckoutCompleted(
       sessionId: session.id,
       paymentIntentId,
       cardLast4,
+      paidWithLink: isPaidWithLink(session),
       expectedAmount,
     });
 
@@ -352,6 +367,8 @@ interface WriteCreditInput {
   // null when the payment method wasn't a card (ACH, wallet, etc.) or
   // the expand didn't resolve (older Stripe stub in tests).
   cardLast4: string | null;
+  // Recorded on the audit rows, because the ledger has no column for it.
+  paidWithLink: boolean;
   expectedAmount: number;
 }
 
@@ -371,6 +388,15 @@ function cardLast4FromSession(
   return /^[0-9]{4}$/.test(card.last4) ? card.last4 : null;
 }
 
+function isPaidWithLink(session: Stripe.Checkout.Session): boolean {
+  const intent = session.payment_intent;
+  if (intent === null || typeof intent === "string") return false;
+  const method = intent.payment_method;
+  if (method === null || method === undefined || typeof method === "string") return false;
+  // Stripe can also report Link as a card held in the Link wallet.
+  return method.type === "link" || method.card?.wallet?.type === "link";
+}
+
 // ADR 036 Phase 7: writeCredit returns the amount paid + bonus + new
 // balance so the caller can hand them to the funds-added email outbox
 // without re-reading the ledger.
@@ -387,6 +413,7 @@ async function writeCredit(
   tx: Tx,
   input: WriteCreditInput,
 ): Promise<WriteCreditResult> {
+  const paidWith = input.paidWithLink ? { paidWith: "link" } : {};
   // Layer 2 idempotency: the partial UNIQUE index on
   // `balance_ledger_stripe_session_uq` (scoped to card_topup | package_purchase)
   // catches any second credit for the same session that somehow bypasses
@@ -423,6 +450,7 @@ async function writeCredit(
         entryType: "card_topup",
         amountCents: input.expectedAmount,
         stripeSessionId: input.sessionId,
+        ...paidWith,
       },
     });
     const newBalanceCents = await getHouseholdBalance(
@@ -498,6 +526,7 @@ async function writeCredit(
           entryType: "package_purchase",
           amountCents: priceCents,
           stripeSessionId: input.sessionId,
+          ...paidWith,
         },
       },
       {
@@ -509,6 +538,7 @@ async function writeCredit(
           entryType: "package_bonus",
           amountCents: bonusCents,
           stripeSessionId: input.sessionId,
+          ...paidWith,
         },
       },
     ]);

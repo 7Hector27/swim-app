@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import BalanceViewerNotice from "@/components/BalanceViewerNotice";
 import BalanceHistoryContent from "@/content/BalanceHistoryContent";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 export default async function AccountBalanceHistoryPage() {
   const auth = await requireAuth();
   if (!auth) return null;
+  if (auth.profile.role === "coach") redirect("/dashboard");
 
   const [historyPage, balance, householdResult] = await Promise.all([
     fetchBalanceHistory(auth.accessToken),

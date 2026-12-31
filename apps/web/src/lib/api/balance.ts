@@ -2,6 +2,7 @@ import {
   BalanceHistoryResponseSchema,
   BalanceResponseSchema,
   CheckoutSessionResponseSchema,
+  type BalanceHistoryFilter,
   type BalanceHistoryResponse,
   type BalanceResponse,
   type CheckoutSessionBody,
@@ -25,11 +26,12 @@ export async function fetchBalance(token: string): Promise<BalanceResponse | nul
 
 export async function fetchBalanceHistory(
   token: string,
-  cursor?: string,
+  options: { cursor?: string; filter?: BalanceHistoryFilter } = {},
 ): Promise<BalanceHistoryResponse | null> {
   try {
     const url = new URL(`${process.env.NEXT_PUBLIC_API_URL}/me/balance/history`);
-    if (cursor) url.searchParams.set("cursor", cursor);
+    if (options.cursor) url.searchParams.set("cursor", options.cursor);
+    if (options.filter) url.searchParams.set("filter", options.filter);
     const response = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",

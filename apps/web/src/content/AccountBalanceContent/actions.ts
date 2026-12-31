@@ -1,6 +1,7 @@
 "use server";
 
 import type {
+  BalanceHistoryFilter,
   BalanceHistoryResponse,
   BalanceResponse,
   CheckoutSessionBody,
@@ -72,6 +73,9 @@ async function startCheckoutAction(
       // surfacing an error.
       return { kind: "policy_acceptance_required" };
     }
+    if (result.status === 403) {
+      return { kind: "error", message: "Only household owners and managers can add credit." };
+    }
     if (result.status === 503) {
       return { kind: "error", message: "Payments are temporarily unavailable. Try again in a moment." };
     }
@@ -80,15 +84,20 @@ async function startCheckoutAction(
   return { kind: "redirect", url: result.data.url };
 }
 
-export async function fetchMoreHistoryAction(
-  cursor: string,
+// Without a cursor this loads the first page for that filter.
+export async function fetchHistoryAction(
+  filter: BalanceHistoryFilter,
+  cursor: string | null,
 ): Promise<{ ok: true; data: BalanceHistoryResponse } | { ok: false; message: string }> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return { ok: false, message: "Please sign in and try again." };
-  const page = await fetchBalanceHistory(token, cursor);
-  if (!page) return { ok: false, message: "Could not load history." };
+  const page = await fetchBalanceHistory(token, {
+    filter,
+    ...(cursor !== null && { cursor }),
+  });
+  if (!page) return { ok: false, message: "Could not load your transactions. Please try again." };
   return { ok: true, data: page };
 }
 

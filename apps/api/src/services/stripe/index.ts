@@ -6,6 +6,7 @@ export {
   InvalidPackageGroupError,
 } from "./checkout";
 export type { CreateCheckoutSessionInput, CreateCheckoutSessionResult } from "./checkout";
+export { expireOpenCheckoutSessions } from "./openSessions";
 export { processWebhook, WebhookSignatureError } from "./webhook";
 export type { WebhookInput, WebhookResult } from "./webhook";
 export { CheckoutMetadataSchema } from "./metadata";

@@ -18,6 +18,8 @@ export interface StripeAdapter {
     sessions: {
       create: Stripe["checkout"]["sessions"]["create"];
       retrieve: Stripe["checkout"]["sessions"]["retrieve"];
+      list: Stripe["checkout"]["sessions"]["list"];
+      expire: Stripe["checkout"]["sessions"]["expire"];
     };
   };
   webhooks: {

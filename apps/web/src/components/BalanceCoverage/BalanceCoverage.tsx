@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import type { SwimmerCount } from "@swim-app/shared";
 import {
@@ -9,6 +9,8 @@ import {
   clampSwimmerCount,
   lessonsCoveredBy,
 } from "@swim-app/shared";
+
+import { nextRadioIndex } from "@/lib/radioGroupKeys";
 
 // "See what this covers" expandable used by both
 // /account/balance's big card and the parent dashboard's compact tile.
@@ -56,6 +58,7 @@ export function CoverageToggle({
   );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<SwimmerCount>(initial);
+  const groupButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const availableGroups: SwimmerCount[] = allowFourKidLessons
     ? [1, 2, 3, 4]
@@ -70,6 +73,18 @@ export function CoverageToggle({
         ? "30-minute lessons are for 1 swimmer."
         : "Groups of 3 book 60-minute lessons.";
 
+  function handleGroupKeyDown(event: KeyboardEvent, currentIndex: number) {
+    const nextIndex = nextRadioIndex(
+      event.key,
+      currentIndex,
+      availableGroups.map(() => false),
+    );
+    if (nextIndex === null) return;
+    event.preventDefault();
+    groupButtonRefs.current[nextIndex]?.focus();
+    setSelected(availableGroups[nextIndex]!);
+  }
+
   const panel = (
     <div className="mt-2 flex flex-col gap-3" data-testid="coverage-grid-body">
       <div className="flex flex-col gap-2">
@@ -81,13 +96,18 @@ export function CoverageToggle({
           aria-label="Group size"
           className="flex gap-1 p-1 rounded-full bg-surface-soft"
         >
-          {availableGroups.map((count) => {
+          {availableGroups.map((count, index) => {
             const active = count === selected;
             return (
               <button
                 key={count}
+                ref={(element) => {
+                  groupButtonRefs.current[index] = element;
+                }}
                 type="button"
                 role="radio"
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(event) => handleGroupKeyDown(event, index)}
                 aria-checked={active}
                 onClick={() => setSelected(count)}
                 data-testid={`coverage-grid-group-pill-${count}`}

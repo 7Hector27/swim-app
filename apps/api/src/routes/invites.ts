@@ -17,6 +17,7 @@ import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { scrubEmailOutboxForHousehold } from "../services/accountDeletion/deletion";
 import { getHouseholdBalance } from "../services/balance/ledger";
+import { expireOpenCheckoutSessions } from "../services/stripe";
 
 export const invitesRouter = Router();
 
@@ -96,6 +97,7 @@ invitesRouter.post(
     const now = new Date();
 
     let targetHouseholdId: string | undefined;
+    let closedHouseholdId: string | undefined;
 
     try {
       await db.transaction(async (tx) => {
@@ -177,8 +179,8 @@ invitesRouter.post(
         }
 
         // Block: joining deletes the caller's household, which would strand any
-        // money on it. The lock serializes this with other balance writers. It
-        // does not cover a card payment still open on Stripe's page.
+        // money on it. The lock serializes this with other balance writers. A
+        // payment page still open at Stripe is closed after the commit below.
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + callerHouseholdId}))`,
         );
@@ -236,6 +238,7 @@ invitesRouter.post(
         });
 
         targetHouseholdId = invite.householdId;
+        closedHouseholdId = callerHouseholdId;
       });
     } catch (err) {
       if (err instanceof InviteError) {
@@ -248,6 +251,7 @@ invitesRouter.post(
     // targetHouseholdId is set inside the transaction and only reachable here
     // when the transaction committed without throwing.
     if (!targetHouseholdId) throw new Error("targetHouseholdId unset after committed transaction");
+    if (closedHouseholdId) await expireOpenCheckoutSessions(closedHouseholdId, req.log);
     const body: AcceptInviteResponse = { householdId: targetHouseholdId };
     res.json(body);
   }),

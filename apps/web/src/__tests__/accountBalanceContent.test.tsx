@@ -8,18 +8,23 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("@/content/AccountBalanceContent/actions", () => ({
   startPackageCheckoutAction: vi.fn(),
   startLessonTopupAction: vi.fn(),
-  fetchMoreHistoryAction: vi.fn(),
+  fetchHistoryAction: vi.fn(),
   refreshBalanceAction: vi.fn().mockResolvedValue(null),
 }));
 
 // Topup banner calls router.replace to scrub ?topup=success from the
 // URL on mount. The App Router isn't mounted in a bare render, so stub
 // the navigation hooks for this test file.
-const { routerReplaceSpy } = vi.hoisted(() => ({
-  routerReplaceSpy: vi.fn(),
-}));
+const { routerReplaceSpy, router } = vi.hoisted(() => {
+  const routerReplaceSpy = vi.fn();
+  // One object, like the real router: effects depend on it.
+  return {
+    routerReplaceSpy,
+    router: { replace: routerReplaceSpy, push: vi.fn(), refresh: vi.fn() },
+  };
+});
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: routerReplaceSpy, push: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/account/balance",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -42,6 +47,7 @@ beforeAll(() => {
   }) as MediaQueryList;
 });
 
+import { refreshBalanceAction } from "@/content/AccountBalanceContent/actions";
 import AccountBalanceContent from "@/content/AccountBalanceContent/AccountBalanceContent";
 
 beforeEach(() => {
@@ -56,7 +62,6 @@ describe("AccountBalanceContent — balance card", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 24_000, approximatePrivateHours: 2, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -65,17 +70,20 @@ describe("AccountBalanceContent — balance card", () => {
     expect(screen.getByText("About 2 hours of one-on-one lessons")).toBeInTheDocument();
   });
 
-  it("handles a null balance by rendering $0.00", () => {
+  it("says the balance couldn't load instead of showing $0.00 or offering a purchase", () => {
     render(
       <AccountBalanceContent
         balance={null}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
     );
-    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    expect(screen.getByText("Balance unavailable")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load your balance.")).toBeInTheDocument();
+    expect(screen.queryByText("$0.00")).toBeNull();
+    expect(screen.queryByTestId("buy-lessons-submit")).toBeNull();
+    expect(screen.queryByTestId("package-buy-cannonball")).toBeNull();
   });
 });
 
@@ -91,7 +99,6 @@ describe("AccountBalanceContent — hours line threshold", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 4_500, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -108,7 +115,6 @@ describe("AccountBalanceContent — hours line threshold", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 6_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -126,7 +132,6 @@ describe("AccountBalanceContent — hours line threshold", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 13_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -148,7 +153,6 @@ describe("AccountBalanceContent — coverage expandable", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -188,7 +192,6 @@ describe("AccountBalanceContent — coverage expandable", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -202,7 +205,6 @@ describe("AccountBalanceContent — coverage expandable", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 66_000, approximatePrivateHours: 5.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: true }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -240,7 +242,6 @@ describe("AccountBalanceContent — history signs", () => {
           ],
           nextCursor: null,
         }}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -281,7 +282,6 @@ describe("AccountBalanceContent — history signs", () => {
           ],
           nextCursor: null,
         }}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -319,7 +319,6 @@ describe("AccountBalanceContent — history signs", () => {
           ],
           nextCursor: null,
         }}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -333,7 +332,6 @@ describe("AccountBalanceContent — history signs", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -348,12 +346,64 @@ describe("AccountBalanceContent — topup result banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState="success"
         resumeBookingReturnTo={null}
       />,
     );
-    expect(screen.getByText(/thanks\. your balance is refreshing/i)).toBeInTheDocument();
+    expect(screen.getByText("Thanks for your payment.")).toBeInTheDocument();
+  });
+
+  it.each(["success", "cancelled"] as const)(
+    "keeps the %s banner after the address loses ?topup and the page re-renders",
+    (topupState) => {
+      const props = {
+        balance: { balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false } as const,
+        initialHistory: emptyHistory,
+        resumeBookingReturnTo: null,
+      };
+      const { rerender } = render(<AccountBalanceContent {...props} topupState={topupState} />);
+      rerender(<AccountBalanceContent {...props} topupState={null} />);
+      expect(
+        screen.getByText(topupState === "success" ? "Thanks for your payment." : "Checkout cancelled."),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("doesn't claim the credit arrived when the page first loaded without a balance", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      vi.mocked(refreshBalanceAction).mockResolvedValue({ balanceCents: 12_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false });
+      render(<AccountBalanceContent balance={null} initialHistory={emptyHistory} resumeBookingReturnTo={null} topupState="success" />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_100);
+      });
+      expect(screen.getByText("$120.00")).toBeInTheDocument();
+      expect(screen.queryByText("Your new credit is on your balance.")).toBeNull();
+    } finally {
+      vi.mocked(refreshBalanceAction).mockReset();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps checking for the new balance, then says it arrived", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      const balance = { balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false } as const;
+      vi.mocked(refreshBalanceAction).mockResolvedValue({ ...balance, balanceCents: 16_800 });
+      const props = { balance, initialHistory: emptyHistory, resumeBookingReturnTo: null };
+      const { rerender } = render(<AccountBalanceContent {...props} topupState="success" />);
+      rerender(<AccountBalanceContent {...props} topupState={null} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_100);
+      });
+      expect(refreshBalanceAction).toHaveBeenCalled();
+      expect(screen.getByText("Your new credit is on your balance.")).toBeInTheDocument();
+    } finally {
+      vi.mocked(refreshBalanceAction).mockReset();
+      vi.useRealTimers();
+    }
   });
 
   it("shows the cancelled banner when topupState is 'cancelled'", () => {
@@ -361,7 +411,6 @@ describe("AccountBalanceContent — topup result banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState="cancelled"
         resumeBookingReturnTo={null}
       />,
@@ -376,7 +425,6 @@ describe("AccountBalanceContent — topup result banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState="success"
         resumeBookingReturnTo={null}
       />,
@@ -389,7 +437,6 @@ describe("AccountBalanceContent — topup result banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 10_800, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState="success"
         resumeBookingReturnTo={null}
       />,
@@ -414,7 +461,6 @@ describe("AccountBalanceContent — package group lock (ADR 043)", () => {
           allowFourKidLessons: false,
         }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={2}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -441,7 +487,6 @@ describe("AccountBalanceContent — package group lock (ADR 043)", () => {
           allowFourKidLessons: false,
         }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -469,7 +514,6 @@ describe("AccountBalanceContent — package group lock (ADR 043)", () => {
           allowFourKidLessons: false,
         }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -508,7 +552,6 @@ describe("AccountBalanceContent — recent activity preview", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 10_000, approximatePrivateHours: 0.5, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={{ entries, nextCursor: null }}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -526,7 +569,6 @@ describe("AccountBalanceContent — resume-booking banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo="/dashboard/book?resume=1"
       />,
@@ -542,7 +584,6 @@ describe("AccountBalanceContent — resume-booking banner", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 0, approximatePrivateHours: 0, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={emptyHistory}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,

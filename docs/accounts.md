@@ -32,7 +32,7 @@ Every parent profile belongs to exactly one household. Signup automatically crea
 | ------- | ----------------------------------- | ----------------------------------------------------------------- |
 | owner   | The profile that created the account | Full control: manage swimmers, set `is_public` to `true` or `false`, manage household membership |
 | manager | Additional trusted adults            | Manage swimmers, set `is_public` to `false`; cannot set `is_public` to `true` |
-| viewer  | Read-only household members          | View swimmers and set `is_public` to `false`; cannot set `is_public` to `true`, edit swimmer data, or see the household balance or its history (`GET /me/balance` and `/me/balance/history` return 403, and the deletion preview returns null balance fields) |
+| viewer  | Read-only household members          | View swimmers and set `is_public` to `false`; cannot set `is_public` to `true`, edit swimmer data, or see the household balance or its history (`GET /me/balance` and `/me/balance/history` return 403, and the deletion preview returns null balance fields); cannot add credit (`POST /payments/checkout-session` returns 403) |
 
 ### Member management rules
 

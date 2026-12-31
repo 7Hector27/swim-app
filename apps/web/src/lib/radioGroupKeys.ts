@@ -1,0 +1,33 @@
+// Arrow-key movement for the pill choice groups (role="radiogroup"). Returns
+// the index to select next, or null when the key isn't one the group handles.
+// Skips disabled choices and wraps at both ends.
+export function nextRadioIndex(
+  key: string,
+  currentIndex: number,
+  isDisabled: readonly boolean[],
+): number | null {
+  const count = isDisabled.length;
+  let index: number;
+  let step: 1 | -1;
+  if (key === "ArrowRight" || key === "ArrowDown") {
+    index = currentIndex + 1;
+    step = 1;
+  } else if (key === "ArrowLeft" || key === "ArrowUp") {
+    index = currentIndex - 1;
+    step = -1;
+  } else if (key === "Home") {
+    index = 0;
+    step = 1;
+  } else if (key === "End") {
+    index = count - 1;
+    step = -1;
+  } else {
+    return null;
+  }
+  for (let attempts = 0; attempts < count; attempts += 1) {
+    const wrappedIndex = (index + count) % count;
+    if (!isDisabled[wrappedIndex]) return wrappedIndex;
+    index = wrappedIndex + step;
+  }
+  return null;
+}

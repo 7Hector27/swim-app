@@ -1,8 +1,9 @@
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import pino from "pino";
 import { eq } from "drizzle-orm";
 import { createApp } from "../../app";
+import { __setStripeClientForTests, type StripeAdapter } from "../../services/stripe";
 import { householdInvites, householdMembers, lessonEmailOutbox } from "../../db/schema";
 import {
   adminDb,
@@ -21,6 +22,19 @@ const app = createApp(logger);
 // Track users created in tests so afterEach can clean up even on failure.
 const testUsers: TestUser[] = [];
 
+const listSessions = vi.fn();
+const expireSession = vi.fn();
+
+// Joining a family closes the old family's open Stripe pages, so every accept
+// here would otherwise call Stripe.
+beforeEach(() => {
+  listSessions.mockReset().mockResolvedValue({ data: [], has_more: false });
+  expireSession.mockReset().mockResolvedValue({});
+  __setStripeClientForTests({
+    checkout: { sessions: { list: listSessions, expire: expireSession } },
+  } as unknown as StripeAdapter);
+});
+
 afterEach(async () => {
   for (const user of testUsers.splice(0)) {
     await user.cleanup().catch(() => {
@@ -30,6 +44,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  __setStripeClientForTests(undefined);
   await closeAdminDb();
 });
 
@@ -426,6 +441,39 @@ describe("POST /invites/:token/accept", () => {
     } finally {
       await adminDb().delete(lessonEmailOutbox).where(eq(lessonEmailOutbox.id, emailRow!.id));
     }
+  });
+
+  it("closes the old household's open Stripe pages, and joins even when Stripe is down", async () => {
+    const owner = await createTestUser("accept-stripe-owner");
+    testUsers.push(owner);
+    const joiner = await createTestUser("accept-stripe-joiner");
+    testUsers.push(joiner);
+    const secondJoiner = await createTestUser("accept-stripe-joiner-two");
+    testUsers.push(secondJoiner);
+    const accept = async (user: TestUser) => {
+      const gen = await generateInvite(owner.accessToken);
+      return request(app)
+        .post(`/invites/${tokenFromUrl(gen.body.url as string)}/accept`)
+        .set("Authorization", `Bearer ${user.accessToken}`);
+    };
+
+    listSessions
+      .mockResolvedValueOnce({
+        data: [
+          { id: "cs_mine", metadata: { householdId: joiner.householdId } },
+          { id: "cs_other", metadata: { householdId: owner.householdId } },
+        ],
+        has_more: true,
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: "cs_mine_too", metadata: { householdId: joiner.householdId } }],
+        has_more: false,
+      });
+    expect((await accept(joiner)).status).toBe(200);
+    expect(expireSession.mock.calls.map((call) => call[0])).toEqual(["cs_mine", "cs_mine_too"]);
+
+    listSessions.mockRejectedValueOnce(new Error("stripe is down"));
+    expect((await accept(secondJoiner)).status).toBe(200);
   });
 
   it("tells a viewer of another household to leave it first", async () => {

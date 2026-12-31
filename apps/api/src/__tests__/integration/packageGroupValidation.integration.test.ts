@@ -49,7 +49,7 @@ function makeStubStripe(): StripeAdapter {
     throw new Error("stub: refunds.create not expected in validation tests");
   }) as StripeAdapter["refunds"]["create"]);
   return {
-    checkout: { sessions: { create: createStub, retrieve: retrieveStub } },
+    checkout: { sessions: { create: createStub, retrieve: retrieveStub, list: vi.fn(), expire: vi.fn() } },
     webhooks: { constructEvent: constructEventStub },
     refunds: { create: refundsCreateStub },
   };

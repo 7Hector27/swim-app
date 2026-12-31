@@ -2,14 +2,14 @@
 
 import { useRef } from "react";
 
-import type { HistoryFilter } from "@/components/BalanceHistory";
+import type { BalanceHistoryFilter } from "@swim-app/shared";
 
 interface Props {
-  value: HistoryFilter;
-  onChange: (next: HistoryFilter) => void;
+  value: BalanceHistoryFilter;
+  onChange: (next: BalanceHistoryFilter) => void;
 }
 
-const OPTIONS: ReadonlyArray<{ value: HistoryFilter; label: string }> = [
+const OPTIONS: ReadonlyArray<{ value: BalanceHistoryFilter; label: string }> = [
   { value: "all", label: "All" },
   { value: "lessons", label: "Lessons" },
   { value: "refunds", label: "Refunds" },

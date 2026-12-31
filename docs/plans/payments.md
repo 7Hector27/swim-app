@@ -232,6 +232,7 @@ Both layers are belt-and-braces: layer 1 is the standard pattern and handles wel
 
 - `checkout.session.completed` — the main top-up and package-purchase trigger. Metadata validated as above. If `kind === 'package'`, the handler writes both `package_purchase` and `package_bonus`.
 - `charge.refunded` / `refund.created` — informational only in v1. If Jason manually refunds from the Stripe dashboard, the webhook logs it with the session id and the amount so he can mirror the ledger adjustment via the coach UI. Automated ledger write on manual Stripe refunds is explicitly out of scope for v1 — keeps the coupling one-way.
+- `checkout.session.async_payment_succeeded` — a bank payment that cleared after checkout. Credited exactly like `checkout.session.completed`.
 - `checkout.session.expired` and `checkout.session.async_payment_failed` — log for support. No ledger row.
 
 All other event types return 200 with no action (Stripe retries non-200s up to 3 days).
