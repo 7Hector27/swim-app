@@ -30,6 +30,7 @@ import {
   swimmerClubName,
 } from "./helpers";
 import NextLessonCard from "./NextLessonCard";
+import RemovedSwimmerNotice from "./RemovedSwimmerNotice";
 import ReturningFamilyHero from "./ReturningFamilyHero";
 import { selectReturningState } from "./returningState";
 import SwimmerCard from "./SwimmerCard";
@@ -251,6 +252,9 @@ function SwimmersSection({
   return (
     <section>
       <h2 className="font-heading font-bold text-xl text-heading mb-2.5">Your swimmers</h2>
+      <RemovedSwimmerNotice
+        swimmers={swimmers.map((swimmer) => ({ id: swimmer.id, firstName: swimmer.firstName }))}
+      />
       <div className="flex flex-col gap-3">
         {swimmers.map((swimmer, index) => {
           const age = calculateAge(swimmer.birthDate, today);

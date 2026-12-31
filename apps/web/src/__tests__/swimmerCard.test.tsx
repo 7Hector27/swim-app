@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 
 import type { RemoveSwimmerState } from "../content/ParentDashboardContent/actions";
 
@@ -199,6 +199,25 @@ describe("SwimmerCard", () => {
     expect(
       screen.getByText("This removes Morgan from your account. Past lesson records are kept."),
     ).toBeInTheDocument();
+  });
+
+  it("links to the lessons when removal is blocked", async () => {
+    const blocked = vi.fn().mockResolvedValue({
+      status: "has_upcoming_lessons",
+      upcomingLessonCount: 2,
+    });
+    render(<SwimmerCard {...baseProps} removeAction={blocked} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove", hidden: true }));
+    });
+    expect(
+      screen.getByText(
+        "Morgan still has 2 upcoming lessons. Cancel them before removing Morgan.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See upcoming lessons", hidden: true }),
+    ).toHaveAttribute("href", "/dashboard/lessons");
   });
 
   it("does not render any parent or guardian name on the card", () => {

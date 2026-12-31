@@ -76,7 +76,7 @@ export default function SwimmerFormHero({
           >
             <div className="flex items-center gap-4 min-w-0">
               {tile}
-              <div className="min-w-0">
+              <div className="min-w-0 break-words">
                 {eyebrow && (
                   <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
                     {eyebrow}

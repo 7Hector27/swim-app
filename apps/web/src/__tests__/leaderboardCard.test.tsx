@@ -244,6 +244,31 @@ describe("LeaderboardCard — cancel", () => {
   });
 });
 
+describe("LeaderboardCard — after visibility changes", () => {
+  it("closes the confirm box and clears the consent tick, so it is asked again", async () => {
+    const card = (isPublic: boolean) => (
+      <LeaderboardCard
+        swimmer={makeSwimmer({ isPublic })}
+        age={5}
+        colorIndex={0}
+        householdRole="owner"
+      />
+    );
+    const { rerender } = render(card(false));
+    fireEvent.click(screen.getByRole("button", { name: "Show on leaderboards" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+
+    rerender(card(true));
+    expect(screen.getByText("Lily is now on public leaderboards.")).toHaveFocus();
+
+    rerender(card(false));
+    expect(screen.getByText("Lily is off public leaderboards.")).toHaveFocus();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show on leaderboards" }));
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+});
+
 describe("LeaderboardCard — visible state", () => {
   it("shows the Visible pill, the preview marked 'How it shows', and the Remove button", () => {
     render(

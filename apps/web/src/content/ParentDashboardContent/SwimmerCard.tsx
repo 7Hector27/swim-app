@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import { BookLink } from "@/components/BookGate";
@@ -105,7 +106,7 @@ export default function SwimmerCard({
   const showBookFirstLesson = canBook && isNewSwimmer && !hasUpcomingLesson;
 
   return (
-    <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3">
+    <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3 break-words">
       {canRemove && <form id={formId} action={removeFormAction} className="hidden" />}
 
       <div className="flex items-center gap-3">
@@ -118,7 +119,7 @@ export default function SwimmerCard({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-heading font-bold text-xl text-text">
+            <p className="min-w-0 font-heading font-bold text-xl text-text">
               {firstName} {lastName}
             </p>
             {onLeaderboards && (
@@ -163,7 +164,7 @@ export default function SwimmerCard({
                   type="button"
                   role="menuitem"
                   onClick={handleRemoveClick}
-                  className="w-full text-left flex items-center px-4 h-11 text-sm font-semibold text-danger hover:bg-border/40 transition-colors duration-100 focus-visible:outline-none focus-visible:bg-border/60"
+                  className="w-full text-left block px-4 py-3 min-h-11 text-sm font-semibold text-danger hover:bg-border/40 transition-colors duration-100 focus-visible:outline-none focus-visible:bg-border/60"
                 >
                   Remove {firstName}
                 </button>
@@ -211,10 +212,30 @@ export default function SwimmerCard({
           isPending={isRemoving}
           {...(removeState.status === "error" && { errorMessage: removeState.message })}
           onCancel={handleDialogCancel}
-        />
+        >
+          {removeState.status === "has_upcoming_lessons" && (
+            <div className="flex flex-col items-start gap-1 text-sm">
+              <p role="alert" className="text-danger">
+                {upcomingLessonsMessage(firstName, removeState.upcomingLessonCount)}
+              </p>
+              <Link
+                href="/dashboard/lessons"
+                className="inline-flex items-center min-h-11 font-bold text-link hover:text-link-hover"
+              >
+                See upcoming lessons
+              </Link>
+            </div>
+          )}
+        </ConfirmDialog>
       )}
     </div>
   );
+}
+
+function upcomingLessonsMessage(firstName: string, lessonCount: number): string {
+  return lessonCount === 1
+    ? `${firstName} still has an upcoming lesson. Cancel it before removing ${firstName}.`
+    : `${firstName} still has ${lessonCount} upcoming lessons. Cancel them before removing ${firstName}.`;
 }
 
 function NewSwimmerBody({ firstName }: { firstName: string }) {

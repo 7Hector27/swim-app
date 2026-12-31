@@ -1251,10 +1251,43 @@ describe("DELETE /swimmers/:id archive", () => {
     });
   }
 
+  // The lock and the upcoming-lesson count that run before the archive.
+  function upcomingLessonMocks(total: number) {
+    return {
+      execute: vi.fn().mockResolvedValue([]),
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ total }]),
+          }),
+        }),
+      }),
+    };
+  }
+
+  it("refuses with 409 and archives nothing while lessons are upcoming", async () => {
+    archiveMocks();
+    const txUpdate = vi.fn();
+    const txInsert = vi.fn();
+    mockDbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({ ...upcomingLessonMocks(2), update: txUpdate, insert: txInsert }),
+    );
+
+    const res = await request(app)
+      .delete(`/swimmers/${SWIMMER_A_ID}`)
+      .set("Authorization", "Bearer token");
+
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: "has_upcoming_lessons", upcomingLessonCount: 2 });
+    expect(txUpdate).not.toHaveBeenCalled();
+    expect(txInsert).not.toHaveBeenCalled();
+  });
+
   it("archives swimmer inside a transaction → 204", async () => {
     archiveMocks();
     mockDbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        ...upcomingLessonMocks(0),
         update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
         insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue([]) }),
       };
@@ -1279,6 +1312,7 @@ describe("DELETE /swimmers/:id archive", () => {
     const txUpdate = vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) });
     mockDbTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        ...upcomingLessonMocks(0),
         update: txUpdate,
         insert: vi.fn().mockReturnValue({ values: vi.fn().mockRejectedValue(new Error("constraint violation")) }),
       };

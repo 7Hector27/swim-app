@@ -50,6 +50,27 @@ export default function LeaderboardCard({
     initialState,
   );
 
+  // Visibility changed: close the confirm box and clear the consent tick, so
+  // turning it on again always needs a fresh one. The button that was pressed
+  // is gone by now, so focus goes to a message saying what happened.
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const previousIsPublicRef = useRef(swimmer.isPublic);
+  useEffect(() => {
+    if (previousIsPublicRef.current === swimmer.isPublic) return;
+    previousIsPublicRef.current = swimmer.isPublic;
+    setConfirming(false);
+    setConsentChecked(false);
+    setNotice(
+      swimmer.isPublic
+        ? `${swimmer.firstName} is now on public leaderboards.`
+        : `${swimmer.firstName} is off public leaderboards.`,
+    );
+  }, [swimmer.isPublic, swimmer.firstName]);
+  useEffect(() => {
+    if (notice !== null) noticeRef.current?.focus();
+  }, [notice]);
+
   // Move focus to the confirm box's heading when it opens so SR + keyboard
   // users land on the question they're about to answer. Cancel returns
   // focus to the trigger button (handled in handleCancel).
@@ -83,6 +104,12 @@ export default function LeaderboardCard({
         </h2>
         {swimmer.isPublic ? <VisiblePill /> : <HiddenPill />}
       </div>
+
+      {notice !== null && (
+        <p ref={noticeRef} tabIndex={-1} role="status" className="text-sm text-success outline-none">
+          {notice}
+        </p>
+      )}
 
       <PreviewRow
         swimmer={swimmer}
@@ -269,7 +296,7 @@ function PreviewRow({
   const lastInitial = swimmer.lastName[0]?.toUpperCase() ?? "";
   return (
     <div
-      className={`rounded-card p-4 bg-surface-soft flex items-center gap-3 ${faded ? "opacity-55" : ""}`}
+      className={`rounded-card p-4 bg-surface-soft flex items-center gap-3 ${faded ? "border border-dashed border-placeholder-border" : ""}`}
     >
       <div
         aria-hidden="true"

@@ -43,6 +43,7 @@ import {
   type SwimmerCount,
 } from "@swim-app/shared";
 import { db } from "../db/client";
+import { areSwimmersStillActive } from "../db/queries";
 import { requireLiveLessonFields, requireLiveLocationId } from "../db/liveLesson";
 import {
   availabilityConfig,
@@ -2325,6 +2326,10 @@ coachLessonsRouter.post(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + body.householdId}))`,
       );
 
+      if (!(await areSwimmersStillActive(tx, body.swimmerIds, body.householdId))) {
+        return { kind: "swimmer_removed" as const };
+      }
+
       // ADR 043: load the household's billing flag (only the one-kid rate
       // override matters here; 4-kid gating is parent-only) and compute
       // the effective count used for pricing.
@@ -2463,6 +2468,10 @@ coachLessonsRouter.post(
       };
     });
 
+    if (result.kind === "swimmer_removed") {
+      res.status(422).json({ error: "swimmers_not_in_household" });
+      return;
+    }
     if (result.kind === "slot_unavailable") {
       res.status(422).json({ error: "slot_unavailable" });
       return;

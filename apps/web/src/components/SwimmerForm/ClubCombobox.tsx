@@ -171,7 +171,7 @@ export default function ClubCombobox({
         placeholder="Search for a club…"
         autoComplete="off"
         spellCheck={false}
-        className="w-full h-11 rounded-[8px] border border-border bg-background text-text px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+        className="w-full h-[52px] px-4 rounded-[14px] border border-border bg-background text-text placeholder:text-placeholder-border focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-2 focus:ring-offset-background"
       />
       {isOpen && (
         <ul

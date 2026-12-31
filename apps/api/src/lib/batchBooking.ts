@@ -69,7 +69,7 @@ import { buildCalendarTokenForLessons } from "./calendarToken";
 import { isUnapprovedHomePool } from "./homePoolApproval";
 import { needsApproval, notifyBatchBookingCreated } from "./lessonApproval";
 import { applyLedgerEntry, getHouseholdBalance } from "../services/balance";
-import { isActiveSwimmer } from "../db/queries";
+import { areSwimmersStillActive, isActiveSwimmer } from "../db/queries";
 
 // ── Error classes ───────────────────────────────────────────────────────────
 // Thrown from inside db.transaction() so Drizzle rolls back the
@@ -94,6 +94,14 @@ export class BatchInsufficientBalanceError extends Error {
   ) {
     super("insufficient_balance");
     this.name = "BatchInsufficientBalanceError";
+  }
+}
+
+// A swimmer was removed between the request's first check and the booking.
+export class BatchSwimmerRemovedError extends Error {
+  constructor() {
+    super("swimmer_removed");
+    this.name = "BatchSwimmerRemovedError";
   }
 }
 
@@ -561,6 +569,7 @@ export type SubmitBatchResult =
   | { kind: "no_config" }
   | { kind: "picks_underflow" }
   | { kind: "picks_overflow" }
+  | { kind: "swimmer_removed" }
   | { kind: "picks_conflict"; conflicts: BatchConflictPick[] }
   | { kind: "insufficient_balance"; balanceCents: number; totalPriceCents: number };
 
@@ -702,6 +711,9 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
+      if (!(await areSwimmersStillActive(tx, collectBatchSwimmerIds(body), householdId))) {
+        throw new BatchSwimmerRemovedError();
+      }
 
       const [blockedRows, bufferRows, existingLessonRows, closureRows, yearlyClosureRows] = await Promise.all([
         tx.select().from(blockedTimes),
@@ -1083,6 +1095,9 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
   } catch (err) {
     if (err instanceof BatchPicksConflictError) {
       return { kind: "picks_conflict", conflicts: err.conflicts };
+    }
+    if (err instanceof BatchSwimmerRemovedError) {
+      return { kind: "swimmer_removed" };
     }
     if (err instanceof BatchInsufficientBalanceError) {
       return {

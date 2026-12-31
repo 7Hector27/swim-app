@@ -3,9 +3,22 @@ import request from "supertest";
 import pino from "pino";
 import { and, eq, inArray } from "drizzle-orm";
 import { createApp } from "../../app";
-import { householdAuditLog, swimmerClubs, swimmers } from "../../db/schema";
+import {
+  householdAuditLog,
+  lessonSwimmers,
+  lessons,
+  swimmerClubs,
+  swimmers,
+} from "../../db/schema";
 import { ParentSwimmerSchema } from "@swim-app/shared";
-import { adminDb, closeAdminDb, createTestUser, createTestUserInHousehold, hardDeleteSwimmer } from "./helpers";
+import {
+  adminDb,
+  closeAdminDb,
+  createTestUser,
+  createTestUserInHousehold,
+  hardDeleteSwimmer,
+  pickActiveSharedLocationIds,
+} from "./helpers";
 
 const logger = pino({ level: "silent" });
 const app = createApp(logger);
@@ -521,6 +534,69 @@ describe("household role restrictions", () => {
       expect(res.body.isPublic).toBe(true);
     } finally {
       await owner.cleanup();
+    }
+  });
+});
+
+describe("DELETE /swimmers/:id — upcoming lessons", () => {
+  it("is blocked by an upcoming lesson, not by a past one", async () => {
+    const parent = await createTestUser("remove-upcoming");
+    let lessonId: string | undefined;
+
+    try {
+      const createRes = await request(app)
+        .post("/swimmers")
+        .set("Authorization", `Bearer ${parent.accessToken}`)
+        .send(validSwimmerBody());
+      const swimmerId = createRes.body.id as string;
+      createdSwimmerIds.add(swimmerId);
+      const remove = () =>
+        request(app)
+          .delete(`/swimmers/${swimmerId}`)
+          .set("Authorization", `Bearer ${parent.accessToken}`);
+
+      const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const [locationId] = await pickActiveSharedLocationIds(1);
+      const [lesson] = await adminDb()
+        .insert(lessons)
+        .values({
+          householdId: parent.householdId,
+          locationId: locationId!,
+          startsAt: nextWeek,
+          durationMinutes: 30,
+          type: "private",
+          status: "approved",
+          requestedBy: parent.userId,
+          approvedAt: new Date(),
+          approvedBy: parent.userId,
+        })
+        .returning({ id: lessons.id });
+      lessonId = lesson!.id;
+      await adminDb().insert(lessonSwimmers).values({ lessonId, swimmerId });
+
+      const blocked = await remove();
+      expect(blocked.status).toBe(409);
+      expect(blocked.body).toMatchObject({
+        code: "has_upcoming_lessons",
+        upcomingLessonCount: 1,
+      });
+      const [row] = await adminDb()
+        .select({ archivedAt: swimmers.archivedAt })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId));
+      expect(row!.archivedAt).toBeNull();
+
+      await adminDb()
+        .update(lessons)
+        .set({ startsAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) })
+        .where(eq(lessons.id, lessonId));
+      expect((await remove()).status).toBe(204);
+    } finally {
+      if (lessonId) {
+        await adminDb().delete(lessonSwimmers).where(eq(lessonSwimmers.lessonId, lessonId));
+        await adminDb().delete(lessons).where(eq(lessons.id, lessonId));
+      }
+      await parent.cleanup();
     }
   });
 });

@@ -113,7 +113,7 @@ import {
   refundLessonsForStatusChange,
 } from "../services/balance";
 import type { BatchEmailLesson, BatchEmailPayload } from "../services/emails/batchTypes";
-import { isActiveSwimmer } from "../db/queries";
+import { areSwimmersStillActive, isActiveSwimmer } from "../db/queries";
 
 export const lessonsRouter = Router();
 
@@ -815,6 +815,10 @@ lessonsRouter.post(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
 
+      if (!(await areSwimmersStillActive(tx, body.swimmerIds, householdId))) {
+        return { kind: "swimmer_removed" as const };
+      }
+
       // Household billing flags (ADR 043). Loaded under the balance lock
       // so a concurrent coach toggle can't race the price we compute
       // below. Null column → derive from active-swimmer count; alwaysChargeOneKidRate
@@ -1009,6 +1013,10 @@ lessonsRouter.post(
       res.status(422).json({ error: "four_kid_lessons_not_allowed" });
       return;
     }
+    if (newLesson.kind === "swimmer_removed") {
+      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      return;
+    }
     if (newLesson.kind === "household_missing") {
       // Shouldn't reach here under requireHouseholdMember; defensive.
       res.status(404).json({ error: "household_not_found" });
@@ -1157,6 +1165,10 @@ lessonsRouter.post(
     }
     if (result.kind === "picks_overflow") {
       res.status(422).json({ error: "picks_overflow" });
+      return;
+    }
+    if (result.kind === "swimmer_removed") {
+      res.status(422).json({ error: "One or more swimmers not found or archived" });
       return;
     }
     if (result.kind === "picks_conflict") {

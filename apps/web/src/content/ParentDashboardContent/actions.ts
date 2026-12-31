@@ -3,9 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { RemoveSwimmerBlockedSchema } from "@swim-app/shared";
+
 import { createClient } from "@/lib/supabase/server";
 
-export type RemoveSwimmerState = { status: "idle" } | { status: "error"; message: string };
+export type RemoveSwimmerState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  | { status: "has_upcoming_lessons"; upcomingLessonCount: number };
 
 export async function removeSwimmer(
   swimmerId: string,
@@ -20,14 +25,24 @@ export async function removeSwimmer(
   if (!token) redirect("/login");
 
   let status: number;
+  let body: unknown = null;
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/swimmers/${swimmerId}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
     status = response.status;
+    if (status === 409) body = await response.json().catch(() => null);
   } catch {
     return { status: "error", message: "Something went wrong. Please try again." };
+  }
+
+  const blocked = RemoveSwimmerBlockedSchema.safeParse(body);
+  if (blocked.success) {
+    return {
+      status: "has_upcoming_lessons",
+      upcomingLessonCount: blocked.data.upcomingLessonCount,
+    };
   }
 
   if (status === 204 || status === 404) {

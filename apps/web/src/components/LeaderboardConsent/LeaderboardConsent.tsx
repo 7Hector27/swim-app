@@ -77,7 +77,7 @@ export default function LeaderboardConsent({
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
-          className="mt-0.5 w-5 h-5 accent-accent"
+          className="mt-0.5 w-5 h-5 flex-shrink-0 accent-accent"
         />
         <span>
           I&rsquo;m {displayName}&rsquo;s parent or guardian and I agree to show{" "}

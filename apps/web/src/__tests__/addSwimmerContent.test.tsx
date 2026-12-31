@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe("AddSwimmerContent — disabled gate", () => {
   it("submit is disabled with the helper line until every required field is filled", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     const submit = screen.getByRole("button", { name: "Add swimmer" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Fill in the required fields to continue\./)).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe("AddSwimmerContent — disabled gate", () => {
   });
 
   it("stays disabled when the Privacy choice is 'Yes' but the consent box isn't checked", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
     pickPublic("Yes");
@@ -88,7 +88,7 @@ describe("AddSwimmerContent — disabled gate", () => {
   });
 
   it("enables when the consent checkbox is ticked with Privacy = Yes", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
     pickPublic("Yes");
@@ -104,7 +104,7 @@ describe("AddSwimmerContent — disabled gate", () => {
 
 describe("AddSwimmerContent — Privacy toggle", () => {
   it("shows the preview row and the consent box when Privacy = Yes", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
 
@@ -123,7 +123,7 @@ describe("AddSwimmerContent — Privacy toggle", () => {
   });
 
   it("hides the preview and consent when Privacy flips back to No", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
     pickPublic("Yes");
@@ -135,7 +135,7 @@ describe("AddSwimmerContent — Privacy toggle", () => {
   });
 
   it("falls back to 'your swimmer' in the consent sentence before a name is typed", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     // Skip the About fields; still pick the Privacy Yes directly.
     pickPublic("Yes");
     // &rsquo; is rendered as \u2019; match across text nodes via the
@@ -147,7 +147,7 @@ describe("AddSwimmerContent — Privacy toggle", () => {
 
 describe("AddSwimmerContent — submit", () => {
   it("submits with Privacy = No without a consent field", async () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
     pickPublic("No");
@@ -167,7 +167,7 @@ describe("AddSwimmerContent — submit", () => {
   });
 
   it("submits with Privacy = Yes once consent is ticked, carrying consentAcknowledged=true", async () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
     pickPublic("Yes");
@@ -185,9 +185,41 @@ describe("AddSwimmerContent — submit", () => {
   });
 });
 
+describe("AddSwimmerContent — after an error", () => {
+  it("keeps every choice and focuses the field to fix", async () => {
+    mockAddSwimmer.mockResolvedValue({
+      status: "field_errors",
+      errors: { birthDate: "Birth date must be in the past" },
+    });
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
+    fillAbout();
+    pickClubNo();
+    pickPublic("No");
+    fireEvent.click(screen.getByRole("button", { name: "Add swimmer" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Date of birth")).toHaveFocus());
+    expect(screen.getByLabelText("Date of birth")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("First name")).toHaveValue("Lily");
+    expect(screen.getByRole("radio", { name: "Female" })).toBeChecked();
+    for (const radio of screen.getAllByRole("radio", { name: "No" })) expect(radio).toBeChecked();
+  });
+});
+
+describe("AddSwimmerContent — manager", () => {
+  it("explains that only the owner can turn on leaderboards, and submits No", async () => {
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly={false} />);
+    expect(screen.getByText(/Only the household owner can turn that on/)).toBeInTheDocument();
+    fillAbout();
+    pickClubNo();
+    fireEvent.click(screen.getByRole("button", { name: "Add swimmer" }));
+    await waitFor(() => expect(mockAddSwimmer).toHaveBeenCalled());
+    expect((mockAddSwimmer.mock.calls[0]![1] as FormData).get("isPublic")).toBe("no");
+  });
+});
+
 describe("AddSwimmerContent — Cancel", () => {
   it("is a link back to /dashboard", () => {
-    render(<AddSwimmerContent clubs={CLUBS} />);
+    render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     const cancel = screen.getByRole("link", { name: "Cancel" });
     expect(cancel).toHaveAttribute("href", "/dashboard");
   });

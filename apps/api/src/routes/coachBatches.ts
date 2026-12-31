@@ -550,6 +550,10 @@ coachBatchesRouter.post(
       res.status(422).json({ error: "picks_overflow" });
       return;
     }
+    if (result.kind === "swimmer_removed") {
+      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      return;
+    }
     if (result.kind === "picks_conflict") {
       req.log.warn(
         {

@@ -390,7 +390,11 @@ function transactionThatInserts(lessonRow: typeof baseLessonRow, needsApprovalRe
     const tx = {
       execute: vi.fn().mockResolvedValue(undefined),
       select: vi.fn()
-        // ADR 043 household billing flags lookup (always runs first inside the tx).
+        // Swimmers re-checked under the balance lock (always runs first inside the tx).
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([swimmerRow]) }),
+        })
+        // ADR 043 household billing flags lookup.
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
@@ -1228,6 +1232,10 @@ describe("POST /lessons", () => {
       const tx = {
         execute: vi.fn().mockResolvedValue(undefined),
         select: vi.fn()
+          // Swimmers re-checked under the balance lock.
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([swimmerRow]) }),
+          })
           // ADR 043 household billing flags lookup.
           .mockReturnValueOnce({
             from: vi.fn().mockReturnValue({
@@ -1254,6 +1262,38 @@ describe("POST /lessons", () => {
 
     expect(res.status).toBe(422);
     expect(res.body.error).toBe("slot_unavailable");
+  });
+
+  it("returns 422 and books nothing when the swimmer is removed mid-booking", async () => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect())
+      .mockReturnValueOnce(policyAcceptancesCurrentSelect())
+      .mockReturnValueOnce(limitSelect([namedLocationRow]))
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([swimmerRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+    const txInsert = vi.fn();
+    mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) =>
+      callback({
+        execute: vi.fn().mockResolvedValue(undefined),
+        select: vi.fn().mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+        }),
+        insert: txInsert,
+      }),
+    );
+
+    const res = await request(app)
+      .post("/lessons")
+      .set("Authorization", "Bearer token")
+      .send(validBody);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("One or more swimmers not found or archived");
+    expect(txInsert).not.toHaveBeenCalled();
   });
 
   it("returns 403 when a viewer tries to book", async () => {
