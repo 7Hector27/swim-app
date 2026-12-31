@@ -11,7 +11,7 @@ const steps = [
     numeral: "2",
     title: "Add your swimmers",
     description:
-      "Add yourself, or as many swimmers as you need. Teens can get their own login through your invite.",
+      "Add yourself, or as many swimmers as you need.",
   },
   {
     numeral: "3",

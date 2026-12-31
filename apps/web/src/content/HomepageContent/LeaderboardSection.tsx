@@ -1,6 +1,7 @@
-import PublicLeaderboards from "@/components/PublicLeaderboards";
 import WaveDivider from "@/components/WaveDivider";
 import { fetchLeaderboardBoards } from "@/lib/api/leaderboard";
+
+import HomepageLeaderboards from "./HomepageLeaderboards";
 
 // The homepage shows the top of each list; /leaderboard shows all of it.
 const HOMEPAGE_LANES = 6;
@@ -38,7 +39,7 @@ export default async function LeaderboardSection() {
           />
         </svg>
         <div className="relative mx-auto max-w-content px-page py-16 tablet:py-24">
-          <PublicLeaderboards
+          <HomepageLeaderboards
             boards={boards}
             initialBoardId={firstBoard.id}
             heading={

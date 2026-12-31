@@ -144,6 +144,15 @@ const config: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
+  // The boards used to be separate pages. Real redirects, not page-level ones,
+  // so search engines move the old addresses over.
+  async redirects() {
+    return ["club", "isl", "master"].map((board) => ({
+      source: `/leaderboard/${board}`,
+      destination: `/leaderboard?board=${board}`,
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {
