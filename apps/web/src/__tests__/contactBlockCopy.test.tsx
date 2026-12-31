@@ -138,6 +138,15 @@ describe("ContactBlock", () => {
       ).toBeInTheDocument();
     });
 
+    it("uses the page text color by default and the navy-section color with onDark", () => {
+      const prompt = "Still have questions? Contact me.";
+      const { rerender } = render(<ContactBlock prompt={prompt} />);
+      expect(screen.getByText(prompt)).toHaveClass("text-text-secondary");
+      rerender(<ContactBlock prompt={prompt} onDark />);
+      expect(screen.getByText(prompt)).toHaveClass("text-text-secondary-on-section");
+      expect(screen.getByText(prompt)).not.toHaveClass("text-text-secondary");
+    });
+
     it("omits the prompt when not provided", () => {
       render(<ContactBlock />);
       expect(screen.queryByText(/still have questions/i)).toBeNull();

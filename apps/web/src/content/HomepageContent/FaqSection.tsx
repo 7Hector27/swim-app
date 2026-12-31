@@ -36,7 +36,7 @@ export default function FaqSection() {
           </div>
 
           <div className="mt-10">
-            <ContactBlock prompt="Still have questions? Contact me." />
+            <ContactBlock prompt="Still have questions? Contact me." onDark />
           </div>
         </div>
       </div>
