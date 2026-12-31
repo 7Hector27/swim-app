@@ -132,7 +132,7 @@ export default function ParentNav({ hasAnyBoard }: ParentNavProps) {
             aria-label="Axiom Aquatics home"
             className="inline-flex min-h-11 min-w-11 items-center"
           >
-            <ThemeLogo variant="auto" onDark />
+            <ThemeLogo variant="auto" lockupFrom="desktop" onDark />
           </Link>
 
           {/* Desktop center links — hidden on mobile */}

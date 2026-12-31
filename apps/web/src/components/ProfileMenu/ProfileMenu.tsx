@@ -192,7 +192,7 @@ export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
           aria-expanded={isOpen}
           onClick={() => setIsOpen((open) => !open)}
           onKeyDown={handleTriggerKeyDown}
-          className="inline-flex items-center gap-1.5 rounded-button bg-card text-text-on-section font-semibold text-sm px-4 h-11 select-none transition-opacity duration-150 hover:opacity-80 active:scale-[0.97]"
+          className="inline-flex items-center gap-1.5 rounded-button whitespace-nowrap bg-card text-text-on-section font-semibold text-sm px-2.5 tablet:px-4 h-11 select-none transition-opacity duration-150 hover:opacity-80 active:scale-[0.97]"
         >
           My account
           <ChevronDown open={isOpen} />
