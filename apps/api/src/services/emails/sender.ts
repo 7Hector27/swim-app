@@ -2119,10 +2119,13 @@ async function sendParentHomePoolDecidedInner(outboxId: string): Promise<void> {
         ? `Your home pool "${poolName}" was not approved`
         : `Your home pool "${poolName}" was removed`;
   const signoff = coachFirstName ? `Thanks,\n${coachFirstName}` : "Thanks";
-  const reasonBlock = reason ? `\n\nNote from Jason:\n${reason}\n` : "";
+  // Only a rejection note is written for the family. Approval emails queued by an
+  // older version can still carry the coach's private note, so it's dropped here too.
+  const reasonBlock =
+    decision === "rejected" && reason ? `\n\nNote from Jason:\n${reason}\n` : "";
   const bodyLine =
     decision === "approved"
-      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.${reasonBlock}`
+      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.`
       : decision === "rejected"
         ? `Your home pool "${poolName}" was not approved. You can review the details and add a different pool from your account.${reasonBlock}`
         : `Coach Jason removed "${poolName}" from your household. You can add a different pool from your account at any time.`;

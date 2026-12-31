@@ -30,7 +30,7 @@
 //     index on (household_id) WHERE is_default_home_pool AND is_active)
 
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   ApproveParentHomePoolBody,
@@ -38,7 +38,6 @@ import type {
   CoachPendingHomePool,
   CoachPendingHomePoolsResponse,
   CreateHomePoolBody,
-  HomePoolHideBlockedLesson,
   LessonLocation,
   PatchHomePoolBody,
   RejectParentHomePoolBody,
@@ -52,6 +51,7 @@ import {
 import { enqueueParentHomePoolDecidedEmail } from "../services/emails/parentHomePoolDecidedOutbox";
 import { getEnv } from "../lib/env";
 import { canBecomeDefault } from "../lib/homePoolApproval";
+import { loadBlockingLessons, lockHomePoolsForChange } from "../lib/homePoolLessons";
 import { db } from "../db/client";
 import {
   coachNotifications,
@@ -59,9 +59,7 @@ import {
   householdAuditLog,
   lessonLocations,
   lessons,
-  lessonSwimmers,
   poolDriveTimes,
-  swimmers,
 } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -92,49 +90,6 @@ function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
     approvalReason: row.approvalReason,
     driveTimeFailedAt: row.driveTimeFailedAt?.toISOString() ?? null,
   };
-}
-
-// Pending/approved lessons at `poolId` whose start is still in the
-// future, grouped by lesson with swimmer first names attached. Matches
-// the parent-side loadBlockingLessons; shared shape is the
-// HomePoolHideBlockedLesson schema. Empty array = free to delete.
-async function loadBlockingLessons(poolId: string): Promise<HomePoolHideBlockedLesson[]> {
-  const now = new Date();
-  const blocking = await db
-    .select({
-      lessonId: lessons.id,
-      startsAt: lessons.startsAt,
-    })
-    .from(lessons)
-    .where(
-      and(
-        eq(lessons.locationId, poolId),
-        gte(lessons.startsAt, now),
-        inArray(lessons.status, ["pending", "approved"]),
-      ),
-    )
-    .orderBy(asc(lessons.startsAt));
-  if (blocking.length === 0) return [];
-  const lessonIds = blocking.map((row) => row.lessonId);
-  const swimmerRows = await db
-    .select({
-      lessonId: lessonSwimmers.lessonId,
-      firstName: swimmers.firstName,
-    })
-    .from(lessonSwimmers)
-    .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
-    .where(inArray(lessonSwimmers.lessonId, lessonIds));
-  const nameByLesson = new Map<string, string[]>();
-  for (const row of swimmerRows) {
-    const list = nameByLesson.get(row.lessonId) ?? [];
-    list.push(row.firstName);
-    nameByLesson.set(row.lessonId, list);
-  }
-  return blocking.map((row) => ({
-    lessonId: row.lessonId,
-    startsAt: row.startsAt.toISOString(),
-    swimmerFirstNames: nameByLesson.get(row.lessonId) ?? [],
-  }));
 }
 
 async function requireHouseholdExists(householdId: string): Promise<boolean> {
@@ -524,8 +479,8 @@ coachHomePoolsRouter.delete(
       return;
     }
 
-    const now = new Date();
     const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForChange(tx, householdId);
       const existing = await tx
         .select({ id: lessonLocations.id, isActive: lessonLocations.isActive })
         .from(lessonLocations)
@@ -538,49 +493,8 @@ coachHomePoolsRouter.delete(
         .limit(1);
       if (!existing[0]) return { kind: "not_found" as const };
 
-      // Any lesson at this pool whose start is still in the future (or hasn't
-      // been canceled/declined/completed) blocks the hide.
-      const blocking = await tx
-        .select({
-          lessonId: lessons.id,
-          startsAt: lessons.startsAt,
-          status: lessons.status,
-        })
-        .from(lessons)
-        .where(
-          and(
-            eq(lessons.locationId, poolId),
-            gte(lessons.startsAt, now),
-            inArray(lessons.status, ["pending", "approved"]),
-          ),
-        )
-        .orderBy(asc(lessons.startsAt));
-
-      if (blocking.length > 0) {
-        const lessonIds = blocking.map((row) => row.lessonId);
-        const swimmerRows = await tx
-          .select({
-            lessonId: lessonSwimmers.lessonId,
-            firstName: swimmers.firstName,
-          })
-          .from(lessonSwimmers)
-          .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
-          .where(inArray(lessonSwimmers.lessonId, lessonIds));
-
-        const nameByLesson = new Map<string, string[]>();
-        for (const row of swimmerRows) {
-          const list = nameByLesson.get(row.lessonId) ?? [];
-          list.push(row.firstName);
-          nameByLesson.set(row.lessonId, list);
-        }
-
-        const lessonsOut: HomePoolHideBlockedLesson[] = blocking.map((row) => ({
-          lessonId: row.lessonId,
-          startsAt: row.startsAt.toISOString(),
-          swimmerFirstNames: nameByLesson.get(row.lessonId) ?? [],
-        }));
-        return { kind: "blocked" as const, lessons: lessonsOut };
-      }
+      const blocking = await loadBlockingLessons(tx, poolId);
+      if (blocking.length > 0) return { kind: "blocked" as const, lessons: blocking };
 
       await tx
         .update(lessonLocations)
@@ -675,7 +589,9 @@ coachHomePoolsRouter.post(
         householdId,
         decision: "approved",
         poolName: rows[0]!.name,
-        reason: body.reason ?? null,
+        // The approval note is the coach's own record. It stays in the audit
+        // log and never goes to the family.
+        reason: null,
         siteUrl,
       });
 
@@ -869,17 +785,12 @@ coachHomePoolsRouter.post(
     }
     const poolName = existing[0].name;
 
-    const blocking = await loadBlockingLessons(poolId);
-    if (blocking.length > 0) {
-      res.status(409).json({
-        error: "home_pool_delete_blocked",
-        lessons: blocking,
-      });
-      return;
-    }
-
     const siteUrl = getEnv().siteUrl;
     const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForChange(tx, householdId);
+      const blocking = await loadBlockingLessons(tx, poolId);
+      if (blocking.length > 0) return { mode: "blocked" as const, lessons: blocking };
+
       const pastLessonCount = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(lessons)
@@ -974,6 +885,10 @@ coachHomePoolsRouter.post(
 
     if (!result) {
       res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (result.mode === "blocked") {
+      res.status(409).json({ error: "home_pool_delete_blocked", lessons: result.lessons });
       return;
     }
     res.status(204).end();

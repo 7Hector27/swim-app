@@ -132,3 +132,13 @@ Section 3 said pending and rejected pools are not bookable, but the booking rout
 Rejected pools are kept as `rejected`, not deleted, so the family can see the decision and the coach can still approve the pool later. Rejecting a pool never changes the family's approved default.
 
 An unapproved pool never replaces an approved default. If a parent asks for that when adding or editing a pool, the approved default stays, the page says so, and the family can switch after approval. With no approved default, the flag is set right away as before.
+
+## Amendment 2026-12-31: a new address needs approval again
+
+This replaces the address-edit rule in the 2026-12-29 amendment. Any address change a parent makes puts the pool back to `pending`, however close the new address is, and rings the coach's bell. A rename or a default change still keeps the approval. The coach's own address edits don't change the approval.
+
+`max_family_pool_drive_minutes` no longer decides anything. The column and the API field stay, since dropping them needs a migration, but the setting is gone from the coach's Drive settings card.
+
+Parents still can't change the address of a pool, or delete it, while it has upcoming lessons. That check used to run before the change was saved, so a booking made in between could end up at a moved or deleted pool. Now every booking path (single, several dates, weekly, coach, and moving a lesson to another pool) shares the `home-pools:<householdId>` advisory lock, and hiding, deleting or moving a pool takes it alone. A booking already in progress finishes first, and the pool change is then blocked with the list of lessons. If the pool change was first, the booking gets 422 `pool_unavailable`. The lock comes before the `lesson-day` and `household-balance` locks everywhere.
+
+The coach's approve note is private. It stays in the audit log and is never put in the family's email. The reject note still goes to the family.

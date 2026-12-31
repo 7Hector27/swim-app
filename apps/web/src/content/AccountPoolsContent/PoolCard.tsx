@@ -1,21 +1,31 @@
+import type { ReactNode } from "react";
 import type { LessonLocation } from "@swim-app/shared";
+
+import { HOME_POOL_STATUS_LABELS } from "@/lib/homePools";
 
 interface Props {
   pool: LessonLocation;
+  // Viewers can see the family's pools but not change them.
+  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onMakeDefault: () => void;
   savingDefault: boolean;
-  anyDefaultSaving: boolean;
+  // True while a form or dialog is open or something is saving.
+  isLocked: boolean;
+  // The edit form, while this pool is being edited.
+  children?: ReactNode;
 }
 
 export default function PoolCard({
   pool,
+  canManage,
   onEdit,
   onDelete,
   onMakeDefault,
   savingDefault,
-  anyDefaultSaving,
+  isLocked,
+  children,
 }: Props) {
   const canMakeDefault = pool.approvalStatus === "approved" && !pool.isDefaultHomePool;
   return (
@@ -44,7 +54,7 @@ export default function PoolCard({
         </span>
         <div className="flex-1 min-w-0 flex flex-col gap-2">
           <div>
-            <div className="text-base font-extrabold text-heading">{pool.name}</div>
+            <div className="text-base font-extrabold text-heading wrap-anywhere">{pool.name}</div>
             <div className="mt-0.5 text-sm text-text-secondary">
               {pool.address}, {pool.city}, {pool.state} {pool.zip}
             </div>
@@ -62,17 +72,19 @@ export default function PoolCard({
             </p>
           )}
         </div>
-        <div className="hidden tablet:flex flex-none gap-1.5">
-          <ActionButtons
-            testIdSuffix=""
-            canMakeDefault={canMakeDefault}
-            savingDefault={savingDefault}
-            anyDefaultSaving={anyDefaultSaving}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onMakeDefault={onMakeDefault}
-          />
-        </div>
+        {canManage && (
+          <div className="hidden tablet:flex flex-none gap-1.5">
+            <ActionButtons
+              testIdSuffix=""
+              canMakeDefault={canMakeDefault}
+              savingDefault={savingDefault}
+              isLocked={isLocked}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onMakeDefault={onMakeDefault}
+            />
+          </div>
+        )}
       </div>
 
       {pool.approvalStatus === "pending" && (
@@ -85,17 +97,21 @@ export default function PoolCard({
         </p>
       )}
 
-      <div className="tablet:hidden pt-3 border-t border-border flex flex-wrap gap-1.5">
-        <ActionButtons
-          testIdSuffix="-mobile"
-          canMakeDefault={canMakeDefault}
-          savingDefault={savingDefault}
-          anyDefaultSaving={anyDefaultSaving}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onMakeDefault={onMakeDefault}
-        />
-      </div>
+      {canManage && (
+        <div className="tablet:hidden pt-3 border-t border-border flex flex-wrap gap-1.5">
+          <ActionButtons
+            testIdSuffix="-mobile"
+            canMakeDefault={canMakeDefault}
+            savingDefault={savingDefault}
+            isLocked={isLocked}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onMakeDefault={onMakeDefault}
+          />
+        </div>
+      )}
+
+      {children}
     </li>
   );
 }
@@ -107,7 +123,7 @@ interface ActionButtonsProps {
   testIdSuffix: string;
   canMakeDefault: boolean;
   savingDefault: boolean;
-  anyDefaultSaving: boolean;
+  isLocked: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onMakeDefault: () => void;
@@ -117,7 +133,7 @@ function ActionButtons({
   testIdSuffix,
   canMakeDefault,
   savingDefault,
-  anyDefaultSaving,
+  isLocked,
   onEdit,
   onDelete,
   onMakeDefault,
@@ -127,8 +143,9 @@ function ActionButtons({
       <button
         type="button"
         onClick={onEdit}
+        disabled={isLocked}
         data-testid={`account-pools-edit${testIdSuffix}`}
-        className="inline-flex items-center justify-center min-h-11 px-4 rounded-full border border-border text-sm font-bold text-heading transition-colors duration-150 hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none"
+        className="inline-flex items-center justify-center min-h-11 px-4 rounded-full border border-border text-sm font-bold text-heading transition-colors duration-150 hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none disabled:opacity-60"
       >
         Edit
       </button>
@@ -136,7 +153,7 @@ function ActionButtons({
         <button
           type="button"
           onClick={onMakeDefault}
-          disabled={anyDefaultSaving}
+          disabled={isLocked}
           data-testid={`account-pools-make-default${testIdSuffix}`}
           className="inline-flex items-center justify-center min-h-11 px-4 rounded-full border border-border text-sm font-bold text-heading transition-colors duration-150 hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none disabled:opacity-60"
         >
@@ -146,8 +163,9 @@ function ActionButtons({
       <button
         type="button"
         onClick={onDelete}
+        disabled={isLocked}
         data-testid={`account-pools-delete${testIdSuffix}`}
-        className="inline-flex items-center justify-center min-h-11 px-4 rounded-full text-sm font-bold text-danger transition-colors duration-150 hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none"
+        className="inline-flex items-center justify-center min-h-11 px-4 rounded-full text-sm font-bold text-danger transition-colors duration-150 hover:bg-surface-soft active:scale-[0.97] motion-reduce:transform-none disabled:opacity-60"
       >
         Delete
       </button>
@@ -199,7 +217,7 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
         >
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
-        Approved
+        {HOME_POOL_STATUS_LABELS.approved}
       </span>
     );
   }
@@ -223,13 +241,13 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7v5l3 2" />
         </svg>
-        Waiting for Jason
+        {HOME_POOL_STATUS_LABELS.pending}
       </span>
     );
   }
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-soft text-danger text-xs font-extrabold border border-danger"
+      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-danger text-xs font-extrabold border border-danger"
       data-testid="account-pools-rejected-chip"
     >
       <svg
@@ -246,7 +264,7 @@ function StatusChip({ status }: { status: LessonLocation["approvalStatus"] }) {
         <circle cx="12" cy="12" r="9" />
         <path d="M15 9l-6 6M9 9l6 6" />
       </svg>
-      Not approved
+      {HOME_POOL_STATUS_LABELS.rejected}
     </span>
   );
 }

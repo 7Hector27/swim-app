@@ -3,38 +3,24 @@
 import { useEffect, useState } from "react";
 
 interface Props {
-  maxFamilyPoolDriveMinutes: number;
   driveTimeBufferMinutes: number;
-  onSave: (
-    next: { maxFamilyPoolDriveMinutes: number; driveTimeBufferMinutes: number },
-  ) => Promise<string | null>;
+  onSave: (next: { driveTimeBufferMinutes: number }) => Promise<string | null>;
   isPending: boolean;
 }
 
-const MAX_DRIVE_MIN = 0;
-const MAX_DRIVE_MAX = 240;
 const BUFFER_MIN = 0;
 const BUFFER_MAX = 60;
 
-// Compact minutes stepper used by the Drive settings card. One stacked
-// field per row: the drive limit for keeping a home pool's approval after an
-// address change, and the buffer between lessons.
+// Drive settings card: the buffer added between back-to-back lessons.
 export default function DriveTimeSettingsPanel({
-  maxFamilyPoolDriveMinutes,
   driveTimeBufferMinutes,
   onSave,
   isPending,
 }: Props) {
-  const [maxDrive, setMaxDrive] = useState<string>(
-    String(maxFamilyPoolDriveMinutes),
-  );
   const [buffer, setBuffer] = useState<string>(String(driveTimeBufferMinutes));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
-  useEffect(() => {
-    setMaxDrive(String(maxFamilyPoolDriveMinutes));
-  }, [maxFamilyPoolDriveMinutes]);
   useEffect(() => {
     setBuffer(String(driveTimeBufferMinutes));
   }, [driveTimeBufferMinutes]);
@@ -45,32 +31,21 @@ export default function DriveTimeSettingsPanel({
     return () => clearTimeout(timer);
   }, [savedAt]);
 
-  const parsedMaxDrive = Number(maxDrive);
   const parsedBuffer = Number(buffer);
-  const maxDriveValid =
-    maxDrive.trim() !== "" &&
-    Number.isInteger(parsedMaxDrive) &&
-    parsedMaxDrive >= MAX_DRIVE_MIN &&
-    parsedMaxDrive <= MAX_DRIVE_MAX;
   const bufferValid =
     buffer.trim() !== "" &&
     Number.isInteger(parsedBuffer) &&
     parsedBuffer >= BUFFER_MIN &&
     parsedBuffer <= BUFFER_MAX;
-  const isDirty =
-    parsedMaxDrive !== maxFamilyPoolDriveMinutes ||
-    parsedBuffer !== driveTimeBufferMinutes;
-  const canSave = maxDriveValid && bufferValid && isDirty && !isPending;
+  const isDirty = parsedBuffer !== driveTimeBufferMinutes;
+  const canSave = bufferValid && isDirty && !isPending;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave) return;
     setErrorMessage(null);
     setSavedAt(null);
-    const message = await onSave({
-      maxFamilyPoolDriveMinutes: parsedMaxDrive,
-      driveTimeBufferMinutes: parsedBuffer,
-    });
+    const message = await onSave({ driveTimeBufferMinutes: parsedBuffer });
     if (message === null) {
       setSavedAt(Date.now());
     } else {
@@ -92,29 +67,6 @@ export default function DriveTimeSettingsPanel({
       </h2>
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="mt-3.5">
-          <p className="text-sm font-extrabold text-heading">
-            Keep approval after an address change within
-          </p>
-          <p className="text-xs text-text-secondary mt-0.5">
-            If a family changes an approved home pool&apos;s address, it stays
-            approved when it&apos;s this close to a named pool. New pools always
-            need your approval.
-          </p>
-          <MinuteStepper
-            id="max-family-pool-drive-minutes"
-            value={maxDrive}
-            onChange={(next) => {
-              setMaxDrive(next);
-              setErrorMessage(null);
-              setSavedAt(null);
-            }}
-            disabled={isPending}
-            ariaLabel="Keep approval after an address change within, minutes"
-            invalid={!maxDriveValid && maxDrive.trim() !== ""}
-          />
-        </div>
-
         <div className="mt-3.5">
           <p className="text-sm font-extrabold text-heading">
             Buffer between lessons

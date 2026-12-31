@@ -390,7 +390,11 @@ function transactionThatInserts(lessonRow: typeof baseLessonRow, needsApprovalRe
     const tx = {
       execute: vi.fn().mockResolvedValue(undefined),
       select: vi.fn()
-        // Swimmers re-checked under the balance lock (always runs first inside the tx).
+        // Pool re-checked under the locks.
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: namedLocationRow.id }]) }),
+        })
+        // Swimmers re-checked under the balance lock.
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([swimmerRow]) }),
         })
@@ -1232,6 +1236,10 @@ describe("POST /lessons", () => {
       const tx = {
         execute: vi.fn().mockResolvedValue(undefined),
         select: vi.fn()
+          // Pool re-checked under the locks.
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: namedLocationRow.id }]) }),
+          })
           // Swimmers re-checked under the balance lock.
           .mockReturnValueOnce({
             from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([swimmerRow]) }),
@@ -1264,7 +1272,10 @@ describe("POST /lessons", () => {
     expect(res.body.error).toBe("slot_unavailable");
   });
 
-  it("returns 422 and books nothing when the swimmer is removed mid-booking", async () => {
+  it.each([
+    ["the pool is deleted", [], "pool_unavailable"],
+    ["the swimmer is removed", [{ id: namedLocationRow.id }], "One or more swimmers not found or archived"],
+  ])("returns 422 and books nothing when %s mid-booking", async (_label, poolRows, error) => {
     authAs(parentProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
@@ -1279,9 +1290,14 @@ describe("POST /lessons", () => {
     mockDbTransaction.mockImplementationOnce(async (callback: (tx: unknown) => Promise<unknown>) =>
       callback({
         execute: vi.fn().mockResolvedValue(undefined),
-        select: vi.fn().mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
-        }),
+        select: vi
+          .fn()
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(poolRows) }),
+          })
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+          }),
         insert: txInsert,
       }),
     );
@@ -1292,7 +1308,7 @@ describe("POST /lessons", () => {
       .send(validBody);
 
     expect(res.status).toBe(422);
-    expect(res.body.error).toBe("One or more swimmers not found or archived");
+    expect(res.body.error).toBe(error);
     expect(txInsert).not.toHaveBeenCalled();
   });
 
@@ -1632,6 +1648,10 @@ describe("PATCH /lessons/:id", () => {
       const tx = {
         execute: vi.fn().mockResolvedValue(undefined),
         select: vi.fn()
+          // Pool re-checked under the locks.
+          .mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: NEW_LOCATION_ID }]) }),
+          })
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),

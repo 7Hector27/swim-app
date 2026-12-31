@@ -87,6 +87,7 @@ import {
   submitBatch,
 } from "../lib/batchBooking";
 import { isUnapprovedHomePool } from "../lib/homePoolApproval";
+import { arePoolsStillBookable, lockHomePoolsForBooking } from "../lib/homePoolLessons";
 import { checkCoachRescheduleOverride } from "../lib/coachRescheduleOverride";
 import { effectiveHours } from "../lib/effectiveHours";
 import { nowUtc as getNowUtc } from "../lib/clock";
@@ -802,6 +803,7 @@ lessonsRouter.post(
 
     // ── Transact: advisory lock → re-validate slot → insert ──────────────────
     const newLesson = await db.transaction(async (tx) => {
+      await lockHomePoolsForBooking(tx, householdId);
       // Serialize concurrent bookings on the same calendar day (LA time).
       // pg_advisory_xact_lock takes a bigint; we hash the day string.
       await tx.execute(
@@ -815,6 +817,9 @@ lessonsRouter.post(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
 
+      if (!(await arePoolsStillBookable(tx, [body.locationId], householdId))) {
+        return { kind: "pool_unavailable" as const };
+      }
       if (!(await areSwimmersStillActive(tx, body.swimmerIds, householdId))) {
         return { kind: "swimmer_removed" as const };
       }
@@ -1013,6 +1018,10 @@ lessonsRouter.post(
       res.status(422).json({ error: "four_kid_lessons_not_allowed" });
       return;
     }
+    if (newLesson.kind === "pool_unavailable") {
+      res.status(422).json({ error: "pool_unavailable" });
+      return;
+    }
     if (newLesson.kind === "swimmer_removed") {
       res.status(422).json({ error: "One or more swimmers not found or archived" });
       return;
@@ -1165,6 +1174,10 @@ lessonsRouter.post(
     }
     if (result.kind === "picks_overflow") {
       res.status(422).json({ error: "picks_overflow" });
+      return;
+    }
+    if (result.kind === "pool_unavailable") {
+      res.status(422).json({ error: "pool_unavailable" });
       return;
     }
     if (result.kind === "swimmer_removed") {
@@ -2136,9 +2149,17 @@ lessonsRouter.patch(
       : (existingLesson.previousStartsAt ?? null);
 
     const updatedLesson = await db.transaction(async (tx) => {
+      const isPoolChange = newLocationId !== existingLesson.locationId;
+      if (isPoolChange) await lockHomePoolsForBooking(tx, existingLesson.householdId);
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"lesson-day:" + laDateStr}))`,
       );
+      if (
+        isPoolChange &&
+        !(await arePoolsStillBookable(tx, [newLocationId], existingLesson.householdId))
+      ) {
+        return { kind: "pool_unavailable" as const };
+      }
       // ADR 036 §2 (revised): if the reschedule changes duration, we also
       // refund the current charge and write a new one at the new price.
       // Take the household balance lock after the day lock to preserve the
@@ -2463,6 +2484,10 @@ lessonsRouter.patch(
       );
       const code = updatedLesson.reason === "pool_closed" ? "pool_closed" : "slot_unavailable";
       res.status(422).json({ error: code });
+      return;
+    }
+    if ("kind" in updatedLesson && updatedLesson.kind === "pool_unavailable") {
+      res.status(422).json({ error: "pool_unavailable" });
       return;
     }
     if ("kind" in updatedLesson && updatedLesson.kind === "warnings") {

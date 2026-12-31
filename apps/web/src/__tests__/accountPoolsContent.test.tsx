@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 
 import type { LessonLocation } from "@swim-app/shared";
@@ -35,6 +35,13 @@ function pool(overrides: Partial<LessonLocation> = {}): LessonLocation {
     ...overrides,
   };
 }
+
+// jsdom has no modal dialogs.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+});
 
 beforeEach(() => {
   mockCreate.mockReset();
@@ -130,14 +137,14 @@ describe("AccountPoolsContent — row actions", () => {
     render(<AccountPoolsContent initialPools={[pool()]} />);
 
     fireEvent.click(screen.getByTestId("account-pools-delete"));
-    const modal = screen.getByTestId("account-pools-delete-modal");
-    expect(
-      within(modal).getByText(/Delete Carbajal Home Pool\?/),
-    ).toBeInTheDocument();
+    const modal = screen.getByRole("dialog", { name: "Delete Carbajal Home Pool?" });
 
     expect(mockDelete).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("account-pools-delete-confirm"));
+    fireEvent.click(within(modal).getByRole("button", { name: "Delete pool" }));
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("pool-1"));
+    const message = await screen.findByTestId("account-pools-created");
+    expect(message).toHaveTextContent("Carbajal Home Pool was deleted.");
+    expect(message).toHaveFocus();
   });
 });
 
@@ -239,5 +246,142 @@ describe("AccountPoolsContent — add flow", () => {
     render(<AccountPoolsContent initialPools={[pool()]} />);
     fireEvent.click(screen.getByTestId("account-pools-add-open"));
     expect(screen.getByTestId("account-pools-form")).toBeInTheDocument();
+  });
+});
+
+describe("AccountPoolsContent: editing", () => {
+  function editAndSave(label: string, value: string) {
+    fireEvent.click(screen.getAllByTestId("account-pools-edit")[0]!);
+    const form = within(screen.getByTestId("account-pools-edit-form"));
+    fireEvent.change(form.getByLabelText(label), { target: { value } });
+    fireEvent.click(form.getByTestId("account-pools-submit"));
+  }
+
+  it.each(["approved", "rejected"] as const)(
+    "says a rename of an %s pool is saved and nothing about approval",
+    async (approvalStatus) => {
+      mockPatch.mockResolvedValue({ kind: "ok", data: pool({ name: "New name", approvalStatus }) });
+      render(<AccountPoolsContent initialPools={[pool({ approvalStatus })]} />);
+      editAndSave("Pool name", "New name");
+
+      const message = await screen.findByTestId("account-pools-created");
+      expect(mockPatch).toHaveBeenCalledWith("pool-1", { name: "New name" });
+      expect(message).toHaveTextContent("Your changes to New name are saved.");
+      expect(message).not.toHaveTextContent(/approval|live/);
+    },
+  );
+
+  it("says a new address needs approval again", async () => {
+    mockPatch.mockResolvedValue({ kind: "ok", data: pool({ approvalStatus: "pending" }) });
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    editAndSave("Zip", "92618");
+    expect(await screen.findByTestId("account-pools-created")).toHaveTextContent(
+      "waiting for Coach Jason's approval",
+    );
+  });
+
+  it("opens the form inside the card and moves focus to its title", () => {
+    render(<AccountPoolsContent initialPools={[pool(), pool({ id: "b", name: "Grandma" })]} />);
+    fireEvent.click(screen.getAllByTestId("account-pools-edit")[0]!);
+    expect(screen.getByRole("heading", { name: "Edit Carbajal Home Pool" })).toHaveFocus();
+    expect(screen.getAllByTestId("account-pools-row")[0]).toContainElement(
+      screen.getByTestId("account-pools-edit-form"),
+    );
+  });
+
+  it("points at each wrong field and focuses the first one", () => {
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    fireEvent.click(screen.getByTestId("account-pools-add-open"));
+    const form = within(screen.getByTestId("account-pools-form"));
+    fireEvent.change(form.getByLabelText("Pool name"), { target: { value: "Grandma" } });
+    fireEvent.change(form.getByLabelText("Zip"), { target: { value: "abc" } });
+    fireEvent.click(form.getByTestId("account-pools-submit"));
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(form.getByLabelText("Street address")).toHaveFocus();
+    expect(form.getByLabelText("Zip")).toHaveAccessibleDescription("Enter a 5-digit zip code.");
+    expect(form.getByLabelText("Pool name")).toBeValid();
+  });
+
+  it("links to every lesson that blocks the change", async () => {
+    mockPatch.mockResolvedValue({
+      kind: "blocked_by_lessons",
+      blocked: {
+        error: "home_pool_hide_blocked",
+        lessons: [
+          { lessonId: "lesson-1", startsAt: "2027-01-14T00:00:00.000Z", swimmerFirstNames: ["Lucia"] },
+        ],
+      },
+    });
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    editAndSave("Zip", "92618");
+    const dialog = await screen.findByRole("dialog", { name: "This pool has upcoming lessons" });
+    expect(within(dialog).getByRole("link", { name: /Lucia/ })).toHaveAttribute(
+      "href",
+      "/dashboard/lessons/lesson-1",
+    );
+  });
+});
+
+describe("AccountPoolsContent: order, failures and viewers", () => {
+  it("lists the default pool first", () => {
+    render(
+      <AccountPoolsContent
+        initialPools={[pool(), pool({ id: "b", name: "Grandma", isDefaultHomePool: true })]}
+      />,
+    );
+    expect(screen.getAllByTestId("account-pools-row")[0]).toHaveTextContent("Grandma");
+  });
+
+  it("says so when a pool can't be made the default", async () => {
+    mockPatch.mockResolvedValue({ kind: "error", message: "Could not save the change." });
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    fireEvent.click(screen.getByTestId("account-pools-make-default"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save the change.");
+  });
+
+  it("shows viewers the pools without any buttons", () => {
+    render(<AccountPoolsContent initialPools={[pool()]} isViewer />);
+    expect(screen.getByText("Carbajal Home Pool")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByTestId("account-pools-viewer-note")).toBeInTheDocument();
+  });
+});
+
+describe("AccountPoolsContent: one thing at a time", () => {
+  it("locks every pool's buttons while a form is open", () => {
+    render(<AccountPoolsContent initialPools={[pool(), pool({ id: "b", name: "Grandma" })]} />);
+    fireEvent.click(screen.getAllByTestId("account-pools-edit")[0]!);
+    for (const name of ["Edit", "Make default", "Delete"]) {
+      for (const button of screen.getAllByRole("button", { name })) expect(button).toBeDisabled();
+    }
+  });
+
+  it("closes the delete window with Escape and returns focus to its button", () => {
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    const deleteButton = screen.getByTestId("account-pools-delete");
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleteButton).toHaveFocus();
+  });
+
+  it("keeps the delete window open while the pool is being deleted", async () => {
+    let finishDelete: (result: { kind: "error"; message: string }) => void = () => {};
+    mockDelete.mockReturnValue(
+      new Promise((resolve) => {
+        finishDelete = resolve;
+      }),
+    );
+    render(<AccountPoolsContent initialPools={[pool()]} />);
+    fireEvent.click(screen.getByTestId("account-pools-delete"));
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete pool" }));
+    dialog.open = false;
+    fireEvent(dialog, new Event("close"));
+    expect(dialog.open).toBe(true);
+    finishDelete({ kind: "error", message: "Could not delete it." });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not delete it.");
   });
 });

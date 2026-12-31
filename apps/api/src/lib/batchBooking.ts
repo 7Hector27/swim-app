@@ -67,6 +67,7 @@ import {
 import { mapConfigRow, mapOverrideRow, mapSeasonRow } from "./availabilityMappers";
 import { buildCalendarTokenForLessons } from "./calendarToken";
 import { isUnapprovedHomePool } from "./homePoolApproval";
+import { arePoolsStillBookable, lockHomePoolsForBooking } from "./homePoolLessons";
 import { needsApproval, notifyBatchBookingCreated } from "./lessonApproval";
 import { applyLedgerEntry, getHouseholdBalance } from "../services/balance";
 import { areSwimmersStillActive, isActiveSwimmer } from "../db/queries";
@@ -94,6 +95,14 @@ export class BatchInsufficientBalanceError extends Error {
   ) {
     super("insufficient_balance");
     this.name = "BatchInsufficientBalanceError";
+  }
+}
+
+// A home pool was deleted, hidden or moved between the first check and the booking.
+export class BatchPoolUnavailableError extends Error {
+  constructor() {
+    super("pool_unavailable");
+    this.name = "BatchPoolUnavailableError";
   }
 }
 
@@ -569,6 +578,7 @@ export type SubmitBatchResult =
   | { kind: "no_config" }
   | { kind: "picks_underflow" }
   | { kind: "picks_overflow" }
+  | { kind: "pool_unavailable" }
   | { kind: "swimmer_removed" }
   | { kind: "picks_conflict"; conflicts: BatchConflictPick[] }
   | { kind: "insufficient_balance"; balanceCents: number; totalPriceCents: number };
@@ -659,6 +669,7 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
 
   try {
     const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForBooking(tx, householdId);
       // Shape matches the shared BatchPatternPairSchema so one Zod schema
       // validates on write (here, defense in depth after the body parse) and
       // on read (via parseStoredWeeklyPattern).
@@ -711,6 +722,10 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + householdId}))`,
       );
+      const pickLocationIds = finalPicks.map((pick) => pick.resolvedLocationId ?? body.locationId);
+      if (!(await arePoolsStillBookable(tx, pickLocationIds, householdId))) {
+        throw new BatchPoolUnavailableError();
+      }
       if (!(await areSwimmersStillActive(tx, collectBatchSwimmerIds(body), householdId))) {
         throw new BatchSwimmerRemovedError();
       }
@@ -1095,6 +1110,9 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
   } catch (err) {
     if (err instanceof BatchPicksConflictError) {
       return { kind: "picks_conflict", conflicts: err.conflicts };
+    }
+    if (err instanceof BatchPoolUnavailableError) {
+      return { kind: "pool_unavailable" };
     }
     if (err instanceof BatchSwimmerRemovedError) {
       return { kind: "swimmer_removed" };

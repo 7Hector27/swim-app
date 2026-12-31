@@ -519,11 +519,9 @@ export const lessonLocations = pgTable(
     // (CHECK below); at most one default active home pool per household
     // (partial unique index below).
     isDefaultHomePool: boolean("is_default_home_pool").notNull().default(false),
-    // ADR 044. 'approved' for coach-created rows and parent-added rows whose
-    // minimum drive time to any active shared pool is within the coach's
-    // max_family_pool_drive_minutes setting. 'pending' for parent-added
-    // rows beyond that limit (invisible to the booking resolver until the
-    // coach approves them on the family page). 'rejected' rows stay visible
+    // ADR 044. 'approved' for coach-created rows. 'pending' for every pool a
+    // parent adds or moves to a new address (invisible to the booking resolver
+    // until the coach approves it on the family page). 'rejected' rows stay visible
     // to the family (with approval_reason) so they understand what
     // happened; the booking resolver filters them out.
     approvalStatus: poolApprovalStatusEnum("approval_status").notNull().default("approved"),

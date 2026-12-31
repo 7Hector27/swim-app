@@ -89,15 +89,39 @@ export const HomePoolHideBlockedBodySchema = z.object({
 export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
 
 // ADR 044 — parent-added home pool routes. The parent POSTs name + address;
-// the server calls Google Routes BEFORE opening the transaction, uses the
-// min drive to any shared pool to decide approval_status, and rejects the
+// the server calls Google Routes BEFORE opening the transaction and rejects the
 // create with 422 if Google can't route to the address at all.
+const ParentPoolNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a pool name.")
+  .max(80, "Use 80 characters or fewer.");
+const ParentPoolAddressSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a street address.")
+  .max(120, "Use 120 characters or fewer.");
+const ParentPoolCitySchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a city.")
+  .max(80, "Use 80 characters or fewer.");
+const ParentPoolStateSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, "Use the two-letter state, like CA.");
+const ParentPoolZipSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{5}(-\d{4})?$/, "Enter a 5-digit zip code.");
+
 export const CreateParentHomePoolBodySchema = z.object({
-  name: z.string().min(1),
-  address: z.string().min(1),
-  city: z.string().min(1),
-  state: z.string().min(1).max(2).default("CA"),
-  zip: z.string().min(1),
+  name: ParentPoolNameSchema,
+  address: ParentPoolAddressSchema,
+  city: ParentPoolCitySchema,
+  state: ParentPoolStateSchema.default("CA"),
+  zip: ParentPoolZipSchema,
   isDefault: z.boolean().default(false),
 });
 export type CreateParentHomePoolBody = z.infer<typeof CreateParentHomePoolBodySchema>;
@@ -113,25 +137,25 @@ export const ParentHomePoolCreateResponseSchema = z.object({
 export type ParentHomePoolCreateResponse = z.infer<typeof ParentHomePoolCreateResponseSchema>;
 
 // Parents can rename, flip the default flag, and edit the address.
-// Address edits re-run the Google drive-time check + approval decision
-// just like adding a new pool. Name-only edits always go through; an
+// An address edit re-runs the Google drive-time check and goes back to the
+// coach for approval, just like adding a new pool. Name-only edits always go through; an
 // address change is rejected with 409 when upcoming lessons still
 // reference the pool.
 export const PatchParentHomePoolBodySchema = z
   .object({
-    name: z.string().min(1).optional(),
-    address: z.string().min(1).optional(),
-    city: z.string().min(1).optional(),
-    state: z.string().min(1).max(2).optional(),
-    zip: z.string().min(1).optional(),
+    name: ParentPoolNameSchema.optional(),
+    address: ParentPoolAddressSchema.optional(),
+    city: ParentPoolCitySchema.optional(),
+    state: ParentPoolStateSchema.optional(),
+    zip: ParentPoolZipSchema.optional(),
     isDefault: z.boolean().optional(),
   })
   .strict();
 export type PatchParentHomePoolBody = z.infer<typeof PatchParentHomePoolBodySchema>;
 
-// Coach approve/reject body (ADR 044). Both carry an optional note that
-// is shown to the family in the decision email when present. Approve
-// note is captured in the audit log only. Reject note is included in
+// Coach approve/reject body (ADR 044). Both carry an optional note. The
+// approve note is private to the coach: audit log only, never sent to the
+// family. The reject note is included in
 // the rejection email verbatim when supplied; the email reads fine
 // without one.
 export const ApproveParentHomePoolBodySchema = z

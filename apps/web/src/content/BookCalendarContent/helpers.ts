@@ -326,6 +326,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   slot_unavailable: "That time isn't available anymore. Pick another one.",
   pool_closed: "This pool is closed on that date. Pick another day or pool.",
   home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
+  pool_unavailable: "This pool isn't available anymore. Pick another pool.",
 };
 
 interface InsufficientBalanceBody {

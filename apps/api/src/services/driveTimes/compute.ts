@@ -269,11 +269,8 @@ export async function recomputeAllPoolDriveTimes(): Promise<FullRecalculateOutco
 
 // Minimum drive time from `newPoolId` to any active SHARED pool, measured
 // against the matrix cells we just computed (google buffer not applied
-// here — this is the raw routing distance). Used by the parent-create
-// flow to decide auto-approved vs pending (compared to availability_
-// config.max_family_pool_drive_minutes). Returns null when there are no
-// shared pools in the cells, which keeps the parent-create flow in
-// 'pending' as a conservative default.
+// here — this is the raw routing distance). Returns null when there are no
+// shared pools in the cells.
 export function minDriveMinutesToSharedPool(
   newPoolId: string,
   cells: MatrixCell[],

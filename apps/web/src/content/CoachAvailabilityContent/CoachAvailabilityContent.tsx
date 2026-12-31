@@ -300,9 +300,6 @@ export default function CoachAvailabilityContent({
                   initialPoolClosures={initialPoolClosures}
                   initialYearlyClosures={initialYearlyClosures}
                   today={today}
-                  initialMaxFamilyPoolDriveMinutes={
-                    initialConfig.maxFamilyPoolDriveMinutes
-                  }
                   initialDriveTimeBufferMinutes={
                     initialConfig.driveTimeBufferMinutes
                   }

@@ -232,8 +232,16 @@ describe("GET /coach/home-pools/pending", () => {
     const res = await request(app)
       .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/approve`)
       .set("Authorization", `Bearer ${coach.accessToken}`)
-      .send({});
+      .send({ reason: "Gate code is on the fridge" });
     expect(res.status).toBe(200);
+
+    // The approval note is the coach's own record, so the family's email never has it.
+    const emails = await adminDb()
+      .select({ payload: lessonEmailOutbox.payload })
+      .from(lessonEmailOutbox)
+      .where(eq(lessonEmailOutbox.householdId, familyA.householdId));
+    expect(emails.length).toBeGreaterThan(0);
+    expect(JSON.stringify(emails)).not.toContain("Gate code");
 
     const bells = await adminDb()
       .select({ readAt: coachNotifications.readAt })

@@ -9,7 +9,6 @@ interface Props {
   initialPoolClosures: PoolClosure[];
   initialYearlyClosures: PoolClosureYearly[];
   today: string;
-  initialMaxFamilyPoolDriveMinutes: number;
   initialDriveTimeBufferMinutes: number;
   openAddPoolNonce?: number;
 }

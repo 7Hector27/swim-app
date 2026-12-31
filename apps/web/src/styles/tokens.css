@@ -113,7 +113,7 @@
      [data-theme="dark"] with the bright amber text picked for ≥7:1 on
      the semi-transparent amber over the navy card. */
   --color-pill-pending-background: #FDEBC4;
-  --color-pill-pending-text: #B45309;
+  --color-pill-pending-text: #92400E;
 
   /* Coach-side "pending / needs approval" palette. Powers the amber
      attention bubbles on the coach dashboard: booking-request icon

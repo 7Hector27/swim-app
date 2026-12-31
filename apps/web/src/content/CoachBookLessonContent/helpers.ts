@@ -156,6 +156,9 @@ export function submitErrorCopy(message: string): string {
   if (message === "home_pool_not_approved") {
     return "This home pool isn't approved. Pick another pool.";
   }
+  if (message === "pool_unavailable") {
+    return "This pool isn't available anymore. Pick another pool.";
+  }
   return /^[a-z0-9_]+$/.test(message) ? "That didn't go through. Try again." : message;
 }
 

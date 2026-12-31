@@ -1,18 +1,20 @@
 import Link from "next/link";
 import type { LessonLocation } from "@swim-app/shared";
 
+import { HOME_POOL_STATUS_LABELS, sortHomePools } from "@/lib/homePools";
+
 interface HomePoolsSectionProps {
   // Full lesson locations for this household. The section filters to
-  // home pools (isHomePool + isActive), sorts them deterministically,
+  // home pools (isHomePool + isActive), lists the default first,
   // and shows a status tag per row. Null when the backing fetch failed.
   pools: LessonLocation[] | null;
 }
 
 export default function HomePoolsSection({ pools }: HomePoolsSectionProps) {
   const headingId = "account-pools-heading";
-  const homePools = (pools ?? [])
-    .filter((pool) => pool.isHomePool && pool.isActive)
-    .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
+  const homePools = sortHomePools(
+    (pools ?? []).filter((pool) => pool.isHomePool && pool.isActive),
+  );
 
   return (
     <section
@@ -83,20 +85,20 @@ function StatusTag({ status }: { status: LessonLocation["approvalStatus"] }) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-button border border-border text-text whitespace-nowrap">
         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success" />
-        Approved
+        {HOME_POOL_STATUS_LABELS.approved}
       </span>
     );
   }
   if (status === "pending") {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-button border border-border text-text-secondary whitespace-nowrap">
-        Pending review
+        {HOME_POOL_STATUS_LABELS.pending}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-button border border-danger text-danger whitespace-nowrap">
-      Rejected
+      {HOME_POOL_STATUS_LABELS.rejected}
     </span>
   );
 }

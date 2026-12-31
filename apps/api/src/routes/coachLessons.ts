@@ -83,6 +83,7 @@ import {
   queueCoachNotificationSend,
 } from "../lib/lessonApproval";
 import { isUnapprovedHomePool } from "../lib/homePoolApproval";
+import { arePoolsStillBookable, lockHomePoolsForBooking } from "../lib/homePoolLessons";
 import { autoMoveOneLesson } from "../services/poolAutoMove";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
 import { enqueueLessonEmail } from "../services/emails/outbox";
@@ -2314,6 +2315,7 @@ coachLessonsRouter.post(
 
     // ── Transact: advisory lock → overlap check → insert ──────────────────────
     const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForBooking(tx, body.householdId);
       // Same lock key as POST /lessons so parent + coach writes serialize.
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"lesson-day:" + laDateStr}))`,
@@ -2326,6 +2328,9 @@ coachLessonsRouter.post(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + body.householdId}))`,
       );
 
+      if (!(await arePoolsStillBookable(tx, [body.locationId], body.householdId))) {
+        return { kind: "pool_unavailable" as const };
+      }
       if (!(await areSwimmersStillActive(tx, body.swimmerIds, body.householdId))) {
         return { kind: "swimmer_removed" as const };
       }
@@ -2468,6 +2473,10 @@ coachLessonsRouter.post(
       };
     });
 
+    if (result.kind === "pool_unavailable") {
+      res.status(422).json({ error: "pool_unavailable" });
+      return;
+    }
     if (result.kind === "swimmer_removed") {
       res.status(422).json({ error: "swimmers_not_in_household" });
       return;
