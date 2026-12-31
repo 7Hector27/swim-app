@@ -31,7 +31,8 @@ export default function FaqAccordion({ items, containerId }: FaqAccordionProps) 
             {item.question}
             <ChevronIcon />
           </summary>
-          <div className={`pb-5 ${styles.content}`}>
+          {/* Linking to an id inside a closed <details> makes the browser open it. */}
+          <div id={`faq-${item.id}`} className={`scroll-mt-36 pb-5 ${styles.content}`}>
             {item.answer}
           </div>
         </details>
