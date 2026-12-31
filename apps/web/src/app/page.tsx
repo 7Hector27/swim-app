@@ -6,6 +6,9 @@ import HomepageContent from "@/content/HomepageContent";
 import type { CtaVariant } from "@/content/HomepageContent/CtaBandSection";
 
 export const metadata: Metadata = {
+  title: "Private Swim Lessons in Irvine | Axiom Aquatics",
+  description:
+    "Private swim lessons in Irvine with Coach Jason Guzman, at your home pool or a nearby community pool. Every skill rated and tracked.",
   alternates: { canonical: "/" },
 };
 

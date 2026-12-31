@@ -75,7 +75,7 @@ export default function SiteNav() {
             ) : (
               <Link
                 href={signedOutHref}
-                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-medal-ink font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 {signedOutLabel}
               </Link>

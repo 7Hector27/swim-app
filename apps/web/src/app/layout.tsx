@@ -39,7 +39,10 @@ export const metadata: Metadata = {
   },
   manifest: "/icons/site.webmanifest",
   openGraph: {
-    images: ["/social/og-image.png"],
+    type: "website",
+    siteName: "Axiom Aquatics",
+    locale: "en_US",
+    images: [{ url: "/social/og-image.png", width: 1200, height: 630, alt: "Axiom Aquatics" }],
   },
   twitter: {
     card: "summary_large_image",

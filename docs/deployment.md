@@ -433,7 +433,7 @@ Prod goes through all the same steps as dev, with these changes:
 
 **Separate Railway service**: `api-prod`, custom domain `api.axiomaquatics.io`. Env vars identical to dev's but with prod values: `SITE_URL=https://axiomaquatics.io`, `CORS_ORIGINS=https://axiomaquatics.io,https://www.axiomaquatics.io`, prod Supabase keys (anon + service_role), a fresh `CRON_SECRET`, a **live-mode** `STRIPE_SECRET_KEY` (`sk_live_…`), and the prod webhook endpoint's own `STRIPE_WEBHOOK_SECRET`. Register the prod Stripe webhook per §2e against `https://api.axiomaquatics.io/webhooks/stripe` with its own signing secret — never share the dev endpoint's secret.
 
-**Vercel production branch**: `main`. Set the Production-scope env vars with prod values. Preview deployments on PRs still off (or paid plan if we want them on).
+**Vercel production branch**: `main`. Set the Production-scope env vars with prod values. `NEXT_PUBLIC_SITE_URL=https://axiomaquatics.io` sets the canonical URLs, sitemap and share tags, so changing the public address only means changing that variable and redeploying. Preview deployments on PRs still off (or paid plan if we want them on).
 
 **Manual migrations**: no GitHub Action runs against prod. The release process is:
 
