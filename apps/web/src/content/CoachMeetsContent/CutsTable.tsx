@@ -1,0 +1,139 @@
+import { useState, type KeyboardEvent } from "react";
+import type { StandardsAdminGridResponse } from "@swim-app/shared";
+
+interface CutsTableProps {
+  grid: StandardsAdminGridResponse;
+  caption: string;
+}
+
+interface CellPosition {
+  row: number;
+  column: number;
+}
+
+const ARROW_STEPS: Record<string, CellPosition> = {
+  ArrowUp: { row: -1, column: 0 },
+  ArrowDown: { row: 1, column: 0 },
+  ArrowLeft: { row: 0, column: -1 },
+  ArrowRight: { row: 0, column: 1 },
+};
+
+function clampIndex(index: number, length: number): number {
+  return Math.max(0, Math.min(length - 1, index));
+}
+
+// Pointing at a time, or moving to it with the arrow keys, lights up its event
+// row and cut column.
+export default function CutsTable({ grid, caption }: CutsTableProps) {
+  const [hovered, setHovered] = useState<CellPosition | null>(null);
+  const [focused, setFocused] = useState<CellPosition | null>(null);
+  const active = hovered ?? focused;
+  // The one cell Tab lands on; the arrow keys move it.
+  const [tabStop, setTabStop] = useState<CellPosition>({ row: 0, column: 0 });
+  const { levels, rows } = grid;
+  const lastColumn = levels.length - 1;
+  const stop = {
+    row: clampIndex(tabStop.row, rows.length),
+    column: clampIndex(tabStop.column, levels.length),
+  };
+
+  function handleKeyDown(
+    event: KeyboardEvent<HTMLTableCellElement>,
+    position: CellPosition,
+  ) {
+    const step = ARROW_STEPS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    // The arrow keys take over from a resting mouse.
+    setHovered(null);
+    const row = clampIndex(position.row + step.row, rows.length);
+    const column = clampIndex(position.column + step.column, levels.length);
+    event.currentTarget
+      .closest("table")
+      ?.querySelector<HTMLElement>(`[data-cell="${row}-${column}"]`)
+      ?.focus();
+  }
+
+  return (
+    <table
+      role="grid"
+      aria-readonly="true"
+      onPointerLeave={() => setHovered(null)}
+      className="hidden w-full table-fixed border-separate border-spacing-0 tablet:table"
+    >
+      <caption className="sr-only">{caption}</caption>
+      <thead onPointerEnter={() => setHovered(null)}>
+        <tr>
+          <th
+            scope="col"
+            className="border-b border-border py-2.5 pr-3 pl-2 text-left text-xs font-bold text-text-secondary"
+          >
+            Event
+          </th>
+          {levels.map((level, column) => (
+            <th
+              key={level.id}
+              scope="col"
+              className={`border-b border-border px-2 py-2.5 text-right text-xs font-bold ${
+                active?.column === column ? "text-accent" : "text-text-secondary"
+              }`}
+            >
+              {level.name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, rowIndex) => {
+          const isActiveRow = active?.row === rowIndex;
+          const line =
+            rowIndex === rows.length - 1 ? "" : "border-b border-border";
+          return (
+            <tr key={row.eventLabel}>
+              <th
+                scope="row"
+                onPointerEnter={() => setHovered(null)}
+                className={`${line} py-3.5 pr-3 pl-2 text-left text-sm font-bold text-text ${
+                  isActiveRow ? "rounded-l-md bg-accent/10" : ""
+                }`}
+              >
+                {row.eventLabel}
+              </th>
+              {levels.map((level, column) => {
+                const position = { row: rowIndex, column };
+                const isActiveColumn = active?.column === column;
+                const isActiveCell = isActiveRow && isActiveColumn;
+                const cell = row.cellsByLevelId[level.id];
+                const tone = isActiveCell
+                  ? "rounded-md bg-accent text-on-accent"
+                  : `${isActiveRow || isActiveColumn ? "bg-accent/10" : ""} ${
+                      isActiveRow && column === lastColumn ? "rounded-r-md" : ""
+                    } ${column === lastColumn ? "text-cut-text" : "text-text"}`;
+                return (
+                  <td
+                    key={level.id}
+                    role="gridcell"
+                    data-cell={`${rowIndex}-${column}`}
+                    tabIndex={
+                      stop.row === rowIndex && stop.column === column ? 0 : -1
+                    }
+                    onPointerEnter={() => setHovered(position)}
+                    onFocus={() => {
+                      setFocused(position);
+                      setTabStop(position);
+                    }}
+                    onBlur={() => setFocused(null)}
+                    onKeyDown={(event) => handleKeyDown(event, position)}
+                    className={`${line} ${tone} px-2 py-3.5 text-right text-sm font-bold tabular-nums`}
+                  >
+                    {cell?.cutTimeString ?? "No cut"}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

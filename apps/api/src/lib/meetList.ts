@@ -9,7 +9,12 @@ import {
 
 import { db } from "../db/client";
 import { meetEntries, meetSwims, meets, swimmers } from "../db/schema";
-import { countOutcomes, meetSwimOutcome, type OutcomeSwim } from "./meetSwimOutcome";
+import {
+  bestBeforeMeet,
+  countOutcomes,
+  meetSwimOutcome,
+  type OutcomeSwim,
+} from "./meetSwimOutcome";
 import { loadStandards } from "./standards";
 
 type MeetRow = typeof meets.$inferSelect;
@@ -63,17 +68,6 @@ export function buildMeetList(input: {
     }
   }
 
-  function bestBefore(swim: MeetListSwim, meet: MeetRow): number | null {
-    const times = (swimsByEvent.get(eventKey(swim)) ?? []).flatMap((earlier) =>
-      earlier.meetId !== meet.id &&
-      earlier.swumOn < meet.startDate &&
-      earlier.timeHundredths !== null
-        ? [earlier.timeHundredths]
-        : [],
-    );
-    return times.length === 0 ? null : Math.min(...times);
-  }
-
   return meetRows.map((meet) => {
     const meetSwimRows = swimsByMeet.get(meet.id) ?? [];
     const set = setById.get(meet.standardSetId);
@@ -83,7 +77,10 @@ export function buildMeetList(input: {
         ? meetSwimRows.map((swim) =>
             meetSwimOutcome({
               swim,
-              bestBeforeHundredths: bestBefore(swim, meet),
+              bestBeforeHundredths: bestBeforeMeet(
+                swimsByEvent.get(eventKey(swim)) ?? [],
+                meet,
+              ),
               ageGroup: ageGroupForSwimmer(swim.birthDate, meet.startDate, set),
               sex: swim.sex,
               set,

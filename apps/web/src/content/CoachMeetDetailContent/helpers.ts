@@ -53,8 +53,3 @@ export function comparisonLabel(
   if (gap === 0) return { tone: null, label: "Matched best" };
   return { tone: null, label: `${formatGap(gap)} slower` };
 }
-
-// "0.33 to AA"
-export function toCutLabel(secondsAway: number, cutName: string): string {
-  return `${formatGap(Math.round(secondsAway * 100))} to ${cutName}`;
-}

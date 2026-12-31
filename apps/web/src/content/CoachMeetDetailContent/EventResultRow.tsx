@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import type { MeetResultEventRow } from "@swim-app/shared";
 
 import StatChip from "@/components/StatChip";
-import { eventName, swimTime } from "@/lib/swimLabels";
+import { eventName, swimTime, toCutLabel } from "@/lib/swimLabels";
 
-import { comparisonLabel, toCutLabel } from "./helpers";
+import { comparisonLabel } from "./helpers";
 
 interface EventResultRowProps {
   event: MeetResultEventRow;

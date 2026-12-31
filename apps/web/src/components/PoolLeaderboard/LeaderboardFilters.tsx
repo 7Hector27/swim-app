@@ -1,5 +1,6 @@
 import type { Course } from "@swim-app/shared";
 
+import FilterSelect from "@/components/FilterSelect";
 import { groupKey, groupLabel } from "@/lib/leaderboardLabels";
 import {
   courseName,
@@ -18,19 +19,6 @@ interface LeaderboardFiltersProps {
   alwaysShowCourse?: boolean;
 }
 
-interface FilterSelectProps {
-  label: string;
-  value: string;
-  options: { value: string; label: string; title?: string }[];
-  tone: "page" | "section";
-  onChange: (value: string) => void;
-}
-
-const SELECT_TONES = {
-  page: "border-border bg-surface-raised text-text",
-  section: "border-text-secondary-on-section bg-section text-text-on-section",
-} as const;
-
 const CHIP_TONES = {
   page: {
     active: "border-accent bg-accent text-on-accent",
@@ -41,48 +29,6 @@ const CHIP_TONES = {
     idle: "border-divider-section text-text-secondary-on-section",
   },
 } as const;
-
-function FilterSelect({
-  label,
-  value,
-  options,
-  tone,
-  onChange,
-}: FilterSelectProps) {
-  return (
-    <span className="relative flex-none">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${SELECT_TONES[tone]} h-11 cursor-pointer appearance-none rounded-full border pr-9 pl-4 text-sm font-bold`}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} title={option.title}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <svg
-        width="12"
-        height="8"
-        viewBox="0 0 12 8"
-        fill="none"
-        aria-hidden="true"
-        className={`pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 ${
-          tone === "page" ? "text-text" : "text-text-on-section"
-        }`}
-      >
-        <path
-          d="M1 1.5l5 5 5-5"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
-  );
-}
 
 export default function LeaderboardFilters({
   selection,

@@ -48,3 +48,4 @@
 | [046](046-dark-theme-bluer-navy.md) | Dark theme — bluer navy palette (supersedes dark values in 012) |
 | [047](047-coach-swimmer-page-skill-status.md) | Coach swimmer page: skill status rules and evaluation-date order |
 | [048](048-leaderboard-rework.md) | Leaderboard rework: Everyone and club boards (updates 023) |
+| [049](049-times-and-cuts-tabs.md) | Times and Cuts tabs, read-only cut times (updates 039) |

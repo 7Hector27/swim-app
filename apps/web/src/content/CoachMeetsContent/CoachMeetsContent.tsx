@@ -4,20 +4,15 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type {
   CoachLeaderboardBoardsResponse,
-  Course,
   MeetListItem,
-  Sex,
 } from "@swim-app/shared";
 
 import CoachPageHeader from "@/components/CoachPageHeader";
 import Tabs, { type TabDef } from "@/components/Tabs";
 import type { FetchCoachTimesBoardResult } from "@/lib/api/coachTimesBoard";
-import type {
-  FetchCoachStandardsGridResult,
-  FetchCoachStandardsSetsResult,
-} from "@/lib/api/coachStandards";
 
 import CutsPanel from "./CutsPanel";
+import type { CutsPanelProps } from "./cutsHelpers";
 import LeaderboardsPanel from "./LeaderboardsPanel";
 import MeetsPanel from "./MeetsPanel";
 import TimesPanel from "./TimesPanel";
@@ -42,14 +37,7 @@ interface CoachMeetsContentProps {
   times: {
     result: FetchCoachTimesBoardResult;
   };
-  cuts: {
-    setsResult: FetchCoachStandardsSetsResult;
-    gridResult: FetchCoachStandardsGridResult | null;
-    activeSetId: string | null;
-    activeCourse: Course;
-    activeAgeGroupId: string | null;
-    activeSex: Sex;
-  };
+  cuts: CutsPanelProps;
   leaderboards: CoachLeaderboardBoardsResponse | null;
 }
 
@@ -90,19 +78,8 @@ export default function CoachMeetsContent({
         >
           {(tab) => {
             if (tab === "meets") return <MeetsPanel meets={meets} todayIso={todayIso} />;
-            if (tab === "times") return <TimesPanel result={times.result} />;
-            if (tab === "cuts") {
-              return (
-                <CutsPanel
-                  setsResult={cuts.setsResult}
-                  gridResult={cuts.gridResult}
-                  activeSetId={cuts.activeSetId}
-                  activeCourse={cuts.activeCourse}
-                  activeAgeGroupId={cuts.activeAgeGroupId}
-                  activeSex={cuts.activeSex}
-                />
-              );
-            }
+            if (tab === "times") return <TimesPanel result={times.result} todayIso={todayIso} />;
+            if (tab === "cuts") return <CutsPanel {...cuts} />;
             return <LeaderboardsPanel data={leaderboards} />;
           }}
         </Tabs>

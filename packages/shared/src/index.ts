@@ -738,11 +738,13 @@ export type {
   TimesBoardLeagueFilter,
   TimesBoardLeagueOption,
   TimesBoardSetOption,
-  TimesBoardNewCutsTile,
+  TimesBoardRange,
+  TimesBoardAgeGroup,
+  TimesBoardNextCut,
+  TimesBoardBest,
+  TimesBoardNewCut,
   TimesBoardMostRecentMeetPbsTile,
-  TimesBoardClosestRow,
   TimesBoardAgingUpRow,
-  TimesBoardRecentMeet,
   CoachTimesBoardResponse,
   CoachTimesBoardQuery,
   StandardsAdminSetSummary,
@@ -751,12 +753,6 @@ export type {
   StandardsAdminGridRow,
   StandardsAdminGridResponse,
   StandardsAdminGridQuery,
-  PatchStandardCutBody,
-  PatchStandardCutResponse,
-  StandardsAdminOrderConflict,
-  StandardsAdminAuditEntry,
-  StandardsAdminAuditResponse,
-  StandardsAdminCutIdParams,
 } from "./schemas/standards";
 export {
   StandardSetKindSchema,
@@ -795,11 +791,14 @@ export {
   TimesBoardLeagueFilterSchema,
   TimesBoardLeagueOptionSchema,
   TimesBoardSetOptionSchema,
-  TimesBoardNewCutsTileSchema,
+  TimesBoardRangeSchema,
+  DEFAULT_TIMES_BOARD_RANGE,
+  TimesBoardAgeGroupSchema,
+  TimesBoardNextCutSchema,
+  TimesBoardBestSchema,
+  TimesBoardNewCutSchema,
   TimesBoardMostRecentMeetPbsTileSchema,
-  TimesBoardClosestRowSchema,
   TimesBoardAgingUpRowSchema,
-  TimesBoardRecentMeetSchema,
   CoachTimesBoardResponseSchema,
   CoachTimesBoardQuerySchema,
   StandardsAdminSetSummarySchema,
@@ -808,12 +807,6 @@ export {
   StandardsAdminGridRowSchema,
   StandardsAdminGridResponseSchema,
   StandardsAdminGridQuerySchema,
-  PatchStandardCutBodySchema,
-  PatchStandardCutResponseSchema,
-  StandardsAdminOrderConflictSchema,
-  StandardsAdminAuditEntrySchema,
-  StandardsAdminAuditResponseSchema,
-  StandardsAdminCutIdParamsSchema,
 } from "./schemas/standards";
 
 export type {
@@ -909,6 +902,8 @@ export {
   focusEventsForSwimmer,
   agingUpSoon,
 } from "./lib/cuts";
+export type { SwimmerAgeGroup } from "./lib/swimmerAgeGroups";
+export { swimmerAgeGroupOn, swimmerAgeGroups } from "./lib/swimmerAgeGroups";
 
 export type {
   MotivationalStandardName,

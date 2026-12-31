@@ -1,7 +1,7 @@
 # 039 — Multi-set time standards, meets reshape, and DQ flag
 
 **Date:** 2026-12-18
-**Status:** Accepted
+**Status:** Accepted. Section 6 is replaced by [ADR 049](049-times-and-cuts-tabs.md): cut times are now read-only.
 **Related:** `docs/plans/time-standards.md`, `docs/mocks/time-standards/`
 
 ## Context

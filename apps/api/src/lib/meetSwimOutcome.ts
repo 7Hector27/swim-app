@@ -36,6 +36,26 @@ export interface MeetOutcomeCounts {
   firstSwimCount: number;
 }
 
+// The best time the swimmer brought into a meet, from every legal swim in the
+// same event and course. Null when they had none.
+export function bestBeforeMeet(
+  eventSwims: readonly {
+    meetId: string | null;
+    swumOn: string;
+    timeHundredths: number | null;
+  }[],
+  meet: { id: string | null; startDate: string },
+): number | null {
+  const times = eventSwims.flatMap((swim) =>
+    (swim.meetId === null || swim.meetId !== meet.id) &&
+    swim.swumOn < meet.startDate &&
+    swim.timeHundredths !== null
+      ? [swim.timeHundredths]
+      : [],
+  );
+  return times.length === 0 ? null : Math.min(...times);
+}
+
 // What one swim achieved against the best the swimmer brought into the meet.
 // Shared by the results page and the meets list so their counts always agree.
 export function meetSwimOutcome(input: {

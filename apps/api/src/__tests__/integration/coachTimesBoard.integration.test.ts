@@ -2,6 +2,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
 import { and, eq, inArray } from "drizzle-orm";
+import { currentSeasonStartYear, todayLA, type CoachTimesBoardResponse } from "@swim-app/shared";
+
 import { createApp } from "../../app";
 import {
   leagueRegistrations,
@@ -308,7 +310,7 @@ describe("GET /coach/times-board", () => {
     }
   });
 
-  it("ranks closestToCut by percent, flags aging up, and lists recent meets", async () => {
+  it("measures best times against the cuts and flags aging up", async () => {
     const parent = await createTestUser("times-board-parent");
     const coach = await createTestUser("times-board-coach");
     await makeCoach(coach.userId);
@@ -363,45 +365,7 @@ describe("GET /coach/times-board", () => {
         .get("/coach/times-board")
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(res.status).toBe(200);
-      const body = res.body as {
-        filters: {
-          standardSets: Array<{ key: string; isSelected: boolean }>;
-          leagues: Array<{ key: string; swimmerCount: number }>;
-          selectedLeague: string;
-        };
-        set: { key: string; name: string; kind: string } | null;
-        summary: {
-          newCuts: { cutCount: number; swimmerCount: number; seasonStart: string };
-          withinOneSecondCount: number;
-          mostRecentMeetPbs: { meetId: string; meetName: string; pbCount: number } | null;
-        };
-        closestToCut: Array<{
-          swimmerId: string;
-          firstName: string;
-          lastInitial: string;
-          age: number;
-          eventDistance: number;
-          eventStroke: string;
-          nextLevelName: string;
-          secondsAway: number;
-          percentAway: number;
-          progressPercent: number | null;
-        }>;
-        agingUpSoon: Array<{
-          swimmerId: string;
-          firstName: string;
-          nextAgeGroupLabel: string;
-          birthday: string;
-          note: string | null;
-        }>;
-        recentMeets: Array<{
-          meetId: string;
-          name: string;
-          dateRangeLabel: string;
-          entryCount: number;
-          swimmersEnteredCount: number;
-        }>;
-      };
+      const body = res.body as CoachTimesBoardResponse;
 
       // No birthDate leak.
       const serialized = JSON.stringify(body);
@@ -410,31 +374,38 @@ describe("GET /coach/times-board", () => {
 
       // Filters block.
       expect(body.filters.selectedLeague).toBe("all");
-      expect(body.filters.standardSets.find((set) => set.key === "usa-swimming")?.isSelected).toBe(
-        true,
-      );
+      expect(body.filters.selectedRange).toBe("3m");
+      expect(body.filters.leagues.map((option) => option.label)).toEqual([
+        "Everyone",
+        "Club Swim",
+        "Seahawks",
+      ]);
 
       // Set block.
       expect(body.set?.key).toBe("usa-swimming");
       expect(body.set?.kind).toBe("levels");
-      expect(body.summary.newCuts.seasonStart).toMatch(/^\d{4}-09-01$/);
 
-      // Lily is in the closestToCut list. Her PB 34.12 beats BB 35.29 but
-      // not A 33.29 → next cut A, gap 0.83 s. Matches the mock.
-      const lilyRow = body.closestToCut.find((row) => row.swimmerId === lily);
-      expect(lilyRow).toBeDefined();
-      expect(lilyRow!.firstName).toBe("Lily");
-      expect(lilyRow!.lastInitial).toBe("M.");
-      expect(lilyRow!.age).toBe(10);
-      expect(lilyRow!.eventDistance).toBe(50);
-      expect(lilyRow!.eventStroke).toBe("free");
-      expect(lilyRow!.nextLevelName).toBe("A");
-      expect(lilyRow!.secondsAway).toBeCloseTo(0.83, 2);
-      // Progress bar: dropped (3529 - 3412) = 117 hundredths out of (3529 -
-      // 3329) = 200 hundredths span → 58.5 %.
-      expect(lilyRow!.progressPercent).not.toBeNull();
-      expect(lilyRow!.progressPercent!).toBeGreaterThan(50);
-      expect(lilyRow!.progressPercent!).toBeLessThan(65);
+      // Lily's best 34.12 beats BB 35.29 but not A 33.29: 0.83 to A, and
+      // 117 of the 200 hundredths between the two cuts done.
+      const lilyBests = body.bests.filter((row) => row.swimmerId === lily);
+      expect(lilyBests).toHaveLength(1);
+      expect(lilyBests[0]).toMatchObject({
+        firstName: "Lily",
+        lastName: "Marsh",
+        age: 10,
+        ageGroup: { label: "Girls 9-10" },
+        eventDistance: 50,
+        eventStroke: "free",
+        timeHundredths: 3412,
+        meetName: "Winter Invite",
+        cutName: "BB",
+        nextCut: { name: "A", secondsAway: 0.83, progressPercent: 58.5 },
+      });
+      // Nora has no cut yet, so she tracks toward B.
+      const noraBest = body.bests.find((row) => row.swimmerId === nora);
+      expect(noraBest).toMatchObject({ cutName: null, nextCut: { name: "B" } });
+      expect(body.ageGroups.map((group) => group.label)).toContain("Girls 9-10");
+
       // Lily appears in agingUpSoon with the "A cut moves from … to …" note.
       const lilyAging = body.agingUpSoon.find((row) => row.swimmerId === lily);
       expect(lilyAging).toBeDefined();
@@ -443,26 +414,6 @@ describe("GET /coach/times-board", () => {
       expect(lilyAging!.birthday).toBe("2027-02-01");
       // The note compares 10-under A (33.29) against 11-12 A (32.19).
       expect(lilyAging!.note).toMatch(/A cut moves from 33\.29 to 32\.19/);
-
-      // Recent meets list contains Winter Invite BEFORE Fall Classic (by
-      // startDate desc). Both are present. Index assertions only for the
-      // positions we care about relative to each other.
-      const winterIdx = body.recentMeets.findIndex((row) => row.meetId === winterInvite);
-      const fallIdx = body.recentMeets.findIndex((row) => row.meetId === fallClassic);
-      expect(winterIdx).toBeGreaterThanOrEqual(0);
-      expect(fallIdx).toBeGreaterThan(winterIdx);
-      const winter = body.recentMeets[winterIdx]!;
-      expect(winter.name).toBe("Winter Invite");
-      expect(winter.dateRangeLabel).toBe("Jan 5");
-      expect(winter.swimmersEnteredCount).toBeGreaterThanOrEqual(2);
-
-      // Nora is also included (she has a 50 Free PB). Lily's closest % is
-      // smaller than Nora's, so Lily ranks ahead of Nora in the list.
-      const noraRow = body.closestToCut.find((row) => row.swimmerId === nora);
-      expect(noraRow).toBeDefined();
-      const lilyIdx = body.closestToCut.findIndex((row) => row.swimmerId === lily);
-      const noraIdx = body.closestToCut.findIndex((row) => row.swimmerId === nora);
-      expect(lilyIdx).toBeLessThan(noraIdx);
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];
@@ -475,7 +426,7 @@ describe("GET /coach/times-board", () => {
     }
   });
 
-  it("league filter restricts closestToCut to current-season registrants", async () => {
+  it("league filter restricts best times to current-season registrants", async () => {
     const parent = await createTestUser("times-board-league-parent");
     const coach = await createTestUser("times-board-league-coach");
     await makeCoach(coach.userId);
@@ -518,9 +469,9 @@ describe("GET /coach/times-board", () => {
         .get("/coach/times-board")
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(allRes.status).toBe(200);
-      expect(allRes.body.closestToCut.find((row: { swimmerId: string }) => row.swimmerId === inClub)).toBeDefined();
+      expect(allRes.body.bests.find((row: { swimmerId: string }) => row.swimmerId === inClub)).toBeDefined();
       expect(
-        allRes.body.closestToCut.find((row: { swimmerId: string }) => row.swimmerId === noLeague),
+        allRes.body.bests.find((row: { swimmerId: string }) => row.swimmerId === noLeague),
       ).toBeDefined();
 
       // Club filter: inClub included, noLeague excluded.
@@ -530,10 +481,10 @@ describe("GET /coach/times-board", () => {
       expect(clubRes.status).toBe(200);
       expect(clubRes.body.filters.selectedLeague).toBe("club");
       expect(
-        clubRes.body.closestToCut.find((row: { swimmerId: string }) => row.swimmerId === inClub),
+        clubRes.body.bests.find((row: { swimmerId: string }) => row.swimmerId === inClub),
       ).toBeDefined();
       expect(
-        clubRes.body.closestToCut.find((row: { swimmerId: string }) => row.swimmerId === noLeague),
+        clubRes.body.bests.find((row: { swimmerId: string }) => row.swimmerId === noLeague),
       ).toBeUndefined();
 
       // Summer_league filter: neither swimmer is registered, so neither
@@ -544,10 +495,10 @@ describe("GET /coach/times-board", () => {
       expect(summerRes.status).toBe(200);
       expect(summerRes.body.filters.selectedLeague).toBe("summer_league");
       expect(
-        summerRes.body.closestToCut.find((row: { swimmerId: string }) => row.swimmerId === inClub),
+        summerRes.body.bests.find((row: { swimmerId: string }) => row.swimmerId === inClub),
       ).toBeUndefined();
       expect(
-        summerRes.body.closestToCut.find(
+        summerRes.body.bests.find(
           (row: { swimmerId: string }) => row.swimmerId === noLeague,
         ),
       ).toBeUndefined();
@@ -563,7 +514,7 @@ describe("GET /coach/times-board", () => {
     }
   });
 
-  it("set filter switches to a qualifying set, ranks by that set's cut, and lists the set in filters.standardSets", async () => {
+  it("set filter switches to a qualifying set, measures against that set's cut, and lists the set in filters.standardSets", async () => {
     const parent = await createTestUser("times-board-isl-parent");
     const coach = await createTestUser("times-board-isl-coach");
     await makeCoach(coach.userId);
@@ -595,52 +546,82 @@ describe("GET /coach/times-board", () => {
         .get("/coach/times-board")
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(usaRes.status).toBe(200);
-      const usaRow = usaRes.body.closestToCut.find(
+      const usaRow = usaRes.body.bests.find(
         (row: { swimmerId: string }) => row.swimmerId === swimmer,
       );
       expect(usaRow).toBeDefined();
-      expect(usaRow.nextLevelName).toBe("A");
-      expect(usaRow.setKind).toBe("levels");
-      // filters.standardSets lists both pills, with the ISL pill present
-      // and the USA pill selected.
-      const usaStandardSets = usaRes.body.filters.standardSets as Array<{
-        key: string;
-        name: string;
-        isSelected: boolean;
-      }>;
-      expect(usaStandardSets.find((option) => option.key === "usa-swimming")?.isSelected).toBe(
-        true,
-      );
+      expect(usaRow.nextCut.name).toBe("A");
+      expect(usaRes.body.set.key).toBe("usa-swimming");
+      // filters.standardSets lists both sets.
+      const usaStandardSets = usaRes.body.filters.standardSets as Array<{ key: string }>;
       // Resolve by key, not by display name: the test DB also carries a
       // migration-seeded ISL set (0105) with the same name, so a by-name
       // lookup can pick the wrong row.
       expect(usaStandardSets.find((option) => option.key === islKey)).toBeDefined();
 
       // ?set=<isl key> should pick the ISL set and recompute everything
-      // against it: swimmer's next-level is now "ISL Champs", gap 0.12 s,
-      // setKind is qualifying, and the new-cuts tile is scoped to ISL.
+      // against it: the swimmer's next cut is now "ISL Champs", 0.12 away.
       const islRes = await request(app)
         .get(`/coach/times-board?set=${encodeURIComponent(islKey)}`)
         .set("Authorization", `Bearer ${coach.accessToken}`);
       expect(islRes.status).toBe(200);
       expect(islRes.body.set.id).toBe(setId);
       expect(islRes.body.set.kind).toBe("qualifying");
-      const islRow = islRes.body.closestToCut.find(
+      const islRow = islRes.body.bests.find(
         (row: { swimmerId: string }) => row.swimmerId === swimmer,
       );
       expect(islRow).toBeDefined();
-      expect(islRow.setKind).toBe("qualifying");
-      expect(islRow.nextLevelName).toBe("ISL Champs");
-      expect(islRow.secondsAway).toBeCloseTo(0.12, 2);
-      // Qualifying rows have no previous anchor and no progress bar.
-      expect(islRow.previousLevelCutHundredths).toBeNull();
-      expect(islRow.progressPercent).toBeNull();
-      // filters.standardSets flags the ISL pill as selected on this response.
-      const islStandardSets = islRes.body.filters.standardSets as Array<{
-        key: string;
-        isSelected: boolean;
-      }>;
-      expect(islStandardSets.find((option) => option.key === islKey)?.isSelected).toBe(true);
+      expect(islRow.cutName).toBeNull();
+      expect(islRow.nextCut.name).toBe("ISL Champs");
+      expect(islRow.nextCut.secondsAway).toBeCloseTo(0.12, 2);
+    } finally {
+      if (createdMeetIds.size > 0) {
+        const meetIds = [...createdMeetIds];
+        await adminDb().delete(meetSwims).where(inArray(meetSwims.meetId, meetIds));
+        await adminDb().delete(meets).where(inArray(meets.id, meetIds));
+        createdMeetIds.clear();
+      }
+      await parent.cleanup();
+      await coach.cleanup();
+    }
+  });
+
+  it("counts new cuts over the chosen range only", async () => {
+    const parent = await createTestUser("times-board-range-parent");
+    const coach = await createTestUser("times-board-range-coach");
+    await makeCoach(coach.userId);
+    try {
+      const swimmer = await createParentSwimmer(parent.accessToken, {
+        firstName: "Range",
+        lastName: "Fixture",
+        birthDate: "2016-07-15",
+      });
+      await registerLeague(
+        swimmer,
+        "club",
+        currentSeasonStartYear("club", todayLA()),
+        todayLA(),
+      );
+      await seedUsaCutsFor(50, "free", "female", "10-under", { B: 3600, BB: 3400, A: 3200 });
+      const longAgo = new Date(Date.now() - 200 * 86_400_000).toISOString().slice(0, 10);
+      const meetId = await createMeet(coach.accessToken, "Long Ago", longAgo);
+      await createSwim(coach.accessToken, swimmer, meetId, 50, "free", "35.00", longAgo);
+
+      const cutCount = async (range: string): Promise<number> => {
+        const res = await request(app)
+          .get(`/coach/times-board?league=club&range=${range}`)
+          .set("Authorization", `Bearer ${coach.accessToken}`);
+        expect(res.status).toBe(200);
+        expect(res.body.filters.selectedRange).toBe(range);
+        return res.body.summary.newCuts.cutCount as number;
+      };
+      // Other suites share the database, so only the difference is certain.
+      expect(await cutCount("12m")).toBeGreaterThan(await cutCount("3m"));
+
+      const bad = await request(app)
+        .get("/coach/times-board?range=since-september")
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(bad.status).toBe(422);
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];
@@ -693,7 +674,7 @@ describe("GET /coach/times-board", () => {
           newCuts: { cutCount: number; swimmerCount: number };
           mostRecentMeetPbs: { meetId: string; meetName: string; pbCount: number } | null;
         };
-        closestToCut: Array<{ swimmerId: string }>;
+        bests: Array<{ swimmerId: string }>;
       };
 
       // This swimmer contributes at least one new cut (the B crossing) and
@@ -710,8 +691,8 @@ describe("GET /coach/times-board", () => {
       expect(body.summary.mostRecentMeetPbs).not.toBeNull();
       expect(body.summary.mostRecentMeetPbs!.pbCount).toBeGreaterThanOrEqual(0);
 
-      // The swimmer is in the closestToCut list.
-      expect(body.closestToCut.find((row) => row.swimmerId === unique)).toBeDefined();
+      // The swimmer is in the best times.
+      expect(body.bests.find((row) => row.swimmerId === unique)).toBeDefined();
     } finally {
       if (createdMeetIds.size > 0) {
         const meetIds = [...createdMeetIds];

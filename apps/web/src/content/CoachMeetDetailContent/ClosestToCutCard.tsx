@@ -1,9 +1,7 @@
 import type { MeetResultClosestCut } from "@swim-app/shared";
 
-import { eventName } from "@/lib/swimLabels";
-
-import { toCutLabel } from "./helpers";
-import HighlightCard from "./HighlightCard";
+import HighlightCard from "@/components/HighlightCard";
+import { eventName, toCutLabel } from "@/lib/swimLabels";
 
 interface ClosestToCutCardProps {
   swims: MeetResultClosestCut[];

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import type { MeetResultSwimmerCard } from "@swim-app/shared";
 
+import HighlightCard from "@/components/HighlightCard";
 import StatChip from "@/components/StatChip";
 import { eventName } from "@/lib/swimLabels";
-
-import HighlightCard from "./HighlightCard";
 
 interface NewCutsCardProps {
   cards: MeetResultSwimmerCard[];

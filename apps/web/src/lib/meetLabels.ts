@@ -46,9 +46,21 @@ export function dateBlockParts(dateIso: string): {
   };
 }
 
+// "Dec 30", with the year when it isn't this one.
+export function shortDateLabel(dateIso: string, todayIso: string): string {
+  return dateIso.slice(0, 4) === todayIso.slice(0, 4)
+    ? formatUtc(dateIso, { month: "short", day: "numeric" })
+    : longDateLabel(dateIso);
+}
+
+// "USA Swimming Motivational" is published by "USA Swimming".
+export function cutSetPublisher(setName: string): string {
+  return setName.replace(/ (Motivational|Qualifying)$/, "");
+}
+
 // "USA Swimming Motivational" reads as "USA Swimming cuts".
 export function cutSetLabel(setName: string): string {
-  return `${setName.replace(/ (Motivational|Qualifying)$/, "")} cuts`;
+  return `${cutSetPublisher(setName)} cuts`;
 }
 
 // "Girls 9-10" on the meet's first day; null for adults. Coaches only get a
