@@ -1,7 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { UpcomingLessonsResponseSchema } from "@swim-app/shared";
+import {
+  PAYMENTS_REFUND_VERSION,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
+  UpcomingLessonsResponseSchema,
+} from "@swim-app/shared";
 
 // ── IDs ───────────────────────────────────────────────────────────────────────
 
@@ -307,9 +312,9 @@ function authAs(profile: AnyProfile) {
 // queue a different mock explicitly.
 function policyAcceptancesCurrentSelect() {
   const rows = [
-    { policySlug: "terms", version: "2026-11-11" },
-    { policySlug: "privacy", version: "2026-11-11" },
-    { policySlug: "payments_refund", version: "2026-11-11" },
+    { policySlug: "terms", version: TERMS_VERSION },
+    { policySlug: "privacy", version: PRIVACY_VERSION },
+    { policySlug: "payments_refund", version: PAYMENTS_REFUND_VERSION },
   ];
   const limit = vi.fn().mockResolvedValue(rows);
   const orderBy = vi.fn().mockReturnValue({ limit });

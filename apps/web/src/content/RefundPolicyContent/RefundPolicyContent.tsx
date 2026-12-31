@@ -1,6 +1,18 @@
-import { PAYMENTS_REFUND_VERSION } from "@swim-app/shared";
+import {
+  PAYMENTS_REFUND_VERSION,
+  hourlyRateCents,
+  priceForLesson,
+  type LessonDurationMinutes,
+  type SwimmerCount,
+} from "@swim-app/shared";
 
 import PolicyMeta from "@/components/PolicyMeta";
+import { formatPrice } from "@/lib/formatPrice";
+
+// Prices come from the shared rate card, so the policy always states what
+// booking charges.
+const DURATIONS: readonly LessonDurationMinutes[] = [30, 45, 60];
+const SIBLING_COUNTS: readonly SwimmerCount[] = [2, 3, 4];
 
 export default function RefundPolicyContent() {
   return (
@@ -29,20 +41,24 @@ export default function RefundPolicyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">What a lesson costs</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  A private lesson is <strong className="text-text">$120 an hour</strong>, billed by the minute:
+                  A private lesson is <strong className="text-text">{formatPrice(hourlyRateCents(1))} an hour</strong>, billed by the minute:
                 </p>
                 <ul className="flex flex-col gap-2 text-text-secondary list-disc list-inside leading-relaxed mb-3">
-                  <li>30 minutes: $60</li>
-                  <li>45 minutes: $90</li>
-                  <li>60 minutes: $120</li>
+                  {DURATIONS.map((duration) => (
+                    <li key={duration}>
+                      {duration} minutes: {formatPrice(priceForLesson(duration, 1))}
+                    </li>
+                  ))}
                 </ul>
                 <p className="text-text-secondary leading-relaxed mb-3">
                   Lessons with more than one swimmer from the same family are cheaper per swimmer. The hourly rate is:
                 </p>
                 <ul className="flex flex-col gap-2 text-text-secondary list-disc list-inside leading-relaxed">
-                  <li>2 swimmers: $180 an hour</li>
-                  <li>3 swimmers: $198 an hour</li>
-                  <li>4 swimmers: $216 an hour</li>
+                  {SIBLING_COUNTS.map((count) => (
+                    <li key={count}>
+                      {count} swimmers: {formatPrice(hourlyRateCents(count))} an hour
+                    </li>
+                  ))}
                 </ul>
                 <p className="text-text-secondary leading-relaxed mt-3">
                   The booking screen always shows the exact price before you confirm.

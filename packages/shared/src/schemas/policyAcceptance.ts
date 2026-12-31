@@ -21,7 +21,7 @@ export type PolicySlug = z.infer<typeof PolicySlugSchema>;
 // current copy was published (America/Los_Angeles).
 export const TERMS_VERSION = "2026-11-11";
 export const PRIVACY_VERSION = "2026-11-11";
-export const PAYMENTS_REFUND_VERSION = "2026-11-11";
+export const PAYMENTS_REFUND_VERSION = "2026-12-31";
 
 export function currentVersionFor(slug: PolicySlug): string {
   switch (slug) {

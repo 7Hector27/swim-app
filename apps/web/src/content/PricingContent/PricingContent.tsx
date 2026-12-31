@@ -166,7 +166,7 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
               className="relative rounded-card bg-background border border-border p-5 flex flex-col gap-2"
             >
               <h3 className="text-heading text-lg">Cannonball</h3>
-              <span className="self-start inline-flex items-center rounded-button bg-success/15 text-success text-xs font-semibold px-2.5 py-1">
+              <span className="self-start inline-flex items-center rounded-button border border-success/30 text-success text-xs font-semibold px-2.5 py-1">
                 10% off
               </span>
               <p className="font-heading font-semibold text-3xl text-heading tabular-nums mt-2">
@@ -194,7 +194,7 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
                 Best value
               </span>
               <h3 className="text-heading text-lg">Deep End</h3>
-              <span className="self-start inline-flex items-center rounded-button bg-success/15 text-success text-xs font-semibold px-2.5 py-1">
+              <span className="self-start inline-flex items-center rounded-button border border-success/30 text-success text-xs font-semibold px-2.5 py-1">
                 20% off
               </span>
               <p className="font-heading font-semibold text-3xl text-heading tabular-nums mt-2">
@@ -235,14 +235,8 @@ export default function PricingContent({ isAuthenticatedParent }: Props) {
           <article className="rounded-card bg-surface-soft border border-border p-5 flex flex-col gap-2">
             <h3 className="text-heading text-base">Need to cancel?</h3>
             <p className="text-text-secondary text-sm leading-relaxed">
-              Cancel or reschedule from the app. See the{" "}
-              <Link
-                href="/#faq"
-                className="text-link font-semibold hover:text-link-hover underline"
-              >
-                cancellation policy in the FAQ
-              </Link>{" "}
-              for the notice needed.
+              Cancel or reschedule from the app. The full price goes back to your
+              balance. Please give as much notice as you can.
             </p>
           </article>
         </section>

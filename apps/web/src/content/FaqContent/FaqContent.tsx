@@ -33,7 +33,7 @@ export default function FaqContent() {
               <a
                 key={category}
                 href={`#${faqAnchorFor(category)}`}
-                className="inline-flex items-center h-9 px-4 rounded-button border border-divider-section bg-card text-text-on-section text-sm font-semibold hover:border-accent-on-section transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
+                className="inline-flex items-center min-h-11 px-4 rounded-button border border-divider-section bg-card text-text-on-section text-sm font-semibold hover:border-accent-on-section transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
               >
                 {category}
               </a>

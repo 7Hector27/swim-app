@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import FaqContent from "@/content/FaqContent";
 
 export const metadata: Metadata = {
-  title: "FAQ · Axiom Aquatics",
+  title: "Swim Lesson FAQ | Axiom Aquatics, Irvine",
   description:
-    "Answers about lessons, pricing, progress and getting ready, from Coach Jason.",
+    "Answers from Coach Jason Guzman about private swim lessons in Irvine: ages, lesson lengths, prices, cancellations and what to bring.",
+  alternates: { canonical: "/faq" },
 };
 
 export default function FaqPage() {
