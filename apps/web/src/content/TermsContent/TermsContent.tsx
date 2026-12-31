@@ -1,6 +1,7 @@
 import { TERMS_VERSION } from "@swim-app/shared";
 
 import PolicyMeta from "@/components/PolicyMeta";
+import { LEGAL_PLACEHOLDERS } from "@/lib/legalPlaceholders";
 
 export default function TermsContent() {
   return (
@@ -52,7 +53,7 @@ export default function TermsContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Lessons, payments, and refunds</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  All lessons are private one-on-one sessions with Coach Jason. Lesson scheduling, cancellation, and rescheduling are subject to Coach Jason&apos;s availability.
+                  All lessons are private lessons with Coach Jason, for one swimmer or for siblings from the same family together. Lesson scheduling, cancellation, and rescheduling are subject to Coach Jason&apos;s availability.
                 </p>
                 <p className="text-text-secondary leading-relaxed">
                   Payments, prepaid balance, package credit, cancellations, and refunds are covered by our{" "}
@@ -66,14 +67,14 @@ export default function TermsContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Account suspension or termination</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Business name] reserves the right to suspend or terminate accounts that violate these terms, provide false information, or engage in behavior that disrupts the site or other users. You may close your account at any time by contacting us.
+                  {LEGAL_PLACEHOLDERS.businessName} reserves the right to suspend or terminate accounts that violate these terms, provide false information, or engage in behavior that disrupts the site or other users. You can delete your own account at any time from your account page. If you own a household that someone else also manages, transfer ownership to them first.
                 </p>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Limitation of liability</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Liability terms to be completed.]
+                  {LEGAL_PLACEHOLDERS.liability}
                 </p>
               </section>
 
@@ -87,14 +88,14 @@ export default function TermsContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Contact</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  Questions about these terms can be sent to [contact email].
+                  Questions about these terms can be sent to {LEGAL_PLACEHOLDERS.policyEmail}.
                 </p>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Governing law</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Governing law and jurisdiction to be completed.]
+                  {LEGAL_PLACEHOLDERS.governingLaw}
                 </p>
               </section>
             </div>

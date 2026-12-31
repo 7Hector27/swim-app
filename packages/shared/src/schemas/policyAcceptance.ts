@@ -19,8 +19,8 @@ export type PolicySlug = z.infer<typeof PolicySlugSchema>;
 // the signup form's hidden input stay in lockstep. Bumping a policy
 // is a one-line change here. Each version string is the date the
 // current copy was published (America/Los_Angeles).
-export const TERMS_VERSION = "2026-11-11";
-export const PRIVACY_VERSION = "2026-11-11";
+export const TERMS_VERSION = "2026-12-31";
+export const PRIVACY_VERSION = "2026-12-31";
 export const PAYMENTS_REFUND_VERSION = "2026-12-31";
 
 export function currentVersionFor(slug: PolicySlug): string {

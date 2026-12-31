@@ -8,6 +8,7 @@ import {
 
 import PolicyMeta from "@/components/PolicyMeta";
 import { formatPrice } from "@/lib/formatPrice";
+import { LEGAL_PLACEHOLDERS } from "@/lib/legalPlaceholders";
 
 // Prices come from the shared rate card, so the policy always states what
 // booking charges.
@@ -145,7 +146,7 @@ export default function RefundPolicyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Questions</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  Email Jason at [contact email] for anything about charges, refunds, or your balance.
+                  Email Jason at {LEGAL_PLACEHOLDERS.policyEmail} for anything about charges, refunds, or your balance.
                 </p>
               </section>
             </div>
