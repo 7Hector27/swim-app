@@ -171,7 +171,7 @@ const config: NextConfig = {
         source: "/claim/:path*",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
-      ...noindexHeaderRules(process.env.VERCEL_ENV),
+      ...noindexHeaderRules(process.env.NEXT_PUBLIC_APP_ENV),
     ];
   },
 };

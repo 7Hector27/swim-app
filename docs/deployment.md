@@ -227,8 +227,9 @@ Vercel supports per-environment values (**Production**, **Preview**, **Developme
 | `NEXT_PUBLIC_SITE_URL`                     | Public web URL — used for metadata + auth    | `apps/web/src/app/layout.tsx:23`, `app/auth/confirm/route.ts:7`, login + signup actions | `https://dev.axiomaquatics.io`             |
 | `NEXT_PUBLIC_SUPABASE_URL`                 | Supabase project API URL                     | `apps/web/src/lib/supabase/server.ts:7`, `updateSession.ts:8`                   | from §1b                                           |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Supabase anon key                            | `apps/web/src/lib/supabase/server.ts:8`, `updateSession.ts:9`                   | from §1b                                           |
+| `NEXT_PUBLIC_APP_ENV`                      | Lets search engines list the site when `prod` (ADR 050) | `apps/web/src/lib/searchIndexing.ts`                              | `dev`, or leave unset                              |
 
-Set the same four vars under **Production** scope using the prod values once prod exists (§8). Vercel **never** receives `SUPABASE_SERVICE_ROLE_KEY` — that credential lives on Railway only (the API's account-deletion flow is its only consumer; see §1b). Don't put it in any `NEXT_PUBLIC_*` variable either — those are inlined into the browser bundle.
+Set the same vars under **Production** scope using the prod values once prod exists (§8). Vercel **never** receives `SUPABASE_SERVICE_ROLE_KEY` — that credential lives on Railway only (the API's account-deletion flow is its only consumer; see §1b). Don't put it in any `NEXT_PUBLIC_*` variable either — those are inlined into the browser bundle.
 
 > `NEXT_PUBLIC_API_URL` has no default anywhere in the code. If missing, every `fetch(\`${process.env.NEXT_PUBLIC_API_URL}/...\`)` becomes `fetch("undefined/...")` and fails immediately. Make sure both Production and Preview scopes have it set.
 
@@ -458,6 +459,7 @@ Railway is already pay-as-you-go.
 - [ ] Prod Supabase on Pro plan; verify PITR is enabled
 - [ ] Prod Supabase daily backups verified (download one, check restore)
 - [ ] Vercel on Pro plan; prod domain on prod project; `main` is production branch
+- [ ] `NEXT_PUBLIC_APP_ENV=prod` is set for the production site only, and it was redeployed after. `https://axiomaquatics.io` sends no `X-Robots-Tag: noindex`, and `https://dev.axiomaquatics.io` does
 - [ ] Resend domain verified (DKIM green, SPF green)
 - [ ] DMARC in `p=quarantine` or `p=reject` with a monitored `rua=` mailbox
 - [ ] Prod `CRON_SECRET` is a fresh value (not reused from dev)

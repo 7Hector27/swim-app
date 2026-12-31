@@ -8,7 +8,7 @@ import { isIndexableDeployment } from "@/lib/searchIndexing";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: "*", allow: "/" },
-    ...(isIndexableDeployment(process.env.VERCEL_ENV) && {
+    ...(isIndexableDeployment(process.env.NEXT_PUBLIC_APP_ENV) && {
       sitemap: new URL("/sitemap.xml", publicEnv.siteUrl).href,
     }),
   };

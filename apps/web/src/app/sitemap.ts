@@ -5,7 +5,7 @@ import { publicEnv } from "@/lib/env";
 import { isIndexableDeployment, PUBLIC_PATHS } from "@/lib/searchIndexing";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (!isIndexableDeployment(process.env.VERCEL_ENV)) return [];
+  if (!isIndexableDeployment(process.env.NEXT_PUBLIC_APP_ENV)) return [];
 
   // Listed only while a board is public, matching the nav and footer links.
   const summary = await fetchLeaderboardSummary();

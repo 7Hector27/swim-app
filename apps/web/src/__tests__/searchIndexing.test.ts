@@ -16,7 +16,7 @@ import {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("search indexing", () => {
-  it.each([undefined, "", "preview", "development"])(
+  it.each([undefined, "", "dev", "local", "production"])(
     "keeps every page out of search when the deployment is %s",
     (environment) => {
       expect(isIndexableDeployment(environment)).toBe(false);
@@ -27,7 +27,7 @@ describe("search indexing", () => {
   );
 
   it("hides only the private areas in production", () => {
-    const sources = noindexHeaderRules("production").map((rule) => rule.source);
+    const sources = noindexHeaderRules("prod").map((rule) => rule.source);
     expect(sources).toEqual(PRIVATE_PATHS.map((path) => `${path}/:path*`));
     expect(sources).toEqual(
       expect.arrayContaining(["/dashboard/:path*", "/coach/:path*", "/invite/:path*", "/claim/:path*"]),
@@ -35,13 +35,14 @@ describe("search indexing", () => {
   });
 
   it("publishes no sitemap outside production", async () => {
-    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "dev");
     expect(await sitemap()).toEqual([]);
     expect(robots()).not.toHaveProperty("sitemap");
   });
 
   it("lists the leaderboard only while a board is public", async () => {
-    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "prod");
     mockFetchSummary.mockResolvedValue({ qualifying: [] });
     const urls = (await sitemap()).map((entry) => entry.url);
     expect(urls).toHaveLength(PUBLIC_PATHS.length);

@@ -1,7 +1,6 @@
-// Decides what search engines may list (ADR 050). Only Vercel's production
-// deployment is indexable. Dev, previews and local builds are not, and neither
-// is anything we can't identify, so a missing variable hides a site instead of
-// exposing it.
+// Decides what search engines may list (ADR 050). Only a deployment that sets
+// NEXT_PUBLIC_APP_ENV=prod is indexable. Everything else is hidden, so a missing
+// variable hides a site instead of exposing it.
 
 interface HeaderRule {
   source: string;
@@ -35,12 +34,12 @@ export const PUBLIC_PATHS = [
   "/refund-policy",
 ] as const;
 
-export function isIndexableDeployment(vercelEnvironment: string | undefined): boolean {
-  return vercelEnvironment === "production";
+export function isIndexableDeployment(appEnvironment: string | undefined): boolean {
+  return appEnvironment === "prod";
 }
 
-export function noindexHeaderRules(vercelEnvironment: string | undefined): HeaderRule[] {
-  if (!isIndexableDeployment(vercelEnvironment)) {
+export function noindexHeaderRules(appEnvironment: string | undefined): HeaderRule[] {
+  if (!isIndexableDeployment(appEnvironment)) {
     return [{ source: "/:path*", headers: [NOINDEX_HEADER] }];
   }
   return PRIVATE_PATHS.map((path) => ({
