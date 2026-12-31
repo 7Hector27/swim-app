@@ -475,7 +475,7 @@ function BookingRequestRow({
 
   return (
     <div
-      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 tablet:flex-row tablet:items-start tablet:gap-4"
+      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 desktop:flex-row desktop:items-start desktop:gap-4"
       data-exiting={exiting || undefined}
       inert={exiting || undefined}
       style={exiting ? { opacity: 0 } : undefined}
@@ -492,23 +492,23 @@ function BookingRequestRow({
             <span className="text-base font-extrabold text-heading">{swimmerLabel}</span>
             <span className="text-xs font-bold text-pending-text">{ago}</span>
           </div>
-          <p className="mt-1 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <p className="mt-1 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <CalendarSmall />
             </span>
-            <span className="min-w-0 truncate">{whenLine}</span>
+            <span className="min-w-0 break-words">{whenLine}</span>
           </p>
-          <p className="mt-1 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <p className="mt-1 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <PinSmall />
             </span>
-            <span className="min-w-0 truncate">Requested pool</span>
+            <span className="min-w-0 break-words">Requested pool</span>
           </p>
-          <p className="mt-1 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <p className="mt-1 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <PersonSmall />
             </span>
-            <span className="min-w-0 truncate">Requested by {requesterName}</span>
+            <span className="min-w-0 break-words">Requested by {requesterName}</span>
           </p>
           {errorMessage !== null && (
             <p role="alert" className="mt-2 text-sm text-danger">
@@ -517,8 +517,8 @@ function BookingRequestRow({
           )}
         </div>
       </div>
-      <div className="flex gap-2 tablet:flex-shrink-0 tablet:self-center">
-        <form action={approveFormAction} className="tablet:w-auto flex-1">
+      <div className="flex gap-2 tablet:pl-[52px] desktop:flex-shrink-0 desktop:self-center desktop:pl-0">
+        <form action={approveFormAction} className="flex-1 tablet:flex-none">
           <button
             type="submit"
             disabled={isApproving || isDeclining || exiting}
@@ -528,7 +528,7 @@ function BookingRequestRow({
             {isApproving ? "Approving\u2026" : "Approve"}
           </button>
         </form>
-        <form action={declineFormAction} className="tablet:w-auto flex-1">
+        <form action={declineFormAction} className="flex-1 tablet:flex-none">
           <button
             type="submit"
             disabled={isApproving || isDeclining || exiting}
@@ -618,7 +618,7 @@ function PoolRequestRow({
 
   return (
     <div
-      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 tablet:flex-row tablet:items-start tablet:gap-4"
+      className="flex flex-col gap-3 border-t border-border py-4 transition-opacity duration-200 desktop:flex-row desktop:items-start desktop:gap-4"
       data-exiting={exiting || undefined}
       inert={exiting || undefined}
       style={exiting ? { opacity: 0 } : undefined}
@@ -634,31 +634,31 @@ function PoolRequestRow({
           <div className="flex flex-wrap items-baseline gap-2">
             <Link
               href={`/coach/families/${item.householdId}`}
-              className="text-base font-extrabold text-heading transition-colors duration-150 hover:text-link"
+              className="relative text-base font-extrabold text-heading transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:text-link"
             >
               {item.poolName}
             </Link>
             <span className="text-xs font-bold text-pending-text">{ago}</span>
           </div>
           {addressLabel.length > 0 && (
-            <p className="mt-1 flex items-center gap-2 text-sm text-text">
-              <span className="inline-flex flex-none text-text-secondary">
+            <p className="mt-1 flex items-start gap-2 text-sm text-text">
+              <span className="inline-flex flex-none pt-0.5 text-text-secondary">
                 <PinSmall />
               </span>
-              <span className="min-w-0 truncate">{addressLabel}</span>
+              <span className="min-w-0 break-words">{addressLabel}</span>
             </p>
           )}
-          <p className="mt-1 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <p className="mt-1 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <TruckSmall />
             </span>
-            <span className="min-w-0 truncate">{driveLabel}</span>
+            <span className="min-w-0 break-words">{driveLabel}</span>
           </p>
-          <p className="mt-1 flex items-center gap-2 text-sm text-text">
-            <span className="inline-flex flex-none text-text-secondary">
+          <p className="mt-1 flex items-start gap-2 text-sm text-text">
+            <span className="inline-flex flex-none pt-0.5 text-text-secondary">
               <PersonSmall />
             </span>
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 break-words">
               Added by the {item.householdName} household
             </span>
           </p>
@@ -688,7 +688,7 @@ function PoolRequestRow({
         </div>
       </div>
 
-      <div className="flex gap-2 tablet:flex-shrink-0 tablet:self-center">
+      <div className="flex gap-2 tablet:pl-[52px] desktop:flex-shrink-0 desktop:self-center desktop:pl-0">
         {!rejectOpen ? (
           <>
             <button
@@ -753,7 +753,7 @@ function EvaluationToFinishRow({
   const metaLine = formatLessonMeta(item.startsAt, item.poolName ?? "Pool");
   return (
     <div
-      className="flex items-center gap-3 border-t border-border py-3"
+      className="flex flex-wrap items-center gap-3 border-t border-border py-3 tablet:flex-nowrap"
       data-testid={`eval-row-${item.lessonId}-${item.swimmerId}`}
     >
       <span
@@ -768,11 +768,11 @@ function EvaluationToFinishRow({
         </p>
         <p className="mt-0.5 truncate text-xs text-text-secondary">{metaLine}</p>
       </div>
-      <div className="flex flex-none items-center gap-2">
+      <div className="flex w-full flex-none items-center gap-2 pl-12 tablet:w-auto tablet:pl-0">
         <Link
           href={`/coach/swimmers/${item.swimmerId}/evaluate?lessonId=${item.lessonId}`}
           aria-label={`Evaluate ${item.swimmerFirstName}`}
-          className="inline-flex h-10 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))] px-3.5 text-xs font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]"
+          className="inline-flex h-11 items-center justify-center rounded-button bg-[color-mix(in_srgb,var(--color-accent)_10%,var(--color-surface-raised))] px-3.5 text-xs font-extrabold text-accent transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-raised))]"
         >
           Evaluate
         </Link>
@@ -781,7 +781,7 @@ function EvaluationToFinishRow({
           onClick={() => onSkip(item)}
           disabled={isSkipping}
           data-testid={`eval-row-skip-${item.lessonId}-${item.swimmerId}`}
-          className="inline-flex h-10 items-center justify-center rounded-button px-3 text-xs font-bold text-text-secondary transition-colors duration-150 hover:text-text disabled:opacity-60"
+          className="inline-flex h-11 items-center justify-center rounded-button px-3 text-xs font-bold text-text-secondary transition-colors duration-150 hover:text-text disabled:opacity-60"
         >
           Skip
         </button>

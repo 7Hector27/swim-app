@@ -15,7 +15,7 @@ import NextLessonCard from "./NextLessonCard";
 import ThisWeekCard from "./ThisWeekCard";
 import TodayCard from "./TodayCard";
 import WaitingOnYouCard from "./WaitingOnYouCard";
-import { dateEyebrow, greetingFor } from "./helpers";
+import { dateEyebrow, greetingFor, lessonDayPrefix, pickNextLesson } from "./helpers";
 
 interface Props {
   accessToken: string;
@@ -31,15 +31,6 @@ function mondayOfWeek(dateStr: string): string {
   const dayOfWeek = utc.getUTCDay();
   const offset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   utc.setUTCDate(utc.getUTCDate() + offset);
-  return utc.toISOString().slice(0, 10);
-}
-
-// Advance an LA calendar date ("YYYY-MM-DD") by N days without crossing
-// through a Date object's local timezone (which would shift relative to
-// UTC on DST days).
-function addDaysISO(dateStr: string, days: number): string {
-  const [year, month, day] = dateStr.split("-").map(Number) as [number, number, number];
-  const utc = new Date(Date.UTC(year, month - 1, day + days));
   return utc.toISOString().slice(0, 10);
 }
 
@@ -118,40 +109,16 @@ export default async function CoachDashboardContent({ accessToken, profile }: Pr
     pendingLessons.length + pendingPools.length + evaluationsToFinish.length;
   const todaysLessonCount = scheduleItems.filter((item) => item.type === "lesson").length;
 
-  // "Next lesson" = next approved lesson starting at or after now in the
-  // next 7 days. Today uses the LA day's schedule; days 2-7 use the
-  // week schedule. The hero's card hides only when no approved lesson
-  // exists in the whole window.
-  const nowMs = now.getTime();
-  const todayKey = today;
-  const weekItems = weekScheduleResult.ok ? weekScheduleResult.data.days.flatMap((day) => day.items) : [];
-  const nextWeekItems = weekItems
-    .filter((item) => item.lesson.status === "approved")
-    .filter((item) => item.lesson.startsAt.slice(0, 10) !== todayKey)
-    .sort((a, b) => a.lesson.startsAt.localeCompare(b.lesson.startsAt));
-  const todaysApproved = scheduleItems
-    .flatMap((item) => (item.type === "lesson" ? [item] : []))
-    .filter((item) => item.lesson.status === "approved")
-    .sort((a, b) => a.lesson.startsAt.localeCompare(b.lesson.startsAt));
-  const todaysNext =
-    todaysApproved.find((item) => Date.parse(item.lesson.startsAt) >= nowMs) ?? null;
-  const nextLessonItem = todaysNext ?? nextWeekItems[0] ?? null;
-
-  // "Tomorrow at 4:00 PM" / "Fri at 4:00 PM" prefix when the next
-  // lesson isn't today. Null for today-of so the card reads as just
-  // "4:00 PM" with the "starts in …" pill carrying the recency cue.
+  // Today's schedule and the week schedule overlap on today; both are passed
+  // so today's lesson still shows when the week failed to load. The week
+  // fetch runs Monday to Sunday, so a lesson next week isn't considered.
+  const weekItems = weekScheduleResult.ok
+    ? weekScheduleResult.data.days.flatMap((day) => day.items)
+    : [];
+  const todaysLessons = scheduleItems.flatMap((item) => (item.type === "lesson" ? [item] : []));
+  const nextLessonItem = pickNextLesson([...todaysLessons, ...weekItems], now.getTime());
   const nextLessonDayPrefix =
-    nextLessonItem === null
-      ? null
-      : (() => {
-          const laDate = nextLessonItem.lesson.startsAt.slice(0, 10);
-          if (laDate === todayKey) return null;
-          if (laDate === addDaysISO(todayKey, 1)) return "Tomorrow";
-          return new Intl.DateTimeFormat("en-US", {
-            timeZone: "America/Los_Angeles",
-            weekday: "short",
-          }).format(new Date(nextLessonItem.lesson.startsAt));
-        })();
+    nextLessonItem === null ? null : lessonDayPrefix(nextLessonItem.lesson.startsAt, today);
 
   // First whitespace-separated token of fullName. Null / empty fullName
   // drops the name entirely so the greeting still reads naturally
@@ -216,8 +183,8 @@ export default async function CoachDashboardContent({ accessToken, profile }: Pr
           {/* Pull the first row of cards up on top of the wave divider.
               The negative margin uses the same height the wave occupies
               so the first card lands near the wave crest. */}
-          <div className="relative z-[2] -mt-14 flex flex-col gap-5 tablet:-mt-24 tablet:flex-row tablet:items-start tablet:gap-5 desktop:-mt-28">
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
+          <div className="relative z-[2] -mt-14 flex flex-col gap-5 tablet:-mt-24 desktop:-mt-28 desktop:flex-row desktop:items-start">
+            <div className="flex w-full min-w-0 flex-col gap-5 desktop:flex-1">
               <WaitingOnYouCard
                 initialBookings={pendingLessons}
                 initialPools={pendingPools}
@@ -234,7 +201,7 @@ export default async function CoachDashboardContent({ accessToken, profile }: Pr
                 initialResult={scheduleSection}
               />
             </div>
-            <div className="flex w-full flex-col gap-5 tablet:w-[340px] tablet:flex-none">
+            <div className="flex w-full flex-col gap-5 desktop:w-[340px] desktop:flex-none">
               <ThisWeekCard
                 initialResult={weekSection}
                 todayDate={today}

@@ -90,7 +90,7 @@ export default function NextLessonCard({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Directions to ${poolName}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-button bg-accent-on-section px-4 text-sm font-extrabold text-on-accent transition-opacity duration-150 hover:opacity-90"
+            className="inline-flex h-11 items-center gap-1.5 rounded-button bg-accent-on-section px-4 text-sm font-extrabold text-on-accent transition-opacity duration-150 hover:opacity-90"
           >
             <PaperAirplane />
             Directions

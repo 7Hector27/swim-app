@@ -9,9 +9,12 @@ interface ContactBlockProps {
   // Contact me." Omit on the site footer, which stacks the pills inline
   // with the other navigation columns and has no prompt.
   prompt?: string;
+  // Set when the block sits on a navy section, so the prompt uses the
+  // on-section text color instead of the page one.
+  onDark?: boolean;
 }
 
-export default function ContactBlock({ prompt }: ContactBlockProps) {
+export default function ContactBlock({ prompt, onDark = false }: ContactBlockProps) {
   const [copied, setCopied] = useState(false);
   const emailRef = useRef<HTMLSpanElement | null>(null);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -61,7 +64,11 @@ export default function ContactBlock({ prompt }: ContactBlockProps) {
   return (
     <div className="flex flex-col gap-3">
       {prompt && (
-        <p className="text-sm text-text-secondary leading-relaxed">{prompt}</p>
+        <p
+          className={`text-sm leading-relaxed ${onDark ? "text-text-secondary-on-section" : "text-text-secondary"}`}
+        >
+          {prompt}
+        </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">

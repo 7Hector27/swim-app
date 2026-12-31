@@ -42,20 +42,24 @@ export default function SiteNav() {
         className={`sticky top-0 z-50 bg-section text-text-on-section border-b transition-colors duration-200 ${scrolled ? "border-divider-section" : "border-transparent"}`}
       >
         <div className="mx-auto max-w-content px-page flex items-center justify-between h-[var(--header-height)]">
-          <Link href="/" aria-label="Axiom Aquatics home">
+          <Link
+            href="/"
+            aria-label="Axiom Aquatics home"
+            className="inline-flex min-h-11 min-w-11 items-center"
+          >
             <ThemeLogo variant="auto" onDark />
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 tablet:gap-3">
             <Link
               href="/pricing"
-              className="inline-flex items-center h-11 px-2 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
+              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
             >
               Pricing
             </Link>
             <Link
               href="/faq"
-              className="inline-flex items-center h-11 px-2 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
+              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
             >
               FAQ
             </Link>
@@ -65,7 +69,7 @@ export default function SiteNav() {
             ) : (
               <Link
                 href={signedOutHref}
-                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 {signedOutLabel}
               </Link>

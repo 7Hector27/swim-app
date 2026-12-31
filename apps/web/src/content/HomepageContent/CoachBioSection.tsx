@@ -24,7 +24,7 @@ export default function CoachBioSection() {
 
           <ScrollReveal delay={60} className={styles.contentColumn}>
             <div className="flex flex-col gap-2">
-              <h2 className="text-heading">Meet Coach Jason</h2>
+              <h2 className="text-heading">Meet the coach, Jason Guzman</h2>
             </div>
 
             <p className="text-text leading-relaxed">

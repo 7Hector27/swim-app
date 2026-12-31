@@ -3,6 +3,18 @@
 // "server-only") so both sides can import it. Nothing here reaches into
 // a DB or Request — formatting only.
 
+import type { CoachScheduleLessonItem } from "@swim-app/shared";
+import { laCalendarDate } from "@swim-app/shared";
+
+// Advance an LA calendar date ("YYYY-MM-DD") by N days without crossing
+// through a Date object's local timezone (which would shift relative to
+// UTC on DST days).
+function addDaysISO(dateStr: string, days: number): string {
+  const [year, month, day] = dateStr.split("-").map(Number) as [number, number, number];
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  return utc.toISOString().slice(0, 10);
+}
+
 export function greetingFor(now: Date, timeZone = "America/Los_Angeles"): string {
   // Build a simple "Good morning / afternoon / evening" from the hour in
   // the given timezone. Uses Intl to avoid a Date-object race between
@@ -99,4 +111,33 @@ export function startsInLabel(iso: string, nowMs: number): string {
   if (hours === 0) return `starts in ${mins} min`;
   if (mins === 0) return hours === 1 ? "starts in 1 hr" : `starts in ${hours} hr`;
   return `starts in ${hours} hr ${mins} min`;
+}
+
+// The soonest approved lesson that hasn't started yet, or null.
+export function pickNextLesson(
+  items: CoachScheduleLessonItem[],
+  nowMs: number,
+): CoachScheduleLessonItem | null {
+  const upcoming = items
+    .filter((item) => item.lesson.status === "approved")
+    .filter((item) => Date.parse(item.lesson.startsAt) >= nowMs)
+    .sort(
+      (first, second) =>
+        Date.parse(first.lesson.startsAt) - Date.parse(second.lesson.startsAt),
+    );
+  return upcoming[0] ?? null;
+}
+
+// "Tomorrow" / "Fri" for a lesson on another LA calendar day; null when it is
+// today, since the clock time alone implies that. `startsAt` is a UTC
+// timestamp, so its date part can't be compared with an LA date directly.
+export function lessonDayPrefix(startsAt: string, today: string): string | null {
+  const start = new Date(startsAt);
+  const lessonDate = laCalendarDate(start);
+  if (lessonDate === today) return null;
+  if (lessonDate === addDaysISO(today, 1)) return "Tomorrow";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    weekday: "short",
+  }).format(start);
 }
