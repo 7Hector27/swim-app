@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import type { MissingPolicyAcceptancesResponse } from "@swim-app/shared";
+import { isSafeReturnTo, type MissingPolicyAcceptancesResponse } from "@swim-app/shared";
 
 import PolicyUpdatedContent from "@/content/PolicyUpdatedContent";
 import { publicEnv } from "@/lib/env";
@@ -25,15 +25,20 @@ export default async function PolicyUpdatedPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
+  const params = await searchParams;
+  // `next` comes from the URL, so anything that leaves this site is dropped.
+  const next =
+    typeof params.next === "string" && isSafeReturnTo(params.next, publicEnv.siteUrl)
+      ? params.next
+      : "/dashboard";
+
   const supabase = await createClient();
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
   if (!token) {
-    redirect("/login");
+    const returnTo = `/policy-updated?next=${encodeURIComponent(next)}`;
+    redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`);
   }
-
-  const params = await searchParams;
-  const next = typeof params.next === "string" ? params.next : "/dashboard";
 
   const response = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/me/policies/missing`,
@@ -43,11 +48,11 @@ export default async function PolicyUpdatedPage({
     },
   );
   if (!response.ok) {
-    redirect(next || "/dashboard");
+    redirect(next);
   }
   const json = (await response.json()) as MissingPolicyAcceptancesResponse;
   if (json.missing.length === 0) {
-    redirect(next || "/dashboard");
+    redirect(next);
   }
 
   return (
