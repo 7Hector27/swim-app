@@ -34,7 +34,9 @@ export default function WaveDivider({ from, to }: WaveDividerProps) {
         viewBox="0 0 1440 56"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="none"
-        className="absolute bottom-0 left-0 w-full h-full"
+        // One pixel past every edge, so the dark side can't show through as a
+        // hairline when the divider lands between two pixels.
+        className="absolute -inset-px w-[calc(100%+2px)] h-[calc(100%+2px)]"
       >
         {isDualWave && (
           <path d={ACCENT_WAVE} fill="var(--color-accent)" />

@@ -160,10 +160,10 @@
  * next section in either theme. */
 .heroBottomWave {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
+  /* One pixel past the edges so no dark hairline shows between pixels. */
+  left: -1px;
+  bottom: -1px;
+  width: calc(100% + 2px);
   height: 56px;
   overflow: visible;
   pointer-events: none;

@@ -11,6 +11,7 @@ import BalanceSection from "./BalanceSection";
 import DeleteAccountSection from "./DeleteAccountSection";
 import EditProfileForm from "./EditProfileForm";
 import GoogleCalendarCard from "./GoogleCalendarCard";
+import { formatShortDollars } from "./helpers";
 import HomePoolsSection from "./HomePoolsSection";
 import NotificationsSection from "./NotificationsSection";
 import SecuritySection from "./SecuritySection";
@@ -170,7 +171,7 @@ function buildHeroStats({
   if (showBalance) {
     stats.push({
       label: "Balance",
-      value: balanceCents === null ? "..." : formatWholeDollars(balanceCents),
+      value: balanceCents === null ? "..." : formatShortDollars(balanceCents),
       href: "/account/balance",
     });
   }
@@ -188,10 +189,6 @@ function buildHeroStats({
     });
   }
   return stats;
-}
-
-function formatWholeDollars(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
 // ── Shared section card wrapper ────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import AccountContent from "@/content/AccountContent";
+import { formatNextLessonLabel } from "@/content/AccountContent/helpers";
 import { fetchDeletionPreview } from "@/lib/api/accountDeletion";
 import { fetchBalance } from "@/lib/api/balance";
 import { fetchGoogleCalendarStatus } from "@/lib/api/googleCalendar";
@@ -16,23 +17,6 @@ export const metadata: Metadata = {
 
 interface AccountPageProps {
   searchParams: Promise<{ google?: string | string[] }>;
-}
-
-// Build a friendly "Thu, 4:30 PM" label in Los Angeles time for the hero
-// stat. Deterministic (locale + tz pinned) so SSR matches the client.
-function formatNextLessonLabel(startsAtUtc: string): string {
-  const date = new Date(startsAtUtc);
-  const LA = "America/Los_Angeles";
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    timeZone: LA,
-    weekday: "short",
-  }).format(date);
-  const time = new Intl.DateTimeFormat("en-US", {
-    timeZone: LA,
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-  return `${weekday}, ${time}`;
 }
 
 export default async function AccountPage({ searchParams }: AccountPageProps) {

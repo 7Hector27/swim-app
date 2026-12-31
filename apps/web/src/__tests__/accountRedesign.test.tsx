@@ -66,7 +66,7 @@ describe("SecuritySection — password reveal", () => {
 
       const panel = screen.getByTestId("account-change-password-panel");
       expect(panel).toHaveAttribute("data-state", "closed");
-      expect(panel).toHaveAttribute("aria-hidden", "true");
+      expect(panel).toHaveAttribute("inert");
 
       await act(async () => {
         fireEvent.click(toggle);
@@ -74,7 +74,7 @@ describe("SecuritySection — password reveal", () => {
 
       const openPanel = screen.getByTestId("account-change-password-panel");
       expect(openPanel).toHaveAttribute("data-state", "open");
-      expect(openPanel).toHaveAttribute("aria-hidden", "false");
+      expect(openPanel).not.toHaveAttribute("inert");
 
       // Focus is moved to the current-password field once the reveal
       // settles (200ms).

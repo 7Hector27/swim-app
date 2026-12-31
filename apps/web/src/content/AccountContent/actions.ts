@@ -108,7 +108,11 @@ export async function updateProfile(
     return { status: "error", message: "Could not save changes." };
   }
 
-  if (status === 200) return { status: "success" };
+  if (status === 200) {
+    // The name also shows in the page header and on the dashboard greeting.
+    revalidatePath("/account");
+    return { status: "success" };
+  }
 
   if (status === 422 && isApiBody(body) && Array.isArray(body.issues)) {
     return { status: "field_errors", errors: mapZodErrors(body.issues) };

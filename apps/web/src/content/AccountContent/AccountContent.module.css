@@ -117,6 +117,9 @@
 .passwordReveal > .passwordRevealInner {
   overflow: hidden;
   min-height: 0;
+  /* Room for the inputs' focus outline, which overflow would clip. */
+  margin-inline: -4px;
+  padding-inline: 4px;
 }
 
 .passwordRevealOpen {

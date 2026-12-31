@@ -10,7 +10,9 @@ export type ChangePasswordState =
   | { status: "idle" }
   | { status: "field_errors"; errors: { currentPassword?: string; newPassword?: string; confirmPassword?: string } }
   | { status: "error"; message: string }
-  | { status: "success" };
+  // signedIn is false when the change worked but this device couldn't be
+  // signed back in.
+  | { status: "success"; signedIn: boolean };
 
 export async function changePassword(
   _prev: ChangePasswordState,
@@ -62,7 +64,16 @@ export async function changePassword(
   });
 
   if (response.status === 204) {
-    return { status: "success" };
+    // Supabase ends every session when the password changes, this one
+    // included. Sign this device straight back in with the new password.
+    const { error } = await supabase.auth.signInWithPassword({
+      email: sessionData.session?.user.email ?? "",
+      password: parsed.data.newPassword,
+    });
+    if (error) return { status: "success", signedIn: false };
+    // Don't lean on that side effect alone for signing out other devices.
+    await supabase.auth.signOut({ scope: "others" });
+    return { status: "success", signedIn: true };
   }
   if (response.status === 403) {
     return {
