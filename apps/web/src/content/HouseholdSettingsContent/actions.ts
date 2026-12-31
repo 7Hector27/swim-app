@@ -9,7 +9,7 @@ type SimpleState = { status: "idle" } | { status: "success" } | { status: "error
 
 export type GenerateInviteState =
   | { status: "idle" }
-  | { status: "success"; url: string; expiresAt: string }
+  | { status: "success"; id: string; url: string; expiresAt: string }
   | { status: "error"; message: string };
 
 async function getToken(): Promise<string | null> {
@@ -138,11 +138,11 @@ export async function generateInviteAction(_prev: GenerateInviteState, _formData
 
   if (!res?.ok) return { status: "error", message: "Could not generate invite link." };
 
-  const body = await res.json().catch(() => null) as { url?: string; expiresAt?: string } | null;
-  if (!body?.url || !body.expiresAt) return { status: "error", message: "Could not generate invite link." };
+  const body = await res.json().catch(() => null) as { id?: string; url?: string; expiresAt?: string } | null;
+  if (!body?.id || !body.url || !body.expiresAt) return { status: "error", message: "Could not generate invite link." };
 
   revalidatePath("/household");
-  return { status: "success", url: body.url, expiresAt: body.expiresAt };
+  return { status: "success", id: body.id, url: body.url, expiresAt: body.expiresAt };
 }
 
 export async function revokeInviteAction(
@@ -158,8 +158,10 @@ export async function revokeInviteAction(
     { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
   ).catch(() => null);
 
+  // Refresh on failure too: the link may have just been used, which adds a
+  // member and leaves nothing to revoke.
+  revalidatePath("/household");
   if (!res?.ok) return { status: "error", message: await apiError(res, "Could not revoke invite.") };
 
-  revalidatePath("/household");
   return { status: "success" };
 }

@@ -3,13 +3,15 @@ import request from "supertest";
 import pino from "pino";
 import { eq } from "drizzle-orm";
 import { createApp } from "../../app";
-import { householdInvites, householdMembers } from "../../db/schema";
+import { householdInvites, householdMembers, lessonEmailOutbox } from "../../db/schema";
 import {
   adminDb,
   closeAdminDb,
   createTestUser,
   createTestUserInHousehold,
   hardDeleteSwimmer,
+  seedHouseholdBalanceForTest,
+  clearHouseholdBalanceForTest,
   type TestUser,
 } from "./helpers";
 
@@ -151,7 +153,7 @@ describe("GET /invites/:token", () => {
 
     const res = await request(app).get(`/invites/${token}`);
     expect(res.status).toBe(200);
-    expect(res.body.status).toBe("revoked");
+    expect(res.body).toEqual({ status: "revoked", householdName: null });
   });
 
   it("returns status accepted after the invite is used", async () => {
@@ -376,6 +378,86 @@ describe("POST /invites/:token/accept", () => {
 
     // Clean up the swimmer before joiner.cleanup() runs
     await hardDeleteSwimmer(swimRes.body.id as string);
+  });
+
+  it("blocks a caller whose household still has a balance and keeps the money", async () => {
+    const owner = await createTestUser("accept-balance-owner");
+    testUsers.push(owner);
+    const joiner = await createTestUser("accept-balance-joiner");
+    testUsers.push(joiner);
+    await seedHouseholdBalanceForTest({
+      householdId: joiner.householdId,
+      actorId: owner.userId,
+      amountCents: 5_000,
+    });
+
+    const gen = await generateInvite(owner.accessToken);
+    const token = tokenFromUrl(gen.body.url as string);
+    const accept = () =>
+      request(app)
+        .post(`/invites/${token}/accept`)
+        .set("Authorization", `Bearer ${joiner.accessToken}`);
+
+    const blocked = await accept();
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe("has_balance");
+    const members = await adminDb()
+      .select()
+      .from(householdMembers)
+      .where(eq(householdMembers.householdId, joiner.householdId));
+    expect(members).toHaveLength(1);
+
+    // A real top-up also queues an email that points at the household. Once the
+    // money is settled, that row must not stop the join.
+    await clearHouseholdBalanceForTest(joiner.householdId);
+    const [emailRow] = await adminDb()
+      .insert(lessonEmailOutbox)
+      .values({
+        event: "balance_funded",
+        householdId: joiner.householdId,
+        sequence: 0,
+        recipientProfileIds: [joiner.userId],
+        payload: { kind: "balance_funded" },
+        status: "sent",
+      })
+      .returning({ id: lessonEmailOutbox.id });
+    try {
+      expect((await accept()).status).toBe(200);
+    } finally {
+      await adminDb().delete(lessonEmailOutbox).where(eq(lessonEmailOutbox.id, emailRow!.id));
+    }
+  });
+
+  it("tells a viewer of another household to leave it first", async () => {
+    const owner = await createTestUser("accept-leave-owner");
+    testUsers.push(owner);
+    const otherOwner = await createTestUser("accept-leave-other");
+    testUsers.push(otherOwner);
+    const viewer = await createTestUserInHousehold("accept-leave-viewer", otherOwner.householdId, "viewer");
+    testUsers.push(viewer);
+
+    const gen = await generateInvite(owner.accessToken);
+    const res = await request(app)
+      .post(`/invites/${tokenFromUrl(gen.body.url as string)}/accept`)
+      .set("Authorization", `Bearer ${viewer.accessToken}`);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("must_leave_first");
+  });
+
+  it("returns 404, not 500, when the owner revokes a used invite", async () => {
+    const owner = await createTestUser("revoke-used-owner");
+    testUsers.push(owner);
+    const joiner = await createTestUser("revoke-used-joiner");
+    testUsers.push(joiner);
+
+    const gen = await generateInvite(owner.accessToken);
+    await request(app)
+      .post(`/invites/${tokenFromUrl(gen.body.url as string)}/accept`)
+      .set("Authorization", `Bearer ${joiner.accessToken}`);
+    const res = await request(app)
+      .delete(`/households/mine/invites/${gen.body.id as string}`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(res.status).toBe(404);
   });
 
   it("returns 409 when caller's household has other members", async () => {

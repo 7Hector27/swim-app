@@ -64,7 +64,9 @@ Full design in ADR 034 and `docs/plans/account-deletion.md`. Summary of the user
 - **Public post-deletion page.** `/account/deleted` is unauthenticated and the server action signs the user out before redirecting there. Anyone hitting the URL directly sees the same copy — nothing account-specific lives on the page.
 - **Generate invite** (`POST /households/mine/invites`): owner only.
 - **List pending invite** (`GET /households/mine/invites`): owner only. Returns metadata only (id, expiresAt, createdAt) — the raw token is a one-time value returned only at generation time and never stored.
-- **Revoke invite** (`DELETE /households/mine/invites/:id`): owner only.
+- **Revoke invite** (`DELETE /households/mine/invites/:id`): owner only. An invite that was already used or revoked returns 404.
+- **Invite status** (`GET /invites/:token`): public. The household name is returned only while the invite is pending, null otherwise.
+- **Accept invite** (`POST /invites/:token/accept`): joins as a viewer and deletes the caller's own household. Blocked with 409 when the caller isn't the owner of their household (`must_leave_first`), or when that household has swimmers (`has_swimmers`), other members (`has_members`), or a non-zero balance (`has_balance`).
 
 All write actions produce an audit log entry.
 

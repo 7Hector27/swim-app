@@ -55,7 +55,7 @@ export default async function InvitePage({ params }: Props) {
   return (
     <InviteContent
       status={inviteData.status}
-      householdName={inviteData.householdName}
+      householdName={inviteData.householdName ?? ""}
       token={token}
       isSignedIn={isSignedIn}
     />

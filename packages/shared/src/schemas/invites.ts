@@ -4,7 +4,8 @@ export const InviteStatusSchema = z.enum(["pending", "expired", "revoked", "acce
 export type InviteStatus = z.infer<typeof InviteStatusSchema>;
 
 export const InviteStatusResponseSchema = z.object({
-  householdName: z.string(),
+  // Null unless the invite is pending: a dead link names nobody.
+  householdName: z.string().nullable(),
   status: InviteStatusSchema,
 });
 export type InviteStatusResponse = z.infer<typeof InviteStatusResponseSchema>;

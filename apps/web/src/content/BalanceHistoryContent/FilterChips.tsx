@@ -64,7 +64,7 @@ export default function FilterChips({ value, onChange }: Props) {
             className={
               "flex-none h-11 px-4 rounded-button text-sm font-bold border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background " +
               (isSelected
-                ? "bg-ink text-text-on-section border-ink"
+                ? "bg-ink text-background border-ink"
                 : "bg-surface-raised text-text border-border hover:bg-surface-soft")
             }
           >

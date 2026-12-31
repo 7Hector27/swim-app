@@ -61,6 +61,7 @@ describe("InviteContent — signed-in, valid invite", () => {
     expect(
       screen.getByText("The owner can change your role later."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Your current household will be closed.")).toBeInTheDocument();
   });
 
   it("never doubles the word 'household' in the Join button title", () => {
@@ -189,7 +190,7 @@ describe("InviteContent — expired / revoked / used / not_found", () => {
         />,
       );
       expect(
-        screen.getByRole("heading", { name: "Invite expired." }),
+        screen.getByRole("heading", { name: "Invite unavailable." }),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: "This invite can't be used." }),

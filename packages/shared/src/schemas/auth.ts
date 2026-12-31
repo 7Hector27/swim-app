@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { todayLA } from "../lib/todayLA";
+import { PhoneSchema } from "./phone";
 
 // Password rules shared by signup, reset, and change flows. Keep the rule
 // surface here so a tightening (length, complexity) lands in one place.
@@ -10,7 +11,7 @@ export const SignUpBodySchema = z
   .object({
     fullName: z.string().trim().min(1).max(100),
     email: z.string().email(),
-    phone: z.string().max(30).nullable().optional(),
+    phone: PhoneSchema.nullable().optional(),
     password: PasswordSchema,
     birthDate: z
       .string()

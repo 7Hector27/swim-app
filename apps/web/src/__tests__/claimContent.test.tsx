@@ -70,7 +70,8 @@ describe("ClaimContent — pending, owner", () => {
     expect(screen.getByText("Born February 2021")).toBeInTheDocument();
     expect(screen.getByText("Comes with Frankie")).toBeInTheDocument();
     expect(screen.getByText("Skills and evaluations")).toBeInTheDocument();
-    expect(screen.getByText(/Coach Jason\u2019s notes/)).toBeInTheDocument();
+    // Coach notes are never shown to parents, so the page must not offer them.
+    expect(screen.queryByText(/notes/)).not.toBeInTheDocument();
     expect(screen.getByText("Meet times")).toBeInTheDocument();
   });
 
@@ -162,7 +163,7 @@ describe("ClaimContent — pending, manager", () => {
 });
 
 describe("ClaimContent — pending, viewer", () => {
-  it("shows neither the switch nor the manager note", () => {
+  it("explains that viewers can't accept instead of showing the form", () => {
     render(
       <ClaimContent
         status="pending"
@@ -172,6 +173,8 @@ describe("ClaimContent — pending, viewer", () => {
         householdRole="viewer"
       />,
     );
+    expect(screen.getByText(/You're a viewer in your household/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
     expect(
       screen.queryByRole("switch", { name: /Public leaderboards/i }),
     ).toBeNull();

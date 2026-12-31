@@ -18,9 +18,13 @@ export default function InvitePanel({ pendingInvite, nowIso }: Props) {
     status: "idle",
   });
 
-  const freshUrl = generateState.status === "success" ? generateState.url : null;
-  const freshExpiresAt = generateState.status === "success" ? generateState.expiresAt : null;
-  const activeExpiresAt = freshExpiresAt ?? pendingInvite?.expiresAt ?? null;
+  // The server's pending invite decides what is active. The raw link is only
+  // shown while it still belongs to that invite, so a revoked one disappears.
+  const freshUrl =
+    generateState.status === "success" && generateState.id === pendingInvite?.id
+      ? generateState.url
+      : null;
+  const activeExpiresAt = pendingInvite?.expiresAt ?? null;
   const activeInviteId = pendingInvite?.id ?? null;
 
   return (
@@ -121,12 +125,12 @@ function ActiveLinkRow({ url }: { url: string }) {
         value={url}
         aria-label="Invite link"
         onFocus={(event) => event.currentTarget.select()}
-        className="flex-1 min-w-0 bg-transparent border-none text-sm text-text truncate focus:outline-none"
+        className="flex-1 min-w-0 bg-transparent border-none text-sm text-text truncate rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       />
       <button
         type="button"
         onClick={handleCopy}
-        className="flex-none inline-flex items-center gap-1.5 h-10 px-3.5 rounded-button bg-ink text-text-on-section text-xs font-bold transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-soft"
+        className="flex-none inline-flex items-center gap-1.5 h-11 px-3.5 rounded-button bg-ink text-background text-xs font-bold transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-soft"
       >
         <svg
           width="16"

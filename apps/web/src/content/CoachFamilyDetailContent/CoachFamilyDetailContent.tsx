@@ -998,7 +998,7 @@ export default function CoachFamilyDetailContent(props: Props) {
               data-testid={`family-history-filter-${filter.key}`}
               className={`flex-none inline-flex items-center h-[40px] px-4 rounded-full text-sm font-bold ${
                 historyFilter === filter.key
-                  ? "bg-ink text-text-on-section"
+                  ? "bg-ink text-background"
                   : "border border-border text-heading"
               }`}
             >

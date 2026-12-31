@@ -57,25 +57,6 @@ function StarIcon() {
   );
 }
 
-function NoteIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 4h10l4 4v12H5z" />
-      <path d="M9 12h6M9 16h6" />
-    </svg>
-  );
-}
-
 function ClockIcon() {
   return (
     <svg
@@ -186,9 +167,6 @@ export default function ClaimContent(props: Props) {
   const hasCoachFirst = Boolean(preview.coachFirstName);
   const coachFirst = preview.coachFirstName;
   const coachPhrase = hasCoachFirst ? `Coach ${coachFirst}` : "Your coach";
-  const notesLabel = hasCoachFirst
-    ? `Coach ${coachFirst}\u2019s notes`
-    : "Coach\u2019s notes";
   const birthLine = formatBirthMonthYear(preview.birthMonthYear);
   const initial = hasFirstName ? first[0]!.toUpperCase() : "?";
   const errorMessage = state.status === "error" ? state.error : null;
@@ -197,6 +175,24 @@ export default function ClaimContent(props: Props) {
   // means the household fetch failed on the server; default to owner so we
   // don't silently hide the switch from the actual owner.
   const role: "owner" | "manager" | "viewer" = householdRole ?? "owner";
+
+  if (role === "viewer") {
+    return (
+      <AuthShell
+        title="Ask the owner to accept."
+        subtitle={`${coachPhrase} started tracking ${first}.`}
+        cardSize="sm"
+      >
+        <p className="text-sm text-text text-center leading-relaxed">
+          You&apos;re a viewer in your household, so you can&apos;t add swimmers. Send this link to
+          the owner or a manager to accept.
+        </p>
+        <Button href="/dashboard" className="w-full">
+          Go to my dashboard
+        </Button>
+      </AuthShell>
+    );
+  }
 
   const title = hasFirstName
     ? `Add ${first} to your family.`
@@ -238,15 +234,6 @@ export default function ClaimContent(props: Props) {
               <StarIcon />
             </span>
             <span>Skills and evaluations</span>
-          </li>
-          <li className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="flex-none w-[30px] h-[30px] rounded-[10px] bg-pill-manager-background text-accent inline-flex items-center justify-center"
-            >
-              <NoteIcon />
-            </span>
-            <span>{notesLabel}</span>
           </li>
           <li className="flex items-center gap-2.5">
             <span
