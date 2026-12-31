@@ -36,8 +36,7 @@ const baseProps = {
   times: { result: { ok: false as const, status: 500 } },
   cuts: {
     setsResult: { ok: false as const, status: 500 },
-    selection: null,
-    gridResult: null,
+    shown: null,
   },
   todayIso: "2026-12-30",
   leaderboards: null,

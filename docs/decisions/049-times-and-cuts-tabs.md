@@ -18,6 +18,9 @@ link in [ADR 039](039-multi-set-time-standards.md). The tables are unchanged.
 - **Age groups people recognise.** USA Swimming publishes one 10 & under set of
   cuts. The app shows 5-6, 7-8 and 9-10 separately, all using those cuts
   (`packages/shared/src/lib/swimmerAgeGroups.ts`). A swimmer under 5 is in 5-6.
+- **Qualifying sets show every age group at once.** Irvine Swim League Champs has
+  one time per event, so its columns are age groups, in one table for girls and
+  one for boys (a switch on phones). This follows the set's `kind`, not its name.
 - **Same rules as the meet pages.** New cuts and PBs on the Times tab use the
   same functions as the meet pages, so the numbers match when the selected set is
   the meet's own set. A first swim is never

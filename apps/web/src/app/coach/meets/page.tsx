@@ -10,11 +10,13 @@ import {
   currentSets,
   resolveCutsSelection,
   type CutsPanelProps,
+  type CutsResult,
 } from "@/content/CoachMeetsContent/cutsHelpers";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchMeets } from "@/lib/api/meets";
 import { fetchCoachTimesBoard } from "@/lib/api/coachTimesBoard";
 import {
+  fetchCoachStandardsByAgeGroup,
   fetchCoachStandardsGrid,
   fetchCoachStandardsSets,
 } from "@/lib/api/coachStandards";
@@ -41,7 +43,7 @@ function pickScalar(value: string | string[] | undefined): string | undefined {
   return value;
 }
 
-// The grid depends on the sets, so they load one after the other, side by side
+// The cut times depend on the sets, so they load one after the other, side by side
 // with the other tabs' data.
 async function loadCuts(
   accessToken: string,
@@ -54,16 +56,28 @@ async function loadCuts(
   const selection = setsResult.ok
     ? resolveCutsSelection(setsResult.data.sets, wanted)
     : null;
-  const gridResult =
-    selection === null
-      ? null
-      : await fetchCoachStandardsGrid(accessToken, {
-          setId: selection.set.id,
-          course: selection.course,
-          ageGroupId: selection.ageGroup.standard.id,
-          sex: selection.sex,
-        });
-  return { setsResult, selection, gridResult };
+  if (selection === null) return { setsResult, shown: null };
+
+  const { set, course, ageGroup, sex } = selection;
+  const cuts: CutsResult =
+    set.kind === "qualifying"
+      ? {
+          kind: "qualifying",
+          result: await fetchCoachStandardsByAgeGroup(accessToken, {
+            setId: set.id,
+            course,
+          }),
+        }
+      : {
+          kind: "levels",
+          result: await fetchCoachStandardsGrid(accessToken, {
+            setId: set.id,
+            course,
+            ageGroupId: ageGroup.standard.id,
+            sex,
+          }),
+        };
+  return { setsResult, shown: { selection, cuts } };
 }
 
 export default async function CoachMeetsPage({ searchParams }: CoachMeetsPageProps) {

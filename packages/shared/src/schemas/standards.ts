@@ -693,3 +693,32 @@ export const StandardsAdminGridQuerySchema = z.object({
   sex: SexSchema,
 });
 export type StandardsAdminGridQuery = z.infer<typeof StandardsAdminGridQuerySchema>;
+
+// GET /coach/standards/by-age-group: a qualifying set has one time per event
+// and age group, so every age group fits in one table for girls and one for
+// boys. An age group that doesn't swim an event has no entry for it.
+export const StandardsByAgeGroupQuerySchema = z.object({
+  setId: z.string().uuid(),
+  course: CourseSchema,
+});
+export type StandardsByAgeGroupQuery = z.infer<typeof StandardsByAgeGroupQuerySchema>;
+
+export const StandardsByAgeGroupRowSchema = z.object({
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  eventLabel: z.string().min(1),
+  cutTimeByAgeGroupId: z.record(z.string().uuid(), z.string().min(1)),
+});
+export type StandardsByAgeGroupRow = z.infer<typeof StandardsByAgeGroupRowSchema>;
+
+export const StandardsByAgeGroupResponseSchema = z.object({
+  course: CourseSchema,
+  ageGroups: z.array(StandardSetAgeGroupSummarySchema),
+  rows: z.object({
+    female: z.array(StandardsByAgeGroupRowSchema),
+    male: z.array(StandardsByAgeGroupRowSchema),
+  }),
+});
+export type StandardsByAgeGroupResponse = z.infer<
+  typeof StandardsByAgeGroupResponseSchema
+>;

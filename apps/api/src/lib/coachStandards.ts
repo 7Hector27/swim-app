@@ -1,12 +1,16 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   Course,
+  Sex,
   StandardsAdminCutCell,
   StandardsAdminGridQuery,
   StandardsAdminGridResponse,
   StandardsAdminGridRow,
   StandardsAdminSetSummary,
   StandardsAdminSetsResponse,
+  StandardsByAgeGroupQuery,
+  StandardsByAgeGroupResponse,
+  StandardsByAgeGroupRow,
   StandardSetAgeGroupSummary,
   StandardSetLevelDetail,
   SwimStroke,
@@ -309,5 +313,80 @@ export async function getStandardsAdminGrid(
     sex: query.sex,
     levels: levelRows,
     rows,
+  };
+}
+
+// ── Every age group of a qualifying set ──────────────────────────────────────
+
+// Null when the set doesn't exist or isn't a qualifying set. Those have one
+// level, so each event has one time per age group.
+export async function getStandardsByAgeGroup(
+  query: StandardsByAgeGroupQuery,
+): Promise<StandardsByAgeGroupResponse | null> {
+  const [set] = await db
+    .select({ kind: standardSets.kind })
+    .from(standardSets)
+    .where(eq(standardSets.id, query.setId))
+    .limit(1);
+  if (set?.kind !== "qualifying") return null;
+
+  const [ageGroups, cuts] = await Promise.all([
+    db
+      .select({
+        id: standardSetAgeGroups.id,
+        key: standardSetAgeGroups.key,
+        label: standardSetAgeGroups.label,
+        minAge: standardSetAgeGroups.minAge,
+        maxAge: standardSetAgeGroups.maxAge,
+        displayOrder: standardSetAgeGroups.displayOrder,
+      })
+      .from(standardSetAgeGroups)
+      .where(eq(standardSetAgeGroups.standardSetId, query.setId))
+      .orderBy(asc(standardSetAgeGroups.displayOrder)),
+    db
+      .select({
+        ageGroupId: standardCuts.ageGroupId,
+        sex: standardCuts.sex,
+        eventDistance: standardCuts.eventDistance,
+        eventStroke: standardCuts.eventStroke,
+        cutTimeHundredths: standardCuts.cutTimeHundredths,
+      })
+      .from(standardCuts)
+      .where(
+        and(
+          eq(standardCuts.standardSetId, query.setId),
+          eq(standardCuts.course, query.course),
+        ),
+      ),
+  ]);
+
+  function rowsFor(sex: Sex): StandardsByAgeGroupRow[] {
+    const byEvent = new Map<string, StandardsByAgeGroupRow>();
+    for (const cut of cuts) {
+      if (cut.sex !== sex) continue;
+      const eventLabel = formatEventLabel(cut.eventDistance, cut.eventStroke);
+      const row = byEvent.get(eventLabel) ?? {
+        eventDistance: cut.eventDistance,
+        eventStroke: cut.eventStroke,
+        eventLabel,
+        cutTimeByAgeGroupId: {},
+      };
+      row.cutTimeByAgeGroupId[cut.ageGroupId] = formatSwimTime(
+        cut.cutTimeHundredths,
+      );
+      byEvent.set(eventLabel, row);
+    }
+    // Shortest events first, so the youngest age groups fill the top rows.
+    return [...byEvent.values()].sort(
+      (left, right) =>
+        left.eventDistance - right.eventDistance ||
+        STROKE_ORDER[left.eventStroke] - STROKE_ORDER[right.eventStroke],
+    );
+  }
+
+  return {
+    course: query.course,
+    ageGroups,
+    rows: { female: rowsFor("female"), male: rowsFor("male") },
   };
 }

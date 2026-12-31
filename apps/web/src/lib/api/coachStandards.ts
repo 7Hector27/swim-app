@@ -1,9 +1,12 @@
 import {
   StandardsAdminGridResponseSchema,
   StandardsAdminSetsResponseSchema,
+  StandardsByAgeGroupResponseSchema,
   type StandardsAdminGridQuery,
   type StandardsAdminGridResponse,
   type StandardsAdminSetsResponse,
+  type StandardsByAgeGroupQuery,
+  type StandardsByAgeGroupResponse,
 } from "@swim-app/shared";
 
 export type FetchCoachStandardsSetsResult =
@@ -12,6 +15,10 @@ export type FetchCoachStandardsSetsResult =
 
 export type FetchCoachStandardsGridResult =
   | { ok: true; data: StandardsAdminGridResponse }
+  | { ok: false; status: number };
+
+export type FetchCoachStandardsByAgeGroupResult =
+  | { ok: true; data: StandardsByAgeGroupResponse }
   | { ok: false; status: number };
 
 // Server-side fetcher for the standards admin page. The set list drives
@@ -59,6 +66,30 @@ export async function fetchCoachStandardsGrid(
     if (!response.ok) return { ok: false, status: response.status };
     const body: unknown = await response.json();
     const parsed = StandardsAdminGridResponseSchema.safeParse(body);
+    if (!parsed.success) return { ok: false, status: 500 };
+    return { ok: true, data: parsed.data };
+  } catch {
+    return { ok: false, status: 500 };
+  }
+}
+
+// Every age group of a qualifying set at once.
+export async function fetchCoachStandardsByAgeGroup(
+  accessToken: string,
+  query: StandardsByAgeGroupQuery,
+): Promise<FetchCoachStandardsByAgeGroupResult> {
+  try {
+    const params = new URLSearchParams(query);
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/coach/standards/by-age-group?${params.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) return { ok: false, status: response.status };
+    const body: unknown = await response.json();
+    const parsed = StandardsByAgeGroupResponseSchema.safeParse(body);
     if (!parsed.success) return { ok: false, status: 500 };
     return { ok: true, data: parsed.data };
   } catch {

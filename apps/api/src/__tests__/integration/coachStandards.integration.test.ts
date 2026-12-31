@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
 import { and, eq, inArray } from "drizzle-orm";
+import { StandardsByAgeGroupResponseSchema } from "@swim-app/shared";
 import { createApp } from "../../app";
 import {
   profiles,
@@ -245,6 +246,75 @@ describe("/coach/standards", () => {
     }
   });
 
+  it("returns every age group of a qualifying set, girls and boys apart", async () => {
+    const coach = await createTestUser("coach-standards-by-age");
+    try {
+      await makeCoach(coach.userId);
+      const { setId } = await seedIslQualifyingSet(coach.userId, 3300);
+      const [level] = await adminDb()
+        .select({ id: standardSetLevels.id })
+        .from(standardSetLevels)
+        .where(eq(standardSetLevels.standardSetId, setId));
+      const [teens] = await adminDb()
+        .insert(standardSetAgeGroups)
+        .values({
+          standardSetId: setId,
+          key: "11-12",
+          label: "11-12",
+          minAge: 11,
+          maxAge: 12,
+          displayOrder: 2,
+        })
+        .returning({ id: standardSetAgeGroups.id });
+      const cut = {
+        standardSetId: setId,
+        standardLevelId: level!.id,
+        ageGroupId: teens!.id,
+        course: "scy" as const,
+        sex: "female" as const,
+      };
+      await adminDb()
+        .insert(standardCuts)
+        .values([
+          { ...cut, eventDistance: 100, eventStroke: "im", cutTimeHundredths: 9000 },
+          { ...cut, eventDistance: 50, eventStroke: "free", cutTimeHundredths: 3100 },
+          { ...cut, eventDistance: 25, eventStroke: "fly", cutTimeHundredths: 1500 },
+          { ...cut, sex: "male", eventDistance: 50, eventStroke: "back", cutTimeHundredths: 4000 },
+        ]);
+
+      const res = await request(app)
+        .get("/coach/standards/by-age-group")
+        .query({ setId, course: "scy" })
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(res.status).toBe(200);
+      const body = StandardsByAgeGroupResponseSchema.parse(res.body);
+      const [young, older] = body.ageGroups;
+      expect([young?.label, older?.label]).toEqual(["10 & under", "11-12"]);
+      expect(
+        body.rows.female.map((row) => [row.eventLabel, row.cutTimeByAgeGroupId]),
+      ).toEqual([
+        ["25 Fly", { [older!.id]: "15.00" }],
+        ["50 Free", { [young!.id]: "33.00", [older!.id]: "31.00" }],
+        ["100 IM", { [older!.id]: "1:30.00" }],
+      ]);
+      expect(body.rows.male.map((row) => row.eventLabel)).toEqual(["50 Back"]);
+
+      // A set with several levels doesn't fit one time per age group.
+      const usa = await request(app)
+        .get("/coach/standards/by-age-group")
+        .query({ setId: await usaStandardSetIdForTests(), course: "scy" })
+        .set("Authorization", `Bearer ${coach.accessToken}`);
+      expect(usa.status).toBe(404);
+    } finally {
+      // The set's createdBy would block deleting the coach.
+      await adminDb()
+        .delete(standardSets)
+        .where(inArray(standardSets.id, [...insertedSetIds]));
+      insertedSetIds.clear();
+      await coach.cleanup();
+    }
+  });
+
   it("has no way to change a cut, even for a coach", async () => {
     const coach = await createTestUser("coach-standards-read-only");
     try {
@@ -291,6 +361,12 @@ describe("/coach/standards", () => {
         .query({ setId: usaSetId, course: "scy", ageGroupId, sex: "female" })
         .set("Authorization", `Bearer ${parent.accessToken}`);
       expect(gridRes.status).toBe(403);
+
+      const byAgeGroupRes = await request(app)
+        .get("/coach/standards/by-age-group")
+        .query({ setId: usaSetId, course: "scy" })
+        .set("Authorization", `Bearer ${parent.accessToken}`);
+      expect(byAgeGroupRes.status).toBe(403);
     } finally {
       await parent.cleanup();
     }

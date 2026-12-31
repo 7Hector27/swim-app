@@ -1,8 +1,9 @@
 import { useState, type KeyboardEvent } from "react";
-import type { StandardsAdminGridResponse } from "@swim-app/shared";
+
+import type { CutsGrid } from "./cutsHelpers";
 
 interface CutsTableProps {
-  grid: StandardsAdminGridResponse;
+  grid: CutsGrid;
   caption: string;
 }
 
@@ -30,11 +31,11 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
   const active = hovered ?? focused;
   // The one cell Tab lands on; the arrow keys move it.
   const [tabStop, setTabStop] = useState<CellPosition>({ row: 0, column: 0 });
-  const { levels, rows } = grid;
-  const lastColumn = levels.length - 1;
+  const { columns, rows } = grid;
+  const lastColumn = columns.length - 1;
   const stop = {
     row: clampIndex(tabStop.row, rows.length),
-    column: clampIndex(tabStop.column, levels.length),
+    column: clampIndex(tabStop.column, columns.length),
   };
 
   function handleKeyDown(
@@ -47,7 +48,7 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
     // The arrow keys take over from a resting mouse.
     setHovered(null);
     const row = clampIndex(position.row + step.row, rows.length);
-    const column = clampIndex(position.column + step.column, levels.length);
+    const column = clampIndex(position.column + step.column, columns.length);
     event.currentTarget
       .closest("table")
       ?.querySelector<HTMLElement>(`[data-cell="${row}-${column}"]`)
@@ -70,15 +71,15 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
           >
             Event
           </th>
-          {levels.map((level, column) => (
+          {columns.map((heading, column) => (
             <th
-              key={level.id}
+              key={heading.id}
               scope="col"
               className={`border-b border-border px-2 py-2.5 text-right text-xs font-bold ${
                 active?.column === column ? "text-accent" : "text-text-secondary"
               }`}
             >
-              {level.name}
+              {heading.label}
             </th>
           ))}
         </tr>
@@ -89,7 +90,7 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
           const line =
             rowIndex === rows.length - 1 ? "" : "border-b border-border";
           return (
-            <tr key={row.eventLabel}>
+            <tr key={row.label}>
               <th
                 scope="row"
                 onPointerEnter={() => setHovered(null)}
@@ -97,27 +98,31 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
                   isActiveRow ? "rounded-l-md bg-accent/10" : ""
                 }`}
               >
-                {row.eventLabel}
+                {row.label}
               </th>
-              {levels.map((level, column) => {
+              {columns.map(({ id, isFastest }, column) => {
                 const position = { row: rowIndex, column };
                 const isActiveColumn = active?.column === column;
-                const isActiveCell = isActiveRow && isActiveColumn;
-                const cell = row.cellsByLevelId[level.id];
+                const time = row.timeByColumnId[id];
+                // A blank cell never fills in: there is no time to point at.
+                const isActiveCell =
+                  isActiveRow && isActiveColumn && time !== undefined;
                 const tone = isActiveCell
                   ? "rounded-md bg-accent text-on-accent"
                   : `${isActiveRow || isActiveColumn ? "bg-accent/10" : ""} ${
                       isActiveRow && column === lastColumn ? "rounded-r-md" : ""
-                    } ${column === lastColumn ? "text-cut-text" : "text-text"}`;
+                    } ${isFastest ? "text-cut-text" : "text-text"}`;
                 return (
                   <td
-                    key={level.id}
+                    key={id}
                     role="gridcell"
                     data-cell={`${rowIndex}-${column}`}
                     tabIndex={
                       stop.row === rowIndex && stop.column === column ? 0 : -1
                     }
-                    onPointerEnter={() => setHovered(position)}
+                    onPointerEnter={() =>
+                      setHovered(time === undefined ? null : position)
+                    }
                     onFocus={() => {
                       setFocused(position);
                       setTabStop(position);
@@ -126,7 +131,7 @@ export default function CutsTable({ grid, caption }: CutsTableProps) {
                     onKeyDown={(event) => handleKeyDown(event, position)}
                     className={`${line} ${tone} px-2 py-3.5 text-right text-sm font-bold tabular-nums`}
                   >
-                    {cell?.cutTimeString ?? "No cut"}
+                    {time ?? <span className="sr-only">Not swum</span>}
                   </td>
                 );
               })}

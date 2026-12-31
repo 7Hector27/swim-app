@@ -4,11 +4,14 @@ import {
   swimmerAgeGroups,
   type Course,
   type Sex,
+  type StandardsAdminGridResponse,
   type StandardsAdminSetSummary,
+  type StandardsByAgeGroupResponse,
   type SwimmerAgeGroup,
 } from "@swim-app/shared";
 
 import type {
+  FetchCoachStandardsByAgeGroupResult,
   FetchCoachStandardsGridResult,
   FetchCoachStandardsSetsResult,
 } from "@/lib/api/coachStandards";
@@ -22,11 +25,65 @@ export interface CutsSelection {
   sex: Sex;
 }
 
+// A levels set shows one age group at a time. A qualifying set has one time per
+// event, so it shows every age group at once.
+export type CutsResult =
+  | { kind: "levels"; result: FetchCoachStandardsGridResult }
+  | { kind: "qualifying"; result: FetchCoachStandardsByAgeGroupResult };
+
 export interface CutsPanelProps {
   setsResult: FetchCoachStandardsSetsResult;
   // Null when there is no set to show.
-  selection: CutsSelection | null;
-  gridResult: FetchCoachStandardsGridResult | null;
+  shown: { selection: CutsSelection; cuts: CutsResult } | null;
+}
+
+// What the cuts table and the phone tiles both draw.
+export interface CutsGrid {
+  columns: { id: string; label: string; isFastest: boolean }[];
+  // A column with no time is left blank in the table and out of the tiles.
+  rows: { label: string; note: string; timeByColumnId: Record<string, string> }[];
+}
+
+export function levelsCutsGrid(grid: StandardsAdminGridResponse): CutsGrid {
+  const fastest = grid.levels.at(-1);
+  return {
+    columns: grid.levels.map((level) => ({
+      id: level.id,
+      label: level.name,
+      isFastest: level.id === fastest?.id,
+    })),
+    rows: grid.rows.map((row) => ({
+      label: row.eventLabel,
+      note: grid.course === "scy" ? "Yards" : "Meters",
+      timeByColumnId: Object.fromEntries(
+        grid.levels.map((level) => [
+          level.id,
+          row.cellsByLevelId[level.id]?.cutTimeString ?? "No cut",
+        ]),
+      ),
+    })),
+  };
+}
+
+export function ageGroupCutsGrid(
+  cuts: StandardsByAgeGroupResponse,
+  sex: Sex,
+): CutsGrid {
+  return {
+    columns: cuts.ageGroups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      isFastest: false,
+    })),
+    rows: cuts.rows[sex].map((row) => {
+      const count = Object.keys(row.cutTimeByAgeGroupId).length;
+      return {
+        label: row.eventLabel,
+        note: `${count} age ${count === 1 ? "group" : "groups"}`,
+        timeByColumnId: row.cutTimeByAgeGroupId,
+      };
+    }),
+  };
 }
 
 // A set is published again every few years under the same key. Keeps one per

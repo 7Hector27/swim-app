@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { StandardsAdminGridResponse, StandardsAdminSetSummary } from "@swim-app/shared";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { StandardsAdminGridResponse, StandardsAdminSetSummary, StandardsByAgeGroupResponse } from "@swim-app/shared";
 
 const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
 
@@ -65,12 +65,38 @@ function grid(set: StandardsAdminSetSummary): StandardsAdminGridResponse {
   };
 }
 
-function show(set = USA, ageGroup = "9-10") {
+const NINE = ISL.ageGroups[0]!;
+const SEVEN = { ...NINE, id: "seven", key: "7-8", label: "7-8", minAge: 7, maxAge: 8 };
+
+function allAges(): StandardsByAgeGroupResponse {
+  const row = (eventLabel: string, cutTimeByAgeGroupId: Record<string, string>) => ({
+    eventDistance: 50,
+    eventStroke: "free" as const,
+    eventLabel,
+    cutTimeByAgeGroupId,
+  });
+  return {
+    course: "scy",
+    ageGroups: [SEVEN, NINE],
+    rows: {
+      female: [row("25 Free", { seven: "19.50" }), row("50 Free", { seven: "45.90", nine: "39.00" })],
+      male: [row("25 Free", { seven: "18.50" })],
+    },
+  };
+}
+
+function show(set = USA, wanted: { ageGroup?: string; sex?: string } = { ageGroup: "9-10" }) {
+  const selection = resolveCutsSelection([ISL, USA], { set: set.key, ...wanted })!;
   return render(
     <CutsPanel
       setsResult={{ ok: true, data: { sets: [ISL, USA] } }}
-      selection={resolveCutsSelection([ISL, USA], { set: set.key, ageGroup })}
-      gridResult={{ ok: true, data: grid(set) }}
+      shown={{
+        selection,
+        cuts:
+          set.kind === "qualifying"
+            ? { kind: "qualifying", result: { ok: true, data: allAges() } }
+            : { kind: "levels", result: { ok: true, data: grid(set) } },
+      }}
     />,
   );
 }
@@ -123,8 +149,8 @@ describe("Cuts tab", () => {
   });
 
   it("leaves the note out when the set has its own cuts for the group", () => {
-    show(ISL);
-    expect(screen.getByText("The one cut time for each event.")).toBeInTheDocument();
+    show(USA, { ageGroup: "11-12" });
+    expect(screen.getByRole("heading", { name: "Girls 11-12, SCY" })).toBeInTheDocument();
     expect(screen.queryByText(/uses its/)).not.toBeInTheDocument();
   });
 
@@ -187,5 +213,55 @@ describe("Cuts table highlight", () => {
 
     fireEvent.keyDown(cell("back BB"), { key: "ArrowDown" });
     expect(cell("back BB")).toHaveFocus();
+  });
+});
+
+describe("a set with one qualifying time per event", () => {
+  const girlsTable = () => screen.getByRole("grid", { name: "Girls, SCY qualifying times" });
+
+  it("shows every age group for girls, then boys, without the age group filter", () => {
+    show(ISL);
+    expect(screen.queryByLabelText("Age group")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("grid").map((table) => table.querySelector("caption")?.textContent)).toEqual([
+      "Girls, SCY qualifying times",
+      "Boys, SCY qualifying times",
+    ]);
+    const headings = within(girlsTable()).getAllByRole("columnheader");
+    expect(headings.map((heading) => heading.textContent)).toEqual(["Event", "7-8", "9-10"]);
+    expect(screen.getAllByText(/can't be changed here/)).toHaveLength(1);
+  });
+
+  it("leaves an age group blank where it doesn't swim the event", () => {
+    show(ISL);
+    const blank = within(girlsTable()).getAllByRole("gridcell")[1]!;
+    expect(blank).toHaveTextContent("Not swum");
+
+    // No time to point at, so hovering it lights up nothing.
+    fireEvent.pointerEnter(within(girlsTable()).getByRole("gridcell", { name: "19.50" }));
+    fireEvent.pointerEnter(blank);
+    expect(girlsTable().querySelector(".bg-accent")).toBeNull();
+    // Keyboard focus still shows where it is, without a solid empty square.
+    act(() => blank.focus());
+    expect(blank).toHaveClass("bg-accent/10");
+    expect(blank).not.toHaveClass("bg-accent");
+  });
+
+  it("lights up only the table under the pointer", () => {
+    show(ISL);
+    const cell = within(girlsTable()).getByRole("gridcell", { name: "39.00" });
+    fireEvent.pointerEnter(cell);
+    expect(cell).toHaveClass("bg-accent", "rounded-md");
+    const boys = screen.getByRole("grid", { name: "Boys, SCY qualifying times" });
+    expect(boys.querySelector('[class*="bg-accent"]')).toBeNull();
+  });
+
+  it("shows phones the picked one, with tiles only for times that exist", () => {
+    show(ISL, { sex: "male" });
+    const boys = screen.getByRole("region", { name: "Boys" });
+    expect(boys).not.toHaveClass("hidden");
+    expect(screen.getByRole("region", { name: "Girls" })).toHaveClass("hidden", "tablet:block");
+    expect(within(boys).getByText("1 age group")).toBeInTheDocument();
+    expect(within(boys).getAllByRole("term")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Girls or boys" }).parentElement).toHaveClass("tablet:hidden");
   });
 });

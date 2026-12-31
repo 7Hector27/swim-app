@@ -1288,6 +1288,7 @@ RLS is enabled on all five tables.
 **API behaviour:**
 - `GET /coach/standards/sets` — list every set with its levels, age groups, and the courses that actually have cuts loaded.
 - `GET /coach/standards?setId=&course=&ageGroupId=&sex=` — grid for a slice: rows = events, columns = levels for `levels` sets (single column for `qualifying`).
+- `GET /coach/standards/by-age-group?setId=&course=` — every age group of a `qualifying` set, girls and boys apart. 404 for a `levels` set.
 
 All endpoints are coach-only through the `/coach` mount.
 

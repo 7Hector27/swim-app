@@ -2,10 +2,16 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   StandardsAdminGridQuerySchema,
+  StandardsByAgeGroupQuerySchema,
   type StandardsAdminGridQuery,
+  type StandardsByAgeGroupQuery,
 } from "@swim-app/shared";
 
-import { getStandardsAdminGrid, listStandardsAdminSets } from "../lib/coachStandards";
+import {
+  getStandardsAdminGrid,
+  getStandardsByAgeGroup,
+  listStandardsAdminSets,
+} from "../lib/coachStandards";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { validate } from "../middleware/validate";
 
@@ -19,7 +25,7 @@ const StandardsAdminSetsQuerySchema = z.object({
 export const coachStandardsRouter = Router();
 
 // All endpoints inherit requireCoach from the /coach mount in coach.ts. They
-// are read-only: cuts come from the published standards (ADR 039).
+// are read-only: cuts come from the published standards (ADR 049).
 
 // List standards sets with their age groups, levels, and the courses that
 // actually have at least one cut row. Single source of truth for
@@ -46,6 +52,21 @@ coachStandardsRouter.get(
   asyncHandler(async (req, res) => {
     const query = req.query as unknown as StandardsAdminGridQuery;
     const body = await getStandardsAdminGrid(query);
+    if (!body) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    res.json(body);
+  }),
+);
+
+// Every age group of a qualifying set, girls and boys.
+coachStandardsRouter.get(
+  "/standards/by-age-group",
+  validate({ query: StandardsByAgeGroupQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const query = req.query as unknown as StandardsByAgeGroupQuery;
+    const body = await getStandardsByAgeGroup(query);
     if (!body) {
       res.status(404).json({ error: "not_found" });
       return;
