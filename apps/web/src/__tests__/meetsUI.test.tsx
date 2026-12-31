@@ -58,6 +58,13 @@ const testMeet = {
   course: "scy" as const,
   standardSetId: STANDARD_SET_ID,
   swimCount: 1,
+  standardSetName: "USA Swimming Motivational",
+  pbCount: 0,
+  newCutCount: 0,
+  firstSwimCount: 0,
+  dqCount: 0,
+  swimmerCount: 1,
+  enteredCount: 1,
   createdAt: now,
   updatedAt: now,
 };
@@ -90,30 +97,24 @@ const testPersonalBest = {
   swimId: SWIM_ID,
 };
 
-// ── CoachMeetsContent ─────────────────────────────────────────────────────────
+// ── MeetsPanel ─────────────────────────────────────────────────────────
 
-describe("CoachMeetsContent", () => {
+describe("MeetsPanel", () => {
   it("renders 'No meets yet' when list is empty", () => {
-    render(<MeetsPanel meets={[]} />);
+    render(<MeetsPanel meets={[]} todayIso="2025-04-01" />);
     expect(screen.getByText(/no meets yet/i)).toBeInTheDocument();
   });
 
   it("renders a meet row with name and date range", () => {
-    render(<MeetsPanel meets={[testMeet]} />);
+    render(<MeetsPanel meets={[testMeet]} todayIso="2025-04-01" />);
     expect(screen.getByText("Spring Invitational")).toBeInTheDocument();
     // Dates render via formatDateRange, never ISO.
     expect(screen.getByText(/Mar 15/)).toBeInTheDocument();
     expect(screen.queryByText(/2025-03-15/)).not.toBeInTheDocument();
   });
 
-  it("renders a Create meet link pointing at /coach/meets/new", () => {
-    render(<MeetsPanel meets={[]} />);
-    const link = screen.getByRole("link", { name: /create meet/i });
-    expect(link).toHaveAttribute("href", "/coach/meets/new");
-  });
-
   it("links each meet to its detail page", () => {
-    render(<MeetsPanel meets={[testMeet]} />);
+    render(<MeetsPanel meets={[testMeet]} todayIso="2025-04-01" />);
     const link = screen.getByRole("link", { name: "Spring Invitational" });
     expect(link).toHaveAttribute("href", `/coach/meets/${MEET_ID}`);
   });
@@ -146,10 +147,32 @@ describe("Swimmer page Times tab", () => {
   });
 
   it("marks the personal-best swim", () => {
-    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    const slowerBefore = {
+      ...testSwim,
+      id: "33333333-0000-0000-0000-000000000002",
+      swumOn: "2024-11-02",
+      timeHundredths: 6010,
+      timeString: "1:00.10",
+    };
+    renderTab({ swims: [testSwim, slowerBefore], personalBests: [testPersonalBest] });
     expect(screen.getAllByText("58.30").length).toBeGreaterThan(0);
     expect(screen.getByText("PB")).toBeInTheDocument();
     expect(screen.getByText(/personal bests/i)).toBeInTheDocument();
+  });
+
+  it("doesn't call a first swim a PB", () => {
+    renderTab({ swims: [testSwim], personalBests: [testPersonalBest] });
+    expect(screen.queryByText("PB")).toBeNull();
+  });
+
+  it("doesn't call a tie with the first swim a PB", () => {
+    const sameTimeBefore = {
+      ...testSwim,
+      id: "33333333-0000-0000-0000-000000000002",
+      swumOn: "2024-11-02",
+    };
+    renderTab({ swims: [testSwim, sameTimeBefore], personalBests: [testPersonalBest] });
+    expect(screen.queryByText("PB")).toBeNull();
   });
 
   it("tags DQ swims, never as a best", () => {
@@ -174,20 +197,20 @@ beforeEach(() => {
   mockUseActionState.mockReturnValue([{ status: "idle" }, vi.fn(), false]);
 });
 
-describe("CoachMeetsContent — swim count and delete dialog", () => {
-  it("shows swim count in the meet subtitle", () => {
-    render(<MeetsPanel meets={[testMeet]} />);
-    expect(screen.getByText(/1 result/)).toBeInTheDocument();
+describe("MeetsPanel swim counts", () => {
+  it("shows swim count on the meet row", () => {
+    render(<MeetsPanel meets={[testMeet]} todayIso="2025-04-01" />);
+    expect(screen.getByText("1 swim")).toBeInTheDocument();
   });
 
   it("shows plural swims when count > 1", () => {
-    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 3 }]} />);
-    expect(screen.getByText(/3 results/)).toBeInTheDocument();
+    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 3 }]} todayIso="2025-04-01" />);
+    expect(screen.getByText("3 swims")).toBeInTheDocument();
   });
 
-  it("does not show swim count when 0", () => {
-    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 0 }]} />);
-    expect(screen.queryByText(/swim/)).not.toBeInTheDocument();
+  it("says so when a meet has no swims", () => {
+    render(<MeetsPanel meets={[{ ...testMeet, swimCount: 0 }]} todayIso="2025-04-01" />);
+    expect(screen.getByText("No times yet")).toBeInTheDocument();
   });
 });
 

@@ -28,11 +28,13 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-const { mockSaveSwimmerBatch } = vi.hoisted(() => ({
+const { mockSaveSwimmerBatch, mockSkipSwimmer } = vi.hoisted(() => ({
   mockSaveSwimmerBatch: vi.fn(),
+  mockSkipSwimmer: vi.fn(),
 }));
 vi.mock("@/content/CoachEnterTimesContent/actions", () => ({
   saveSwimmerBatch: mockSaveSwimmerBatch,
+  skipSwimmer: mockSkipSwimmer,
 }));
 
 import CoachEnterTimesContent from "../content/CoachEnterTimesContent/CoachEnterTimesContent";
@@ -114,7 +116,7 @@ const ENTRIES: MeetEntryResponse[] = [
     createdAt: "2025-11-01T00:00:00Z",
   },
 ];
-const PBS: PbsBeforeMeetRow[] = [{ swimmerId: SWIMMER_ID, personalBests: [] }];
+const PBS: PbsBeforeMeetRow[] = [{ swimmerId: SWIMMER_ID, personalBests: [], lastMeetEvents: [] }];
 const AGE_GROUPS: MeetSwimmerAgeGroupRow[] = [
   { swimmerId: SWIMMER_ID, ageGroupKey: null },
 ];
@@ -144,6 +146,9 @@ const AGE_GROUPS_TWO: MeetSwimmerAgeGroupRow[] = [
 beforeEach(() => {
   mockSaveSwimmerBatch.mockReset();
   mockSaveSwimmerBatch.mockResolvedValue({ status: "success" });
+  mockSkipSwimmer.mockReset();
+  mockSkipSwimmer.mockResolvedValue({ status: "success" });
+  Element.prototype.scrollIntoView = vi.fn();
   mockRouterPush.mockReset();
   mockRouterRefresh.mockReset();
   searchParamsMap.clear();
@@ -194,7 +199,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
 
     // Save. The server action must receive a patch with eventDistance/
     // eventStroke set and the original swim id.
-    await user.click(screen.getByRole("button", { name: /save, next swimmer/i }));
+    await user.click(screen.getByRole("button", { name: /save and (finish|next)/i }));
     expect(mockSaveSwimmerBatch).toHaveBeenCalledTimes(1);
     const payload = mockSaveSwimmerBatch.mock.calls[0]![0] as {
       patches: Array<{ swimId: string; eventDistance?: number; eventStroke?: string }>;
@@ -224,25 +229,23 @@ describe("CoachEnterTimesContent — row-level editing", () => {
       />,
     );
 
-    const deleteButton = screen.getByRole("button", { name: /^delete$/i });
-    await user.click(deleteButton);
+    await user.click(screen.getByRole("button", { name: "Remove 50 Free" }));
 
-    // Inline confirm shows a "Delete this swim?" prompt plus Delete / Cancel.
-    expect(screen.getByText(/delete this swim/i)).toBeInTheDocument();
+    // The inline confirm offers Remove and Keep.
+    expect(screen.getByText(/remove this saved swim/i)).toBeInTheDocument();
 
     // Cancel path: the row stays, nothing marked for deletion.
-    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
-    expect(screen.queryByText(/delete this swim/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^keep$/i }));
+    expect(screen.queryByText(/remove this saved swim/i)).toBeNull();
 
-    // Confirm path: tap Delete → row disappears from the DOM, Save,
-    // next swimmer fires with the swim id in `deletes`.
-    await user.click(screen.getByRole("button", { name: /^delete$/i }));
-    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    // Confirm path: the row disappears, then saving fires with the swim id in `deletes`.
+    await user.click(screen.getByRole("button", { name: "Remove 50 Free" }));
+    await user.click(screen.getByRole("button", { name: "Remove" }));
 
     // The event combobox for the swim is gone now.
     expect(screen.queryByRole("combobox")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /save, next swimmer/i }));
+    await user.click(screen.getByRole("button", { name: /save and (finish|next)/i }));
     expect(mockSaveSwimmerBatch).toHaveBeenCalledTimes(1);
     const payload = mockSaveSwimmerBatch.mock.calls[0]![0] as {
       patches: unknown[];
@@ -271,12 +274,12 @@ describe("CoachEnterTimesContent — row-level editing", () => {
     );
 
     // The panel heading names the active swimmer — we loaded Avery, not Riley.
-    expect(screen.getByRole("heading", { name: /Avery's swims/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Avery Kim" })).toBeInTheDocument();
 
     // Avery has no saved swims in the fixture, so the Save button starts
     // disabled. Add an event + a time, then confirm the label is the
     // edit-mode copy and that the router.push lands back on the meet page.
-    await user.click(screen.getByRole("button", { name: /\+ add event/i }));
+    await user.click(screen.getByRole("button", { name: /add event/i }));
     const combobox = screen.getByRole("combobox");
     await user.selectOptions(combobox, "50|free");
     await user.click(screen.getByLabelText("Seconds"));
@@ -287,7 +290,7 @@ describe("CoachEnterTimesContent — row-level editing", () => {
     const save = screen.getByRole("button", { name: /save changes/i });
     expect(save).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /save, next swimmer/i }),
+      screen.queryByRole("button", { name: /save and (finish|next)/i }),
     ).toBeNull();
     await user.click(save);
 
@@ -310,26 +313,24 @@ describe("CoachEnterTimesContent — row-level editing", () => {
       />,
     );
 
-    // "+ Add event" appends one blank row. The select's current value is
-    // the empty-string placeholder ("Choose event"), the hint sits under
-    // the controls, and Save, next swimmer is disabled.
-    await user.click(screen.getByRole("button", { name: /\+ add event/i }));
+    await user.click(screen.getByRole("button", { name: /add event/i }));
     const combobox = screen.getByRole("combobox") as HTMLSelectElement;
     expect(combobox).toHaveValue("");
-    const placeholder = combobox.querySelector('option[value=""]');
-    expect(placeholder?.textContent).toMatch(/choose event/i);
+    expect(combobox.querySelector('option[value=""]')?.textContent).toMatch(/choose event/i);
     expect(screen.getByText(/pick an event to save this swim/i)).toBeInTheDocument();
-    const save = screen.getByRole("button", { name: /save, next swimmer/i });
-    expect(save).toBeDisabled();
 
-    // Picking a real event clears the hint and enables Save (even with no
-    // time yet — the server call is still gated by a non-null time or DQ,
-    // but the control is no longer blocked by the empty event).
+    const save = screen.getByRole("button", { name: /save and finish/i });
+    await user.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick an event for every row.");
+
+    // With an event but no time, saving still explains what's missing.
     await user.selectOptions(combobox, "100|back");
     expect(screen.queryByText(/pick an event to save this swim/i)).toBeNull();
-    // The row still needs a time or DQ before an actual save succeeds, but
-    // the picker no longer traps the whole form.
-    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a time for 100 Back or mark it DQ.",
+    );
+    expect(mockSaveSwimmerBatch).not.toHaveBeenCalled();
   });
 
   it("falls back to the first not-entered swimmer when ?swimmer= points at an unknown id", () => {
@@ -346,6 +347,117 @@ describe("CoachEnterTimesContent — row-level editing", () => {
     );
     // Avery is the first entry with no swims — she's the default when the
     // deep-link id doesn't match. Riley already has a saved 50 Free.
-    expect(screen.getByRole("heading", { name: /Avery's swims/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Avery Kim" })).toBeInTheDocument();
+  });
+
+  it("shows the PB going in and a live tag as the time is typed", async () => {
+    searchParamsMap.set("swimmer", SWIMMER_B_ID);
+    const user = userEvent.setup();
+    render(
+      <CoachEnterTimesContent
+        meet={MEET}
+        swimmers={[SWIMMER, SWIMMER_B]}
+        entries={ENTRIES_TWO}
+        standardSet={STANDARD_SET}
+        pbsBefore={[
+          {
+            swimmerId: SWIMMER_B_ID,
+            personalBests: [
+              {
+                eventDistance: 25,
+                eventStroke: "free",
+                course: "scy",
+                timeHundredths: 2550,
+                timeString: "25.50",
+                swimId: SWIM_ID,
+              },
+            ],
+            lastMeetEvents: [{ eventDistance: 25, eventStroke: "free" }],
+          },
+        ]}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add 25 Free" }));
+    // Once it's on the form it's no longer offered.
+    expect(screen.queryByRole("button", { name: "Add 25 Free" })).toBeNull();
+    expect(screen.getByText("PB 25.50. Type a time or mark DQ.")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Seconds"));
+    await user.keyboard("24");
+    await user.click(screen.getByLabelText("Hundredths"));
+    await user.keyboard("18");
+    expect(screen.getByText("PB, 1.32 faster")).toBeInTheDocument();
+    // Someone with times typed in can't be skipped by accident.
+    expect(screen.queryByRole("button", { name: /skip/i })).toBeNull();
+  });
+
+  it("skips a swimmer without times by taking them off the meet", async () => {
+    const user = userEvent.setup();
+    render(
+      <CoachEnterTimesContent
+        meet={MEET}
+        swimmers={[SWIMMER, SWIMMER_B]}
+        entries={ENTRIES_TWO}
+        standardSet={STANDARD_SET}
+        pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
+      />,
+    );
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Skip, didn't swim" }));
+    expect(mockSkipSwimmer).toHaveBeenCalledWith(MEET_ID, SWIMMER_B_ID);
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+  });
+
+  it("offers no skip for a swimmer who already has saved swims", () => {
+    searchParamsMap.set("swimmer", SWIMMER_ID);
+    render(
+      <CoachEnterTimesContent
+        meet={MEET}
+        swimmers={[SWIMMER]}
+        entries={ENTRIES}
+        standardSet={STANDARD_SET}
+        pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /skip/i })).toBeNull();
+  });
+
+  it("locks the form while saving and goes to unsaved swimmers before leaving edit mode", async () => {
+    let finishSave: (result: { status: "success" }) => void = () => {};
+    mockSaveSwimmerBatch.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    searchParamsMap.set("swimmer", SWIMMER_ID);
+    searchParamsMap.set("mode", "edit");
+    const user = userEvent.setup();
+    render(
+      <CoachEnterTimesContent
+        meet={MEET}
+        swimmers={[SWIMMER, SWIMMER_B]}
+        entries={ENTRIES_TWO}
+        standardSet={STANDARD_SET}
+        pbsBefore={PBS}
+        swimmerAgeGroups={AGE_GROUPS_TWO}
+      />,
+    );
+    await user.selectOptions(screen.getByRole("combobox"), "100|back");
+    await user.click(screen.getByRole("button", { name: /Avery Kim/ }));
+    await user.click(screen.getByRole("button", { name: /add event/i }));
+    await user.selectOptions(screen.getByRole("combobox"), "50|free");
+    await user.click(screen.getByRole("button", { name: "DQ 50 Free" }));
+    await user.click(screen.getByRole("button", { name: "Save and next: Riley" }));
+
+    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Riley Nguyen/ })).toBeDisabled();
+
+    finishSave({ status: "success" });
+    expect(await screen.findByRole("heading", { name: "Riley Nguyen" })).toBeInTheDocument();
+    expect(mockRouterPush).not.toHaveBeenCalled();
   });
 });

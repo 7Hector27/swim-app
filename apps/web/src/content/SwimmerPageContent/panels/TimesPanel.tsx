@@ -454,7 +454,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
   const firstRow = history[0]!;
   const lastRow = history[history.length - 1]!;
   // The current personal best. isPb can't pick it: the server sets it on every
-  // swim that was a best on its day. A later tie doesn't take the mark.
+  // swim that beat all earlier ones. A later tie doesn't take the mark.
   const pbIndex = timesSec.indexOf(minTime);
 
   // Tooltip (focus) dims.

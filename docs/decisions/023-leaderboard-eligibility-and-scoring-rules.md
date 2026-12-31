@@ -1,6 +1,6 @@
 # 023 — Leaderboard eligibility and scoring rules
 
-**Status: Accepted (2026-11-20)**
+**Status: Accepted (2026-11-20). Ranking, board names and the summer league year updated by [048](048-leaderboard-rework.md).**
 
 ## Context
 

@@ -6,6 +6,7 @@ import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { isActiveSwimmer } from "../db/queries";
 import {
+  CoachLeaderboardBoardsResponseSchema,
   LeaderboardQuerySchema,
   type LeaderboardQuery,
   type CoachBoardRow,
@@ -28,8 +29,32 @@ import {
   highestStandard,
   loadStandardsForSet,
 } from "../lib/leaderboard";
+import { loadLeaderboardBoards } from "../lib/leaderboardBoards";
 
 export const coachLeaderboardRouter = Router();
+
+// ── All boards ─────────────────────────────────────────────────────────────────
+// The public lists as families see them, plus each swimmer's age and meet, and
+// the lists still too short to publish. Coach-only: requireCoach is applied in
+// routes/coach.ts.
+
+coachLeaderboardRouter.get(
+  "/leaderboard/boards",
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const boards = await loadLeaderboardBoards();
+    res.json(
+      CoachLeaderboardBoardsResponseSchema.parse({
+        boards: boards
+          .filter((board) => board.lists.length > 0)
+          .map((board) => ({ id: board.id, lists: board.lists })),
+        notPublic: boards
+          .flatMap((board) => board.notPublic)
+          .sort((left, right) => right.swimmerCount - left.swimmerCount),
+      }),
+    );
+  }),
+);
 
 // ── Club board ─────────────────────────────────────────────────────────────────
 

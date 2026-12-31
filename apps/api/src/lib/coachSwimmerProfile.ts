@@ -8,6 +8,7 @@ export interface TimedMeetSwim {
   meetId: string;
   meetName: string;
   swumOn: string;
+  createdAt: Date;
   eventDistance: number;
   eventStroke: string;
   course: string;
@@ -16,23 +17,29 @@ export interface TimedMeetSwim {
 
 // The newest meet that still holds at least one of the swimmer's current
 // personal bests, and how many it holds. Ties on time keep the earlier swim,
-// because matching a best is not a new best.
+// because matching a best is not a new best. An event's first swim beat nothing,
+// so it doesn't count.
 export function newestMeetWithPersonalBests(
   swims: readonly TimedMeetSwim[],
 ): CoachSwimmerRecentBests | null {
-  const bestByEvent = new Map<string, TimedMeetSwim>();
-  for (const swim of swims) {
+  // Same order as the times history, so the two never disagree.
+  const oldestFirst = [...swims].sort(
+    (swimA, swimB) =>
+      swimA.swumOn.localeCompare(swimB.swumOn) ||
+      swimA.createdAt.getTime() - swimB.createdAt.getTime(),
+  );
+  const bestByEvent = new Map<string, { swim: TimedMeetSwim; beatAnEarlierSwim: boolean }>();
+  for (const swim of oldestFirst) {
     const key = `${swim.eventDistance}|${swim.eventStroke}|${swim.course}`;
     const best = bestByEvent.get(key);
-    const isFaster = best === undefined || swim.timeHundredths < best.timeHundredths;
-    const isSameTimeEarlier =
-      best !== undefined &&
-      swim.timeHundredths === best.timeHundredths &&
-      swim.swumOn < best.swumOn;
-    if (isFaster || isSameTimeEarlier) bestByEvent.set(key, swim);
+    if (best === undefined || swim.timeHundredths < best.swim.timeHundredths) {
+      bestByEvent.set(key, { swim, beatAnEarlierSwim: best !== undefined });
+    }
   }
 
-  const bests = Array.from(bestByEvent.values());
+  const bests = Array.from(bestByEvent.values()).flatMap(({ swim, beatAnEarlierSwim }) =>
+    beatAnEarlierSwim ? [swim] : [],
+  );
   const newest = bests.reduce<TimedMeetSwim | null>(
     (latest, swim) => (latest === null || swim.swumOn > latest.swumOn ? swim : latest),
     null,
@@ -92,6 +99,7 @@ export async function fetchRecentBests(
       meetId: meets.id,
       meetName: meets.name,
       swumOn: meetSwims.swumOn,
+      createdAt: meetSwims.createdAt,
       eventDistance: meetSwims.eventDistance,
       eventStroke: meetSwims.eventStroke,
       course: meetSwims.course,

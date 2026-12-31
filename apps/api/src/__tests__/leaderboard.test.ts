@@ -11,7 +11,8 @@ const SWIMMER_ARCHIVED_ID = "cccccccc-0000-0000-0000-000000000012";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
-const { mockGetUser, mockDbSelect } = vi.hoisted(() => ({
+const { mockGetUser, mockDbSelect, mockDbSelectDistinctOn } = vi.hoisted(() => ({
+  mockDbSelectDistinctOn: vi.fn(),
   mockGetUser: vi.fn(),
   mockDbSelect: vi.fn(),
 }));
@@ -21,7 +22,7 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 vi.mock("../db/client", () => ({
-  db: { select: mockDbSelect },
+  db: { select: mockDbSelect, selectDistinctOn: mockDbSelectDistinctOn },
 }));
 
 import { createApp } from "../app";
@@ -115,6 +116,7 @@ function standardsSelect(
 }
 
 beforeEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   // The summary route memoizes its result for 60s per API instance; tests
   // share a module-scoped cache, so clear it between cases or the second
@@ -546,31 +548,54 @@ describe("GET /leaderboard/club — min-3 threshold", () => {
 
 describe("GET /leaderboard/summary", () => {
   it("reports club as qualifying when it has a full event list and the others are empty", async () => {
-    // Summary fires three loaders in Promise.all. Each loader calls
-    // `db.select()` synchronously before awaiting, so mocks are consumed in
-    // this order: club.regs, isl.regs, master.std, master.swim, then the
-    // follow-on queries once the awaited promises resolve.
+    // One loader: swimmers, registrations and standards together, then the
+    // best swims.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-15T19:00:00Z") });
+    const swimmerIds = [
+      "c1111111-0000-0000-0000-000000000001",
+      "c1111111-0000-0000-0000-000000000002",
+      "c1111111-0000-0000-0000-000000000003",
+    ];
     mockDbSelect
-      // Initial sync fan-out
-      .mockReturnValueOnce(registrationsSelect([
-        { swimmerId: "c1111111-0000-0000-0000-000000000001" },
-        { swimmerId: "c1111111-0000-0000-0000-000000000002" },
-        { swimmerId: "c1111111-0000-0000-0000-000000000003" },
-      ]))
-      .mockReturnValueOnce(registrationsSelect([]))
-      .mockReturnValueOnce(standardsSelect([]))
-      .mockReturnValueOnce(swimmersSelect([]))
-      // Follow-on: club loader resolves, then queries swimmers + pbs.
-      .mockReturnValueOnce(swimmersSelect([
-        { id: "c1111111-0000-0000-0000-000000000001", firstName: "A", lastName: "A", birthDate: "2015-01-01", sex: "female" },
-        { id: "c1111111-0000-0000-0000-000000000002", firstName: "B", lastName: "B", birthDate: "2015-01-01", sex: "female" },
-        { id: "c1111111-0000-0000-0000-000000000003", firstName: "C", lastName: "C", birthDate: "2015-01-01", sex: "female" },
-      ]))
-      .mockReturnValueOnce(pbsSelect([
-        { swimmerId: "c1111111-0000-0000-0000-000000000001", eventDistance: 100, eventStroke: "free", course: "scy", timeHundredths: 5500 },
-        { swimmerId: "c1111111-0000-0000-0000-000000000002", eventDistance: 100, eventStroke: "free", course: "scy", timeHundredths: 5600 },
-        { swimmerId: "c1111111-0000-0000-0000-000000000003", eventDistance: 100, eventStroke: "free", course: "scy", timeHundredths: 5700 },
-      ]));
+      .mockReturnValueOnce(
+        swimmersSelect(
+          swimmerIds.map((id) => ({
+            id,
+            firstName: "A",
+            lastName: "A",
+            birthDate: "2015-01-01",
+            sex: "female",
+          })),
+        ),
+      )
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue(
+            swimmerIds.map((swimmerId) => ({
+              swimmerId,
+              league: "club",
+              seasonStartYear: 2026,
+              registeredOn: "2026-09-01",
+            })),
+          ),
+        }),
+      })
+      .mockReturnValueOnce(standardsSelect([]));
+    const orderBy = vi.fn().mockResolvedValue(
+      swimmerIds.map((swimmerId, index) => ({
+        swimmerId,
+        eventDistance: 100,
+        eventStroke: "free",
+        course: "scy",
+        timeHundredths: 5500 + index * 100,
+        meetName: "Fall Meet",
+      })),
+    );
+    mockDbSelectDistinctOn.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        leftJoin: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ orderBy }) }),
+      }),
+    });
 
     const res = await request(app).get("/leaderboard/summary");
 
@@ -580,10 +605,9 @@ describe("GET /leaderboard/summary", () => {
 
   it("reports an empty list when no board qualifies", async () => {
     mockDbSelect
+      .mockReturnValueOnce(swimmersSelect([]))
       .mockReturnValueOnce(registrationsSelect([]))
-      .mockReturnValueOnce(registrationsSelect([]))
-      .mockReturnValueOnce(standardsSelect([]))
-      .mockReturnValueOnce(swimmersSelect([]));
+      .mockReturnValueOnce(standardsSelect([]));
 
     const res = await request(app).get("/leaderboard/summary");
 

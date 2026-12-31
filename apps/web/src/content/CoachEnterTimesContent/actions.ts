@@ -106,7 +106,38 @@ export async function saveSwimmerBatch(
     return { status: "error", message: apiErrorMessage(undefined) };
   }
 
+  revalidatePath("/coach/meets");
   revalidatePath(`/coach/meets/${input.meetId}/enter`);
   revalidatePath(`/coach/meets/${input.meetId}`);
+  return { status: "success" };
+}
+
+export type SkipSwimmerResult = { status: "success" } | { status: "error"; message: string };
+
+// "Skip, didn't swim" takes the swimmer off the meet. The server refuses when
+// they already have a swim there.
+export async function skipSwimmer(meetId: string, swimmerId: string): Promise<SkipSwimmerResult> {
+  const token = await getToken();
+  if (!token) redirect("/login");
+
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}/entries/${swimmerId}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (response.status === 401) redirect("/api/signout");
+  if (response.status === 409) {
+    return {
+      status: "error",
+      message: "This swimmer already has times at this meet. Remove them first.",
+    };
+  }
+  // 404 means they were never on the list, which is what Skip asks for.
+  if (!response.ok && response.status !== 404) {
+    return { status: "error", message: apiErrorMessage(undefined) };
+  }
+
+  revalidatePath("/coach/meets");
+  revalidatePath(`/coach/meets/${meetId}/enter`);
+  revalidatePath(`/coach/meets/${meetId}`);
   return { status: "success" };
 }

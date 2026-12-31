@@ -9,7 +9,7 @@
 //      drives 70 requests from the same IP and expects them all to 200.
 //
 //   2. The summary is memoized for ~60s on each API instance so the three
-//      board loaders don't re-run per request. With a warm cache, the
+//      board loader doesn't re-run per request. With a warm cache, the
 //      handler issues zero DB queries.
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
@@ -35,18 +35,9 @@ import { clearLeaderboardSummaryCache } from "../routes/leaderboard";
 const logger = pino({ level: "silent" });
 const app = createApp(logger);
 
-// A summary call kicks off three loaders in parallel. In the empty-DB
-// case each loader short-circuits as soon as it sees no registrations /
-// no eligible swimmers, which leaves exactly four db.select() calls:
-//
-//   1. club registrations          (where → empty → early return)
-//   2. isl registrations           (where → empty → early return)
-//   3. master standards            (3 innerJoins + where → empty cut rows)
-//   4. master eligibleSwimmers     (where → empty, skips fetchPbs)
-//
-// The order is fixed because Promise.all fires the loaders synchronously
-// before any await resolves: club → isl → master (standards + swimmers
-// started in that order inside master's own Promise.all).
+// One summary call loads the boards once. With an empty DB that is exactly
+// three db.select() calls, in this order: swimmers, registrations, standards.
+// No swimmers means the best-swims query is skipped.
 function emptyLoaderSequence() {
   const emptyWhere = () => ({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) });
   const emptyStandardsFrom = () => {
@@ -57,10 +48,9 @@ function emptyLoaderSequence() {
     return { from: vi.fn().mockReturnValue({ innerJoin: innerJoin1 }) };
   };
   mockDbSelect
-    .mockReturnValueOnce(emptyWhere())             // club registrations
-    .mockReturnValueOnce(emptyWhere())             // isl registrations
-    .mockReturnValueOnce(emptyStandardsFrom())     // master standards (new schema)
-    .mockReturnValueOnce(emptyWhere());            // master eligibleSwimmers
+    .mockReturnValueOnce(emptyWhere())
+    .mockReturnValueOnce(emptyWhere())
+    .mockReturnValueOnce(emptyStandardsFrom());
 }
 
 beforeEach(() => {
@@ -90,8 +80,8 @@ describe("GET /leaderboard/summary — in-memory cache", () => {
     emptyLoaderSequence();
     const first = await request(app).get("/leaderboard/summary");
     expect(first.status).toBe(200);
-    // Primer consumed exactly the four select chains from emptyLoaderSequence.
-    expect(mockDbSelect).toHaveBeenCalledTimes(4);
+    // Primer consumed exactly the three select chains from emptyLoaderSequence.
+    expect(mockDbSelect).toHaveBeenCalledTimes(3);
 
     // No further queue of loader mocks — if the handler ran them again
     // we'd crash on `undefined.from(...)`. The cached path proves it
@@ -100,22 +90,22 @@ describe("GET /leaderboard/summary — in-memory cache", () => {
     const third = await request(app).get("/leaderboard/summary");
     expect(second.status).toBe(200);
     expect(third.status).toBe(200);
-    expect(mockDbSelect).toHaveBeenCalledTimes(4);
+    expect(mockDbSelect).toHaveBeenCalledTimes(3);
   });
 
   it("recomputes after clearLeaderboardSummaryCache simulates TTL expiry", async () => {
     emptyLoaderSequence();
     const first = await request(app).get("/leaderboard/summary");
     expect(first.status).toBe(200);
-    expect(mockDbSelect).toHaveBeenCalledTimes(4);
+    expect(mockDbSelect).toHaveBeenCalledTimes(3);
 
     // Blow the cache and queue a second loader sequence. The next call
-    // must re-run the four selects.
+    // must re-run the three selects.
     clearLeaderboardSummaryCache();
     emptyLoaderSequence();
 
     const second = await request(app).get("/leaderboard/summary");
     expect(second.status).toBe(200);
-    expect(mockDbSelect).toHaveBeenCalledTimes(8);
+    expect(mockDbSelect).toHaveBeenCalledTimes(6);
   });
 });

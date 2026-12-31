@@ -15,6 +15,31 @@ interface SwimListProps {
 // Plain list for when the standards view didn't load.
 export default function SwimList({ swimmerId, swims, personalBests }: SwimListProps) {
   const bestSwimIds = new Set(personalBests.map((best) => best.swimId));
+
+  // A first swim, or one that only ties an earlier best, beat nothing. Same
+  // order as the times history: by date, then by when it was entered.
+  function isPersonalBest(swim: MeetSwimResponse): boolean {
+    if (!bestSwimIds.has(swim.id) || swim.swimType === "practice") return false;
+    const earlierTimes = swims.flatMap((other) => {
+      const isEarlier =
+        other.swumOn < swim.swumOn ||
+        (other.swumOn === swim.swumOn && other.createdAt < swim.createdAt);
+      const isSameEvent =
+        other.eventDistance === swim.eventDistance &&
+        other.eventStroke === swim.eventStroke &&
+        other.course === swim.course;
+      const counts = !other.isDq && other.swimType !== "practice";
+      return isEarlier && isSameEvent && counts && other.timeHundredths !== null
+        ? [other.timeHundredths]
+        : [];
+    });
+    return (
+      earlierTimes.length > 0 &&
+      swim.timeHundredths !== null &&
+      swim.timeHundredths < Math.min(...earlierTimes)
+    );
+  }
+
   return (
     <section aria-label="Recorded swims" className={CARD}>
       <ul>
@@ -33,9 +58,7 @@ export default function SwimList({ swimmerId, swims, personalBests }: SwimListPr
             {swim.swimType === "practice" && (
               <span className="text-xs text-text-secondary">Practice</span>
             )}
-            {bestSwimIds.has(swim.id) && swim.swimType !== "practice" && (
-              <SwimTag tone="pb">PB</SwimTag>
-            )}
+            {isPersonalBest(swim) && <SwimTag tone="pb">PB</SwimTag>}
             {swim.isDq && <SwimTag tone="dq">DQ</SwimTag>}
             <b className="ml-auto text-heading tabular-nums">{swimTime(swim)}</b>
             <SwimActions swim={swim} swimmerId={swimmerId} />

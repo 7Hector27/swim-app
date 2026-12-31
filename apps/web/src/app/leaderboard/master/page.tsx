@@ -1,19 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import MasterBoardContent from "@/content/MasterBoardContent";
-import { fetchMasterBoard } from "@/lib/api/leaderboard";
-
-export const metadata: Metadata = { title: "Master Leaderboard · Axiom Aquatics" };
-
-export default async function MasterBoardPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const rawParams = await searchParams;
-  const params: Record<string, string | undefined> = Object.fromEntries(
-    Object.entries(rawParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
-  );
-  const data = await fetchMasterBoard(params);
-  return <MasterBoardContent rows={data?.rows ?? []} loadFailed={data === null} />;
+// The boards now share one page. Old links land on the matching board.
+export default function LegacyLeaderboardPage() {
+  redirect("/leaderboard?board=master");
 }

@@ -36,13 +36,10 @@ const baseProps = {
   times: { result: { ok: false as const, status: 500 } },
   cuts: {
     setsResult: { ok: false as const, status: 500 },
-    gridResult: null,
-    activeSetId: null,
-    activeCourse: "scy" as const,
-    activeAgeGroupId: null,
-    activeSex: "female" as const,
+    shown: null,
   },
-  leaderboards: { summary: null },
+  todayIso: "2026-12-30",
+  leaderboards: null,
 };
 
 function renderShell(initial = "") {
@@ -125,8 +122,8 @@ describe("CoachMeetsContent — tab shell", () => {
 });
 
 describe("CoachMeetsContent — filters survive tab switches", () => {
-  // The Times (league, set) and Cuts (setId, course, ageGroupId, sex)
-  // filters all share the URL with ?tab=. Switching tabs must only touch
+  // The Times (league, range) and Cuts (course, ageGroup, sex) filters and
+  // the cut set both tabs use all share the URL with ?tab=. Switching tabs must only touch
   // the `tab` key — the sister-tab's filter params stay put so the user
   // doesn't lose their view.
 
@@ -139,23 +136,23 @@ describe("CoachMeetsContent — filters survive tab switches", () => {
     expect(query.get("league")).toBe("club");
   });
 
-  it("switching Cuts -> Times keeps a Cuts setId filter", () => {
-    renderShell("tab=cuts&setId=abc");
+  it("switching Cuts -> Times keeps the cut set", () => {
+    renderShell("tab=cuts&set=abc");
     fireEvent.click(screen.getByRole("tab", { name: "Times" }));
     const [url] = mockReplace.mock.calls[0]!;
     const query = new URLSearchParams((url as string).split("?")[1] ?? "");
     expect(query.get("tab")).toBe("times");
-    expect(query.get("setId")).toBe("abc");
+    expect(query.get("set")).toBe("abc");
   });
 
   it("switching to the default (Meets) tab keeps unrelated filters", () => {
-    renderShell("tab=cuts&setId=abc&course=lcm");
+    renderShell("tab=cuts&set=abc&course=lcm");
     fireEvent.click(screen.getByRole("tab", { name: "Meets" }));
     const [url] = mockReplace.mock.calls[0]!;
     const query = new URLSearchParams((url as string).split("?")[1] ?? "");
     // `tab` is dropped for the default; sister-tab filters survive.
     expect(query.get("tab")).toBeNull();
-    expect(query.get("setId")).toBe("abc");
+    expect(query.get("set")).toBe("abc");
     expect(query.get("course")).toBe("lcm");
   });
 });

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
+import { toPickerSwimmer } from "@/components/SwimmerPicker/helpers";
 import CoachNewMeetContent from "@/content/CoachNewMeetContent";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchCoachSwimmers } from "@/lib/api/coachSwimmers";
-import { fetchStandardSets } from "@/lib/api/meets";
+import { fetchMeetGroups, fetchStandardSets } from "@/lib/api/meets";
 import { todayLA } from "@swim-app/shared";
 
 export const metadata: Metadata = {
@@ -16,9 +17,10 @@ export default async function CoachNewMeetPage() {
   if (!auth) return <AccountInactiveScreen />;
 
   const today = todayLA();
-  const [swimmersResult, setsResult] = await Promise.all([
+  const [swimmersResult, setsResult, groupsResult] = await Promise.all([
     fetchCoachSwimmers(auth.accessToken),
     fetchStandardSets(auth.accessToken, today),
+    fetchMeetGroups(auth.accessToken),
   ]);
 
   if (!swimmersResult.ok) {
@@ -30,7 +32,9 @@ export default async function CoachNewMeetPage() {
 
   return (
     <CoachNewMeetContent
-      swimmers={swimmersResult.data}
+      swimmers={swimmersResult.data.map(toPickerSwimmer)}
+      // Without the groups the coach can still pick swimmers one by one.
+      groups={groupsResult.ok ? groupsResult.groups : []}
       standardSets={setsResult.sets}
       todayIso={today}
     />

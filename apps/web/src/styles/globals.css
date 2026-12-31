@@ -75,6 +75,12 @@
   --color-cut: var(--color-cut);
   --color-cut-text: var(--color-cut-text);
   --color-cut-background: var(--color-cut-background);
+  --color-medal-gold: var(--color-medal-gold);
+  --color-medal-silver: var(--color-medal-silver);
+  --color-medal-bronze: var(--color-medal-bronze);
+  --color-medal-ink: var(--color-medal-ink);
+  --color-cut-chip-background: var(--color-cut-chip-background);
+  --color-cut-chip-text: var(--color-cut-chip-text);
   --color-danger: var(--color-danger);
   --color-button-danger-text: var(--color-button-danger-text);
   --color-section-item-hover: var(--color-section-item-hover);

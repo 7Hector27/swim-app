@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LeagueSchema } from "./registration";
+
 export const SwimStrokeSchema = z.enum(["free", "back", "breast", "fly", "im"]);
 export type SwimStroke = z.infer<typeof SwimStrokeSchema>;
 
@@ -32,6 +34,32 @@ export const MeetResponseSchema = z.object({
   updatedAt: z.string(),
 });
 export type MeetResponse = z.infer<typeof MeetResponseSchema>;
+
+// GET /coach/meets rows. Counts follow the same rules as the results page.
+// `swimmerCount` is everyone on the meet's list plus anyone with a swim;
+// `enteredCount` is how many of them have at least one swim.
+export const MeetListItemSchema = MeetResponseSchema.extend({
+  standardSetName: z.string(),
+  pbCount: z.number().int().nonnegative(),
+  newCutCount: z.number().int().nonnegative(),
+  // First time in that event and course. Not counted as PBs.
+  firstSwimCount: z.number().int().nonnegative(),
+  dqCount: z.number().int().nonnegative(),
+  swimmerCount: z.number().int().nonnegative(),
+  enteredCount: z.number().int().nonnegative(),
+});
+export type MeetListItem = z.infer<typeof MeetListItemSchema>;
+
+// GET /coach/meet-groups. The "Add a group" buttons on the new-meet form:
+// who is registered in each league right now.
+export const MeetGroupSchema = z.object({
+  league: LeagueSchema,
+  swimmerIds: z.array(z.string().uuid()),
+});
+export type MeetGroup = z.infer<typeof MeetGroupSchema>;
+
+export const MeetGroupsResponseSchema = z.object({ groups: z.array(MeetGroupSchema) });
+export type MeetGroupsResponse = z.infer<typeof MeetGroupsResponseSchema>;
 
 // `endDate` is optional on create; server defaults to `startDate` so a
 // single-day meet needs only one date from the client. `entries` is the

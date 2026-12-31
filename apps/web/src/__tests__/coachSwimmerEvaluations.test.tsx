@@ -211,7 +211,10 @@ describe("EvaluationsTab", () => {
   it("skips a lesson and can undo it", async () => {
     renderTab({ lessons: [LESSON] });
     fireEvent.click(screen.getByRole("button", { name: /Skip the/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    // Undo can show a moment before the skip has fully settled and enabled it.
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toBeEnabled());
+    fireEvent.click(undo);
     expect(await screen.findByRole("link", { name: "Evaluate" })).toBeInTheDocument();
     expect(mockUndoSkip).toHaveBeenCalledWith(LESSON.lessonId, "swimmer-1");
   });

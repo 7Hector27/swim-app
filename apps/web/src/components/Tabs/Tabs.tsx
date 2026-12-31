@@ -21,6 +21,8 @@ export interface TabsProps<Key extends string> {
   defaultKey: Key;
   ariaLabel: string;
   paramName?: string;
+  // "pill" is a rounded switch; "underline" is a plain tab row.
+  variant?: "underline" | "pill";
   children: (tab: Key) => ReactNode;
 }
 
@@ -32,12 +34,26 @@ function panelIdFor(key: string): string {
   return `panel-${key}`;
 }
 
+function tabClassName(variant: "underline" | "pill", isActive: boolean): string {
+  if (variant === "pill") {
+    return `h-11 flex-1 rounded-full px-3 text-sm font-bold whitespace-nowrap transition-colors duration-150 tablet:flex-none tablet:px-5 ${
+      isActive ? "bg-pill-owner-background text-pill-owner-text" : "text-text hover:text-accent"
+    }`;
+  }
+  return `flex-1 tablet:flex-none h-11 px-4 -mb-px border-b-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+    isActive
+      ? "border-accent text-accent"
+      : "border-transparent text-text-secondary hover:text-text"
+  }`;
+}
+
 export default function Tabs<Key extends string>({
   tabs,
   active,
   defaultKey,
   ariaLabel,
   paramName = "tab",
+  variant = "underline",
   children,
 }: TabsProps<Key>) {
   const router = useRouter();
@@ -102,7 +118,11 @@ export default function Tabs<Key extends string>({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="flex gap-1 border-b border-border overflow-x-auto"
+        className={
+          variant === "pill"
+            ? "flex w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface-raised p-1 tablet:w-fit"
+            : "flex gap-1 border-b border-border overflow-x-auto"
+        }
       >
         {tabs.map((tab) => {
           const isActive = tab.key === active;
@@ -120,11 +140,7 @@ export default function Tabs<Key extends string>({
               tabIndex={isActive ? 0 : -1}
               onClick={() => selectTab(tab.key)}
               onKeyDown={handleTabKeyDown}
-              className={`flex-1 tablet:flex-none h-11 px-4 -mb-px border-b-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
-                isActive
-                  ? "border-accent text-accent"
-                  : "border-transparent text-text-secondary hover:text-text"
-              }`}
+              className={tabClassName(variant, isActive)}
             >
               {tab.label}
             </button>

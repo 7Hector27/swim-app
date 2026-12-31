@@ -1,44 +1,48 @@
-import type { LeaderboardBoardId } from "@swim-app/shared";
+import type { LeaderboardBoardId, PublicLeaderboardBoardsResponse } from "@swim-app/shared";
 
-import { BOARD_CARDS } from "./boardCards";
+import PublicLeaderboards from "@/components/PublicLeaderboards";
 
 interface LeaderboardLandingContentProps {
-  qualifying: LeaderboardBoardId[];
+  // Null when the boards couldn't be loaded.
+  boards: PublicLeaderboardBoardsResponse["boards"] | null;
+  requestedBoardId: LeaderboardBoardId | null;
 }
 
-export default function LeaderboardLandingContent({ qualifying }: LeaderboardLandingContentProps) {
-  const cards = qualifying.map((board) => BOARD_CARDS[board]);
+export default function LeaderboardLandingContent({
+  boards,
+  requestedBoardId,
+}: LeaderboardLandingContentProps) {
+  const heading = (
+    <>
+      <h1 className="text-text-on-section">Leaderboards</h1>
+      <p className="mt-3 text-base text-text-secondary-on-section">
+        The best meet swims from everyone Jason coaches, in every event.
+      </p>
+    </>
+  );
+  const initialBoard =
+    boards?.find((board) => board.id === requestedBoardId) ?? boards?.[0] ?? null;
 
   return (
-    <div className="bg-background">
-      <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
-        <div className="flex flex-col gap-3 mb-10 tablet:mb-14">
-          <h1 className="text-heading">Leaderboards</h1>
-          <p className="text-text-secondary text-base max-w-xl">
-            See where swimmers stand in each league, or across everyone Jason coaches.
-          </p>
-        </div>
-
-        {cards.length === 0 ? (
-          <p className="text-text-secondary text-sm py-16 text-center">
-            Not enough results yet. Check back after the next meet.
-          </p>
+    <main id="main" className="flex-1 bg-section text-text-on-section">
+      <div className="mx-auto max-w-content px-page py-12 tablet:py-20">
+        {boards !== null && initialBoard !== null ? (
+          <PublicLeaderboards
+            boards={boards}
+            initialBoardId={initialBoard.id}
+            heading={heading}
+          />
         ) : (
-          <div className="grid grid-cols-1 gap-6 tablet:grid-cols-3">
-            {cards.map((card) => (
-              <a
-                key={card.href}
-                href={card.href}
-                className="rounded-card border border-border p-6 flex flex-col gap-3 hover:border-accent transition-colors duration-150"
-              >
-                <p className="text-text font-bold text-base">{card.title}</p>
-                <p className="text-text-secondary text-sm">{card.description}</p>
-                <span className="text-accent text-sm font-semibold mt-auto">View board →</span>
-              </a>
-            ))}
-          </div>
+          <>
+            {heading}
+            <p className="py-16 text-text-secondary-on-section">
+              {boards === null
+                ? "Couldn't load the leaderboards. Refresh to try again."
+                : "Not enough results yet. Check back after the next meet."}
+            </p>
+          </>
         )}
       </div>
-    </div>
+    </main>
   );
 }

@@ -13,6 +13,7 @@ import {
   type LeaderboardBoardId,
   type LeaderboardQuery,
   PublicBoardResponseSchema,
+  PublicLeaderboardBoardsResponseSchema,
   PublicMasterResponseSchema,
   ageToGroup,
   type AgeGroup,
@@ -32,6 +33,7 @@ import {
   highestStandard,
   loadStandardsForSet,
 } from "../lib/leaderboard";
+import { loadLeaderboardBoards, toPublicList } from "../lib/leaderboardBoards";
 
 export const leaderboardRouter = Router();
 
@@ -180,6 +182,27 @@ async function loadMasterBoardRows(): Promise<MasterRow[]> {
   });
 }
 
+// ── All boards ─────────────────────────────────────────────────────────────
+// Every public list in one payload, so the homepage switches boards without
+// another request. Short lists are dropped here, and toPublicList copies only
+// public fields.
+
+leaderboardRouter.get(
+  "/leaderboard/boards",
+  boardLimiter,
+  validate({}),
+  asyncHandler(async (_req, res) => {
+    const boards = await loadLeaderboardBoards();
+    res.json(
+      PublicLeaderboardBoardsResponseSchema.parse({
+        boards: boards
+          .filter((board) => board.lists.length > 0)
+          .map((board) => ({ id: board.id, lists: board.lists.map(toPublicList) })),
+      }),
+    );
+  }),
+);
+
 // ── Club board ─────────────────────────────────────────────────────────────
 
 leaderboardRouter.get(
@@ -281,7 +304,7 @@ leaderboardRouter.get(
 // Instead we memoize the result for SUMMARY_TTL_MS on each API instance.
 // Each Next.js SSR instance already passes `revalidate: 60` on its fetch,
 // so the end-to-end cache is Next Data Cache (≤60s per Next instance) →
-// this in-memory cache (60s per API instance) → three cold loaders. On a
+// this in-memory cache (60s per API instance) → one cold load. On a
 // warm cache the handler runs zero queries.
 
 const SUMMARY_TTL_MS = 60 * 1000;
@@ -299,16 +322,8 @@ export function clearLeaderboardSummaryCache(): void {
 }
 
 async function computeLeaderboardSummary(): Promise<LeaderboardBoardId[]> {
-  const [club, isl, master] = await Promise.all([
-    loadLeagueBoardRows("club").then((rows) => filterByEventListThreshold(rows, MIN_SWIMMERS_PER_EVENT_LIST)),
-    loadLeagueBoardRows("summer_league").then((rows) => filterByEventListThreshold(rows, MIN_SWIMMERS_PER_EVENT_LIST)),
-    loadMasterBoardRows().then((rows) => filterByEventListThreshold(rows, MIN_SWIMMERS_PER_EVENT_LIST)),
-  ]);
-  const qualifying: LeaderboardBoardId[] = [];
-  if (club.length > 0) qualifying.push("club");
-  if (isl.length > 0) qualifying.push("isl");
-  if (master.length > 0) qualifying.push("master");
-  return qualifying;
+  const boards = await loadLeaderboardBoards();
+  return boards.filter((board) => board.lists.length > 0).map((board) => board.id);
 }
 
 leaderboardRouter.get(

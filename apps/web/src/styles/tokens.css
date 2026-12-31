@@ -82,6 +82,16 @@
   --color-cut: #0D9488;
   --color-cut-text: #0F766E;
   --color-cut-background: #CCFBF1;
+  /* Leaderboard medals: trophies, starting blocks and lane trails. They sit
+     on the navy section in both themes. The ink is for initials on a medal. */
+  --color-medal-gold: #E5B321;
+  --color-medal-silver: #C0C7D6;
+  --color-medal-bronze: #CF8A57;
+  --color-medal-ink: #141A2E;
+  /* Solid teal cut chip for the navy section, where --color-cut-background
+     would be too faint. */
+  --color-cut-chip-background: #5EEAD4;
+  --color-cut-chip-text: #0F2F3A;
   --color-danger: #C8102E;
   --color-on-danger: #FFFFFF;
   --color-button-danger-text: #FFFFFF;
@@ -238,6 +248,12 @@
   --color-cut: #2DD4BF;
   --color-cut-text: #5EEAD4;
   --color-cut-background: rgba(45, 212, 191, 0.16);
+  --color-medal-gold: #EBBD35;
+  --color-medal-silver: #CBD3E4;
+  --color-medal-bronze: #D9966A;
+  --color-medal-ink: #13203D;
+  --color-cut-chip-background: #5EEAD4;
+  --color-cut-chip-text: #0F2F3A;
   --color-danger: #FF6B6B;
   --color-on-danger: #13203D;
   --color-button-danger-text: #13203D;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgeGroupSchema } from "../lib/ageGroup";
 
 import { CourseSchema, PersonalBestSchema, SwimStrokeSchema } from "./meets";
 import { SexSchema } from "./swimmer";
@@ -51,11 +52,14 @@ export type MeetEntryResponse = z.infer<typeof MeetEntryResponseSchema>;
 
 export const MeetEntriesResponseSchema = z.object({
   entries: z.array(MeetEntryResponseSchema),
+  // Swimmers with a saved swim here. They can't be taken off the list.
+  swimmerIdsWithTimes: z.array(z.string().uuid()),
 });
 export type MeetEntriesResponse = z.infer<typeof MeetEntriesResponseSchema>;
 
 // Full replacement: the server deletes any current entries for the meet and
-// inserts the given swimmerIds (deduped). Empty array clears the list.
+// inserts the given swimmerIds (deduped). Leaving out a swimmer who has a
+// swim at the meet is refused.
 export const ReplaceMeetEntriesBodySchema = z.object({
   swimmerIds: z.array(z.string().uuid()),
 });
@@ -125,6 +129,13 @@ export type MeetSwimmerAgeGroupsResponse = z.infer<typeof MeetSwimmerAgeGroupsRe
 export const PbsBeforeMeetRowSchema = z.object({
   swimmerId: z.string().uuid(),
   personalBests: z.array(PersonalBestSchema),
+  // Events from the swimmer's previous meet, for the "Swam last time" buttons.
+  lastMeetEvents: z.array(
+    z.object({
+      eventDistance: z.number().int().positive(),
+      eventStroke: SwimStrokeSchema,
+    }),
+  ),
 });
 export type PbsBeforeMeetRow = z.infer<typeof PbsBeforeMeetRowSchema>;
 
@@ -221,81 +232,60 @@ export const MeetResultEventRowSchema = z.object({
   // meet swims BEFORE this meet, DQs excluded. Null = first time swum.
   pbBeforeTimeHundredths: z.number().int().nullable(),
   pbBeforeTimeString: z.string().nullable(),
-  // True when this swim beat the PB going in — the UI shows a "PB, down X"
-  // chip. False for DQs and slower/equal swims.
-  isPbAtThisMeet: z.boolean(),
-  // Does the meet's set define any cut for this (event, stroke, course,
-  // sex, age group)? False means "no X cut for 5-6" — distinct from
-  // "below B" (cut exists, swimmer hasn't hit it).
-  hasCutForEvent: z.boolean(),
-  // Levels-set chips. `reachedLevelName` is the current level after this
-  // swim; `isNewLevelAtThisMeet` is true when the PB-going-in level was
-  // lower (or absent) — the mock's "New BB cut" accent chip.
-  reachedLevelName: z.string().nullable(),
-  isNewLevelAtThisMeet: z.boolean(),
-  nextLevelName: z.string().nullable(),
-  nextLevelSecondsAway: z.number().nullable(),
-  // Qualifying-set chips. `qualifiedLevelName` is non-null when this swim
-  // (or the PB going in) meets the cut. `secondsAwayToQualify` is the gap
-  // when not yet qualified.
-  qualifiedLevelName: z.string().nullable(),
-  isNewlyQualifiedAtThisMeet: z.boolean(),
-  secondsAwayToQualify: z.number().nullable(),
+  // Beat the PB going in. False for DQs, slower or equal swims, and first
+  // swims, which have their own flag.
+  isPb: z.boolean(),
+  isFirstSwim: z.boolean(),
+  // The best cut this swim reached, and whether the swimmer had it already.
+  cutName: z.string().nullable(),
+  isNewCut: z.boolean(),
+  nextCutName: z.string().nullable(),
+  nextCutSecondsAway: z.number().nullable(),
 });
 export type MeetResultEventRow = z.infer<typeof MeetResultEventRowSchema>;
 
-// One focus-cut line under a swimmer's card: "50 Back: 0.86 s to BB (2.2%)".
-export const MeetResultFocusEventSchema = z.object({
-  eventDistance: z.number().int().positive(),
-  eventStroke: z.enum(["free", "back", "breast", "fly", "im"]),
-  course: z.enum(["scy", "scm", "lcm"]),
-  levelName: z.string(),
-  secondsAway: z.number(),
-  percentAway: z.number(),
+// The same counts for one swimmer, the whole meet, and the meets list. First
+// swims are counted apart from PBs.
+const MeetOutcomeCountsSchema = z.object({
+  pbCount: z.number().int().nonnegative(),
+  newCutCount: z.number().int().nonnegative(),
+  firstSwimCount: z.number().int().nonnegative(),
+  dqCount: z.number().int().nonnegative(),
 });
-export type MeetResultFocusEvent = z.infer<typeof MeetResultFocusEventSchema>;
 
 // Coach-only: the results endpoint is mounted under requireCoach, so the
 // full last name is permitted per docs/accounts.md. Do not reuse this
 // shape in a public-facing payload — strip lastName to a last initial
 // first, the way the public leaderboard does it.
-export const MeetResultSwimmerCardSchema = z.object({
+export const MeetResultSwimmerCardSchema = MeetOutcomeCountsSchema.extend({
   swimmerId: z.string().uuid(),
   firstName: z.string(),
   lastName: z.string(),
-  // "Girls 10 & under" when the swimmer falls inside an age bracket for the
-  // meet's set; null if outside every bracket (shown as "No age group").
-  ageGroupLabel: z.string().nullable(),
+  sex: SexSchema,
+  // By age on the meet's first day; null for adults.
+  ageGroup: AgeGroupSchema.nullable(),
   events: z.array(MeetResultEventRowSchema),
-  focusEvents: z.array(MeetResultFocusEventSchema),
-  // Pre-computed so the client filter pills ("All / New cuts / PBs") can
-  // match on the card without recomputing per-event flags.
-  hasPbAtThisMeet: z.boolean(),
-  hasNewCutAtThisMeet: z.boolean(),
 });
 export type MeetResultSwimmerCard = z.infer<typeof MeetResultSwimmerCardSchema>;
 
-// Entrants with no swim at this meet yet — rendered as a "Still to enter"
-// strip at the bottom, each linking straight into the enter-times screen.
-// Same coach-only caveat as MeetResultSwimmerCardSchema: do not re-use for
-// a public payload.
-export const MeetResultStillToEnterSchema = z.object({
+// One "Closest to a cut" line. Coach-only, like MeetResultSwimmerCardSchema.
+export const MeetResultClosestCutSchema = z.object({
   swimmerId: z.string().uuid(),
   firstName: z.string(),
   lastName: z.string(),
+  eventDistance: z.number().int().positive(),
+  eventStroke: z.enum(["free", "back", "breast", "fly", "im"]),
+  cutName: z.string(),
+  secondsAway: z.number(),
 });
-export type MeetResultStillToEnter = z.infer<typeof MeetResultStillToEnterSchema>;
+export type MeetResultClosestCut = z.infer<typeof MeetResultClosestCutSchema>;
 
-export const MeetResultSummarySchema = z.object({
-  pbCount: z.number().int().nonnegative(),
-  newCutCount: z.number().int().nonnegative(),
-  // Swimmers whose best level after this meet is higher than it was going
-  // in. Levels sets only; always 0 for qualifying sets.
-  swimmersMovedUp: z.number().int().nonnegative(),
-  swimmersStillToEnter: z.number().int().nonnegative(),
-  // Denominator for "across N swimmers at this meet" — swimmers with ≥1
-  // saved swim here.
-  swimmersWithResults: z.number().int().nonnegative(),
+// `swimmerCount` is everyone on the meet's list plus anyone with a swim;
+// `enteredCount` is how many of them have at least one swim.
+export const MeetResultSummarySchema = MeetOutcomeCountsSchema.extend({
+  swimCount: z.number().int().nonnegative(),
+  swimmerCount: z.number().int().nonnegative(),
+  enteredCount: z.number().int().nonnegative(),
 });
 export type MeetResultSummary = z.infer<typeof MeetResultSummarySchema>;
 
@@ -308,15 +298,10 @@ export const MeetResultsResponseSchema = z.object({
     course: z.enum(["scy", "scm", "lcm"]),
     standardSetId: z.string().uuid(),
     standardSetName: z.string(),
-    standardSetKind: StandardSetKindSchema,
-    // False when the meet has at least one saved swim — the UI uses this to
-    // lock the course field in the edit view.
-    canChangeCourse: z.boolean(),
-    hasSwims: z.boolean(),
   }),
   summary: MeetResultSummarySchema,
   swimmers: z.array(MeetResultSwimmerCardSchema),
-  stillToEnter: z.array(MeetResultStillToEnterSchema),
+  closestToCut: z.array(MeetResultClosestCutSchema),
 });
 export type MeetResultsResponse = z.infer<typeof MeetResultsResponseSchema>;
 
@@ -431,9 +416,8 @@ export const TimesViewHistoryRowSchema = z.object({
   timeHundredths: z.number().int().nullable(),
   timeString: z.string(),
   isDq: z.boolean(),
-  // True when this swim was the swimmer's best for this (event, course) up
-  // to AND including this swim (DQs excluded, obviously). Older rows stop
-  // being a PB once a faster swim lands; the server recomputes every time.
+  // True when this swim beat every earlier one in this event and course. DQs
+  // are left out, and a first swim is never a PB because it beat nothing.
   isPb: z.boolean(),
   // "BB", "A", etc. — a single new-cut label earned on this swim relative
   // to the swimmer's prior swims in the primary levels set. Null if none.
@@ -506,17 +490,19 @@ export type TimesViewResponse = z.infer<typeof TimesViewResponseSchema>;
 
 // ── Coach times board (GET /coach/times-board) ───────────────────────────────
 //
-// Dashboard-style one-shot payload (mock 1). Birthdate is never surfaced —
-// labels like `ageTodayLabel` / `nextAgeGroupLabel` are the only derived
-// strings that leave the server. Coach-only endpoint (mounted under
-// requireCoach), so full last names are permitted but the mock renders
-// "Lily M." style so the client takes `firstName` + `lastInitial`.
+// Everything on the Meets > Times tab for one cut set. Coach-only (mounted
+// under requireCoach), so full last names are fine. Birth dates aren't
+// sent as such, but an age plus an upcoming birthday gives one away: keep this
+// response coach-only.
 
 export const TimesBoardLeagueFilterSchema = z.enum(["all", "club", "summer_league"]);
 export type TimesBoardLeagueFilter = z.infer<typeof TimesBoardLeagueFilterSchema>;
 
-// Filter pill: the server pre-counts each option so the client can disable
-// a pill when there are zero matching swimmers today.
+export const TimesBoardRangeSchema = z.enum(["30d", "3m", "12m", "all"]);
+export type TimesBoardRange = z.infer<typeof TimesBoardRangeSchema>;
+
+export const DEFAULT_TIMES_BOARD_RANGE: TimesBoardRange = "3m";
+
 export const TimesBoardLeagueOptionSchema = z.object({
   key: TimesBoardLeagueFilterSchema,
   label: z.string().min(1),
@@ -524,27 +510,13 @@ export const TimesBoardLeagueOptionSchema = z.object({
 });
 export type TimesBoardLeagueOption = z.infer<typeof TimesBoardLeagueOptionSchema>;
 
-// Standards set in the filter pill bar. Only currently-valid sets are
-// listed; `isSelected` highlights the active pill.
+// A cut set valid today.
 export const TimesBoardSetOptionSchema = z.object({
   id: z.string().uuid(),
   key: z.string().min(1),
   name: z.string().min(1),
-  kind: StandardSetKindSchema,
-  isSelected: z.boolean(),
 });
 export type TimesBoardSetOption = z.infer<typeof TimesBoardSetOptionSchema>;
-
-// New-cuts tile: "7 new cuts hit since September, across 4 swimmers".
-// `seasonLabel` is formatted server-side as "September 2026" style so the
-// client never has to re-derive the season start.
-export const TimesBoardNewCutsTileSchema = z.object({
-  cutCount: z.number().int().nonnegative(),
-  swimmerCount: z.number().int().nonnegative(),
-  seasonStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  seasonLabel: z.string().min(1),
-});
-export type TimesBoardNewCutsTile = z.infer<typeof TimesBoardNewCutsTileSchema>;
 
 export const TimesBoardMostRecentMeetPbsTileSchema = z.object({
   meetId: z.string().uuid(),
@@ -555,123 +527,109 @@ export type TimesBoardMostRecentMeetPbsTile = z.infer<
   typeof TimesBoardMostRecentMeetPbsTileSchema
 >;
 
-// One row in the "Closest to a cut" list. Every text the UI renders is
-// pre-formatted here; the client just lays it out.
-export const TimesBoardClosestRowSchema = z.object({
+export const TimesBoardAgeGroupSchema = z.object({
+  key: z.string().min(1),
+  // "Girls 9-10"
+  label: z.string().min(1),
+});
+export type TimesBoardAgeGroup = z.infer<typeof TimesBoardAgeGroupSchema>;
+
+// The next cut a best time is aiming for.
+export const TimesBoardNextCutSchema = z.object({
+  name: z.string().min(1),
+  secondsAway: z.number().positive(),
+  // 0 to 100. From the cut already reached, or from nothing when there is none.
+  progressPercent: z.number().min(0).max(100),
+});
+export type TimesBoardNextCut = z.infer<typeof TimesBoardNextCutSchema>;
+
+// One swimmer's fastest legal swim in one event and course.
+export const TimesBoardBestSchema = z.object({
   swimmerId: z.string().uuid(),
   firstName: z.string().min(1),
-  // "M." — the mock renders "Lily M." even though this endpoint is coach-
-  // only. We send only the initial so the coach board matches the mock and
-  // a leaked screenshot doesn't expose a full last name.
-  lastInitial: z.string().min(1),
+  lastName: z.string(),
   age: z.number().int().nonnegative(),
+  ageGroup: TimesBoardAgeGroupSchema,
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
   course: CourseSchema,
-  bestTimeHundredths: z.number().int().positive(),
-  bestTimeString: z.string().min(1),
-  bestMeetName: z.string().nullable(),
-  // "levels" for a USA-Swimming-style set with B/BB/A/AA/AAA/AAAA; the row
-  // uses `reachedLevelName` + the progress bar between previous and next.
-  // "qualifying" for a single-cut set like ISL Champs or SCS JAG; the row
-  // omits `reachedLevelName` / `previousLevelCut*` and the progress bar.
-  setKind: StandardSetKindSchema,
-  reachedLevelName: z.string().nullable(),
-  // For levels sets: the next level up ("A"). For qualifying sets: the
-  // single cut level ("Champs"). The row only appears when the swimmer
-  // has NOT yet reached / qualified — no row means they maxed out.
-  nextLevelName: z.string().min(1),
-  nextLevelCutHundredths: z.number().int().positive(),
-  nextLevelCutString: z.string().min(1),
-  previousLevelCutHundredths: z.number().int().nullable(),
-  previousLevelCutString: z.string().nullable(),
-  secondsAway: z.number(),
-  percentAway: z.number(),
-  // 0..100 clamped. Null for qualifying-set rows (no previous anchor) and
-  // for levels-set rows where the swimmer hasn't reached any cut yet. The
-  // UI falls back to a "first cut" / "to <level>" label in that case.
-  progressPercent: z.number().nullable(),
+  timeHundredths: z.number().int().positive(),
+  meetName: z.string().nullable(),
+  swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // Null when no cut is reached.
+  cutName: z.string().nullable(),
+  // Null at the top cut, and when the set has no cut for this event.
+  nextCut: TimesBoardNextCutSchema.nullable(),
 });
-export type TimesBoardClosestRow = z.infer<typeof TimesBoardClosestRowSchema>;
+export type TimesBoardBest = z.infer<typeof TimesBoardBestSchema>;
 
-// One row in "Aging up soon".
+export const TimesBoardNewCutSchema = z.object({
+  swimId: z.string().uuid(),
+  swimmerId: z.string().uuid(),
+  firstName: z.string().min(1),
+  lastName: z.string(),
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  swumOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  cutName: z.string().min(1),
+});
+export type TimesBoardNewCut = z.infer<typeof TimesBoardNewCutSchema>;
+
 export const TimesBoardAgingUpRowSchema = z.object({
   swimmerId: z.string().uuid(),
   firstName: z.string().min(1),
-  lastInitial: z.string().min(1),
+  lastName: z.string(),
   birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  // "Girls 11-12" — sex-prefixed so the client renders it as-is.
+  // "Girls 11-12"
   nextAgeGroupLabel: z.string().min(1),
-  // Pre-rendered one-liner describing the cut impact, or null when nothing
-  // meaningful to say (no PBs, or no cut change). Examples:
+  // What the birthday changes, or null when there is nothing to say:
   //   "50 Free A cut moves from 33.29 to 32.19"
   //   "Get BB in 50 Back before then"
   note: z.string().nullable(),
 });
 export type TimesBoardAgingUpRow = z.infer<typeof TimesBoardAgingUpRowSchema>;
 
-// One row in "Recent meets". `dateRangeLabel` and `courseLabel` are pre-
-// rendered — the client never touches dates or course codes directly.
-export const TimesBoardRecentMeetSchema = z.object({
-  meetId: z.string().uuid(),
-  name: z.string().min(1),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  dateRangeLabel: z.string().min(1),
-  course: CourseSchema,
-  courseLabel: z.string().min(1),
-  standardSetName: z.string().min(1),
-  entryCount: z.number().int().nonnegative(),
-  swimmersEnteredCount: z.number().int().nonnegative(),
-});
-export type TimesBoardRecentMeet = z.infer<typeof TimesBoardRecentMeetSchema>;
-
 export const CoachTimesBoardResponseSchema = z.object({
-  // Reflects the resolved filter state back to the client. When the client
-  // passes `?setKey=foo` and `foo` does not exist (or its window has
-  // passed), the server falls back to `usa-swimming` and this field shows
-  // the fallback the response was computed against.
   filters: z.object({
     standardSets: z.array(TimesBoardSetOptionSchema),
     leagues: z.array(TimesBoardLeagueOptionSchema),
     selectedLeague: TimesBoardLeagueFilterSchema,
+    selectedRange: TimesBoardRangeSchema,
   }),
-  // The set the response was computed against, so the UI subtitle can show
-  // "SCY · USA Swimming age group cuts" without a second fetch.
-  set: z.object({
-    id: z.string().uuid(),
-    key: z.string().min(1),
-    name: z.string().min(1),
-    kind: StandardSetKindSchema,
-    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  }).nullable(),
+  // The set everything is measured against. An unknown or expired set falls
+  // back to USA Swimming; null when no set is valid today.
+  set: TimesBoardSetOptionSchema.extend({ kind: StandardSetKindSchema }).nullable(),
   summary: z.object({
-    newCuts: TimesBoardNewCutsTileSchema,
+    // Over the selected range.
+    newCuts: z.object({
+      cutCount: z.number().int().nonnegative(),
+      swimmerCount: z.number().int().nonnegative(),
+    }),
     withinOneSecondCount: z.number().int().nonnegative(),
     mostRecentMeetPbs: TimesBoardMostRecentMeetPbsTileSchema.nullable(),
   }),
-  closestToCut: z.array(TimesBoardClosestRowSchema),
+  // The age groups that have a best time, youngest first, girls then boys.
+  ageGroups: z.array(TimesBoardAgeGroupSchema),
+  bests: z.array(TimesBoardBestSchema),
+  // The newest in the selected range.
+  recentNewCuts: z.array(TimesBoardNewCutSchema),
   agingUpSoon: z.array(TimesBoardAgingUpRowSchema),
-  recentMeets: z.array(TimesBoardRecentMeetSchema),
 });
 export type CoachTimesBoardResponse = z.infer<typeof CoachTimesBoardResponseSchema>;
 
 export const CoachTimesBoardQuerySchema = z.object({
   league: TimesBoardLeagueFilterSchema.optional(),
-  // Short name (`?set=usa-swimming` / `?set=isl`) matches the URL in the
-  // mock — not the longer `standardSetKey` the schema layer uses for FKs.
+  // The set's key: `?set=usa-swimming` or `?set=isl`.
   set: z.string().min(1).optional(),
+  range: TimesBoardRangeSchema.optional(),
 });
 export type CoachTimesBoardQuery = z.infer<typeof CoachTimesBoardQuerySchema>;
 
-// ── /coach/standards admin (mock 4) ──────────────────────────────────────────
+// ── /coach/standards ─────────────────────────────────────────────────────────
 //
-// Coach-only page: pick a standards set + course + age group + sex, see the
-// grid of cuts (rows = events, columns = levels for `levels` sets; single
-// column for `qualifying` sets), tap a cell to edit with a reason. Every
-// edit writes an audit row in the same transaction as the cut update. The
-// "has edits" marker reads from whether any audit rows exist for the cut.
+// Coach-only and read-only: pick a set, course, age group and sex, see the
+// grid of cuts (rows = events, columns = levels, or a single column for a
+// `qualifying` set).
 
 // Available courses the set has any cut for. Paired with the set in the
 // `/coach/standards/sets` list so the UI can lock out courses with zero
@@ -694,27 +652,19 @@ export const StandardsAdminSetsResponseSchema = z.object({
 });
 export type StandardsAdminSetsResponse = z.infer<typeof StandardsAdminSetsResponseSchema>;
 
-// One cut cell on the grid. `cutTimeString` is pre-rendered server-side
-// using the shared formatter so the client never repeats that logic.
-// `hasEdits` is derived from the existence of any audit row for this cut;
-// `originalCutHundredths` is the first audit row's `previousCutHundredths`
-// (i.e., the cut's value before any human edit). Null when `hasEdits` is
-// false — there's nothing to "reset to".
+// `cutTimeString` is rendered on the server with the shared formatter.
 export const StandardsAdminCutCellSchema = z.object({
   id: z.string().uuid(),
   levelId: z.string().uuid(),
   levelName: z.string().min(1),
   cutTimeHundredths: z.number().int().positive(),
   cutTimeString: z.string().min(1),
-  hasEdits: z.boolean(),
-  originalCutHundredths: z.number().int().positive().nullable(),
-  originalCutString: z.string().min(1).nullable(),
 });
 export type StandardsAdminCutCell = z.infer<typeof StandardsAdminCutCellSchema>;
 
 // One row of the grid: an event + its cells keyed by levelId. Only levels
 // that have a cut row for this (event, course, age group, sex) appear — a
-// missing cell is a hole in the published standards, not an editable blank.
+// missing cell is a hole in the published standards, not a blank to fill in.
 export const StandardsAdminGridRowSchema = z.object({
   eventDistance: z.number().int().positive(),
   eventStroke: SwimStrokeSchema,
@@ -744,55 +694,31 @@ export const StandardsAdminGridQuerySchema = z.object({
 });
 export type StandardsAdminGridQuery = z.infer<typeof StandardsAdminGridQuerySchema>;
 
-export const PatchStandardCutBodySchema = z.object({
-  cutTimeHundredths: z.number().int().positive(),
-  reason: z.string().min(1).max(500).optional(),
+// GET /coach/standards/by-age-group: a qualifying set has one time per event
+// and age group, so every age group fits in one table for girls and one for
+// boys. An age group that doesn't swim an event has no entry for it.
+export const StandardsByAgeGroupQuerySchema = z.object({
+  setId: z.string().uuid(),
+  course: CourseSchema,
 });
-export type PatchStandardCutBody = z.infer<typeof PatchStandardCutBodySchema>;
+export type StandardsByAgeGroupQuery = z.infer<typeof StandardsByAgeGroupQuerySchema>;
 
-export const PatchStandardCutResponseSchema = z.object({
-  cut: StandardsAdminCutCellSchema,
+export const StandardsByAgeGroupRowSchema = z.object({
+  eventDistance: z.number().int().positive(),
+  eventStroke: SwimStrokeSchema,
+  eventLabel: z.string().min(1),
+  cutTimeByAgeGroupId: z.record(z.string().uuid(), z.string().min(1)),
 });
-export type PatchStandardCutResponse = z.infer<typeof PatchStandardCutResponseSchema>;
+export type StandardsByAgeGroupRow = z.infer<typeof StandardsByAgeGroupRowSchema>;
 
-// Order violation: trying to set a `levels`-set cut to a value that would
-// break the strictly-faster invariant (B > BB > A > AA > AAA > AAAA in
-// hundredths). `conflictLevelName` is the neighbour the proposed value
-// collides with; the UI uses it to render a message like "Must be faster
-// than BB (35.29)".
-export const StandardsAdminOrderConflictSchema = z.object({
-  error: z.literal("order_violation"),
-  conflictLevelName: z.string().min(1),
-  conflictCutHundredths: z.number().int().positive(),
-  conflictCutString: z.string().min(1),
-  direction: z.enum(["slower-than-neighbour", "faster-than-neighbour"]),
+export const StandardsByAgeGroupResponseSchema = z.object({
+  course: CourseSchema,
+  ageGroups: z.array(StandardSetAgeGroupSummarySchema),
+  rows: z.object({
+    female: z.array(StandardsByAgeGroupRowSchema),
+    male: z.array(StandardsByAgeGroupRowSchema),
+  }),
 });
-export type StandardsAdminOrderConflict = z.infer<typeof StandardsAdminOrderConflictSchema>;
-
-// One audit row for the cell. `actorName` is the coach's `full_name` at
-// the time we fetch the history (not frozen at edit time; good enough for
-// Jason's scale). Null when the actor profile was anonymised (ADR 034).
-export const StandardsAdminAuditEntrySchema = z.object({
-  id: z.string().uuid(),
-  previousCutHundredths: z.number().int().positive(),
-  previousCutString: z.string().min(1),
-  newCutHundredths: z.number().int().positive(),
-  newCutString: z.string().min(1),
-  changedAt: z.string(),
-  reason: z.string().nullable(),
-  actorName: z.string().nullable(),
-});
-export type StandardsAdminAuditEntry = z.infer<typeof StandardsAdminAuditEntrySchema>;
-
-export const StandardsAdminAuditResponseSchema = z.object({
-  cut: StandardsAdminCutCellSchema,
-  // Newest first. Clients render "<actor> · <relative date> — <old> → <new>
-  // · <reason>" top to bottom.
-  entries: z.array(StandardsAdminAuditEntrySchema),
-});
-export type StandardsAdminAuditResponse = z.infer<typeof StandardsAdminAuditResponseSchema>;
-
-export const StandardsAdminCutIdParamsSchema = z.object({
-  cutId: z.string().uuid(),
-});
-export type StandardsAdminCutIdParams = z.infer<typeof StandardsAdminCutIdParamsSchema>;
+export type StandardsByAgeGroupResponse = z.infer<
+  typeof StandardsByAgeGroupResponseSchema
+>;

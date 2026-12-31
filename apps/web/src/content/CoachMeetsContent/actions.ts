@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { CreateMeetBodySchema, MeetResponseSchema, type CreateMeetBody, type MeetResponse } from "@swim-app/shared";
 import { createClient } from "@/lib/supabase/server";
 
-// Mirrors the per-file helper in CoachMeetDetailContent/actions.ts and
+// Mirrors the per-file helper in lib/actions/meets.ts and
 // the other coach action files — pulls the raw Bearer token out of the
 // SSR cookie session so the API's requireUser middleware can do the
 // actual verification.
@@ -54,30 +54,4 @@ export async function createMeetInline(
   }
   revalidatePath("/coach/meets");
   return { status: "success", meet: meetParsed.data };
-}
-
-export type DeleteMeetState =
-  | { status: "idle" }
-  | { status: "error"; message: string }
-  | { status: "success" };
-
-export async function deleteMeet(
-  meetId: string,
-  _prev: DeleteMeetState,
-): Promise<DeleteMeetState> {
-  const token = await getToken();
-  if (!token) redirect("/login");
-
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/coach/meets/${meetId}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (response.status === 401) redirect("/api/signout");
-  if (!response.ok) {
-    return { status: "error", message: "Could not delete meet. Please try again." };
-  }
-
-  revalidatePath("/coach/meets");
-  return { status: "success" };
 }

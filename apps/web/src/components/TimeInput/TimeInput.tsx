@@ -12,7 +12,8 @@ interface TimeInputProps {
   // "md" (default) keeps the compact nudge pair under each box; "lg" draws
   // phone-friendly 44px minus/plus buttons flanking each box with "min",
   // "sec", "1/100" unit labels underneath — used by the Add result card.
-  size?: "md" | "lg";
+  // "bare" is just the three boxes, for rows of many times.
+  size?: "md" | "lg" | "bare";
   // The id applied to the minutes field so an external <label> can target it.
   id?: string;
   // Focuses the minutes box on mount (and on `focusKey` change).
@@ -96,10 +97,15 @@ export default function TimeInput({
   "aria-describedby": ariaDescribedBy,
 }: TimeInputProps) {
   const isLg = size === "lg";
-  const boxClass = isLg
+  const isBare = size === "bare";
+  const boxClass = isBare
+    ? "h-12 w-11 rounded-xl border border-border bg-background px-1 text-center text-lg font-bold text-text tabular-nums placeholder:text-text-secondary not-placeholder-shown:border-accent disabled:opacity-60 aria-[invalid=true]:border-danger"
+    : isLg
     ? "h-[52px] w-[60px] min-w-[44px] px-1 rounded-lg border border-border bg-background text-text text-xl font-semibold tabular-nums text-center focus:outline focus:outline-2 focus:outline-focus-ring disabled:opacity-60 aria-[invalid=true]:border-danger"
     : "h-11 w-12 min-w-[44px] px-1 rounded-lg border border-border bg-background text-text text-base tabular-nums text-center focus:outline focus:outline-2 focus:outline-focus-ring disabled:opacity-60 aria-[invalid=true]:border-danger";
-  const separatorClass = isLg
+  const separatorClass = isBare
+    ? "text-lg font-bold text-text-secondary"
+    : isLg
     ? "pb-[2.25rem] text-text-secondary text-xl font-semibold"
     : "pb-[1.75rem] text-text-secondary font-semibold";
   const groupId = useId();
@@ -341,8 +347,18 @@ export default function TimeInput({
       aria-describedby={ariaDescribedBy}
       disabled={disabled}
     >
-      <legend className="text-xs font-semibold text-text-secondary">{label}</legend>
-      <div className={isLg ? "flex items-end gap-1 tablet:gap-2" : "flex items-end gap-1"}>
+      <legend className={isBare ? "sr-only" : "text-xs font-semibold text-text-secondary"}>
+        {label}
+      </legend>
+      <div
+        className={
+          isBare
+            ? "flex items-center gap-1"
+            : isLg
+              ? "flex items-end gap-1 tablet:gap-2"
+              : "flex items-end gap-1"
+        }
+      >
         <div className="flex flex-col items-center gap-1">
           <label htmlFor={minId} className="sr-only">
             Minutes
@@ -355,7 +371,7 @@ export default function TimeInput({
             autoComplete="off"
             maxLength={4}
             aria-label="Minutes"
-            placeholder=""
+            placeholder={isBare ? "0" : ""}
             value={minText}
             disabled={disabled}
             onChange={(event) => handleTyped("min", event.target.value)}
@@ -366,13 +382,15 @@ export default function TimeInput({
             onBlur={() => handleBlur("min")}
             className={boxClass}
           />
-          <NudgeButtons
-            {...(disabled !== undefined && { disabled })}
-            onUp={() => nudge("min", 1, 1)}
-            onDown={() => nudge("min", -1, 1)}
-            label="minutes"
-            size={size}
-          />
+          {!isBare && (
+            <NudgeButtons
+              {...(disabled !== undefined && { disabled })}
+              onUp={() => nudge("min", 1, 1)}
+              onDown={() => nudge("min", -1, 1)}
+              label="minutes"
+              size={size}
+            />
+          )}
           {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">min</span>}
         </div>
         <span aria-hidden="true" className={separatorClass}>:</span>
@@ -389,7 +407,7 @@ export default function TimeInput({
             maxLength={2}
             aria-label="Seconds"
             aria-invalid={invalidSec}
-            placeholder=""
+            placeholder={isBare ? "00" : ""}
             value={secText}
             disabled={disabled}
             onChange={(event) => handleTyped("sec", event.target.value)}
@@ -400,13 +418,15 @@ export default function TimeInput({
             onBlur={() => handleBlur("sec")}
             className={boxClass}
           />
-          <NudgeButtons
-            {...(disabled !== undefined && { disabled })}
-            onUp={() => nudge("sec", 1, 1)}
-            onDown={() => nudge("sec", -1, 1)}
-            label="seconds"
-            size={size}
-          />
+          {!isBare && (
+            <NudgeButtons
+              {...(disabled !== undefined && { disabled })}
+              onUp={() => nudge("sec", 1, 1)}
+              onDown={() => nudge("sec", -1, 1)}
+              label="seconds"
+              size={size}
+            />
+          )}
           {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">sec</span>}
         </div>
         <span aria-hidden="true" className={separatorClass}>.</span>
@@ -423,7 +443,7 @@ export default function TimeInput({
             maxLength={2}
             aria-label="Hundredths"
             aria-invalid={invalidHun}
-            placeholder=""
+            placeholder={isBare ? "00" : ""}
             value={hunText}
             disabled={disabled}
             onChange={(event) => handleTyped("hun", event.target.value)}
@@ -434,13 +454,15 @@ export default function TimeInput({
             onBlur={() => handleBlur("hun")}
             className={boxClass}
           />
-          <NudgeButtons
-            {...(disabled !== undefined && { disabled })}
-            onUp={() => nudge("hun", 1, 1)}
-            onDown={() => nudge("hun", -1, 1)}
-            label="hundredths"
-            size={size}
-          />
+          {!isBare && (
+            <NudgeButtons
+              {...(disabled !== undefined && { disabled })}
+              onUp={() => nudge("hun", 1, 1)}
+              onDown={() => nudge("hun", -1, 1)}
+              label="hundredths"
+              size={size}
+            />
+          )}
           {isLg && <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">1/100</span>}
         </div>
       </div>

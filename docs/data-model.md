@@ -1267,30 +1267,28 @@ One cut time for a `(set, level, age_group, event, course, sex)` tuple. Replaces
 
 Constraints: `UNIQUE (standard_set_id, standard_level_id, age_group_id, event_distance, event_stroke, course, sex)`.
 
-**Order invariant.** Within a `levels` set, the cuts for a `(set, age_group, event, course, sex)` slice must stay strictly faster from slow level to fast level. The `/coach/standards` admin surface enforces this inside a transaction that locks the full slice with `SELECT ... FOR UPDATE on standard_cuts`. See ADR 039.
+**Order invariant.** Within a `levels` set, the cuts for a `(set, age_group, event, course, sex)` slice must stay strictly faster from slow level to fast level. Cuts are read-only in the app and change only through the import script (ADR 049).
 
 #### `standard_cuts_audit`
 
-One row per edit on a `standard_cuts` row. Written in the same `db.transaction()` as the cut UPDATE (CLAUDE.md audit-log rule).
+Unused since cut editing was removed (ADR 049). Kept so any earlier edit history is not lost.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | `uuid` | no | `gen_random_uuid()` | Primary key |
 | `standard_cut_id` | `uuid` | no | — | FK → `standard_cuts.id` (cascade on delete). |
-| `previous_cut_hundredths` | `integer` | no | — | Value before this edit. The earliest row per cut is the "original" the reset action restores to. |
+| `previous_cut_hundredths` | `integer` | no | — | Value before this edit. |
 | `new_cut_hundredths` | `integer` | no | — | Value after this edit. |
 | `changed_by` | `uuid` | yes | — | FK → `profiles.id` (**set null** on delete, migration 0107). Coach account deletion must not be blocked by audit rows. |
 | `changed_at` | `timestamptz` | no | `now()` | |
-| `reason` | `text` | yes | — | Free-text note. `reset_to_original` for reset rows. |
+| `reason` | `text` | yes | — | Free-text note. |
 
 RLS is enabled on all five tables.
 
 **API behaviour:**
 - `GET /coach/standards/sets` — list every set with its levels, age groups, and the courses that actually have cuts loaded.
 - `GET /coach/standards?setId=&course=&ageGroupId=&sex=` — grid for a slice: rows = events, columns = levels for `levels` sets (single column for `qualifying`).
-- `PATCH /coach/standards/:cutId` — edit one cut. Validates positive time + the strictly-faster invariant inside a transaction that locks the slice. Writes `standard_cuts_audit` in the same transaction.
-- `POST /coach/standards/:cutId/reset` — restore the earliest audit row's `previous_cut_hundredths`. Audited. Rejected with the same 422 shape as a normal edit if restoring would break order.
-- `GET /coach/standards/:cutId/audit` — audit history for the drawer.
+- `GET /coach/standards/by-age-group?setId=&course=` — every age group of a `qualifying` set, girls and boys apart. 404 for a `levels` set.
 
 All endpoints are coach-only through the `/coach` mount.
 

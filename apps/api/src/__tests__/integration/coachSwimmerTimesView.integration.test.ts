@@ -365,7 +365,7 @@ describe("GET /coach/swimmers/:id/times-view", () => {
       expect(history50Free[0]?.newCutLabel).toBeNull(); // still at B
       expect(history50Free[1]?.isPb).toBe(true); // 35.00 — PB at the time
       expect(history50Free[1]?.newCutLabel).toBe("B"); // first swim to clear B
-      expect(history50Free[2]?.isPb).toBe(true); // 36.80 — first swim, always PB
+      expect(history50Free[2]?.isPb).toBe(false); // 36.80 — first swim, nothing to beat
       expect(history50Free[2]?.newCutLabel).toBeNull(); // slower than B
 
       // 50 Back event: the swimmer only has a DQ row here. The card is

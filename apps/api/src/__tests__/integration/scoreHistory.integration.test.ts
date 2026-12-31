@@ -742,8 +742,8 @@ describe("GET /coach/swimmers/:id/score-history", () => {
       ]);
 
       // Seed meet swims directly: two swims in the same event (50 free scy).
-      // 32.00s → PB (first-ever time). 30.00s on a later date → faster PB.
-      // A 33.00s swim in between is slower than the current PB and must not emit.
+      // 32.00s → first-ever time, not a PB. 30.00s on a later date → PB.
+      // A 33.00s swim in between is slower than the best so far and must not emit.
       const meetRows = await adminDb()
         .insert(meets)
         .values({
@@ -815,12 +815,10 @@ describe("GET /coach/swimmers/:id/score-history", () => {
       expect(kickUnlocked[0]!.sessionDate).toBe("2026-10-01");
 
       const pbs = history.milestones.filter((milestone) => milestone.type === "personal_best");
-      expect(pbs).toHaveLength(2);
+      expect(pbs).toHaveLength(1);
       // Newest first.
       expect(pbs[0]!.sessionDate).toBe("2026-11-10");
       expect(pbs[0]!.type === "personal_best" && pbs[0]!.timeHundredths).toBe(3000);
-      expect(pbs[1]!.sessionDate).toBe("2026-11-01");
-      expect(pbs[1]!.type === "personal_best" && pbs[1]!.timeHundredths).toBe(3200);
 
       // Overall ordering: newest first.
       const dates = history.milestones.map((milestone) => milestone.sessionDate);

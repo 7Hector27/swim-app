@@ -19,6 +19,7 @@ export async function fetchCoachTimesBoard(
     const params = new URLSearchParams();
     if (query.league !== undefined) params.set("league", query.league);
     if (query.set !== undefined) params.set("set", query.set);
+    if (query.range !== undefined) params.set("range", query.range);
     const suffix = params.toString().length > 0 ? `?${params.toString()}` : "";
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/times-board${suffix}`,
