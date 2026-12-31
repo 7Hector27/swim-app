@@ -17,3 +17,28 @@
 .skipLink:focus {
   top: 1rem;
 }
+
+.menu {
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+@starting-style {
+  .menu {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    transition: opacity 100ms;
+  }
+
+  @starting-style {
+    .menu {
+      transform: none;
+    }
+  }
+}

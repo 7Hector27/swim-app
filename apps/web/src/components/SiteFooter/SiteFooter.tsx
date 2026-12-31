@@ -14,7 +14,7 @@ interface FooterLink {
 function buildFooterColumns(hasAnyBoard: boolean): Array<{ heading: string; items: FooterLink[] }> {
   const exploreItems: FooterLink[] = [
     { label: "Home", href: "/" },
-    { label: "Lessons", href: "/#lessons" },
+    { label: "Lessons", href: "/lessons" },
     { label: "Pricing", href: "/pricing" },
   ];
   if (hasAnyBoard) exploreItems.push({ label: "Leaderboards", href: "/leaderboard" });
@@ -27,6 +27,7 @@ function buildFooterColumns(hasAnyBoard: boolean): Array<{ heading: string; item
       items: [
         { label: "Privacy", href: "/privacy" },
         { label: "Terms", href: "/terms" },
+        { label: "Refund policy", href: "/refund-policy" },
       ],
     },
   ];
@@ -54,16 +55,16 @@ export default function SiteFooter({ hasAnyBoard }: SiteFooterProps) {
           {/* Link columns: 2-col grid on mobile, flex row on tablet+ */}
           <div className="grid grid-cols-2 gap-x-8 gap-y-10 tablet:flex tablet:gap-16">
             {footerColumns.map((column) => (
-              <div key={column.heading} className="flex flex-col gap-3">
+              <div key={column.heading} className="flex flex-col gap-1">
                 <p className="text-text-on-section font-bold text-sm uppercase tracking-widest">
                   {column.heading}
                 </p>
-                <ul className="flex flex-col gap-2">
+                <ul className="flex flex-col">
                   {column.items.map((item) => (
                     <li key={item.href}>
                       <a
                         href={item.href}
-                        className="text-text-secondary-on-section text-sm hover:text-text-on-section transition-colors duration-150"
+                        className="inline-flex min-h-11 min-w-11 items-center text-text-secondary-on-section text-sm hover:text-text-on-section transition-colors duration-150"
                       >
                         {item.label}
                       </a>

@@ -94,7 +94,10 @@ export default function CoachPhotoDeck({ photos }: Props) {
   const touchStartXRef = useRef<number | null>(null);
   const touchDeltaRef = useRef<number>(0);
 
-  const isPaused = isPausedByUser || isHovered || isFocused || isTransitioning;
+  const isHeld = isPausedByUser || isHovered || isFocused;
+  const isPaused = isHeld || isTransitioning;
+  // Announce a photo the visitor chose, never the ones that rotate by themselves.
+  const isAutoRotating = !prefersReduced && !isHeld;
 
   useEffect(() => {
     return () => {
@@ -230,7 +233,7 @@ export default function CoachPhotoDeck({ photos }: Props) {
         {/* Photos */}
         <div
           className={styles.photoWrapper}
-          aria-live="polite"
+          aria-live={isAutoRotating ? "off" : "polite"}
           aria-atomic="true"
         >
           {photos.map((photo, index) => {

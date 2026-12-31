@@ -175,10 +175,10 @@ describe("SignupContent — AuthShell redesign", () => {
 
   it("renders the terms checkbox with Terms, Privacy, and Payments & Refund links", () => {
     render(<SignupContent {...SIGNUP_PROPS} />);
-    expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
-    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: /^Terms of Service/  })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: /^Privacy Policy/  })).toHaveAttribute("href", "/privacy");
     expect(
-      screen.getByRole("link", { name: "Payments & Refund Policy" }),
+      screen.getByRole("link", { name: /^Payments & Refund Policy/  }),
     ).toHaveAttribute("href", "/refund-policy");
   });
 

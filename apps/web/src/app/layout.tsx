@@ -39,7 +39,10 @@ export const metadata: Metadata = {
   },
   manifest: "/icons/site.webmanifest",
   openGraph: {
-    images: ["/social/og-image.png"],
+    type: "website",
+    siteName: "Axiom Aquatics",
+    locale: "en_US",
+    images: [{ url: "/social/og-image.png", width: 1200, height: 630, alt: "Axiom Aquatics" }],
   },
   twitter: {
     card: "summary_large_image",
@@ -122,7 +125,7 @@ export default async function RootLayout({
               isViewer={isViewer}
             >
               <NavController hasAnyBoard={hasAnyBoard} />
-              <div className="flex-1 flex flex-col">
+              <div id="content" tabIndex={-1} className="flex-1 flex flex-col outline-none">
                 {children}
               </div>
               <SiteFooter hasAnyBoard={hasAnyBoard} />
@@ -131,7 +134,7 @@ export default async function RootLayout({
           ) : (
             <>
               <NavController hasAnyBoard={hasAnyBoard} />
-              <div className="flex-1 flex flex-col">
+              <div id="content" tabIndex={-1} className="flex-1 flex flex-col outline-none">
                 {children}
               </div>
               <SiteFooter hasAnyBoard={hasAnyBoard} />

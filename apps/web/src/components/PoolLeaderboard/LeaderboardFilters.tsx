@@ -41,7 +41,7 @@ export default function LeaderboardFilters({
   const showGroup = groups.length > 0;
 
   return (
-    <div className="-mx-(--page-padding) flex max-w-[100vw] items-center gap-2 overflow-x-auto px-(--page-padding) py-1 tablet:mx-0 tablet:max-w-full tablet:flex-wrap tablet:overflow-visible tablet:px-0">
+    <div className="-mx-(--page-padding) flex max-w-[100vw] items-center gap-2 overflow-x-auto px-(--page-padding) py-1 tablet:mx-0 tablet:max-w-full tablet:items-start tablet:overflow-visible tablet:px-0">
       {showCourse && (
         <FilterSelect
           label="Course"
@@ -70,13 +70,13 @@ export default function LeaderboardFilters({
       {(showCourse || showGroup) && events.length > 0 && (
         <span
           aria-hidden="true"
-          className={`h-6 w-px flex-none ${tone === "page" ? "bg-border" : "bg-divider-section"}`}
+          className={`h-6 w-px flex-none tablet:my-2.5 ${tone === "page" ? "bg-border" : "bg-divider-section"}`}
         />
       )}
       <div
         role="group"
         aria-label="Event"
-        className="flex gap-2 tablet:flex-wrap"
+        className="flex gap-2 tablet:min-w-0 tablet:flex-1 tablet:flex-wrap"
       >
         {events.map((option) => {
           const isActive = option === list;

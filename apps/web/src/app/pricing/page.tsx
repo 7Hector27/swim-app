@@ -4,9 +4,10 @@ import PricingContent from "@/content/PricingContent";
 import { fetchMe } from "@/lib/api/me";
 
 export const metadata: Metadata = {
-  title: "Pricing · Axiom Aquatics",
+  title: "Private Swim Lesson Prices in Irvine | Axiom Aquatics",
   description:
-    "Private swim lesson rates and packages. Pay per lesson or save with a package. Siblings can share a lesson.",
+    "Private swim lessons in Irvine from $60 for a 30-minute lesson. See prices for one swimmer or siblings, and save 10% or 20% with a package.",
+  alternates: { canonical: "/pricing" },
 };
 
 export default async function PricingPage() {

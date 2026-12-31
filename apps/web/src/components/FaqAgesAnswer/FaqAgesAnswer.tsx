@@ -45,7 +45,7 @@ export default function FaqAgesAnswer() {
         where you or your swimmer are today.
       </p>
 
-      <div className="grid grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
         {BANDS.map((band) => (
           <article
             key={band.who}
@@ -57,7 +57,7 @@ export default function FaqAgesAnswer() {
                 yrs
               </span>
             </p>
-            <span className={styles.chip}>{band.who}</span>
+            <span className={`${styles.chip} self-start`}>{band.who}</span>
             <p className="text-text-secondary-on-section text-sm leading-snug">
               {band.description}
             </p>

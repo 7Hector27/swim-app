@@ -9,6 +9,9 @@ import ProfileMenu from "@/components/ProfileMenu";
 import ThemeLogo from "@/components/ThemeLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 
+import { SITE_NAV_LINKS } from "./links";
+import MobileMenu from "./MobileMenu";
+
 export default function SiteNav() {
   const { isSignedIn } = useSession();
   const pathname = usePathname();
@@ -37,6 +40,12 @@ export default function SiteNav() {
 
   return (
     <>
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[60] focus:inline-flex focus:h-12 focus:items-center focus:rounded-button focus:bg-button-primary-background focus:px-5 focus:text-sm focus:font-bold focus:text-button-primary-text"
+      >
+        Skip to content
+      </a>
       <div ref={sentinelRef} aria-hidden="true" className="h-px" />
       <nav
         className={`sticky top-0 z-50 bg-section text-text-on-section border-b transition-colors duration-200 ${scrolled ? "border-divider-section" : "border-transparent"}`}
@@ -50,30 +59,31 @@ export default function SiteNav() {
             <ThemeLogo variant="auto" onDark />
           </Link>
 
-          <div className="flex items-center gap-1 tablet:gap-3">
-            <Link
-              href="/pricing"
-              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
-            >
-              Pricing
-            </Link>
-            <Link
-              href="/faq"
-              className="inline-flex items-center h-11 px-1.5 tablet:px-3 text-sm font-semibold text-text-secondary-on-section hover:text-text-on-section transition-colors duration-150"
-            >
-              FAQ
-            </Link>
+          <div className="flex items-center gap-2 tablet:gap-3">
+            <div className="hidden items-center gap-3 tablet:flex">
+              {SITE_NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={pathname === link.href ? "page" : undefined}
+                  className="inline-flex h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold text-text-secondary-on-section decoration-accent-on-section decoration-2 underline-offset-8 transition-colors duration-150 hover:text-text-on-section aria-[current=page]:text-text-on-section aria-[current=page]:underline"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
             <ThemeToggle />
             {isSignedIn ? (
               <ProfileMenu />
             ) : (
               <Link
                 href={signedOutHref}
-                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-on-accent font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-medal-ink font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 {signedOutLabel}
               </Link>
             )}
+            <MobileMenu />
           </div>
         </div>
       </nav>

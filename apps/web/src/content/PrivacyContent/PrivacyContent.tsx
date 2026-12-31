@@ -1,6 +1,7 @@
 import { PRIVACY_VERSION } from "@swim-app/shared";
 
 import PolicyMeta from "@/components/PolicyMeta";
+import { LEGAL_PLACEHOLDERS } from "@/lib/legalPlaceholders";
 
 export default function PrivacyContent() {
   return (
@@ -22,7 +23,7 @@ export default function PrivacyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Who we are</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Business name] operates the Axiom Aquatics website at [domain]. Coach Jason provides private one-on-one swimming lessons to students. This policy describes how we handle information collected through this site.
+                  {LEGAL_PLACEHOLDERS.businessName} operates the Axiom Aquatics website at axiomaquatics.io. Coach Jason teaches private swim lessons, for one swimmer or for siblings from the same family together. This policy describes how we handle information collected through this site.
                 </p>
               </section>
 
@@ -36,11 +37,26 @@ export default function PrivacyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Information we collect</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  When you create an account we collect your name, email address, phone number (optional), and date of birth. We use your date of birth to verify you meet the age requirement.
+                  When you create an account we collect your name, email address, and phone number (optional). We ask for your date of birth to check that you are at least 18. We don&apos;t keep the date, only a record that you confirmed your age.
                 </p>
-                <p className="text-text-secondary leading-relaxed">
-                  We also keep a record of each lesson you book, cancel, or attend, along with any notes Coach Jason writes for your swimmer. See <em>Lesson records</em> below.
+                <p className="text-text-secondary leading-relaxed mb-3">
+                  For each swimmer in your family we store:
                 </p>
+                <ul className="flex flex-col gap-2 text-text-secondary list-disc list-inside leading-relaxed mb-3">
+                  <li>First and last name, birth date, and gender. We use the birth date and gender to work out age groups and qualifying times.</li>
+                  <li>Swim clubs, league registrations, meets, and swim times.</li>
+                  <li>Skill ratings, evaluations, and the coaching priority from each evaluation.</li>
+                  <li>Notes Coach Jason writes about the swimmer.</li>
+                </ul>
+                <p className="text-text-secondary leading-relaxed mb-3">
+                  For your family we also store:
+                </p>
+                <ul className="flex flex-col gap-2 text-text-secondary list-disc list-inside leading-relaxed">
+                  <li>The name and full address of any home pool you add.</li>
+                  <li>Each lesson you book, cancel, or attend.</li>
+                  <li>Who belongs to your household, what each person is allowed to do, and a history of changes to the account.</li>
+                  <li>Which version of each policy you accepted, and when.</li>
+                </ul>
               </section>
 
               <section>
@@ -68,21 +84,44 @@ export default function PrivacyContent() {
                   We use the information you provide to manage your account, schedule and track lessons, and communicate with you about your lessons. We do not sell your personal information.
                 </p>
                 <p className="text-text-secondary leading-relaxed">
-                  [Full use policy to be completed.]
+                  {LEGAL_PLACEHOLDERS.fullUsePolicy}
                 </p>
               </section>
 
               <section>
-                <h2 className="text-xl font-bold text-heading mb-3">Lesson records</h2>
+                <h2 className="text-xl font-bold text-heading mb-3">Who can see your swimmer&apos;s information</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  Lessons are private one-on-one sessions with Coach Jason. Lesson notes and performance records are visible only to Coach Jason and the account holder associated with that lesson. They are never shared publicly or with other students.
+                  Coach Jason can see everything in your family&apos;s account. Everyone in your household can see your swimmers, their lessons, swim times, skill ratings, and coaching priorities. The notes Coach Jason writes about a swimmer are visible only to him.
                 </p>
+              </section>
+
+              <section>
+                <h2 className="text-xl font-bold text-heading mb-3">Public leaderboards</h2>
+                <p className="text-text-secondary leading-relaxed mb-3">
+                  Our leaderboards are public, and anyone can view them. A swimmer appears only if the household owner agrees to it. We then show the swimmer&apos;s first name, last initial, gender, age group, rank, swim time, qualifying standard, and how close the time is to that standard or how far past it. We never show a birth date, exact age, or meet name.
+                </p>
+                <p className="text-text-secondary leading-relaxed">
+                  Anyone in your household, or Coach Jason, can take a swimmer off the leaderboards at any time.
+                </p>
+              </section>
+
+              <section>
+                <h2 className="text-xl font-bold text-heading mb-3">Companies that help us run the service</h2>
+                <p className="text-text-secondary leading-relaxed mb-3">
+                  We share only what each company needs to do its job:
+                </p>
+                <ul className="flex flex-col gap-2 text-text-secondary list-disc list-inside leading-relaxed">
+                  <li><strong className="text-text">Google</strong> receives the address of your home pool to calculate drive times between lessons. Lessons are also added to Coach Jason&apos;s Google Calendar with your swimmers&apos; first names and the pool&apos;s address.</li>
+                  <li><strong className="text-text">Resend</strong> delivers our emails, so it handles your email address and what each email says, such as lesson and balance details.</li>
+                  <li><strong className="text-text">Stripe</strong> processes payments, as described above.</li>
+                  <li><strong className="text-text">Supabase, Railway, and Vercel</strong> host our database, sign-in, and website.</li>
+                </ul>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Data retention after account deletion</h2>
                 <p className="text-text-secondary leading-relaxed mb-3">
-                  When you delete your account, we remove your profile, your household, your swimmers, and every evaluation and note tied to them. Lesson records and payment records stay in our database for tax and audit reasons, but with every identifying field stripped.
+                  When you delete your account, we remove your profile. If no one else manages your household, we also remove the household, your swimmers, and every evaluation and note tied to them. If someone else does, the household and its swimmers stay with them. Lesson records and payment records stay in our database for tax and audit reasons, but with every identifying field stripped.
                 </p>
                 <p className="text-text-secondary leading-relaxed">
                   Specifically, after deletion a <strong className="text-text">payment record</strong> keeps only the amount, the Stripe payment identifiers, and the date. No name, no email, no household pointer. There is no way, from our side, to tie an anonymized payment record back to your identity.
@@ -92,21 +131,21 @@ export default function PrivacyContent() {
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Your rights</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Rights section (deletion, correction, portability) to be completed.]
+                  {LEGAL_PLACEHOLDERS.privacyRights}
                 </p>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Contact</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  Questions about this policy can be sent to [contact email].
+                  Questions about this policy can be sent to {LEGAL_PLACEHOLDERS.policyEmail}.
                 </p>
               </section>
 
               <section>
                 <h2 className="text-xl font-bold text-heading mb-3">Governing law</h2>
                 <p className="text-text-secondary leading-relaxed">
-                  [Governing law and jurisdiction to be completed.]
+                  {LEGAL_PLACEHOLDERS.governingLaw}
                 </p>
               </section>
             </div>

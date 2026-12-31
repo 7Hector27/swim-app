@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import ScrollReveal from "@/components/ScrollReveal";
 
 const steps = [
@@ -11,7 +13,7 @@ const steps = [
     numeral: "2",
     title: "Add your swimmers",
     description:
-      "Add yourself, or as many swimmers as you need. Teens can get their own login through your invite.",
+      "Add yourself, or as many swimmers as you need.",
   },
   {
     numeral: "3",
@@ -49,6 +51,13 @@ export default function HowItWorksSection() {
             </ScrollReveal>
           ))}
         </div>
+
+        <Link
+          href="/lessons"
+          className="mt-8 inline-flex min-h-11 items-center font-bold text-link transition-colors duration-150 hover:text-link-hover"
+        >
+          Learn more about lessons
+        </Link>
       </div>
     </section>
   );

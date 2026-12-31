@@ -1,6 +1,7 @@
 /* Age bands used inside the FAQ "What ages and levels do you teach?"
    answer. Each band declares one accent color via --band-accent and the
-   top border, chip color and chip background all resolve against it. */
+   top border and chip background resolve against it. The chip text stays
+   in the body color: the accents are too light to read as small text. */
 
 .band {
   border-top: 4px solid var(--band-accent);
@@ -15,7 +16,7 @@
   display: inline-block;
   font-size: 12px;
   font-weight: 600;
-  color: var(--band-accent);
+  color: var(--color-text-on-section);
   background: color-mix(in srgb, var(--band-accent) 15%, transparent);
   padding: 3px 9px;
   border-radius: 999px;

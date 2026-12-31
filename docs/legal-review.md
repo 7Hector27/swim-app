@@ -8,6 +8,8 @@ Flows where personal data leaves our system, is shared with third parties, or ot
 |---|---|---|---|
 | Home-pool drive-time computation | Full street address (line 1, city, state, zip) of family-owned home pools | Google Routes API (Compute Route Matrix) | ADR 044 |
 | Jason's Google Calendar event descriptions for home-pool lessons | Full street address of family-owned home pools | Google Calendar API | ADR 040 (amendment) |
+| Jason's Google Calendar event titles | Swimmer first names (minors) | Google Calendar API | ADR 027 |
+| All account, lesson and balance emails | Recipient email address and email contents, including swimmer names | Resend | ADR 028 |
 | Checkout + refund processing | Card metadata, charge history, email | Stripe (Checkout Sessions, Refunds, Webhooks) | ADR 036 |
 
 ## Internal sensitivities

@@ -176,7 +176,7 @@ function buildHeroStats({
       label: "Next lesson",
       value: nextLesson.label,
       valueSize: "sm",
-      href: "/lessons",
+      href: "/dashboard/lessons",
     });
   }
   return stats;

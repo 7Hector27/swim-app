@@ -3,17 +3,16 @@
 import type { ReactNode } from "react";
 import {
   leaderboardBoardConfig,
-  type LeaderboardBoardId,
   type PublicLeaderboardBoardsResponse,
 } from "@swim-app/shared";
 
 import PoolLeaderboard from "@/components/PoolLeaderboard";
 import LeaderboardFilters from "@/components/PoolLeaderboard/LeaderboardFilters";
-import { useLeaderboardSelection } from "@/components/PoolLeaderboard/useLeaderboardSelection";
+import type { LeaderboardSelection } from "@/components/PoolLeaderboard/useLeaderboardSelection";
 
 interface PublicLeaderboardsProps {
   boards: PublicLeaderboardBoardsResponse["boards"];
-  initialBoardId: LeaderboardBoardId;
+  selection: LeaderboardSelection;
   heading: ReactNode;
   action?: ReactNode;
 }
@@ -21,11 +20,10 @@ interface PublicLeaderboardsProps {
 // The boards families and visitors see. Sits on the navy section surface.
 export default function PublicLeaderboards({
   boards,
-  initialBoardId,
+  selection,
   heading,
   action,
 }: PublicLeaderboardsProps) {
-  const selection = useLeaderboardSelection(boards, initialBoardId);
   const { boardId, list } = selection;
 
   return (

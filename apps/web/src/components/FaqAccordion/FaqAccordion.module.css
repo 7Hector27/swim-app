@@ -32,3 +32,14 @@ details[open] .chevron {
     transition: none;
   }
 }
+
+/* The answers are written with the "on-section" tokens, for the navy homepage
+   section. On the page background this remaps them to the theme-aware page
+   tokens, so FaqAgesAnswer, the tables and the answer text all stay readable. */
+.onPage {
+  --color-text-on-section: var(--color-text);
+  --color-text-secondary-on-section: var(--color-text-secondary);
+  --color-accent-on-section: var(--color-accent);
+  --color-divider-section: var(--color-border);
+  --color-card: var(--color-surface-soft);
+}

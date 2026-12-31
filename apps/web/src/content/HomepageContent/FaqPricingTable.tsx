@@ -7,7 +7,7 @@
 // savings vs the 1-swimmer baseline.
 //
 // Lives on /faq only (the homepage FAQ never includes the group
-// lessons item). Uses on-section tokens; on /faq the pageSurface class
+// lessons item). Uses on-section tokens; on /faq the accordion's onPage class
 // remaps those to theme-aware values, so the table reads as a light
 // table on light pages and a dark table on dark pages.
 
@@ -25,13 +25,13 @@ export default function FaqPricingTable() {
           </caption>
           <thead>
             <tr className="border-b border-divider-section text-text-on-section">
-              <th scope="col" className="px-4 py-2.5 text-left font-semibold whitespace-nowrap">
+              <th scope="col" className="px-3 tablet:px-4 py-2.5 text-left font-semibold whitespace-nowrap">
                 Swimmers
               </th>
-              <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
+              <th scope="col" className="px-3 tablet:px-4 py-2.5 text-right font-semibold">
                 Per hour
               </th>
-              <th scope="col" className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">
+              <th scope="col" className="px-3 tablet:px-4 py-2.5 text-right font-semibold">
                 Per swimmer
               </th>
             </tr>
@@ -47,12 +47,12 @@ export default function FaqPricingTable() {
                   key={row.label}
                   className="border-b border-divider-section last:border-0"
                 >
-                  <td className="px-4 py-2.5 whitespace-nowrap">{row.label}</td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
+                  <td className="px-3 tablet:px-4 py-2.5 whitespace-nowrap">{row.label}</td>
+                  <td className="px-3 tablet:px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
                     {formatPrice(row.hourlyCents)}
                   </td>
                   <td
-                    className={`px-4 py-2.5 text-right whitespace-nowrap tabular-nums ${perSwimmerClass}`}
+                    className={`px-3 tablet:px-4 py-2.5 text-right whitespace-nowrap tabular-nums ${perSwimmerClass}`}
                   >
                     {formatPrice(row.perPersonCents)}
                   </td>
@@ -64,7 +64,7 @@ export default function FaqPricingTable() {
       </div>
 
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-secondary-on-section leading-relaxed">
-        <span className="inline-flex items-center rounded-button bg-success/10 text-success text-xs font-semibold px-2.5 py-1">
+        <span className="inline-flex items-center rounded-button border border-success/30 text-success text-xs font-semibold px-2.5 py-1">
           Save 10% or 20%
         </span>
         <span>with a Cannonball or Deep End package.</span>

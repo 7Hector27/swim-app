@@ -29,6 +29,23 @@ describe("SuccessScreen — email echo", () => {
     );
   });
 
+  it("reads the same whether or not the email has an account, with a way to log in", () => {
+    render(
+      <SuccessScreen
+        email="jane@example.com"
+        returnTo="/dashboard/lessons"
+        onSignUpAgain={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(/If this email is new here, a confirmation link is on its way/),
+    ).toHaveTextContent("Already have an account? Log in.");
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
+      "href",
+      "/login?returnTo=%2Fdashboard%2Flessons",
+    );
+  });
+
   it("renders the Fraunces heading and moves focus to it on mount", () => {
     render(
       <SuccessScreen email="jane@example.com" onSignUpAgain={() => {}} />,

@@ -72,6 +72,9 @@ export default function ResetPasswordContent({ tokenHash, type }: Props) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmError, setConfirmError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const successHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -182,20 +185,28 @@ export default function ResetPasswordContent({ tokenHash, type }: Props) {
       : state.status === "weak_password"
         ? PASSWORD_RULE_HELP
         : "";
-  const serverConfirmError =
-    state.status === "mismatch" ? "Passwords don't match." : "";
+  const confirmFieldError =
+    confirmError ||
+    (state.status === "mismatch" ? "Passwords don't match." : "");
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    setPasswordError("");
+    setConfirmError("");
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      event.preventDefault();
+      setPasswordError(
+        password === ""
+          ? "Enter a new password."
+          : `Use at least ${PASSWORD_MIN_LENGTH} characters.`,
+      );
+      passwordRef.current?.focus();
+      return;
+    }
     if (password !== confirmPassword) {
       event.preventDefault();
       setConfirmError("Passwords don't match.");
-      return;
+      confirmRef.current?.focus();
     }
-    if (password.length < PASSWORD_MIN_LENGTH) {
-      event.preventDefault();
-      return;
-    }
-    setConfirmError("");
   }
 
   return (
@@ -229,15 +240,26 @@ export default function ResetPasswordContent({ tokenHash, type }: Props) {
             New password
           </label>
           <PasswordInput
+            ref={passwordRef}
             id="newPassword"
             name="newPassword"
             autoComplete="new-password"
             minLength={PASSWORD_MIN_LENGTH}
             required
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (passwordError) setPasswordError("");
+            }}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? "newPassword-error" : undefined}
             inputClassName={AUTH_PASSWORD_INPUT_CLASSES}
           />
+          {passwordError && (
+            <p id="newPassword-error" className="text-danger text-xs mt-1">
+              {passwordError}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -245,6 +267,7 @@ export default function ResetPasswordContent({ tokenHash, type }: Props) {
             Confirm new password
           </label>
           <PasswordInput
+            ref={confirmRef}
             id="confirmPassword"
             name="confirmPassword"
             autoComplete="new-password"
@@ -255,11 +278,15 @@ export default function ResetPasswordContent({ tokenHash, type }: Props) {
               setConfirmPassword(event.target.value);
               if (confirmError) setConfirmError("");
             }}
+            aria-invalid={confirmFieldError ? true : undefined}
+            aria-describedby={
+              confirmFieldError ? "confirmPassword-error" : undefined
+            }
             inputClassName={AUTH_PASSWORD_INPUT_CLASSES}
           />
-          {(confirmError || serverConfirmError) && (
-            <p className="text-danger text-xs mt-1">
-              {confirmError || serverConfirmError}
+          {confirmFieldError && (
+            <p id="confirmPassword-error" className="text-danger text-xs mt-1">
+              {confirmFieldError}
             </p>
           )}
         </div>

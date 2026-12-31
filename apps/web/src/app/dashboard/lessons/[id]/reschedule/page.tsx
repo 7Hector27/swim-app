@@ -31,7 +31,8 @@ export default async function ReschedulePage({ params }: { params: Promise<{ id:
     ]);
 
   if (!lessonResult.ok) {
-    if (lessonResult.status === 404) notFound();
+    // 422 is an ID that could never be real, such as a mistyped address.
+    if (lessonResult.status === 404 || lessonResult.status === 422) notFound();
     throw new Error(`Failed to load lesson (status ${lessonResult.status})`);
   }
   const lesson = lessonResult.lesson;

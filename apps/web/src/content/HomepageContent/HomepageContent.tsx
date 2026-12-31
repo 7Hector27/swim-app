@@ -23,9 +23,7 @@ export default function HomepageContent({ isAuthenticatedParent, ctaVariant }: P
         <GoalsSection />
         <WaveDivider from="section" to="background" />
         <HowItWorksSection />
-        <WaveDivider from="background" to="section" />
         <LeaderboardSection />
-        <WaveDivider from="section" to="background" />
         <CoachBioSection />
         <WaveDivider from="background" to="section" />
         <FaqSection />

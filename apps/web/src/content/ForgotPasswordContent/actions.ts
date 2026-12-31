@@ -37,14 +37,19 @@ export async function forgotPassword(
     };
   }
 
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/auth/forgot-password`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsed.data),
-    },
-  );
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/auth/forgot-password`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      },
+    );
+  } catch {
+    return { status: "error", message: GENERIC_ERROR_MESSAGE };
+  }
 
   // The API always returns 200 for a well-formed request; the only
   // other interesting case is 429 (rate limited). Collapse every non-

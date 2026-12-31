@@ -312,6 +312,19 @@ describe("POST /auth/signup", () => {
     });
   });
 
+  it.each([
+    ["a placeholder user", { data: { user: { id: "fake", identities: [] }, session: null }, error: null }],
+    ["an error", { data: { user: null, session: null }, error: { code: "user_already_exists" } }],
+  ])("answers an email that already has an account like a new one (%s)", async (_label, reply) => {
+    mockSignUp.mockResolvedValue(reply);
+    mockTxReturning.mockClear();
+    const res = await request(app)
+      .post("/auth/signup")
+      .send({ ...validSignUpBody, email: "already-here@example.com" });
+    expect(res.status).toBe(201);
+    expect(mockTxReturning).not.toHaveBeenCalled();
+  });
+
   it("returns 500 if profile row is missing after signUp", async () => {
     const userId = "00000000-0000-0000-0000-000000000004";
     mockSignUp.mockResolvedValue({

@@ -5,6 +5,8 @@ import {
   type SwimmerCount,
 } from "@swim-app/shared";
 
+import { SWIMMER_COUNT_LABEL } from "@/lib/swimmerCountLabels";
+
 // Display rows for the FAQ sibling pricing table. Values come straight
 // from the shared rate card so pricing has one source of truth across
 // the site. Per-swimmer is hourly / count; it only divides cleanly for
@@ -16,18 +18,11 @@ export interface FaqPricingRow {
   perPersonCents: number;
 }
 
-const ROW_LABEL: Record<SwimmerCount, string> = {
-  1: "1 swimmer",
-  2: "2 siblings",
-  3: "3 siblings",
-  4: "4 siblings",
-};
-
 export const FAQ_PRICING_ROWS: FaqPricingRow[] = SWIMMER_COUNTS.map((count) => {
   const hourlyCents = hourlyRateCents(count);
   return {
     swimmerCount: count,
-    label: ROW_LABEL[count],
+    label: SWIMMER_COUNT_LABEL[count],
     hourlyCents,
     perPersonCents: hourlyCents / count,
   };

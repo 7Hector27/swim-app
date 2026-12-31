@@ -172,7 +172,7 @@ const LANES: Lane[] = [
     goals: [
       {
         title: "High school team prep",
-        description: "Ready for tryouts and the season.",
+        description: "Ready for tryouts and race day.",
         icon: CapIcon,
       },
       {

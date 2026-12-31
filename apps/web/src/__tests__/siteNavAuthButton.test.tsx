@@ -86,7 +86,8 @@ describe("SiteNav auth button swap", () => {
         name: path === "/login" ? "Create account" : "Log in",
       });
       expect(link.className).toContain("bg-accent-on-section");
-      expect(link.className).toContain("text-on-accent");
+      // White on this blue is only 2.74:1 in light theme.
+      expect(link.className).toContain("text-medal-ink");
       expect(link.className).not.toContain("border-divider-section");
       unmount();
     }

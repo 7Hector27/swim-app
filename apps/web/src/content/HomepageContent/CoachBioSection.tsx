@@ -1,21 +1,41 @@
+import { publicEnv } from "@/lib/env";
 import { siteLinks } from "@/lib/siteLinks";
 import ScrollReveal from "@/components/ScrollReveal";
 
 import { COACH_BIO } from "./coachBioCopy";
 import CoachPhotoDeck from "./CoachPhotoDeck";
 import type { CoachPhoto } from "./CoachPhotoDeck";
+import { buildStructuredData, serializeStructuredData } from "./structuredData";
 import styles from "./CoachBioSection.module.css";
 
 const coachPhotos: CoachPhoto[] = [
-  { src: "/images/coach/Jason-1.jpg", alt: "[describe photo 1]" },
-  { src: "/images/coach/Jason-2.jpg", alt: "[describe photo 2]" },
-  { src: "/images/coach/Jason-3.jpg", alt: "[describe photo 3]" },
-  { src: "/images/coach/Jason-4.jpg", alt: "[describe photo 4]" },
+  {
+    src: "/images/coach/Jason-1.webp",
+    alt: "Coach Jason Guzman smiling beside an outdoor pool",
+  },
+  {
+    src: "/images/coach/Jason-2.webp",
+    alt: "Coach Jason Guzman holding a trophy at a swim meet",
+  },
+  {
+    src: "/images/coach/Jason-3.webp",
+    alt: "Coach Jason Guzman in front of a full crowd at a swim meet",
+  },
+  {
+    src: "/images/coach/Jason-4.webp",
+    alt: "Coach Jason Guzman on the pool deck in a Stonegate Seahawks shirt",
+  },
 ];
 
 export default function CoachBioSection() {
   return (
     <section id="coach" className="scroll-mt-16 bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeStructuredData(buildStructuredData(publicEnv.siteUrl)),
+        }}
+      />
       <div className="mx-auto max-w-content px-page py-16 tablet:py-24">
         <div className={styles.layout}>
           <ScrollReveal delay={0} className={styles.deckColumn}>

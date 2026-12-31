@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-import { formatDollars } from "@/lib/formatDollars";
+import FaqAgesAnswer from "@/components/FaqAgesAnswer";
+import { formatPrice } from "@/lib/formatPrice";
 import { siteLinks } from "@/lib/siteLinks";
 
-import FaqAgesAnswer from "./FaqAgesAnswer";
 import FaqAgesChips from "./FaqAgesChips";
 import FaqLengthsGrid from "./FaqLengthsGrid";
 import FaqPricingTable from "./FaqPricingTable";
@@ -84,7 +84,8 @@ export const FAQ_ITEMS: FaqItem[] = [
       <div className="flex flex-col gap-4">
         <p className={txt}>
           30, 45 or 60 minutes. One swimmer can book any length. 2 siblings
-          book 45 or 60. 3 or 4 siblings book 60.
+          book 45 or 60. 3 or 4 siblings book 60. Swimmers age 3 take 30-minute
+          lessons.
         </p>
         <FaqLengthsGrid />
       </div>
@@ -120,10 +121,10 @@ export const FAQ_ITEMS: FaqItem[] = [
     onHomepage: true,
     answer: (
       <p className={txt}>
-        One swimmer is {formatDollars(PRIVATE_HOURLY_CENTS)} an hour:{" "}
-        {formatDollars(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
-        {formatDollars(LESSON_45_MIN_CENTS)} for 45 and{" "}
-        {formatDollars(LESSON_60_MIN_CENTS)} for 60. Siblings can share a lesson
+        One swimmer is {formatPrice(PRIVATE_HOURLY_CENTS)} an hour:{" "}
+        {formatPrice(LESSON_30_MIN_CENTS)} for 30 minutes,{" "}
+        {formatPrice(LESSON_45_MIN_CENTS)} for 45 and{" "}
+        {formatPrice(LESSON_60_MIN_CENTS)} for 60. Siblings can share a lesson
         for less per swimmer, and two packages save you 10% or 20%.{" "}
         <a href="/pricing" className={accentLink}>
           See full pricing
@@ -152,7 +153,8 @@ export const FAQ_ITEMS: FaqItem[] = [
       <p className={txt}>
         It runs on the honor system. Life happens, and I won&rsquo;t penalize a
         family for an emergency or illness. All I ask is as much notice as you
-        can give, so the slot can go to another swimmer.
+        can give, so the slot can go to another swimmer. The full lesson price
+        goes back to your balance.
       </p>
     ),
   },
@@ -233,6 +235,17 @@ export function getHomepageFaqItems(): FaqItem[] {
     if (!item || !item.onHomepage) {
       throw new Error(`HOMEPAGE_FAQ_ORDER references missing or non-homepage item: ${id}`);
     }
+    return item;
+  });
+}
+
+// The four questions on /lessons, in order.
+const LESSONS_FAQ_ORDER: ReadonlyArray<FaqItem["id"]> = ["location", "bring", "ages", "when"];
+
+export function getLessonsFaqItems(): FaqItem[] {
+  return LESSONS_FAQ_ORDER.map((id) => {
+    const item = FAQ_ITEMS.find((candidate) => candidate.id === id);
+    if (!item) throw new Error(`LESSONS_FAQ_ORDER references missing item: ${id}`);
     return item;
   });
 }

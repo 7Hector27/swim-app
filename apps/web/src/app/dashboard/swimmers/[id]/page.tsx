@@ -72,7 +72,8 @@ export default async function SwimmerPage({ params }: Props) {
   ]);
 
   if (!swimmerResult.ok) {
-    if (swimmerResult.status === 404) notFound();
+    // 422 is an ID that could never be real, such as a mistyped address.
+    if (swimmerResult.status === 404 || swimmerResult.status === 422) notFound();
     if (swimmerResult.status === 403) redirect("/dashboard");
     throw new Error(`Failed to load swimmer (status ${swimmerResult.status})`);
   }

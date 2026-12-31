@@ -24,7 +24,7 @@ export default function Podium({ list, ranking }: PodiumProps) {
   return (
     <section
       aria-label="On the blocks"
-      className="relative flex flex-col overflow-hidden rounded-card border border-divider-section"
+      className="relative flex flex-col overflow-hidden rounded-card border border-divider-section desktop:self-start"
     >
       <header className="flex items-baseline justify-between gap-3 px-4 pt-5 tablet:px-6">
         <h3 className="font-body text-sm font-bold text-text-on-section">

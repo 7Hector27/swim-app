@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import path from "path";
 
+import { noindexHeaderRules } from "./src/lib/searchIndexing";
+
 // Fail the build early if any required NEXT_PUBLIC_* var is missing. The full
 // Zod validation lives in src/lib/env.ts and runs again when the root layout
 // renders; this check is a defensive pre-flight so build logs point directly
@@ -116,11 +118,10 @@ const securityHeaders = [
   // links.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Lock down powerful browser APIs that the app doesn't use. If a future
-  // feature needs one of these, add the origin here. `interest-cohort=()`
-  // opts the site out of Google's FLoC advertising-cohort computation.
+  // feature needs one of these, add the origin here.
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+    value: "camera=(), microphone=(), geolocation=()",
   },
   // Audit item 18 — minimum-necessary CSP in report-only. See CSP_REPORT_ONLY
   // for directive-by-directive rationale. Promote to the enforcing
@@ -140,6 +141,18 @@ const config: NextConfig = {
   distDir: process.env["NEXT_DIST_DIR"] ?? ".next",
   // Audit item 1 — stop emitting `X-Powered-By: Next.js`.
   poweredByHeader: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  // The boards used to be separate pages. Real redirects, not page-level ones,
+  // so search engines move the old addresses over.
+  async redirects() {
+    return ["club", "isl", "master"].map((board) => ({
+      source: `/leaderboard/${board}`,
+      destination: `/leaderboard?board=${board}`,
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {
@@ -158,6 +171,7 @@ const config: NextConfig = {
         source: "/claim/:path*",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      ...noindexHeaderRules(process.env.NEXT_PUBLIC_APP_ENV),
     ];
   },
 };

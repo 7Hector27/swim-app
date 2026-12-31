@@ -23,6 +23,7 @@ Items that require human sign-off before the app goes live. Engineering items go
 - [ ] `SHOW_HERO_PHOTO` decision is made. If a swimmer photo is used: written parent consent is on file, and any location-identifying metadata (EXIF GPS, background landmarks) is stripped before upload.
 - [ ] In-app booking is live and the Calendly link has been removed from Jason's social profiles and public page.
 - [ ] Jason's business email address replaces his personal Gmail in `siteLinks` (contact link, footer).
+- [ ] Jason's real phone number replaces the placeholder (949) 555-0123 in `siteLinks`.
 - [ ] FAQ pricing table is up to date: no 2-swimmer package listed; 3-sibling package details confirmed or removed.
 - [ ] Jason has reviewed and approved the final hero copy, coach bio, and FAQ text.
 - [ ] Jason's actual summer teaching hours are entered in `availability_config` (morning and evening windows are currently placeholder values).
@@ -39,6 +40,8 @@ Items that require human sign-off before the app goes live. Engineering items go
 
 ## Privacy and legal
 
+- [ ] Every value in `apps/web/src/lib/legalPlaceholders.ts` is replaced: legal business name, policy contact email, governing law, full use policy, privacy rights, liability terms.
+- [ ] A lawyer has signed off on all three policies, and the "Draft, not in effect" banners are removed.
 - [ ] Privacy policy and terms of service are finalized and live at `/privacy` and `/terms`.
 - [ ] Privacy policy discloses that an unsaved evaluation draft is held on the coach's device (in browser state) until explicitly saved, and is not transmitted to the server until save is triggered.
 - [ ] Privacy policy or in-app copy clarifies that parents can view the coaching priority that Jason writes for each evaluation session (it appears on the swimmer progress page).
