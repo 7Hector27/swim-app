@@ -43,7 +43,10 @@ export default function LessonCanceled({ payload, siteUrl, replyToEmail }: Props
           {refundLine}
         </Text>
       )}
-      <CtaButton href={payload.deepLink} label="Book another slot" />
+      <CtaButton
+        href={`${siteUrl.replace(/\/+$/, "")}/dashboard/book`}
+        label="Book another lesson"
+      />
     </EmailLayout>
   );
 }

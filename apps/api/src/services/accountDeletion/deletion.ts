@@ -42,6 +42,7 @@ import type { CashOutBreakdown } from "@swim-app/shared";
 
 import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { getEnv } from "../../lib/env";
+import { lockLessons } from "../../lib/lockLesson";
 import {
   executeCashOutInTx,
   getCashOutBreakdown,
@@ -563,6 +564,10 @@ export async function cancelFutureLessons(
   // all stop showing or holding the slot. Narrowing to pending/approved
   // missed non-live future rows in dev data and left them visible as
   // normal cards after the household was anonymized.
+  //
+  // Locks the past lessons too: they are anonymized later in this transaction,
+  // after the balance lock is taken (ADR 051).
+  await lockLessons(tx, eq(lessons.householdId, householdId));
   const rows = await tx
     .update(lessons)
     .set({

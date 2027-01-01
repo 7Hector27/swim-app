@@ -10,6 +10,9 @@ const MESSAGES: Record<string, string> = {
   too_far: "That time is more than 10 weeks away.",
   insufficient_balance: "Not enough on your balance for a longer lesson.",
   lesson_not_active: "This lesson has already been canceled or completed.",
+  lesson_changed:
+    "This lesson changed while you had it open. Refresh the page to see it, then try again.",
+  lesson_not_approved: "Coach Jason hasn't confirmed this lesson yet, so it can't be changed.",
   lesson_in_past: "This lesson has already started and can't be changed.",
   invalid_event: "That distance and stroke combination isn't a valid event.",
   invalid_time: "Use the format M:SS.HH or SS.HH (e.g. 1:02.34 or 58.30).",

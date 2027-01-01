@@ -84,8 +84,10 @@ import {
 } from "../lib/lessonApproval";
 import { isUnapprovedHomePool } from "../lib/homePoolApproval";
 import { arePoolsStillBookable, lockHomePoolsForBooking } from "../lib/homePoolLessons";
+import { LESSON_CHANGED, lockLessons, lockUnchangedLesson } from "../lib/lockLesson";
 import { autoMoveOneLesson } from "../services/poolAutoMove";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
+import { loadEmailLocations } from "../services/emails/lessonLocations";
 import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 import {
@@ -666,6 +668,7 @@ coachLessonsRouter.get(
     const now = new Date();
     const { expired: expiredRows, outboxIds: expiredOutboxIds } = await db.transaction(
       async (tx) => {
+        await lockLessons(tx, and(eq(lessons.status, "pending"), lt(lessons.expiresAt, now)));
         const rows = await tx
           .update(lessons)
           .set({ status: "expired" })
@@ -849,7 +852,19 @@ coachLessonsRouter.patch(
     const { id } = req.params as { id: string };
     const now = new Date();
 
+    const seenRows = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1);
+    const seenLesson = seenRows[0];
+    if (!seenLesson) {
+      res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+    if (seenLesson.status !== "pending") {
+      res.status(422).json({ error: "Lesson is not pending" });
+      return;
+    }
+
     const approveResult = await db.transaction(async (tx) => {
+      if (!(await lockUnchangedLesson(tx, seenLesson))) return null;
       const rows = await tx
         .update(lessons)
         .set({ status: "approved", approvedAt: now, approvedBy: req.profile.id })
@@ -878,12 +893,7 @@ coachLessonsRouter.patch(
     const updated = approveResult?.row;
     const approveOutboxId = approveResult?.outboxId;
     if (!updated) {
-      const existing = await db.select({ status: lessons.status }).from(lessons).where(eq(lessons.id, id)).limit(1);
-      if (!existing[0]) {
-        res.status(404).json({ error: "Lesson not found" });
-        return;
-      }
-      res.status(422).json({ error: "Lesson is not pending" });
+      res.status(409).json({ error: LESSON_CHANGED });
       return;
     }
 
@@ -960,13 +970,12 @@ coachLessonsRouter.patch(
     const result = await db.transaction(async (tx) => {
       // Lock every pending lesson in the batch so a concurrent per-lesson
       // approve/decline cannot flip rows underneath us.
-      const pendingBefore = (await tx
-        .select()
-        .from(lessons)
-        .where(and(eq(lessons.batchId, batchId), eq(lessons.status, "pending")))
-        .for("update"))
-        // SELECT ... FOR UPDATE on live pending lessons; narrow per ADR 034.
-        .map(requireLiveLessonFields);
+      const pendingBefore = (
+        await lockLessons(tx, and(eq(lessons.batchId, batchId), eq(lessons.status, "pending")))
+      )
+        // Live pending lessons: narrow per ADR 034.
+        .map(requireLiveLessonFields)
+        .sort((first, second) => first.startsAt.getTime() - second.startsAt.getTime());
 
       if (pendingBefore.length === 0) return { kind: "none" as const };
 
@@ -1039,27 +1048,17 @@ coachLessonsRouter.patch(
         new Set(perLessonSwimmerRows.map((row) => row.firstName)),
       ).sort((a, b) => a.localeCompare(b));
 
-      const locationId = approvedLessons[0]!.locationId;
-      const locationRows = await tx
-        .select({
-          id: lessonLocations.id,
-          name: lessonLocations.name,
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          state: lessonLocations.state,
-          zip: lessonLocations.zip,
-          householdId: lessonLocations.householdId,
-        })
-        .from(lessonLocations)
-        .where(eq(lessonLocations.id, locationId))
-        .limit(1);
-      const location = locationRows[0]!;
+      const locationOf = await loadEmailLocations(
+        tx,
+        approvedLessons.map((lesson) => lesson.locationId),
+      );
 
       const payloadLessons: BatchEmailLesson[] = approvedLessons.map((lesson) => ({
         lessonId: lesson.id,
         startsAtUtc: lesson.startsAt.toISOString(),
         durationMinutes: lesson.durationMinutes as 30 | 45 | 60,
         status: "approved" as const,
+        location: locationOf(lesson.locationId),
         swimmerFirstNames: firstNamesByLessonId.get(lesson.id) ?? [],
         // The sender's filter compares current calendar_sequence against
         // snapshot + 1 (ADR 028 and 030). We bumped by one above, so the
@@ -1083,15 +1082,7 @@ coachLessonsRouter.patch(
               },
             }
           : {}),
-        location: {
-          id: location.id,
-          name: location.name,
-          address: location.address,
-          city: location.city,
-          state: location.state,
-          zip: location.zip,
-          isHomePool: location.householdId !== null,
-        },
+        location: locationOf(approvedLessons[0]!.locationId),
         swimmerFirstNames,
         lessons: payloadLessons,
         calendarToken,
@@ -1171,7 +1162,19 @@ coachLessonsRouter.patch(
     const body = req.body as DeclineLessonBody;
     const now = new Date();
 
+    const seenRows = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1);
+    const seenLesson = seenRows[0];
+    if (!seenLesson) {
+      res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+    if (seenLesson.status !== "pending") {
+      res.status(422).json({ error: "Lesson is not pending" });
+      return;
+    }
+
     const declineResult = await db.transaction(async (tx) => {
+      if (!(await lockUnchangedLesson(tx, seenLesson))) return null;
       const rows = await tx
         .update(lessons)
         .set({
@@ -1223,12 +1226,7 @@ coachLessonsRouter.patch(
     const updated = declineResult?.row;
     const declineOutboxId = declineResult?.outboxId;
     if (!updated) {
-      const existing = await db.select({ status: lessons.status }).from(lessons).where(eq(lessons.id, id)).limit(1);
-      if (!existing[0]) {
-        res.status(404).json({ error: "Lesson not found" });
-        return;
-      }
-      res.status(422).json({ error: "Lesson is not pending" });
+      res.status(409).json({ error: LESSON_CHANGED });
       return;
     }
 
@@ -1294,14 +1292,16 @@ coachLessonsRouter.patch(
     const now = new Date();
     const coachProfileId = req.profile.id;
 
+    const seenRows = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1);
+    const seenLesson = seenRows[0];
+    if (!seenLesson) {
+      res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+
     const outcome = await db.transaction(async (tx) => {
-      const [lessonRow] = await tx
-        .select()
-        .from(lessons)
-        .where(eq(lessons.id, id))
-        .for("update")
-        .limit(1);
-      if (!lessonRow) return { kind: "not_found" as const };
+      const lessonRow = await lockUnchangedLesson(tx, seenLesson);
+      if (!lessonRow) return { kind: "changed" as const };
 
       // ADR 034: anonymized rows (past lessons whose household was deleted)
       // keep their terminal status and can satisfy the wrong-status checks
@@ -1363,8 +1363,8 @@ coachLessonsRouter.patch(
       return { kind: "ok" as const, lesson: updated };
     });
 
-    if (outcome.kind === "not_found") {
-      res.status(404).json({ error: "Lesson not found" });
+    if (outcome.kind === "changed") {
+      res.status(409).json({ error: LESSON_CHANGED });
       return;
     }
     if (outcome.kind === "anonymized") {
@@ -1436,14 +1436,16 @@ coachLessonsRouter.patch(
     const now = new Date();
     const coachProfileId = req.profile.id;
 
+    const seenRows = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1);
+    const seenLesson = seenRows[0];
+    if (!seenLesson) {
+      res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+
     const outcome = await db.transaction(async (tx) => {
-      const [lessonRow] = await tx
-        .select()
-        .from(lessons)
-        .where(eq(lessons.id, id))
-        .for("update")
-        .limit(1);
-      if (!lessonRow) return { kind: "not_found" as const };
+      const lessonRow = await lockUnchangedLesson(tx, seenLesson);
+      if (!lessonRow) return { kind: "changed" as const };
       // ADR 034: an anonymized row can satisfy status=no_show (past
       // no-show lessons keep their status at anonymization). Short-circuit
       // with a clear 409 before the UPDATE + audit-row + narrow-identity
@@ -1562,8 +1564,8 @@ coachLessonsRouter.patch(
       return { kind: "ok" as const, lesson: updated };
     });
 
-    if (outcome.kind === "not_found") {
-      res.status(404).json({ error: "Lesson not found" });
+    if (outcome.kind === "changed") {
+      res.status(409).json({ error: LESSON_CHANGED });
       return;
     }
     if (outcome.kind === "anonymized") {
@@ -2695,7 +2697,15 @@ coachLessonsRouter.post(
     const { id } = req.params as { id: string };
     const coachId = req.profile.id;
 
+    const seenRows = await db.select().from(lessons).where(eq(lessons.id, id)).limit(1);
+    const seenLesson = seenRows[0];
+    if (!seenLesson) {
+      res.status(404).json({ error: "lesson_not_auto_moveable" });
+      return;
+    }
+
     const result = await db.transaction(async (tx) => {
+      if (!(await lockUnchangedLesson(tx, seenLesson))) return LESSON_CHANGED;
       return autoMoveOneLesson({
         tx,
         lessonId: id,
@@ -2708,6 +2718,10 @@ coachLessonsRouter.post(
       });
     });
 
+    if (result === LESSON_CHANGED) {
+      res.status(409).json({ error: LESSON_CHANGED });
+      return;
+    }
     if (result === null) {
       res.status(404).json({ error: "lesson_not_auto_moveable" });
       return;

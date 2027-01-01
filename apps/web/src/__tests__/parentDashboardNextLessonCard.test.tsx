@@ -113,4 +113,19 @@ describe("Dashboard next-lesson card — stretched link to lesson detail", () =>
     render(<NextLessonCard canReschedule={false} lesson={makeLesson({ id: "d-5", startsAt: "2026-12-31T17:00:00-08:00" })} />);
     expect(screen.queryByRole("link", { name: /reschedule/i })).toBeNull();
   });
+
+  it("offers no calendar file or reschedule while the request is waiting", () => {
+    render(
+      <NextLessonCard
+        canReschedule
+        lesson={makeLesson({
+          id: "d-6",
+          startsAt: "2026-12-31T17:00:00-08:00",
+          status: "pending",
+        })}
+      />,
+    );
+    expect(screen.getByText("Waiting for Jason")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /calendar|Reschedule/i })).toBeNull();
+  });
 });

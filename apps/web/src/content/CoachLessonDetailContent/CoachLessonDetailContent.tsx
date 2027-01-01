@@ -241,7 +241,7 @@ export default function CoachLessonDetailContent({ lesson, toastAction }: Props)
       <ConfirmDialog
         dialogRef={declineDialogRef}
         title="Decline this lesson?"
-        description="The family will be notified. You can optionally leave a reason."
+        description="The family gets an email. You can leave a reason."
         formId="decline-detail-form"
         confirmLabel="Decline"
         confirmDanger
@@ -257,7 +257,7 @@ export default function CoachLessonDetailContent({ lesson, toastAction }: Props)
           />
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-text-secondary-on-section">
-              Reason (optional)
+              Reason (optional). The family will see this.
             </span>
             <textarea
               name="reason"

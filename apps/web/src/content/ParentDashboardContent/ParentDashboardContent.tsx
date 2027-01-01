@@ -300,7 +300,7 @@ function ReturningComingUpCard({ canBook }: { canBook: boolean }) {
       <div className="flex items-baseline justify-between mb-2.5">
         <h2 className="font-heading font-bold text-xl text-heading">Coming up</h2>
         <Link
-          href="/dashboard/lessons?filter=past"
+          href="/dashboard/lessons?tab=past"
           className="inline-flex items-center min-h-11 -my-3 text-sm font-bold text-link hover:text-link-hover transition-colors duration-150"
         >
           Past lessons

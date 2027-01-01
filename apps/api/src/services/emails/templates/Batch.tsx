@@ -5,7 +5,13 @@
 
 import { Heading, Row, Section, Text } from "@react-email/components";
 import { LESSON_TIME_ZONE } from "../format";
-import type { BatchEmailKind, BatchEmailLesson, BatchEmailPayload } from "../batchTypes";
+import {
+  atBatchPool,
+  batchLessonLocation,
+  type BatchEmailKind,
+  type BatchEmailLesson,
+  type BatchEmailPayload,
+} from "../batchTypes";
 import EmailLayout from "./shared/EmailLayout";
 import CtaButton from "./shared/CtaButton";
 import { emailTheme } from "./shared/theme";
@@ -56,6 +62,7 @@ export default function Batch({
     swimmers,
     swimmerBe,
     payload,
+    lessons: visibleLessons,
     approvedCount: approvedLessons.length,
     pendingCount: pendingLessons.length,
     canceledCount: canceledLessons.length,
@@ -198,7 +205,7 @@ function LessonList({ label, lessons, payload, secondary = false }: LessonListPr
             {formatLocalDisplay(lesson.startsAtUtc)}
           </span>
           <span style={{ color: emailTheme.color.textSecondary, marginLeft: 8 }}>
-            {lesson.durationMinutes} min · {payload.location.name}
+            {lesson.durationMinutes} min · {batchLessonLocation(payload, lesson).name}
           </span>
           {showPerLessonSwimmers && lesson.swimmerFirstNames.length > 0 && (
             <span style={{ color: emailTheme.color.textSecondary, marginLeft: 8 }}>
@@ -218,6 +225,7 @@ interface CopyInput {
   // reads correctly whether the batch is for one swimmer or several.
   swimmerBe: "is" | "are";
   payload: BatchEmailPayload;
+  lessons: BatchEmailLesson[];
   approvedCount: number;
   pendingCount: number;
   canceledCount: number;
@@ -233,12 +241,13 @@ function buildCopy(
     swimmers,
     swimmerBe,
     payload,
+    lessons,
     approvedCount,
     pendingCount,
     canceledCount,
     declinedCount,
   } = input;
-  const poolName = payload.location.name;
+  const atPool = atBatchPool(payload, lessons);
   const modeWord = payload.mode === "weekly" ? "weekly " : "";
   const total = approvedCount + pendingCount + canceledCount;
   if (event === "batch_booked") {
@@ -246,14 +255,14 @@ function buildCopy(
       return {
         heading:
           approvedCount === 1
-            ? `Your ${modeWord}lesson at ${poolName} is booked.`
-            : `Your ${modeWord}lessons at ${poolName} are booked.`,
+            ? `Your ${modeWord}lesson${atPool} is booked.`
+            : `Your ${modeWord}lessons${atPool} are booked.`,
         intro: `${swimmers} ${swimmerBe} set for ${approvedCount} ${modeWord}${
           approvedCount === 1 ? "lesson" : "lessons"
-        } at ${poolName}. The calendar invite is attached.`,
+        }${atPool}. The calendar invite is attached.`,
         previewText: `${approvedCount} ${modeWord}${
           approvedCount === 1 ? "lesson" : "lessons"
-        } booked at ${poolName}.`,
+        } booked${atPool}.`,
         deepLinkPath: "/dashboard",
       };
     }
@@ -262,7 +271,7 @@ function buildCopy(
         heading: `${coach} will confirm your ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"}.`,
         intro: `Your request for ${pendingCount} ${modeWord}${
           pendingCount === 1 ? "lesson" : "lessons"
-        } at ${poolName} is in. ${coach} will approve ${pendingCount === 1 ? "it" : "each one"}.`,
+        }${atPool} is in. ${coach} will approve ${pendingCount === 1 ? "it" : "each one"}.`,
         previewText: `${pendingCount} ${modeWord}${
           pendingCount === 1 ? "lesson" : "lessons"
         } waiting for ${coach}.`,
@@ -270,7 +279,7 @@ function buildCopy(
       };
     }
     return {
-      heading: `Your lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting.`,
+      heading: `Your lessons${atPool}: ${approvedCount} confirmed, ${pendingCount} waiting.`,
       intro: `${approvedCount} ${modeWord}${
         approvedCount === 1 ? "lesson is" : "lessons are"
       } confirmed; ${pendingCount} ${
@@ -278,7 +287,7 @@ function buildCopy(
       } ${coach}'s approval. The confirmed ${
         approvedCount === 1 ? "lesson has an invite" : "lessons have invites"
       } attached.`,
-      previewText: `${total} lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting.`,
+      previewText: `${total} lessons${atPool}: ${approvedCount} confirmed, ${pendingCount} waiting.`,
       deepLinkPath: "/dashboard",
     };
   }
@@ -286,13 +295,13 @@ function buildCopy(
     return {
       heading: `${coach} confirmed ${approvedCount} ${
         approvedCount === 1 ? "lesson" : "more lessons"
-      } at ${poolName}.`,
+      }${atPool}.`,
       intro: `${swimmers} ${swimmerBe} set. ${
         approvedCount === 1 ? "A calendar invite is" : "Calendar invites are"
       } attached.`,
       previewText: `${coach} confirmed ${approvedCount} ${
         approvedCount === 1 ? "lesson" : "lessons"
-      } at ${poolName}.`,
+      }${atPool}.`,
       deepLinkPath: "/dashboard",
     };
   }
@@ -300,7 +309,7 @@ function buildCopy(
     const requestWord = declinedCount === 1 ? "request" : "requests";
     const reason = payload.declined?.reason;
     return {
-      heading: `Your lesson ${requestWord} at ${poolName} ${
+      heading: `Your lesson ${requestWord}${atPool} ${
         declinedCount === 1 ? "was" : "were"
       } not booked.`,
       intro: `${coach} was not able to confirm ${declinedCount} ${requestWord} for ${swimmers}${
@@ -314,7 +323,7 @@ function buildCopy(
   return {
     heading: `${canceledCount} ${
       canceledCount === 1 ? "lesson" : "lessons"
-    } at ${poolName} canceled.`,
+    }${atPool} canceled.`,
     intro:
       `We canceled ${canceledCount} ${
         canceledCount === 1 ? "upcoming lesson" : "upcoming lessons"
@@ -323,7 +332,7 @@ function buildCopy(
       } attached so your calendar stays in sync.`,
     previewText: `${canceledCount} ${
       canceledCount === 1 ? "lesson" : "lessons"
-    } canceled at ${poolName}.`,
+    } canceled${atPool}.`,
     deepLinkPath: "/dashboard",
   };
 }

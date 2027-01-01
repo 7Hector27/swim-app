@@ -69,7 +69,7 @@ beforeEach(() => {
 });
 
 describe("Next-lesson card", () => {
-  it("renders 'Waiting for Jason' when the next lesson is pending AND hides the Calendar action", () => {
+  it("renders 'Waiting for Jason' when the next lesson is pending, with no Calendar or Reschedule", () => {
     const pending = makeLesson({
       id: "p-1",
       startsAt: "2026-10-27T17:00:00-07:00",
@@ -77,8 +77,8 @@ describe("Next-lesson card", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[pending]}
-        initialHasMore={false}
+        lessons={[pending]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -87,9 +87,8 @@ describe("Next-lesson card", () => {
     expect(screen.getByLabelText("Next lesson")).toBeInTheDocument();
     expect(screen.getByText(/Waiting for Jason/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Calendar/ })).toBeNull();
-    // Directions and Reschedule remain available on a pending next-lesson.
     expect(screen.getByRole("link", { name: /Directions/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Reschedule/ })).toBeNull();
   });
 
   it("renders 'Confirmed' and the Calendar action when the next lesson is approved", () => {
@@ -100,8 +99,8 @@ describe("Next-lesson card", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -121,8 +120,8 @@ describe("Next-lesson card", () => {
     ];
     render(
       <ParentLessonsContent
-        initialLessons={chain}
-        initialHasMore={false}
+        lessons={chain}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -140,8 +139,8 @@ describe("Next-lesson card", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -166,8 +165,8 @@ describe("Next-lesson card", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[homeApproved]}
-        initialHasMore={false}
+        lessons={[homeApproved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -185,8 +184,8 @@ describe("Lesson row — tags and removed badges", () => {
     const row = makeLesson({ id: "row", startsAt: "2026-10-30T17:00:00-07:00", status: "pending" });
     render(
       <ParentLessonsContent
-        initialLessons={[next, row]}
-        initialHasMore={false}
+        lessons={[next, row]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -215,8 +214,8 @@ describe("Lesson row — tags and removed badges", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[first, sibling]}
-        initialHasMore={false}
+        lessons={[first, sibling]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -244,8 +243,8 @@ describe("Lesson row — tags and removed badges", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[next, batchMulti, homePool]}
-        initialHasMore={false}
+        lessons={[next, batchMulti, homePool]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -267,8 +266,8 @@ describe("Next-lesson card — stretched link to lesson detail", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -288,8 +287,8 @@ describe("Next-lesson card — stretched link to lesson detail", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -312,8 +311,8 @@ describe("Next-lesson card — stretched link to lesson detail", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -337,8 +336,8 @@ describe("Next-lesson card — stretched link to lesson detail", () => {
     });
     render(
       <ParentLessonsContent
-        initialLessons={[approved]}
-        initialHasMore={false}
+        lessons={[approved]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -362,8 +361,8 @@ describe("Groups and page chrome", () => {
     ];
     render(
       <ParentLessonsContent
-        initialLessons={lessons}
-        initialHasMore={false}
+        lessons={lessons}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -387,8 +386,8 @@ describe("Groups and page chrome", () => {
     ];
     render(
       <ParentLessonsContent
-        initialLessons={lessons}
-        initialHasMore={false}
+        lessons={lessons}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -406,8 +405,8 @@ describe("Groups and page chrome", () => {
     const nextWeekB = makeLesson({ id: "nw-b", startsAt: "2026-11-05T17:00:00-07:00" });
     const { container } = render(
       <ParentLessonsContent
-        initialLessons={[anchor, nextWeekA, nextWeekB]}
-        initialHasMore={false}
+        lessons={[anchor, nextWeekA, nextWeekB]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -433,8 +432,8 @@ describe("Groups and page chrome", () => {
     const monthLesson = makeLesson({ id: "m", startsAt: "2026-11-10T17:00:00-07:00" }); // November
     const { container } = render(
       <ParentLessonsContent
-        initialLessons={[anchor, extraThisWeek, monthLesson]}
-        initialHasMore={false}
+        lessons={[anchor, extraThisWeek, monthLesson]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -450,13 +449,29 @@ describe("Groups and page chrome", () => {
     const next = makeLesson({ id: "l1", startsAt: "2026-10-27T17:00:00-07:00" });
     render(
       <ParentLessonsContent
-        initialLessons={[next]}
-        initialHasMore={false}
+        lessons={[next]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
       />,
     );
     expect(screen.getByText(/Tap any lesson to reschedule or cancel\./)).toBeInTheDocument();
+  });
+});
+
+describe("viewers", () => {
+  it("get no Reschedule button and no reschedule or cancel hint", () => {
+    render(
+      <ParentLessonsContent
+        lessons={[makeLesson({ id: "l-view", startsAt: "2026-12-24T16:00:00-08:00" })]}
+        canManage={false}
+        initialPast={[]}
+        initialPastCursor={null}
+        nowIso="2026-12-23T20:00:00.000Z"
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /Reschedule/ })).toBeNull();
+    expect(screen.queryByText(/to reschedule or cancel/)).toBeNull();
   });
 });

@@ -90,6 +90,7 @@ import {
 import { isUnapprovedHomePool } from "../lib/homePoolApproval";
 import { arePoolsStillBookable, lockHomePoolsForBooking } from "../lib/homePoolLessons";
 import { checkCoachRescheduleOverride } from "../lib/coachRescheduleOverride";
+import { LESSON_CHANGED, lockLessons, lockUnchangedLesson } from "../lib/lockLesson";
 import { effectiveHours } from "../lib/effectiveHours";
 import { breaksShortLessonRule, findParentLessonRuleViolation } from "../lib/parentLessonRules";
 import { nowUtc as getNowUtc } from "../lib/clock";
@@ -102,6 +103,7 @@ import {
   queueCoachNotificationSend,
 } from "../lib/lessonApproval";
 import { syncLessonToGoogle } from "../services/googleCalendarSync";
+import { loadEmailLocations } from "../services/emails/lessonLocations";
 import { enqueueLessonEmail } from "../services/emails/outbox";
 import { sendLessonEmailOutboxRow } from "../services/emails/sender";
 import { buildIcs } from "../services/emails/ics";
@@ -152,7 +154,9 @@ function decodePastCursor(raw: string): PastLessonsCursor | null {
     if (pipe <= 0) return null;
     const startsAt = decoded.slice(0, pipe);
     const id = decoded.slice(pipe + 1);
-    if (!startsAt || !id) return null;
+    if (Number.isNaN(Date.parse(startsAt)) || !z.string().uuid().safeParse(id).success) {
+      return null;
+    }
     return { startsAt, id };
   } catch {
     return null;
@@ -180,6 +184,17 @@ lessonsRouter.get(
       filter === "past" && typeof query.cursor === "string"
         ? decodePastCursor(query.cursor)
         : null;
+    if (filter === "past" && query.cursor !== undefined && pastCursor === null) {
+      res.status(422).json({ error: "invalid_cursor" });
+      return;
+    }
+
+    // Past means over, or never going to happen: a canceled, declined or expired
+    // lesson goes there right away, even if its time is still ahead.
+    const isPastLesson = or(
+      inArray(lessons.status, ["canceled", "declined", "expired"]),
+      sql`${lessons.startsAt} + ${lessons.durationMinutes} * interval '1 minute' <= ${now.toISOString()}::timestamptz`,
+    );
 
     const selectShape = {
       id: lessons.id,
@@ -208,7 +223,7 @@ lessonsRouter.get(
     const filterCondition = filter === "past"
       ? and(
           eq(lessons.householdId, householdId),
-          sql`${lessons.startsAt} + ${lessons.durationMinutes} * interval '1 minute' <= ${now.toISOString()}::timestamptz`,
+          isPastLesson,
           pastCursor
             ? or(
                 lt(lessons.startsAt, new Date(pastCursor.startsAt)),
@@ -229,7 +244,7 @@ lessonsRouter.get(
     const countCondition = filter === "past"
       ? and(
           eq(lessons.householdId, householdId),
-          sql`${lessons.startsAt} + ${lessons.durationMinutes} * interval '1 minute' <= ${now.toISOString()}::timestamptz`,
+          isPastLesson,
         )
       : filterCondition;
 
@@ -252,7 +267,7 @@ lessonsRouter.get(
             .innerJoin(lessonLocations, eq(lessons.locationId, lessonLocations.id))
             .leftJoin(bookingBatches, eq(lessons.batchId, bookingBatches.id))
             .where(filterCondition)
-            .orderBy(asc(lessons.startsAt))
+            .orderBy(asc(lessons.startsAt), asc(lessons.id))
             .limit(limit)
             .offset(offset),
       // Count query omits the lessonLocations + bookingBatches joins because
@@ -1465,20 +1480,19 @@ lessonsRouter.delete(
       // Lock + load every future-dated pending/approved lesson in the batch.
       // Past lessons are left alone. Match single-lesson cancel's "lesson_in_past"
       // rule by filtering on starts_at > now.
-      const toCancel = (await tx
-        .select()
-        .from(lessons)
-        .where(
+      const toCancel = (
+        await lockLessons(
+          tx,
           and(
             eq(lessons.batchId, batchId),
             inArray(lessons.status, ["pending", "approved"]),
             gt(lessons.startsAt, now),
           ),
         )
-        .for("update"))
-        // SELECT ... FOR UPDATE of live pending/approved lessons — narrow
-        // per ADR 034.
-        .map(requireLiveLessonFields);
+      )
+        // Live pending/approved lessons: narrow per ADR 034.
+        .map(requireLiveLessonFields)
+        .sort((first, second) => first.startsAt.getTime() - second.startsAt.getTime());
 
       if (toCancel.length === 0) return { kind: "none" as const };
 
@@ -1566,27 +1580,17 @@ lessonsRouter.delete(
         new Set(perLessonSwimmerRows.map((row) => row.firstName)),
       ).sort((a, b) => a.localeCompare(b));
 
-      const locationId = toCancel[0]!.locationId;
-      const locationRows = await tx
-        .select({
-          id: lessonLocations.id,
-          name: lessonLocations.name,
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          state: lessonLocations.state,
-          zip: lessonLocations.zip,
-          householdId: lessonLocations.householdId,
-        })
-        .from(lessonLocations)
-        .where(eq(lessonLocations.id, locationId))
-        .limit(1);
-      const location = locationRows[0]!;
+      const locationOf = await loadEmailLocations(
+        tx,
+        toCancel.map((lesson) => lesson.locationId),
+      );
 
       const payloadLessons: BatchEmailLesson[] = toCancel.map((lesson) => ({
         lessonId: lesson.id,
         startsAtUtc: lesson.startsAt.toISOString(),
         durationMinutes: lesson.durationMinutes as 30 | 45 | 60,
         status: "canceled" as const,
+        location: locationOf(lesson.locationId),
         swimmerFirstNames: firstNamesByLessonId.get(lesson.id) ?? [],
         // Pre-bump value. Every canceled lesson was bumped by one above, so
         // the sender's filter check (live === stored + 1) passes for both
@@ -1608,15 +1612,7 @@ lessonsRouter.delete(
               },
             }
           : {}),
-        location: {
-          id: location.id,
-          name: location.name,
-          address: location.address,
-          city: location.city,
-          state: location.state,
-          zip: location.zip,
-          isHomePool: location.householdId !== null,
-        },
+        location: locationOf(toCancel[0]!.locationId),
         swimmerFirstNames,
         lessons: payloadLessons,
       };
@@ -1727,6 +1723,7 @@ lessonsRouter.get(
     const lessonRows = await db
       .select({
         id: lessons.id,
+        status: lessons.status,
         startsAt: lessons.startsAt,
         durationMinutes: lessons.durationMinutes,
         calendarSequence: lessons.calendarSequence,
@@ -1744,6 +1741,11 @@ lessonsRouter.get(
     const lessonRow = lessonRows[0];
     if (!lessonRow) {
       res.status(404).json({ error: "Lesson not found" });
+      return;
+    }
+    // The file says CONFIRMED, so only a confirmed lesson gets one.
+    if (lessonRow.status !== "approved" && lessonRow.status !== "completed") {
+      res.status(409).json({ error: "lesson_not_confirmed" });
       return;
     }
 
@@ -1915,6 +1917,11 @@ lessonsRouter.delete(
       if (!lessonToCancel) { res.status(404).json({ error: "Lesson not found" }); return; }
     }
 
+    if (lessonToCancel.anonymizedAt != null) {
+      res.status(409).json({ error: "lesson_anonymized" });
+      return;
+    }
+
     if (!["pending", "approved"].includes(lessonToCancel.status)) {
       res.status(422).json({ error: "lesson_not_active" });
       return;
@@ -1926,6 +1933,8 @@ lessonsRouter.delete(
     }
 
     const cancelResult = await db.transaction(async (tx) => {
+      if (!(await lockUnchangedLesson(tx, lessonToCancel))) return null;
+
       // ADR 036 §4: cancel refunds to the balance in the same tx as the
       // status change. Per-household balance lock keeps a concurrent
       // charge or refund from racing us. Free-lesson rows have no
@@ -1963,6 +1972,18 @@ lessonsRouter.delete(
         newBalanceCents,
       });
 
+      await tx.insert(householdAuditLog).values({
+        householdId: lessonToCancel.householdId!,
+        actorId: profileId,
+        action: "lesson_canceled",
+        payload: {
+          lessonId: id,
+          startsAt: lessonToCancel.startsAt.toISOString(),
+          previousStatus: lessonToCancel.status,
+          refundAmountCents: refund.refunded ? refund.amountCents : null,
+        },
+      });
+
       // Coach alert row (ADR 031). Inside the same tx so a rollback also
       // rolls back the notification. The notify helper no-ops when the
       // actor is the coach.
@@ -1985,6 +2006,11 @@ lessonsRouter.delete(
         newBalanceCents: responseBalanceCents,
       };
     });
+
+    if (!cancelResult) {
+      res.status(409).json({ error: LESSON_CHANGED });
+      return;
+    }
 
     const cancelResponse: CancelLessonResponse = {
       refundAmountCents: cancelResult.refundAmountCents,
@@ -2056,6 +2082,12 @@ lessonsRouter.patch(
       return;
     }
 
+    // Until the coach answers, a family can only cancel its request (ADR 051).
+    if (!isCoach && existingLesson.status === "pending") {
+      res.status(422).json({ error: "lesson_not_approved" });
+      return;
+    }
+
     const newStartsAt = body.startsAt !== undefined ? new Date(body.startsAt) : existingLesson.startsAt;
     const newDurationMinutes = (body.durationMinutes ?? existingLesson.durationMinutes) as 30 | 45 | 60;
     // Whether the reschedule changes the price (ADR 036 §2 revised, ADR
@@ -2064,12 +2096,22 @@ lessonsRouter.patch(
     // (never recomputed at the current rate card) inside the same tx.
     const durationChanged = newDurationMinutes !== existingLesson.durationMinutes;
     const newLocationId = body.locationId ?? existingLesson.locationId;
+    const isStartChanged = newStartsAt.getTime() !== existingLesson.startsAt.getTime();
+    const isPoolChange = newLocationId !== existingLesson.locationId;
+
+    // Nothing to change, so nothing to email about.
+    if (!isStartChanged && !durationChanged && !isPoolChange) {
+      const unchanged = await loadLessonWithSwimmers(id, existingLesson.householdId);
+      if (!unchanged) { res.status(404).json({ error: "Lesson not found" }); return; }
+      res.json(unchanged);
+      return;
+    }
 
     // A new pool must be shared or this family's own. Another family's home
     // pool gets the same 404 as one that doesn't exist, so an id guess reveals
     // nothing (docs/accounts.md). Skipped when the pool stays the same, so a
     // lesson at a pool that was since hidden can still change time.
-    if (newLocationId !== existingLesson.locationId) {
+    if (isPoolChange) {
       const locationRows = await db
         .select({
           householdId: lessonLocations.householdId,
@@ -2155,47 +2197,53 @@ lessonsRouter.patch(
       return;
     }
 
-    // Booking-window checks apply only when a new start time is explicitly
-    // requested. An override runs its own checks under the day lock.
-    if (body.startsAt !== undefined && !isCoachOverride) {
+    // A new length or pool needs the same notice as a new time (ADR 051). The
+    // coach can change a lesson inside the window; parents cannot.
+    if (!isCoach) {
+      const minMs = nowUtc.getTime() + config.bookingMinAdvanceHours * 60 * 60 * 1000;
+      if (newStartsAt.getTime() < minMs) {
+        res
+          .status(422)
+          .json({ error: "too_soon", bookingMinAdvanceHours: config.bookingMinAdvanceHours });
+        return;
+      }
+    }
+
+    // These apply only when a new start time is requested. An override runs its
+    // own checks under the day lock.
+    if (isStartChanged && !isCoachOverride) {
       if (effectiveHours(laDateStr, seasons, overrides, config).length === 0) {
         res.status(422).json({ error: "not_a_lesson_day" });
         return;
       }
-      // Coach can move a lesson inside the min-advance window; parents cannot.
-      if (!isCoach) {
-        const minMs = nowUtc.getTime() + config.bookingMinAdvanceHours * 60 * 60 * 1000;
-        if (newStartsAt.getTime() < minMs) {
-          res.status(422).json({ error: "too_soon" });
-          return;
-        }
-        if (isAfterBookingWindow(newStartsAt, nowUtc, config.bookingMaxAdvanceWeeks)) {
-          res.status(422).json({ error: "too_far" });
-          return;
-        }
+      if (!isCoach && isAfterBookingWindow(newStartsAt, nowUtc, config.bookingMaxAdvanceWeeks)) {
+        res.status(422).json({ error: "too_far" });
+        return;
       }
     }
 
-    // Coach reschedules bypass the min-advance notice rule (ADR 029). Parent
-    // duration/location-only edits (no new startsAt) also skip the min-advance
-    // check so a lesson already inside the window isn't rejected by the
-    // recheck. Parent edits with a new startsAt get the full rule — the
-    // explicit check at line 931 has already enforced it.
-    const skipMinAdvance = isCoach || body.startsAt === undefined;
+    // Coach reschedules bypass the min-advance notice rule (ADR 029).
+    const skipMinAdvance = isCoach;
     const noticeMs = config.bookingMinAdvanceHours * 60 * 60 * 1000;
 
-    // Track coach-initiated reschedule so the parent sees "Moved by Jason".
-    const newMovedAt = isCoach && body.startsAt !== undefined ? nowUtc : (existingLesson.movedAt ?? null);
-    const newPreviousStartsAt = isCoach && body.startsAt !== undefined
-      ? existingLesson.startsAt
-      : (existingLesson.previousStartsAt ?? null);
+    // Set when the coach moves the lesson, so the parent sees "Moved by Jason".
+    // Cleared when the family moves it after that: the old time is history.
+    let newMovedAt = existingLesson.movedAt;
+    let newPreviousStartsAt = existingLesson.previousStartsAt;
+    if (isCoach && isStartChanged) {
+      newMovedAt = nowUtc;
+      newPreviousStartsAt = existingLesson.startsAt;
+    } else if (!isCoach && (isStartChanged || isPoolChange)) {
+      newMovedAt = null;
+      newPreviousStartsAt = null;
+    }
 
     const updatedLesson = await db.transaction(async (tx) => {
-      const isPoolChange = newLocationId !== existingLesson.locationId;
       if (isPoolChange) await lockHomePoolsForBooking(tx, existingLesson.householdId);
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtext(${"lesson-day:" + laDateStr}))`,
       );
+      if (!(await lockUnchangedLesson(tx, existingLesson))) return { kind: "changed" as const };
       if (
         isPoolChange &&
         !(await arePoolsStillBookable(tx, [newLocationId], existingLesson.householdId))
@@ -2204,9 +2252,8 @@ lessonsRouter.patch(
       }
       // ADR 036 §2 (revised): if the reschedule changes duration, we also
       // refund the current charge and write a new one at the new price.
-      // Take the household balance lock after the day lock to preserve the
-      // global acquire order (day → balance). Time-only reschedules skip
-      // the balance work entirely.
+      // Take the household balance lock last to preserve the global acquire
+      // order (ADR 051). Time-only reschedules skip the balance work entirely.
       if (durationChanged) {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + existingLesson.householdId}))`,
@@ -2299,6 +2346,7 @@ lessonsRouter.patch(
       // markers and lessons with no ledger rows (pre-Phase-4) just change
       // duration with no money movement, matching Jason's "free stays
       // free" rule.
+      let priceChange: { previousCents: number; currentCents: number } | null = null;
       if (durationChanged) {
         // Find the current outstanding lesson_charge row — a lesson may
         // accumulate several lesson_charge rows over its lifetime (prior
@@ -2367,6 +2415,10 @@ lessonsRouter.patch(
             lessonId: id,
             amountCents: -newPriceCents,
           });
+          priceChange = {
+            previousCents: Math.abs(outstanding.amountCents),
+            currentCents: newPriceCents,
+          };
         }
         // No outstanding charge → free_lesson marker or pre-Phase-4 row.
         // Duration changes but no money moves (Jason's "free stays free").
@@ -2436,14 +2488,12 @@ lessonsRouter.patch(
             override: acceptedOverride,
           },
         });
-      } else if (isCoach) {
-        // Coach reschedule inside the normal rules. Logged so the household
-        // audit trail covers every coach-initiated move, not only the ones
-        // that needed an override.
+      } else {
+        // Every other move, by the coach or the family.
         await tx.insert(householdAuditLog).values({
           householdId: existingLesson.householdId,
           actorId: profileId,
-          action: "lesson_rescheduled_by_coach",
+          action: isCoach ? "lesson_rescheduled_by_coach" : "lesson_rescheduled_by_family",
           payload: {
             lessonId: id,
             previousStartsAt: existingLesson.startsAt.toISOString(),
@@ -2490,7 +2540,12 @@ lessonsRouter.patch(
             lessonId: id,
             event: "lesson_rescheduled",
             actorRole: isCoach ? "coach" : "parent",
-            previousStartsAt: existingLesson!.startsAt,
+            changedFrom: {
+              startsAt: existingLesson.startsAt,
+              durationMinutes: existingLesson.durationMinutes,
+              locationId: existingLesson.locationId,
+              price: priceChange,
+            },
           }),
         );
       }
@@ -2526,6 +2581,10 @@ lessonsRouter.patch(
       );
       const code = updatedLesson.reason === "pool_closed" ? "pool_closed" : "slot_unavailable";
       res.status(422).json({ error: code });
+      return;
+    }
+    if ("kind" in updatedLesson && updatedLesson.kind === "changed") {
+      res.status(409).json({ error: LESSON_CHANGED });
       return;
     }
     if ("kind" in updatedLesson && updatedLesson.kind === "pool_unavailable") {

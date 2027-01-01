@@ -17,7 +17,7 @@ import {
   ICS_UID_DOMAIN,
   type IcsEvent,
 } from "./ics";
-import type { BatchEmailPayload } from "./batchTypes";
+import { batchLessonLocation, type BatchEmailPayload } from "./batchTypes";
 
 export type BatchIcsMethod = "REQUEST" | "CANCEL";
 
@@ -48,7 +48,7 @@ export function buildBatchIcs(opts: BuildBatchIcsOptions): BuiltBatchIcs | null 
   const { method, payload, lessons, now } = opts;
   if (lessons.length === 0) return null;
   const summary = formatLessonSummary(payload.swimmerFirstNames);
-  const location = formatLocation(payload.location);
+  const payloadLessonById = new Map(payload.lessons.map((lesson) => [lesson.lessonId, lesson]));
   // The batch's lessons each have their own per-lesson deep link reached
   // from the dashboard; the per-event description here points generically
   // at the dashboard rather than including a specific lesson id (that
@@ -64,7 +64,9 @@ export function buildBatchIcs(opts: BuildBatchIcsOptions): BuiltBatchIcs | null 
       new Date(lesson.startsAtUtc).getTime() + lesson.durationMinutes * 60_000,
     ).toISOString(),
     summary,
-    location,
+    location: formatLocation(
+      batchLessonLocation(payload, payloadLessonById.get(lesson.lessonId) ?? {}),
+    ),
     description,
   }));
 

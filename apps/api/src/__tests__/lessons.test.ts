@@ -130,6 +130,13 @@ vi.mock("../lib/lessonApproval", () => ({
   chargeLessonComplete: vi.fn(),
 }));
 
+// The lock itself needs real rows: lessonChangeRaces.integration.test.ts.
+vi.mock("../lib/lockLesson", async (importActual) => ({
+  ...(await importActual<typeof import("../lib/lockLesson")>()),
+  lockLessons: async () => [],
+  lockUnchangedLesson: async (_tx: unknown, seen: unknown) => seen,
+}));
+
 vi.mock("../services/googleCalendarSync", () => ({
   syncLessonToGoogle: vi.fn().mockResolvedValue(undefined),
 }));
@@ -1545,16 +1552,19 @@ function swimmerResponseSelectForLesson() {
   return { from: vi.fn().mockReturnValue({ innerJoin }) };
 }
 
+// A family can only change a lesson the coach has approved.
+const bookedLessonRow = { ...baseLessonRow, status: "approved" as const, expiresAt: null };
+
 describe("PATCH /lessons/:id", () => {
-  const validNewStartsAt = nextLessonDay(ANCHOR_NOW, 48).toISOString();
-  const updatedLessonRow = { ...baseLessonRow, startsAt: new Date(validNewStartsAt) };
+  const validNewStartsAt = nextLessonDay(ANCHOR_NOW, 72).toISOString();
+  const updatedLessonRow = { ...bookedLessonRow, startsAt: new Date(validNewStartsAt) };
 
   it("reschedules lesson with new time ≥ 16h and returns 200 with updated lesson", async () => {
     authAs(parentProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))         // load lesson
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))         // load lesson
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) }) // config
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) }) // seasons
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) }); // overrides
@@ -1571,7 +1581,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })   // travelBufferOverrides
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }), // lessons (excluding self)
         update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([updatedLessonRow]) }) }) }),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       };
       return callback(tx);
     });
@@ -1596,7 +1606,7 @@ describe("PATCH /lessons/:id", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1612,7 +1622,7 @@ describe("PATCH /lessons/:id", () => {
 
   it("rescheduling an inside-16h lesson to a valid future time returns 200", async () => {
     // Source lesson is inside 16h but new startsAt is valid — source time must NOT be validated
-    const insideLessonRow = { ...baseLessonRow, startsAt: new Date(Date.now() + 10 * 60 * 60 * 1000) };
+    const insideLessonRow = { ...bookedLessonRow, startsAt: new Date(Date.now() + 10 * 60 * 60 * 1000) };
     const updatedRow = { ...insideLessonRow, startsAt: new Date(validNewStartsAt) };
 
     authAs(parentProfile);
@@ -1636,7 +1646,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
         update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([updatedRow]) }) }) }),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       };
       return callback(tx);
     });
@@ -1655,13 +1665,13 @@ describe("PATCH /lessons/:id", () => {
 
   it("new pool triggers re-approval check and lesson reverts to pending", async () => {
     const NEW_LOCATION_ID = "cccccccc-0000-0000-0000-000000000099";
-    const pendingUpdatedRow = { ...baseLessonRow, locationId: NEW_LOCATION_ID, status: "pending" as typeof baseLessonRow.status };
+    const pendingUpdatedRow = { ...bookedLessonRow, locationId: NEW_LOCATION_ID, status: "pending" as const };
 
     authAs(parentProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce(limitSelect([{ householdId: null }])) // new pool is shared
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
@@ -1685,7 +1695,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
         update: vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([pendingUpdatedRow]) }) }) }),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       };
       return callback(tx);
     });
@@ -1731,7 +1741,7 @@ describe("PATCH /lessons/:id", () => {
 
   it("returns 422 lesson_in_past when parent reschedules a lesson that has already started", async () => {
     authAs(parentProfile);
-    const pastLesson = { ...baseLessonRow, status: "approved" as typeof baseLessonRow.status, startsAt: new Date(ANCHOR_NOW.getTime() - 60 * 60 * 1000) };
+    const pastLesson = { ...bookedLessonRow, startsAt: new Date(ANCHOR_NOW.getTime() - 60 * 60 * 1000) };
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
@@ -1753,7 +1763,7 @@ describe("PATCH /lessons/:id", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       // ADR 043 parent length-for-group gate: duration changed, so the
       // handler fetches the current swimmer count. One swimmer → 60 min OK.
       .mockReturnValueOnce({
@@ -1779,7 +1789,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
         update: vi.fn(),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       };
       return callback(tx);
     });
@@ -1800,7 +1810,7 @@ describe("PATCH /lessons/:id", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       // ADR 043 parent length-for-group gate: duration changed, so the
       // handler fetches the current swimmer count. One swimmer → 60 min OK.
       .mockReturnValueOnce({
@@ -1826,7 +1836,7 @@ describe("PATCH /lessons/:id", () => {
           .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) })
           .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) }),
         update: vi.fn(),
-        insert: vi.fn(),
+        insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       };
       return callback(tx);
     });
@@ -1843,12 +1853,12 @@ describe("PATCH /lessons/:id", () => {
   it("coach reschedules to a slot < 16h away and returns 200 (bypasses too_soon guard)", async () => {
     // A slot that a parent cannot book (too soon), but a coach can.
     const tooSoonStartsAt = nextLessonDay(ANCHOR_NOW, 8).toISOString();
-    const updatedRow = { ...baseLessonRow, startsAt: new Date(tooSoonStartsAt), movedAt: ANCHOR_NOW, previousStartsAt: baseLessonRow.startsAt };
+    const updatedRow = { ...bookedLessonRow, startsAt: new Date(tooSoonStartsAt), movedAt: ANCHOR_NOW, previousStartsAt: bookedLessonRow.startsAt };
 
     authAs(coachProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))         // coach loads lesson directly
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))         // coach loads lesson directly
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1892,17 +1902,16 @@ describe("PATCH /lessons/:id", () => {
         payload: expect.objectContaining({
           lessonId: LESSON_ID,
           startsAt: tooSoonStartsAt,
-          previousStartsAt: baseLessonRow.startsAt.toISOString(),
+          previousStartsAt: bookedLessonRow.startsAt.toISOString(),
         }),
       }),
     );
   });
 
-  it("parent reschedule writes no coach-initiated audit entry", async () => {
-    // Parent reschedule path should not touch the coach audit rows.
-    const laterStartsAt = nextLessonDay(ANCHOR_NOW, 48).toISOString();
+  it("logs a parent move under the family, not the coach", async () => {
+    const laterStartsAt = nextLessonDay(ANCHOR_NOW, 72).toISOString();
     const updatedRow = {
-      ...baseLessonRow,
+      ...bookedLessonRow,
       startsAt: new Date(laterStartsAt),
       movedAt: null as Date | null,
       previousStartsAt: null as Date | null,
@@ -1912,7 +1921,7 @@ describe("PATCH /lessons/:id", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -1945,7 +1954,80 @@ describe("PATCH /lessons/:id", () => {
       .send({ startsAt: laterStartsAt });
 
     expect(res.status).toBe(200);
-    expect(auditValues).not.toHaveBeenCalled();
+    expect(auditValues).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        action: "lesson_rescheduled_by_family",
+        actorId: parentProfile.id,
+      }),
+    );
+  });
+
+  it("refuses a parent move while the request is waiting for the coach", async () => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([{ ...bookedLessonRow, status: "pending" }]));
+
+    const res = await request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ startsAt: validNewStartsAt });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("lesson_not_approved");
+  });
+
+  it("gives a length change the same notice as a move", async () => {
+    const insideLessonRow = {
+      ...bookedLessonRow,
+      startsAt: new Date(Date.now() + 10 * 60 * 60 * 1000),
+    };
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([insideLessonRow]))
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ swimmerId: SWIMMER_ID, birthDate: "2015-06-01" }]),
+          }),
+        }),
+      })
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
+      .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
+
+    const res = await request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({ durationMinutes: 60 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("too_soon");
+  });
+
+  it("writes and sends nothing when nothing changes", async () => {
+    authAs(parentProfile);
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
+      .mockReturnValueOnce(swimmerResponseSelectForLesson());
+
+    const res = await request(app)
+      .patch(`/lessons/${LESSON_ID}`)
+      .set("Authorization", "Bearer token")
+      .send({
+        startsAt: bookedLessonRow.startsAt.toISOString(),
+        durationMinutes: bookedLessonRow.durationMinutes,
+        locationId: bookedLessonRow.locationId,
+      });
+
+    expect(res.status).toBe(200);
+    expect(mockDbTransaction).not.toHaveBeenCalled();
   });
 });
 
@@ -1953,17 +2035,17 @@ describe("PATCH /lessons/:id coach custom time", () => {
   // Tuesday Nov 3, 6:00 AM in LA. The season teaches 4:30 to 8:30 PM.
   const EARLY_START = "2026-11-03T14:00:00.000Z";
   const movedRow = {
-    ...baseLessonRow,
+    ...bookedLessonRow,
     startsAt: new Date(EARLY_START),
     movedAt: ANCHOR_NOW,
-    previousStartsAt: baseLessonRow.startsAt,
+    previousStartsAt: bookedLessonRow.startsAt,
   };
 
   function setupCoachSelects() {
     authAs(coachProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -2091,7 +2173,7 @@ describe("PATCH /lessons/:id coach custom time", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([schoolYearSeason]) })
       .mockReturnValueOnce({ from: vi.fn().mockResolvedValue([]) });
@@ -2124,7 +2206,7 @@ describe("PATCH /lessons/:id pool ownership", () => {
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(parentProfile))
       .mockReturnValueOnce(requireHouseholdMemberSelect(HOUSEHOLD_ID, "owner"))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce(limitSelect(poolRows));
     const res = await sendPoolChange();
     expect(res.status).toBe(404);
@@ -2135,7 +2217,7 @@ describe("PATCH /lessons/:id pool ownership", () => {
     authAs(coachProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_B_ID }]));
     const res = await sendPoolChange();
     expect(res.status).toBe(404);
@@ -2146,7 +2228,7 @@ describe("PATCH /lessons/:id pool ownership", () => {
     authAs(coachProfile);
     mockDbSelect
       .mockReturnValueOnce(requireUserSelect(coachProfile))
-      .mockReturnValueOnce(limitSelect([baseLessonRow]))
+      .mockReturnValueOnce(limitSelect([bookedLessonRow]))
       .mockReturnValueOnce(limitSelect([{ householdId: HOUSEHOLD_ID, approvalStatus: "approved" }]))
       // No config row, so the handler stops at 503, just past the pool check.
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }) })

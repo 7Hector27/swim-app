@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import { createClient } from "@/lib/supabase/server";
 import type { CoachLessonActionState } from "./schemas";
 
@@ -30,6 +31,9 @@ export async function approveLessonAction(
       revalidatePath("/coach/schedule");
       revalidatePath("/coach");
       return { status: "success" };
+    }
+    if (response.status === 409) {
+      return { status: "error", message: apiErrorMessage("lesson_changed") };
     }
     return { status: "error", message: "Could not approve the lesson. Please try again." };
   } catch {
@@ -94,6 +98,9 @@ export async function declineLessonAction(
       revalidatePath("/coach/schedule");
       revalidatePath("/coach");
       return { status: "success" };
+    }
+    if (response.status === 409) {
+      return { status: "error", message: apiErrorMessage("lesson_changed") };
     }
     return { status: "error", message: "Could not decline the lesson. Please try again." };
   } catch {

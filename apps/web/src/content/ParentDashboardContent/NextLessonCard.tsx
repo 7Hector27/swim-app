@@ -24,6 +24,8 @@ export default function NextLessonCard({ lesson, canReschedule }: Props) {
   const dateLine = formatDateLine(startsAt);
   const timeRange = formatTimeRange(startsAt, endsAt);
   const statusLine = statusSubtitle(lesson.status);
+  // A request isn't confirmed yet, so it has no calendar file and can't move.
+  const isConfirmed = lesson.status === "approved";
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
   const addressParts = [lesson.locationAddress, lesson.locationCity].filter(
     (part): part is string => !!part && part.length > 0,
@@ -61,7 +63,7 @@ export default function NextLessonCard({ lesson, canReschedule }: Props) {
           </Link>
           <p className="mt-1.5 text-xl font-bold">{timeRange}</p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
-            <CheckIcon />
+            {isConfirmed ? <CheckIcon /> : <ClockIcon />}
             {statusLine}
           </p>
 
@@ -102,14 +104,16 @@ export default function NextLessonCard({ lesson, canReschedule }: Props) {
                 external
               />
             )}
-            <ActionTile
-              href={`/api/lessons/${lesson.id}/calendar.ics`}
-              label="Add to calendar"
-              icon={<CalendarIcon />}
-              external
-              compactLabel="Calendar"
-            />
-            {canReschedule && (
+            {isConfirmed && (
+              <ActionTile
+                href={`/api/lessons/${lesson.id}/calendar.ics`}
+                label="Add to calendar"
+                icon={<CalendarIcon />}
+                external
+                compactLabel="Calendar"
+              />
+            )}
+            {canReschedule && isConfirmed && (
               <ActionTile
                 href={`/dashboard/lessons/${lesson.id}/reschedule`}
                 label="Reschedule"
@@ -268,6 +272,24 @@ function CheckIcon() {
       strokeLinejoin="round"
     >
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
     </svg>
   );
 }

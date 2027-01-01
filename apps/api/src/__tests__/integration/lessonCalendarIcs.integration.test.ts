@@ -53,7 +53,7 @@ beforeAll(async () => {
       startsAt,
       durationMinutes: 30,
       type: "private",
-      status: "pending",
+      status: "approved",
       requestedBy: owner.userId,
       expiresAt,
       // Non-zero to confirm the endpoint forwards the current sequence.
@@ -129,6 +129,19 @@ describe("GET /lessons/:id/calendar.ics", () => {
       .set("Authorization", `Bearer ${outsider.accessToken}`);
     expect(res.status).toBe(404);
   });
+
+  it.each(["pending", "declined", "canceled", "expired"] as const)(
+    "a %s lesson has no calendar file: it is not confirmed",
+    async (status) => {
+      await adminDb().update(lessons).set({ status }).where(eq(lessons.id, lessonId));
+      const res = await request(app)
+        .get(`/lessons/${lessonId}/calendar.ics`)
+        .set("Authorization", `Bearer ${owner.accessToken}`);
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe("lesson_not_confirmed");
+    },
+  );
 
   it("unknown lesson id returns 404", async () => {
     const res = await request(app)

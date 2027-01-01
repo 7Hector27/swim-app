@@ -3,9 +3,12 @@
 import { useId } from "react";
 
 import type { LessonLocation, SwimmerCount } from "@swim-app/shared";
-import { LENGTHS_ALLOWED_BY_GROUP, priceForLesson } from "@swim-app/shared";
+import { LENGTHS_ALLOWED_BY_GROUP } from "@swim-app/shared";
 
+import { handleRadioGroupKeyDown } from "@/content/BookCalendarContent/radioGroupKeys";
 import { formatDollars } from "@/lib/formatDollars";
+
+import { chargeForLength } from "./priceHelpers";
 
 // Pool & length disclosure card. Mocks:
 // docs/mocks/lessons/reschedule/reschedule-change-open.html.
@@ -23,10 +26,13 @@ import { formatDollars } from "@/lib/formatDollars";
 interface Props {
   pools: LessonLocation[];
   selectedPoolId: string;
+  selectedPoolName: string;
   onSelectPool: (id: string) => void;
   durationMinutes: 30 | 45 | 60;
   onSelectLength: (minutes: 30 | 45 | 60) => void;
   swimmerCount: SwimmerCount;
+  // What this lesson costs now. Null when it is free.
+  currentCharge: { cents: number; durationMinutes: number } | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -45,17 +51,17 @@ function poolSubLabel(pool: LessonLocation): string {
 export default function ReschedulePoolLength({
   pools,
   selectedPoolId,
+  selectedPoolName,
   onSelectPool,
   durationMinutes,
   onSelectLength,
   swimmerCount,
+  currentCharge,
   isOpen,
   onToggle,
 }: Props) {
   const panelId = useId();
   const triggerId = useId();
-  const selectedPool = pools.find((pool) => pool.id === selectedPoolId) ?? pools[0];
-  const summaryName = selectedPool?.name ?? "No pool selected";
   const allowedLengths = LENGTHS_ALLOWED_BY_GROUP[swimmerCount];
 
   return (
@@ -86,11 +92,11 @@ export default function ReschedulePoolLength({
           </svg>
         </span>
         <div className="flex-1 min-w-0">
-          <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
+          <h2 className="font-body text-xs font-extrabold tracking-[0.08em] text-text-secondary">
             POOL &amp; LENGTH
-          </div>
+          </h2>
           <div className="text-base font-bold text-heading truncate">
-            {summaryName} &middot; {durationMinutes} min
+            {selectedPoolName} &middot; {durationMinutes} min
           </div>
         </div>
         <button
@@ -115,7 +121,7 @@ export default function ReschedulePoolLength({
             strokeLinejoin="round"
             className={`transition-transform duration-150 motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}
           >
-            <path d="M6 15l6-6 6 6" />
+            <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
       </div>
@@ -136,13 +142,13 @@ export default function ReschedulePoolLength({
           <LengthRadioGroup
             value={durationMinutes}
             onSelect={onSelectLength}
-            swimmerCount={swimmerCount}
+            currentCharge={currentCharge}
             allowedLengths={allowedLengths}
           />
 
           <p className="text-[13px] leading-snug text-text-secondary bg-surface-soft rounded-[12px] px-3 py-2.5">
-            Changing the pool or length updates the open times below. A longer
-            lesson changes the price.
+            Changing the pool or length updates the open times below.
+            {currentCharge !== null && " A different length changes the price."}
           </p>
         </div>
       )}
@@ -226,12 +232,12 @@ function PoolRadioGroup({
 function LengthRadioGroup({
   value,
   onSelect,
-  swimmerCount,
+  currentCharge,
   allowedLengths,
 }: {
   value: 30 | 45 | 60;
   onSelect: (minutes: 30 | 45 | 60) => void;
-  swimmerCount: SwimmerCount;
+  currentCharge: Props["currentCharge"];
   allowedLengths: ReadonlyArray<30 | 45 | 60>;
 }) {
   return (
@@ -242,11 +248,11 @@ function LengthRadioGroup({
       <div
         role="radiogroup"
         aria-label="Length"
+        onKeyDown={handleRadioGroupKeyDown}
         className="inline-flex p-1 rounded-full bg-surface-soft w-full"
       >
         {allowedLengths.map((length) => {
           const isChecked = length === value;
-          const priceCents = priceForLesson(length, swimmerCount);
           return (
             <button
               key={length}
@@ -265,11 +271,11 @@ function LengthRadioGroup({
               <span className="text-[15px] font-bold leading-none">
                 {length} min
               </span>
-              <span
-                className={`text-xs font-semibold leading-none ${isChecked ? "opacity-80" : "opacity-80"}`}
-              >
-                {formatDollars(priceCents)}
-              </span>
+              {currentCharge !== null && (
+                <span className="text-xs font-semibold leading-none">
+                  {formatDollars(chargeForLength(currentCharge, length))}
+                </span>
+              )}
             </button>
           );
         })}

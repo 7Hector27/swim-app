@@ -68,7 +68,7 @@ export default async function SwimmerPage({ params }: Props) {
     fetchParentGolfScore(id, token),
     fetchParentSwimmerTimesView(id, token),
     fetchUpcomingLessons(token),
-    fetchPastLessons(token),
+    fetchPastLessons(token, { limit: 50 }),
   ]);
 
   if (!swimmerResult.ok) {
@@ -106,7 +106,13 @@ export default async function SwimmerPage({ params }: Props) {
 
   // "Last lesson <date>" line: filter to this swimmer, pick the most recent
   // past lesson, format on the server for SSR/hydration parity.
-  const pastList = pastResult.ok ? pastResult.data.items : [];
+  // The past list also holds lessons that were called off, some with a date
+  // still ahead. Those weren't a lesson.
+  const pastList = pastResult.ok
+    ? pastResult.data.items.filter(
+        (lesson) => lesson.status === "completed" || lesson.status === "approved",
+      )
+    : [];
   const myPastLessons = filterLessonsForSwimmer(pastList, swimmer.id).sort((a, b) =>
     a.startsAt < b.startsAt ? 1 : -1,
   );

@@ -7,6 +7,11 @@ import type { CoachLessonDetailState } from "./schemas";
 
 export type { CoachLessonDetailState } from "./schemas";
 
+const LESSON_CHANGED: CoachLessonDetailState = {
+  status: "error",
+  message: apiErrorMessage("lesson_changed"),
+};
+
 export async function cancelCoachLessonAction(
   _prev: CoachLessonDetailState,
   formData: FormData,
@@ -39,8 +44,8 @@ export async function cancelCoachLessonAction(
   }
 
   const code = (responseBody as { error?: string } | null)?.error;
-  if (code === "lesson_not_active") {
-    return { status: "error", message: apiErrorMessage("lesson_not_active") };
+  if (code === "lesson_not_active" || code === "lesson_changed") {
+    return { status: "error", message: apiErrorMessage(code) };
   }
   return { status: "error", message: "Could not cancel this lesson. Please try again." };
 }
@@ -69,6 +74,7 @@ export async function approveCoachLessonAction(
         body: JSON.stringify({}),
       },
     );
+    if (response.status === 409) return LESSON_CHANGED;
     ok = response.ok;
   } catch {
     return { status: "error", message: "Could not reach the server. Please try again." };
@@ -117,6 +123,7 @@ export async function markNoShowAction(
   }
 
   const code = (responseBody as { error?: string } | null)?.error;
+  if (code === "lesson_changed") return LESSON_CHANGED;
   if (code === "lesson_not_started") {
     return { status: "error", message: "You can only mark a lesson as no-show after it starts." };
   }
@@ -144,6 +151,7 @@ export async function undoNoShowAction(
   if (!token) return { status: "error", message: "Session expired. Please sign in again." };
 
   let responseStatus: number;
+  let responseBody: unknown = null;
   try {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL}/coach/lessons/${lessonId}/no-show/undo`,
@@ -154,6 +162,7 @@ export async function undoNoShowAction(
       },
     );
     responseStatus = response.status;
+    try { responseBody = await response.json(); } catch { /* non-JSON */ }
   } catch {
     return { status: "error", message: "Could not reach the server. Please try again." };
   }
@@ -161,6 +170,8 @@ export async function undoNoShowAction(
   if (responseStatus >= 200 && responseStatus < 300) {
     redirect(`/coach/lessons/${lessonId}`);
   }
+  const code = (responseBody as { error?: string } | null)?.error;
+  if (code === "lesson_changed") return LESSON_CHANGED;
   return { status: "error", message: "Could not undo the no-show. Please try again." };
 }
 
@@ -190,6 +201,7 @@ export async function declineCoachLessonAction(
         body: JSON.stringify({ ...(reason !== undefined && { reason }) }),
       },
     );
+    if (response.status === 409) return LESSON_CHANGED;
     ok = response.ok;
   } catch {
     return { status: "error", message: "Could not reach the server. Please try again." };

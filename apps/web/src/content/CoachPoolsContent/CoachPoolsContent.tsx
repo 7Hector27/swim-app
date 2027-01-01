@@ -954,7 +954,13 @@ export default function CoachPoolsContent({
   async function handleMoveLesson(pool: LessonLocation, lessonId: string) {
     const result = await autoMoveLessonAction(lessonId);
     if (!result.ok) {
-      setToast({ message: "Could not move the lesson.", kind: "warning" });
+      setToast({
+        message:
+          result.code === "lesson_changed"
+            ? apiErrorMessage("lesson_changed")
+            : "Could not move the lesson.",
+        kind: "warning",
+      });
       return;
     }
     const body = result.data;

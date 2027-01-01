@@ -110,15 +110,13 @@ export default function LessonDetailContent({
   // management surface at /coach/lessons/:id. Keep the reschedule and
   // cancel buttons off here (defense in depth: the API already gates
   // writes to a household manager).
-  const canModify = !isViewer && !isCoach && !lessonHasStarted;
+  const isActive = lesson.status === "pending" || lesson.status === "approved";
+  const canModify = !isViewer && !isCoach && !lessonHasStarted && isActive;
   const canCancelBatch =
     !isViewer && !isCoach && lesson.batchId !== null && batchSiblings.length > 1;
 
   const location = locations.find((candidate) => candidate.id === lesson.locationId) ?? null;
-  const canAddToCalendar =
-    !isCoach &&
-    !lessonHasStarted &&
-    (lesson.status === "approved" || lesson.status === "pending");
+  const canAddToCalendar = !isCoach && !lessonHasStarted && lesson.status === "approved";
   const isStubPool = location !== null && location.address === "";
   const addressLine = location !== null && !isStubPool ? fullAddressLine(location) : null;
   const mapHref = buildMapHref(location, lesson.locationName);
@@ -158,10 +156,10 @@ export default function LessonDetailContent({
     <div className="flex flex-col flex-1 bg-background">
       <main id="main-content" className="flex-1">
         <section className="bg-section text-text-on-section">
-          <div className="mx-auto max-w-content px-page pt-6 pb-10 tablet:pt-8 tablet:pb-12">
+          <div className="mx-auto max-w-content px-page pt-3 pb-10 tablet:pt-5 tablet:pb-12">
             <Link
               href="/dashboard/lessons"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-on-section transition-colors duration-150"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-on-section transition-colors duration-150"
             >
               <svg
                 aria-hidden="true"
@@ -179,12 +177,14 @@ export default function LessonDetailContent({
               Lessons
             </Link>
 
-            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
               <HeroStatusPill presentation={statusPresentation} />
-              <span className="text-xs font-extrabold tracking-[0.06em] text-accent-on-section">
-                {countdownLabel}
-              </span>
-              {lesson.batchMode !== null && <BatchModeBadge mode={lesson.batchMode} />}
+              {(isActive || lessonHasStarted) && (
+                <span className="text-xs font-extrabold tracking-[0.06em] text-accent-on-section">
+                  {countdownLabel}
+                </span>
+              )}
+              {lesson.batchMode !== null && <BatchModeBadge mode={lesson.batchMode} onSection />}
             </div>
 
             <h1 className="mt-3 font-heading font-semibold text-4xl tablet:text-5xl leading-[1.05]">
@@ -204,6 +204,14 @@ export default function LessonDetailContent({
         <div className="mx-auto max-w-content px-page pb-20 tablet:pb-24">
           <div className="flex flex-col desktop:grid desktop:grid-cols-[1fr_340px] desktop:items-start gap-5 tablet:gap-6">
             <div className="flex flex-col gap-5 tablet:gap-6 desktop:order-1">
+              {lesson.status === "declined" && lesson.declineReason && (
+                <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
+                  <CardHeader title="Why Coach Jason declined" icon="note" />
+                  <p className="text-sm text-text leading-relaxed whitespace-pre-wrap break-words">
+                    {lesson.declineReason}
+                  </p>
+                </section>
+              )}
               <SwimmersCard
                 swimmers={lesson.swimmers}
                 householdSwimmers={householdSwimmers}
@@ -240,7 +248,7 @@ export default function LessonDetailContent({
                 canModify={canModify}
                 canAddToCalendar={canAddToCalendar}
                 canCancelBatch={canCancelBatch}
-                lessonHasStarted={lessonHasStarted}
+                isOver={lessonHasStarted || !isActive}
                 isViewer={isViewer}
                 onOpenCancelDialog={() => cancelDialogRef.current?.showModal()}
                 onOpenCancelBatchDialog={() => cancelBatchDialogRef.current?.showModal()}
@@ -390,7 +398,7 @@ const HERO_PILL_TONE: Record<HeroStatusTone, string> = {
   success: "bg-success-on-section/20 text-success-on-section",
   warning: "bg-pb/20 text-pb",
   muted: "bg-white/10 text-text-secondary-on-section",
-  danger: "bg-danger/20 text-danger",
+  danger: "bg-danger text-button-danger-text",
 };
 
 function HeroStatusPill({
@@ -756,7 +764,7 @@ function ActionsCard({
   canModify,
   canAddToCalendar,
   canCancelBatch,
-  lessonHasStarted,
+  isOver,
   isViewer,
   onOpenCancelDialog,
   onOpenCancelBatchDialog,
@@ -765,15 +773,23 @@ function ActionsCard({
   canModify: boolean;
   canAddToCalendar: boolean;
   canCancelBatch: boolean;
-  lessonHasStarted: boolean;
+  isOver: boolean;
   isViewer: boolean;
   onOpenCancelDialog: () => void;
   onOpenCancelBatchDialog: () => void;
 }) {
-  // Past lessons that still render for parents (completed / canceled /
-  // no_show / declined / expired on a past date) drop into one single
-  // "Book another lesson" CTA so the card doesn't dead-end.
-  if (lessonHasStarted || lesson.status === "completed" || lesson.status === "canceled") {
+  if (isViewer) {
+    return (
+      <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
+        <p className="text-sm text-text-secondary leading-relaxed">
+          You can view this lesson but not change it.
+        </p>
+      </section>
+    );
+  }
+
+  // Nothing left to change on a lesson that started or was called off.
+  if (isOver) {
     return (
       <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6 flex flex-col gap-3">
         <Link
@@ -782,16 +798,6 @@ function ActionsCard({
         >
           Book another lesson
         </Link>
-      </section>
-    );
-  }
-
-  if (isViewer) {
-    return (
-      <section className="rounded-card border border-border bg-surface-raised p-5 tablet:p-6">
-        <p className="text-sm text-text-secondary leading-relaxed">
-          You can view this lesson but not change it.
-        </p>
       </section>
     );
   }

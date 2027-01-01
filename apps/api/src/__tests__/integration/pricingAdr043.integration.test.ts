@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { priceForLesson } from "@swim-app/shared";
 
@@ -31,6 +31,8 @@ import {
 } from "./helpers";
 import {
   availabilitySeasons,
+  bookingBatches,
+  coachNotifications,
   householdAuditLog,
   households,
   householdBalanceLedger,
@@ -142,6 +144,14 @@ async function wipeLessonsAndLedger(): Promise<void> {
     }
     await adminDb().delete(lessons).where(eq(lessons.householdId, owner.householdId));
   }
+  // The batch emails and alerts point at the batch, not at a lesson.
+  const batchIds = adminDb()
+    .select({ id: bookingBatches.id })
+    .from(bookingBatches)
+    .where(eq(bookingBatches.householdId, owner.householdId));
+  await adminDb().delete(lessonEmailOutbox).where(inArray(lessonEmailOutbox.batchId, batchIds));
+  await adminDb().delete(coachNotifications).where(inArray(coachNotifications.batchId, batchIds));
+  await adminDb().delete(bookingBatches).where(eq(bookingBatches.householdId, owner.householdId));
   await clearHouseholdBalanceForTest(owner.householdId);
   await adminDb()
     .delete(householdAuditLog)
@@ -579,6 +589,9 @@ describe("Parent reschedule pro-ration (ADR 043 §4)", () => {
         amountCents: 20_000,
       });
 
+      // A parent can only move a lesson Coach has approved.
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
+
       // 3. PATCH duration 60 → 45. Handler pro-rates:
       //    18000 × 45 / 60 = 13500.
       const patchRes = await request(app)
@@ -813,6 +826,9 @@ describe("Revoking allow_four_kid_lessons (ADR 043)", () => {
       // the flag doesn't rewrite the row — its original shape survives.
       expect(["pending", "approved"]).toContain(row?.status);
       expect(row?.durationMinutes).toBe(60);
+
+      // A parent can only move a lesson Coach has approved.
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
 
       // Time-only parent reschedule to the next available 60-min slot
       // (two weeks out — avoids any accidental overlap with the original).

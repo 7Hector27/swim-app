@@ -25,6 +25,7 @@ import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { logger as rootLogger } from "../../logger";
 import { buildBatchIcs, type BatchIcsFilteredLesson, type BatchIcsMethod } from "./batchIcs";
 import {
+  atBatchPool,
   batchEmailKind,
   type BatchEmailEvent,
   type BatchEmailKind,
@@ -1010,7 +1011,7 @@ export function buildBatchSubject(
   payload: BatchEmailPayload,
   keptCount: number,
 ): string {
-  const poolName = payload.location.name;
+  const atPool = atBatchPool(payload, payload.lessons);
   const modeWord = payload.mode === "weekly" ? "weekly " : "";
   const approvedCount = payload.lessons.filter((l) => l.status === "approved").length;
   const pendingCount = payload.lessons.filter((l) => l.status === "pending").length;
@@ -1026,26 +1027,26 @@ export function buildBatchSubject(
       // Coach-scheduled batches skip the approval queue; every lesson is
       // already approved, so the subject speaks to the family about who
       // did the scheduling.
-      return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
+      return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"}${atPool}`;
     }
     if (pendingCount === 0) {
-      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName} ${approvedCount === 1 ? "is" : "are"} booked`;
+      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"}${atPool} ${approvedCount === 1 ? "is" : "are"} booked`;
     }
     if (approvedCount === 0) {
-      return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
+      return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"}${atPool}`;
     }
-    return `${approvedCount + pendingCount} ${modeWord}lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting for ${coachName}`;
+    return `${approvedCount + pendingCount} ${modeWord}lessons${atPool}: ${approvedCount} confirmed, ${pendingCount} waiting for ${coachName}`;
   }
   if (event === "batch_approved") {
-    return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"} at ${poolName}`;
+    return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"}${atPool}`;
   }
   if (event === "batch_declined") {
     const declinedCount = payload.lessons.length;
-    return `${declinedCount} lesson ${declinedCount === 1 ? "request" : "requests"} at ${poolName} not booked`;
+    return `${declinedCount} lesson ${declinedCount === 1 ? "request" : "requests"}${atPool} not booked`;
   }
   // batch_canceled
   const count = canceledCount || keptCount;
-  return `${count} ${count === 1 ? "lesson" : "lessons"} at ${poolName} canceled`;
+  return `${count} ${count === 1 ? "lesson" : "lessons"}${atPool} canceled`;
 }
 
 // ─── Bulk-cancel sender (ADR 033) ───────────────────────────────────────

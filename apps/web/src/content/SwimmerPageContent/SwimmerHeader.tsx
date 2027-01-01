@@ -107,7 +107,7 @@ export default function SwimmerHeader({
           <div className="mt-3 text-sm text-text-secondary-on-section">
             Last lesson {lastLessonLabel} ·{" "}
             <Link
-              href="/dashboard/lessons?filter=past"
+              href="/dashboard/lessons?tab=past"
               className="text-text-on-section font-bold no-underline"
             >
               See lessons

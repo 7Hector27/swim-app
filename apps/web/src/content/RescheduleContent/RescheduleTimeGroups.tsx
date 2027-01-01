@@ -3,34 +3,24 @@
 import type { WeekDayAvailability } from "@swim-app/shared";
 
 import { getSlotHHMM, isSlotInSelection } from "@/content/BookCalendarContent/helpers";
+import { handleRadioGroupKeyDown } from "@/content/BookCalendarContent/radioGroupKeys";
 
 // Grouped time-pill grid (AFTERNOON / EVENING) for the reschedule
 // calendar card. Mocks: docs/mocks/lessons/reschedule/reschedule-phone-
 // light.html, reschedule-desktop-light.html — phone is 3-up, desktop is
 // 4-up.
 //
-// Slot states translate to visual states like this:
-//   - available / too_soon: soft fill, heading ink. Picks the slot.
-//     (too_soon still renders enabled so the parent can tap it and see
-//     the "too soon" response from the server; same as the booking flow.)
-//   - unavailable (taken by another lesson): dashed border, strikethrough,
-//     disabled. Rendered with role=radio aria-disabled so it stays part of
-//     the group but can't be focused as a choice.
-//   - past / not_open_yet: muted, disabled, same shape as taken.
-//   - the slot that overlaps the current lesson: dashed accent border,
-//     "Current" tag. Rendered as role=radio but inert (aria-disabled);
-//     tapping doesn't change the selection — the parent is already on
-//     that time.
+// - available: soft fill. Picks the slot.
+// - unavailable, past, too soon, not open yet: dashed, struck through, disabled.
+// - the lesson's own start time: dashed accent border and a "Current" tag. It can
+//   be picked only when the pool or length changed. Otherwise nothing would change.
 
 interface Props {
   day: WeekDayAvailability | null;
   durationMinutes: 30 | 45 | 60;
   selectedStartsAt: string | null;
-  // Current lesson start HHMM — used to mark the overlapping slot on
-  // the current lesson day. Null means the lesson is not on this day,
-  // so no slot gets the "Current" treatment.
-  currentLessonStartHHMM: string | null;
-  currentLessonDurationMinutes: number;
+  currentStartsAt: string;
+  canKeepCurrentStart: boolean;
   onSlotClick: (slot: { startsAt: string; state: string }) => void;
 }
 
@@ -39,9 +29,8 @@ interface Slot {
   state: string;
 }
 
-function toMinutes(hhmm: string): number {
-  const [hour, minute] = hhmm.split(":").map(Number);
-  return (hour ?? 0) * 60 + (minute ?? 0);
+function isSameInstant(left: string, right: string): boolean {
+  return new Date(left).getTime() === new Date(right).getTime();
 }
 
 function formatPillLabel(startsAt: string): { time: string; suffix: string } {
@@ -61,8 +50,8 @@ export default function RescheduleTimeGroups({
   day,
   durationMinutes,
   selectedStartsAt,
-  currentLessonStartHHMM,
-  currentLessonDurationMinutes,
+  currentStartsAt,
+  canKeepCurrentStart,
   onSlotClick,
 }: Props) {
   if (day === null || day.slots.length === 0) {
@@ -81,19 +70,20 @@ export default function RescheduleTimeGroups({
     else evening.push(slot);
   }
 
-  const isCurrentOverlap = (hhmm: string): boolean => {
-    if (currentLessonStartHHMM === null) return false;
-    const slotMin = toMinutes(hhmm);
-    const startMin = toMinutes(currentLessonStartHHMM);
-    return (
-      slotMin >= startMin && slotMin < startMin + currentLessonDurationMinutes
-    );
-  };
+  const isCurrentStart = (startsAt: string) => isSameInstant(startsAt, currentStartsAt);
+  const isSelectable = (slot: Slot) =>
+    slot.state === "available" && (canKeepCurrentStart || !isCurrentStart(slot.startsAt));
+  // One Tab stop for the whole group: the chosen time, or the first open one.
+  const tabStop =
+    day.slots.find(
+      (slot) => selectedStartsAt !== null && isSameInstant(slot.startsAt, selectedStartsAt),
+    ) ?? day.slots.find(isSelectable);
 
   return (
     <div
       role="radiogroup"
       aria-label="Open times"
+      onKeyDown={handleRadioGroupKeyDown}
       className="flex flex-col gap-3"
     >
       {afternoon.length > 0 && (
@@ -102,7 +92,9 @@ export default function RescheduleTimeGroups({
           slots={afternoon}
           durationMinutes={durationMinutes}
           selectedStartsAt={selectedStartsAt}
-          isCurrentOverlap={isCurrentOverlap}
+          isCurrentStart={isCurrentStart}
+          isSelectable={isSelectable}
+          tabStopStartsAt={tabStop?.startsAt ?? null}
           onSlotClick={onSlotClick}
         />
       )}
@@ -112,7 +104,9 @@ export default function RescheduleTimeGroups({
           slots={evening}
           durationMinutes={durationMinutes}
           selectedStartsAt={selectedStartsAt}
-          isCurrentOverlap={isCurrentOverlap}
+          isCurrentStart={isCurrentStart}
+          isSelectable={isSelectable}
+          tabStopStartsAt={tabStop?.startsAt ?? null}
           onSlotClick={onSlotClick}
         />
       )}
@@ -125,7 +119,9 @@ interface GroupProps {
   slots: Slot[];
   durationMinutes: 30 | 45 | 60;
   selectedStartsAt: string | null;
-  isCurrentOverlap: (hhmm: string) => boolean;
+  isCurrentStart: (startsAt: string) => boolean;
+  isSelectable: (slot: Slot) => boolean;
+  tabStopStartsAt: string | null;
   onSlotClick: (slot: { startsAt: string; state: string }) => void;
 }
 
@@ -134,7 +130,9 @@ function TimeGroup({
   slots,
   durationMinutes,
   selectedStartsAt,
-  isCurrentOverlap,
+  isCurrentStart,
+  isSelectable,
+  tabStopStartsAt,
   onSlotClick,
 }: GroupProps) {
   return (
@@ -149,7 +147,9 @@ function TimeGroup({
             slot={slot}
             durationMinutes={durationMinutes}
             selectedStartsAt={selectedStartsAt}
-            isCurrent={isCurrentOverlap(getSlotHHMM(slot.startsAt))}
+            isCurrent={isCurrentStart(slot.startsAt)}
+            isSelectable={isSelectable(slot)}
+            isTabStop={slot.startsAt === tabStopStartsAt}
             onSlotClick={onSlotClick}
           />
         ))}
@@ -163,85 +163,64 @@ interface PillProps {
   durationMinutes: 30 | 45 | 60;
   selectedStartsAt: string | null;
   isCurrent: boolean;
+  isSelectable: boolean;
+  isTabStop: boolean;
   onSlotClick: (slot: { startsAt: string; state: string }) => void;
 }
+
+const PILL_BASE =
+  "flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold transition-[color,background-color,transform] motion-reduce:transform-none";
+const PILL_ACTIVE =
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97]";
 
 function SlotPill({
   slot,
   durationMinutes,
   selectedStartsAt,
   isCurrent,
+  isSelectable,
+  isTabStop,
   onSlotClick,
 }: PillProps) {
   const { time, suffix } = formatPillLabel(slot.startsAt);
-  const isPicked =
+  const isChosen = selectedStartsAt !== null && isSameInstant(slot.startsAt, selectedStartsAt);
+  // A 60 minute lesson fills four tiles. All four are highlighted, one is checked.
+  const isCovered =
     selectedStartsAt !== null &&
     isSlotInSelection(slot.startsAt, selectedStartsAt, durationMinutes);
-  const isTaken =
-    slot.state === "unavailable" ||
-    slot.state === "past" ||
-    slot.state === "not_open_yet" ||
-    slot.state === "too_soon";
 
-  // The overlap tile for the current lesson gets its own look and is
-  // inert (role=radio aria-disabled). Priority over "taken" because a
-  // taken-looking slot that's actually "your current time" would mislead.
-  if (isCurrent) {
-    return (
-      <span
-        role="radio"
-        aria-checked={false}
-        aria-disabled="true"
-        data-testid="reschedule-slot-current"
-        className="flex items-center justify-center gap-1 h-12 rounded-full text-sm font-bold text-accent border-2 border-dashed border-accent"
-      >
-        <span className="text-[13px] tracking-wide">Current</span>
-      </span>
-    );
-  }
-
-  if (isTaken) {
-    return (
-      <span
-        role="radio"
-        aria-checked={false}
-        aria-disabled="true"
-        data-testid="reschedule-slot-taken"
-        className="flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold text-text-secondary line-through border border-dashed border-border"
-      >
-        {time}
-        <span className="text-xs font-bold opacity-75">{suffix}</span>
-      </span>
-    );
-  }
-
-  if (isPicked) {
-    return (
-      <button
-        type="button"
-        role="radio"
-        aria-checked={true}
-        data-testid="reschedule-slot-picked"
-        onClick={() => onSlotClick(slot)}
-        className="flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold bg-heading text-background focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-transform active:scale-[0.97] motion-reduce:transform-none"
-      >
-        {time}
-        <span className="text-xs font-bold opacity-80">{suffix}</span>
-      </button>
-    );
+  let look: string;
+  let testId: string;
+  if (isCovered) {
+    look = "bg-heading text-background";
+    testId = "reschedule-slot-picked";
+  } else if (isCurrent) {
+    look = "text-accent border-2 border-dashed border-accent";
+    testId = "reschedule-slot-current";
+  } else if (isSelectable) {
+    look = "bg-surface-soft text-heading hover:bg-accent/10";
+    testId = "reschedule-slot-open";
+  } else {
+    look = "text-text-secondary line-through border border-dashed border-border";
+    testId = "reschedule-slot-taken";
   }
 
   return (
     <button
       type="button"
       role="radio"
-      aria-checked={false}
-      data-testid="reschedule-slot-open"
+      aria-checked={isChosen}
+      aria-disabled={!isSelectable}
+      disabled={!isSelectable}
+      tabIndex={isTabStop ? 0 : -1}
+      data-testid={testId}
       onClick={() => onSlotClick(slot)}
-      className="flex items-center justify-center gap-1 h-12 rounded-full text-base font-bold bg-surface-soft text-heading hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors active:scale-[0.97] motion-reduce:transform-none"
+      className={`${PILL_BASE} ${look} ${isSelectable ? PILL_ACTIVE : "cursor-not-allowed"} ${isCurrent ? "flex-col gap-0 leading-tight" : ""}`}
     >
-      {time}
-      <span className="text-xs font-bold opacity-75">{suffix}</span>
+      <span>
+        {time} <span className="text-xs">{suffix}</span>
+      </span>
+      {isCurrent && <span className="text-xs">Current</span>}
     </button>
   );
 }

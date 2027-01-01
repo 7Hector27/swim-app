@@ -86,8 +86,8 @@ const DECEMBER_LESSONS = [anchorLesson, friLesson, tuesLesson, janLesson];
 function renderPage(initialLessons: UpcomingLesson[] = DECEMBER_LESSONS) {
   return render(
     <ParentLessonsContent
-      initialLessons={initialLessons}
-      initialHasMore={false}
+      lessons={initialLessons}
+      canManage
       initialPast={[]}
       initialPastCursor={null}
       nowIso={NOW_ISO}
@@ -198,7 +198,7 @@ describe("MonthCalendarCard — more-lessons-in-month link", () => {
     renderPage();
     const calendar = getCalendar();
     const link = within(calendar).getByRole("link", { name: /more lesson.*in January/i });
-    expect(link).toHaveAttribute("href", "#group-2027-01");
+    expect(link).toHaveAttribute("href", "#lesson-l-jan-5");
   });
 
   it("omits the link when no later month has lessons", () => {
@@ -226,7 +226,7 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
   });
 
-  it("renders only two action tiles (Directions, Reschedule) for a pending next lesson, no empty slot", () => {
+  it("renders only Directions for a pending next lesson, which has no calendar file and cannot move", () => {
     const pendingApproved = makeLesson({
       id: "l-pending",
       startsAt: "2026-12-24T16:00:00-08:00",
@@ -235,13 +235,13 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     renderPage([pendingApproved]);
     const nextCard = screen.getByLabelText("Next lesson");
     const links = within(nextCard).getAllByRole("link");
-    expect(links.length).toBe(3);
+    expect(links.length).toBe(2);
     expect(within(nextCard).queryByRole("link", { name: /Calendar/ })).toBeNull();
     expect(within(nextCard).getByRole("link", { name: /Directions/ })).toBeInTheDocument();
-    expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
+    expect(within(nextCard).queryByRole("link", { name: /Reschedule/ })).toBeNull();
   });
 
-  it("renders only one tile (Reschedule) when both Directions and Calendar are hidden (pending home pool)", () => {
+  it("renders no tiles for a pending next lesson at a home pool", () => {
     const pendingHome = makeLesson({
       id: "l-ph",
       startsAt: "2026-12-24T16:00:00-08:00",
@@ -251,7 +251,6 @@ describe("NextLessonCard — Directions-hidden empty-tile fix", () => {
     renderPage([pendingHome]);
     const nextCard = screen.getByLabelText("Next lesson");
     const links = within(nextCard).getAllByRole("link");
-    expect(links.length).toBe(2);
-    expect(within(nextCard).getByRole("link", { name: /Reschedule/ })).toBeInTheDocument();
+    expect(links.length).toBe(1);
   });
 });

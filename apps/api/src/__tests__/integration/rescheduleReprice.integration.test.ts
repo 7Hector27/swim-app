@@ -162,6 +162,11 @@ afterAll(async () => {
   await closeAdminDb();
 });
 
+// A parent can only move a lesson Coach has approved.
+async function approveLesson(lessonId: string): Promise<void> {
+  await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
+}
+
 async function bookOneAsOwner(
   durationMinutes: 30 | 45 | 60,
 ): Promise<{ lessonId: string; price: number }> {
@@ -180,6 +185,7 @@ async function bookOneAsOwner(
   if (res.status !== 201) {
     throw new Error(`booking failed: ${res.status} ${JSON.stringify(res.body)}`);
   }
+  await approveLesson(res.body.id);
   return { lessonId: res.body.id, price };
 }
 
@@ -202,6 +208,7 @@ describe("PATCH /lessons/:id — duration-change reprice (ADR 036 §2)", () => {
         .send({ startsAt: slot, durationMinutes: 30, locationId, swimmerIds: [swimmerId] });
       expect(bookRes.status).toBe(201);
       const lessonId = bookRes.body.id as string;
+      await approveLesson(lessonId);
       // Balance after initial book: newPrice - oldPrice (we seeded newPrice, charged oldPrice).
       expect(await getHouseholdBalance(owner.householdId)).toBe(newPrice - oldPrice);
 
@@ -259,6 +266,7 @@ describe("PATCH /lessons/:id — duration-change reprice (ADR 036 §2)", () => {
         .send({ startsAt: slot, durationMinutes: 30, locationId, swimmerIds: [swimmerId] });
       expect(bookRes.status).toBe(201);
       const lessonId = bookRes.body.id as string;
+      await approveLesson(lessonId);
       expect(await getHouseholdBalance(owner.householdId)).toBe(0);
 
       const patchRes = await request(app)
@@ -310,6 +318,7 @@ describe("PATCH /lessons/:id — duration-change reprice (ADR 036 §2)", () => {
         .send({ startsAt: slot, durationMinutes: 60, locationId, swimmerIds: [swimmerId] });
       expect(bookRes.status).toBe(201);
       const lessonId = bookRes.body.id as string;
+      await approveLesson(lessonId);
 
       const patchRes = await request(app)
         .patch(`/lessons/${lessonId}`)
@@ -339,6 +348,7 @@ describe("PATCH /lessons/:id — duration-change reprice (ADR 036 §2)", () => {
         });
       expect(bookRes.status).toBe(201);
       const lessonId = bookRes.body.id as string;
+      await approveLesson(lessonId);
 
       // Only the free_lesson marker exists.
       const ledgerBefore = await adminDb()
@@ -425,6 +435,7 @@ describe("PATCH /lessons/:id — duration-change reprice (ADR 036 §2)", () => {
         .send({ startsAt: slot, durationMinutes: 30, locationId, swimmerIds: [swimmerId] });
       expect(bookRes.status).toBe(201);
       const lessonId = bookRes.body.id as string;
+      await approveLesson(lessonId);
 
       // Reprice to 60 min.
       const patchRes = await request(app)

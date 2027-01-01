@@ -111,6 +111,13 @@ vi.mock("../lib/lessonApproval", () => ({
   chargeLessonComplete: vi.fn(),
 }));
 
+// The lock itself needs real rows: lessonChangeRaces.integration.test.ts.
+vi.mock("../lib/lockLesson", async (importActual) => ({
+  ...(await importActual<typeof import("../lib/lockLesson")>()),
+  lockLessons: async () => [],
+  lockUnchangedLesson: async (_tx: unknown, seen: unknown) => seen,
+}));
+
 // Keep the lesson-sync reconcile from running during unit tests — it would
 // try to hit the DB on a microtask after each response. Integration tests
 // cover the real behavior.
@@ -376,6 +383,7 @@ describe("GET /coach/lessons", () => {
 describe("PATCH /coach/lessons/:id/approve", () => {
   it("approves a pending lesson", async () => {
     authAsCoach();
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([pendingLessonRow]) }) }) });
 
     const approvedRow = { ...pendingLessonRow, status: "approved" as const, approvedAt: now, approvedBy: COACH_PROFILE_ID };
     const returning = vi.fn().mockResolvedValue([approvedRow]);
@@ -440,6 +448,7 @@ describe("PATCH /coach/lessons/:id/approve", () => {
 describe("PATCH /coach/lessons/:id/decline", () => {
   it("declines a pending lesson and stores the reason", async () => {
     authAsCoach();
+    mockDbSelect.mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([pendingLessonRow]) }) }) });
 
     const declinedRow = {
       ...pendingLessonRow,

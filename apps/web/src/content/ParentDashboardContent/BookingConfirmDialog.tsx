@@ -81,6 +81,11 @@ export default function BookingConfirmDialog({
 
   const hasDetails = lesson !== undefined;
   const isConfirmed = lesson?.status === "approved";
+  // Only the length or pool changed.
+  const isSameTime =
+    lesson !== undefined &&
+    movedFrom !== undefined &&
+    new Date(movedFrom).getTime() === new Date(lesson.startsAt).getTime();
 
   const swimmerNames = lesson
     ? lesson.swimmers.map((swimmer) => `${swimmer.firstName} ${swimmer.lastName}`).join(", ")
@@ -92,7 +97,9 @@ export default function BookingConfirmDialog({
   // can't substantiate from a failed fetch.
   const eyebrow = hasDetails
     ? isRescheduled
-      ? "Rescheduled"
+      ? isSameTime
+        ? "Changed"
+        : "Rescheduled"
       : isConfirmed
         ? "Confirmed"
         : "Pending"
@@ -101,7 +108,9 @@ export default function BookingConfirmDialog({
       : "Request sent";
   const title = hasDetails
     ? isRescheduled
-      ? "Your lesson has been moved."
+      ? isSameTime
+        ? "Your lesson has been changed."
+        : "Your lesson has been moved."
       : isConfirmed
         ? "You are all set!"
         : "Request sent"
@@ -142,7 +151,7 @@ export default function BookingConfirmDialog({
 
         {hasDetails && (
           <div className="flex flex-col gap-3 text-sm border-t border-divider-section pt-4">
-            {isRescheduled ? (
+            {isRescheduled && !isSameTime ? (
               <>
                 {movedFrom !== undefined && (
                   <div className="flex justify-between gap-4">

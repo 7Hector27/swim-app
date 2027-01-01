@@ -4,7 +4,7 @@
 // DELETE /lessons/batch/:batchId/remaining rules (ADR 030, ADR 036 §4). The
 // coach is the actor, so no coach alert is written.
 
-import { and, asc, eq, gt, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, max, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { requireLiveLessonFields } from "../db/liveLesson";
 import {
@@ -12,15 +12,14 @@ import {
   householdAuditLog,
   householdMembers,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   swimmers,
 } from "../db/schema";
 import { getHouseholdBalance, refundLessonsForStatusChange } from "../services/balance";
 import type { BatchEmailPayload } from "../services/emails/batchTypes";
-
-type LessonRow = typeof lessons.$inferSelect;
+import { loadEmailLocations } from "../services/emails/lessonLocations";
+import { lockLessons, type LessonRow } from "./lockLesson";
 
 const CANCELABLE_STATUSES: LessonRow["status"][] = ["pending", "approved"];
 
@@ -79,20 +78,18 @@ async function closeBatchLessons(
     // Lock the rows so a concurrent approve, decline, or cancel can't flip
     // them between this read and the update.
     const lessonsToClose = (
-      await tx
-        .select()
-        .from(lessons)
-        .where(
-          and(
-            eq(lessons.batchId, batchId),
-            action.type === "cancel"
-              ? and(inArray(lessons.status, CANCELABLE_STATUSES), gt(lessons.startsAt, nowUtc))
-              : eq(lessons.status, "pending"),
-          ),
-        )
-        .orderBy(asc(lessons.startsAt))
-        .for("update")
-    ).map(requireLiveLessonFields);
+      await lockLessons(
+        tx,
+        and(
+          eq(lessons.batchId, batchId),
+          action.type === "cancel"
+            ? and(inArray(lessons.status, CANCELABLE_STATUSES), gt(lessons.startsAt, nowUtc))
+            : eq(lessons.status, "pending"),
+        ),
+      )
+    )
+      .map(requireLiveLessonFields)
+      .sort((first, second) => first.startsAt.getTime() - second.startsAt.getTime());
     const firstLesson = lessonsToClose[0];
     if (!firstLesson) return { kind: "none" as const };
 
@@ -142,21 +139,10 @@ async function closeBatchLessons(
       .where(and(inArray(lessonSwimmers.lessonId, lessonIds), isNull(swimmers.archivedAt)))
       .orderBy(swimmers.firstName);
 
-    const locationRows = await tx
-      .select({
-        id: lessonLocations.id,
-        name: lessonLocations.name,
-        address: lessonLocations.address,
-        city: lessonLocations.city,
-        state: lessonLocations.state,
-        zip: lessonLocations.zip,
-        householdId: lessonLocations.householdId,
-      })
-      .from(lessonLocations)
-      .where(eq(lessonLocations.id, firstLesson.locationId))
-      .limit(1);
-    const location = locationRows[0];
-    if (!location) throw new Error("closeBatchLessons: lesson location not found");
+    const locationOf = await loadEmailLocations(
+      tx,
+      lessonsToClose.map((lesson) => lesson.locationId),
+    );
 
     const payload: BatchEmailPayload = {
       batchId,
@@ -173,15 +159,7 @@ async function closeBatchLessons(
             },
           }
         : {}),
-      location: {
-        id: location.id,
-        name: location.name,
-        address: location.address,
-        city: location.city,
-        state: location.state,
-        zip: location.zip,
-        isHomePool: location.householdId !== null,
-      },
+      location: locationOf(firstLesson.locationId),
       swimmerFirstNames: Array.from(new Set(swimmerRows.map((row) => row.firstName))).sort(
         (first, second) => first.localeCompare(second),
       ),
@@ -190,6 +168,7 @@ async function closeBatchLessons(
         startsAtUtc: lesson.startsAt.toISOString(),
         durationMinutes: lesson.durationMinutes as 30 | 45 | 60,
         status: action.type === "cancel" ? ("canceled" as const) : ("declined" as const),
+        location: locationOf(lesson.locationId),
         swimmerFirstNames: swimmerRows
           .filter((row) => row.lessonId === lesson.id)
           .map((row) => row.firstName),

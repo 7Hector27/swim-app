@@ -271,6 +271,8 @@ describe("Reschedule to back-to-back with sibling at same pool (integration)", (
       expect(pickerSlot!.state).toBe("available");
 
       // 2. Server recheck: PATCH must accept the same slot.
+      //    A parent can only move a lesson Coach has approved.
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonBId));
       const patchRes = await request(app)
         .patch(`/lessons/${lessonBId}`)
         .set("Authorization", `Bearer ${owner.accessToken}`)

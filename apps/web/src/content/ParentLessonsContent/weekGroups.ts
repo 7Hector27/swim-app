@@ -78,10 +78,23 @@ export function groupUpcoming(
   };
 }
 
+// The Past tab, newest month first. The API already sorts newest lesson first,
+// so each month's lessons are next to each other.
+export function groupPastByMonth(lessons: readonly UpcomingLesson[]): UpcomingGroup[] {
+  const groups: UpcomingGroup[] = [];
+  for (const lesson of lessons) {
+    const key = lessonDateLA(lesson.startsAt).slice(0, 7);
+    const current = groups[groups.length - 1];
+    if (current?.key === key) current.lessons.push(lesson);
+    else groups.push({ key, label: monthLabel(key, null), lessons: [lesson] });
+  }
+  return groups;
+}
+
 // "January" when the month is in the same year as today; "January 2027"
 // otherwise. Keeps near-term headings tight while disambiguating when
 // the list runs past the year boundary.
-function monthLabel(monthKey: string, todayYear: number): string {
+function monthLabel(monthKey: string, todayYear: number | null): string {
   const [yearStr, monthStr] = monthKey.split("-");
   const year = Number(yearStr);
   const month = Number(monthStr);

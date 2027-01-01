@@ -58,7 +58,8 @@ export default async function ReschedulePage({ params }: { params: Promise<{ id:
   );
   const lessonHasStarted = new Date() >= new Date(lesson.startsAt);
 
-  if (isViewer || lessonHasStarted) redirect(`/dashboard/lessons/${id}`);
+  // Waiting requests can only be canceled until the coach confirms them.
+  if (isViewer || lessonHasStarted || lesson.status !== "approved") redirect(`/dashboard/lessons/${id}`);
 
   // Home pools the coach hasn't approved aren't offered. The lesson's own pool
   // stays, so its time can still change there.
@@ -68,16 +69,12 @@ export default async function ReschedulePage({ params }: { params: Promise<{ id:
 
   return (
     <div className="flex flex-col flex-1 bg-background">
-      <main id="main-content" className="flex-1">
-        <div className="mx-auto max-w-content px-page pt-10 pb-tab-safe tablet:pt-14 tablet:pb-32">
-          <RescheduleContent
-            lesson={lesson}
-            locations={selectableLocations}
-            oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
-            yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
-          />
-        </div>
-      </main>
+      <RescheduleContent
+        lesson={lesson}
+        locations={selectableLocations}
+        oneOffClosures={oneOffResult.ok ? oneOffResult.data : []}
+        yearlyClosures={yearlyResult.ok ? yearlyResult.data : []}
+      />
     </div>
   );
 }
