@@ -38,10 +38,15 @@ export default function BookDayPicker({
     const card = node.querySelector<HTMLElement>(`[data-date="${selectedDate}"]`);
     const isFirst = firstMountRef.current;
     firstMountRef.current = false;
-    card?.scrollIntoView({
+    if (!card) return;
+    // Moves only the strip, sideways. scrollIntoView would also scroll the
+    // page down to the strip each time the page opens.
+    const stripBox = node.getBoundingClientRect();
+    const cardBox = card.getBoundingClientRect();
+    const fromCenter = cardBox.left + cardBox.width / 2 - (stripBox.left + stripBox.width / 2);
+    node.scrollTo?.({
+      left: node.scrollLeft + fromCenter,
       behavior: isFirst ? "auto" : "smooth",
-      inline: "center",
-      block: "nearest",
     });
   }, [selectedDate]);
 

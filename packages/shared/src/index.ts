@@ -184,11 +184,12 @@ export {
   RetryAllFailedResponseSchema,
 } from "./schemas/googleCalendar";
 
-export type { SignUpBody, LoginBody, ForgotPasswordBody, ChangePasswordBody } from "./schemas/auth";
+export type { SignUpBody, LoginBody, ForgotPasswordBody, ResendConfirmationBody, ChangePasswordBody } from "./schemas/auth";
 export {
   SignUpBodySchema,
   LoginBodySchema,
   ForgotPasswordBodySchema,
+  ResendConfirmationBodySchema,
   ChangePasswordBodySchema,
   PasswordSchema,
   PASSWORD_MIN_LENGTH,

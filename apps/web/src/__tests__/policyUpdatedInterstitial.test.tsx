@@ -36,13 +36,13 @@ describe("PolicyUpdatedContent — re-acceptance interstitial (ADR 036 Phase 8 P
     render(<PolicyUpdatedContent missing={sampleMissing} next="/dashboard" siteUrl={SITE_URL} />);
     expect(screen.getByTestId("policy-updated-item-privacy")).toHaveTextContent("Privacy Policy");
     expect(screen.getByTestId("policy-updated-item-privacy")).toHaveTextContent(
-      "you haven't accepted a version yet",
+      "You haven't accepted this policy yet.",
     );
     expect(screen.getByTestId("policy-updated-item-payments_refund")).toHaveTextContent(
       "Payments & Refund Policy",
     );
     expect(screen.getByTestId("policy-updated-item-payments_refund")).toHaveTextContent(
-      "you previously accepted 2025-01-15",
+      "You accepted the Jan 15, 2025 version.",
     );
   });
 

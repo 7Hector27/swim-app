@@ -5,7 +5,8 @@ import WaveDivider from "@/components/WaveDivider";
 import SinkingDigits from "./SinkingDigits";
 
 interface NotFoundContentProps {
-  bookHref: string;
+  // Sits beside "Back to home".
+  secondLink: { label: string; href: string };
   // The leaderboard link hides while no board is public, as in the footer.
   hasAnyBoard: boolean;
 }
@@ -13,7 +14,7 @@ interface NotFoundContentProps {
 const BUTTON_CLASSES =
   "inline-flex min-h-[52px] items-center justify-center rounded-button px-7 text-sm font-bold transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100";
 
-export default function NotFoundContent({ bookHref, hasAnyBoard }: NotFoundContentProps) {
+export default function NotFoundContent({ secondLink, hasAnyBoard }: NotFoundContentProps) {
   const popularPages = [
     { label: "Lessons", href: "/lessons" },
     { label: "Pricing", href: "/pricing" },
@@ -40,10 +41,10 @@ export default function NotFoundContent({ bookHref, hasAnyBoard }: NotFoundConte
                 Back to home
               </Link>
               <Link
-                href={bookHref}
+                href={secondLink.href}
                 className={`${BUTTON_CLASSES} border border-divider-section text-text-on-section`}
               >
-                Book a lesson
+                {secondLink.label}
               </Link>
             </div>
             <nav

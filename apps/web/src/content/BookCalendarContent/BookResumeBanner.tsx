@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import { formatDollars } from "@/lib/formatDollars";
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 
@@ -143,8 +144,12 @@ export default function BookResumeBanner({
         </button>
       </div>
       {errorMessage ? (
-        <p role="alert" className="font-body text-sm text-danger mt-2">
-          {errorMessage}
+        // Red doesn't show up on the navy card, so the message gets a page-colored box.
+        <p
+          role="alert"
+          className="font-body text-sm text-danger bg-background rounded-card px-4 py-2 mt-3"
+        >
+          <SessionErrorText message={errorMessage} returnPath={RESUME_BOOKING_PATH} />
         </p>
       ) : null}
     </div>

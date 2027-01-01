@@ -1,5 +1,6 @@
 "use server";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { fetchBalance } from "@/lib/api/balance";
 import { fetchRangeAvailability, fetchAvailableSlots } from "@/lib/api/lessons";
@@ -30,7 +31,7 @@ export async function fetchSlotsDirectAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { error: "Session expired. Please sign in again." };
+  if (!token) return { error: SESSION_EXPIRED_MESSAGE };
   const slots = await fetchAvailableSlots(token, { date, durationMinutes, locationId });
   if (slots === null) return { error: "Couldn't load times. Please try again." };
   return { slots };
@@ -218,7 +219,7 @@ export async function createBookingAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;
@@ -268,7 +269,7 @@ export async function previewBatchAction(body: BatchPreviewBody): Promise<BatchP
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { kind: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/batch/preview`, {
       method: "POST",
@@ -335,7 +336,7 @@ export async function submitBatchAction(body: BatchSubmitBody): Promise<BatchSub
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { kind: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/batch`, {
       method: "POST",

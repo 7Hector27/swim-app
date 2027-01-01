@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { RemoveSwimmerBlockedSchema } from "@swim-app/shared";
 
+import { endExpiredSession } from "@/lib/endExpiredSession";
 import { createClient } from "@/lib/supabase/server";
 
 export type RemoveSwimmerState =
@@ -22,7 +23,7 @@ export async function removeSwimmer(
   // the API. The API's requireUser middleware verifies the token independently.
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   let status: number;
   let body: unknown = null;

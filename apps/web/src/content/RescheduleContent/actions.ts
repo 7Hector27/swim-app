@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 
@@ -65,7 +66,7 @@ export async function rescheduleLessonAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   const patchBody: Record<string, unknown> = { startsAt: newStartsAt };
   if (typeof durationMinutes === "string" && durationMinutes) {

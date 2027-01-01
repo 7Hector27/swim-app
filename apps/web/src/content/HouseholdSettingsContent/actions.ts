@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { endExpiredSession } from "@/lib/endExpiredSession";
 import { createClient } from "@/lib/supabase/server";
 
 type SimpleState = { status: "idle" } | { status: "success" } | { status: "error"; message: string };
@@ -31,7 +32,7 @@ export async function renameHouseholdAction(_prev: SimpleState, formData: FormDa
   if (!name) return { status: "error", message: "Name is required." };
 
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/households/mine`, {
     method: "PATCH",
@@ -54,7 +55,7 @@ export async function changeMemberRoleAction(
   if (!role) return { status: "error", message: "Role is required." };
 
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/${profileId}`,
@@ -77,7 +78,7 @@ export async function removeMemberAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/${profileId}`,
@@ -92,7 +93,7 @@ export async function removeMemberAction(
 
 export async function leaveHouseholdAction(_prev: SimpleState, _formData: FormData): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/me`,
@@ -110,7 +111,7 @@ export async function transferOwnershipAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/transfer-ownership`,
@@ -129,7 +130,7 @@ export async function transferOwnershipAction(
 
 export async function generateInviteAction(_prev: GenerateInviteState, _formData: FormData): Promise<GenerateInviteState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/households/mine/invites`, {
     method: "POST",
@@ -151,7 +152,7 @@ export async function revokeInviteAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/invites/${inviteId}`,

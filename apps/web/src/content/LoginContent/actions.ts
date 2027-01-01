@@ -5,10 +5,12 @@ import { isSafeReturnTo, LoginBodySchema } from "@swim-app/shared";
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
+import { loginStateForError, WRONG_LOGIN_MESSAGE, type LoginState } from "./helpers";
+
 export async function login(
-  _prev: { error: string | null },
+  _prev: LoginState,
   formData: FormData,
-): Promise<{ error: string | null }> {
+): Promise<LoginState> {
   const email = formData.get("email");
   const parsed = LoginBodySchema.safeParse({
     email: typeof email === "string" ? email.trim() : email,
@@ -16,14 +18,14 @@ export async function login(
   });
 
   if (!parsed.success) {
-    return { error: "Email or password is incorrect." };
+    return { error: WRONG_LOGIN_MESSAGE };
   }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
-    return { error: "Email or password is incorrect." };
+    return loginStateForError(error, parsed.data.email);
   }
 
   const returnToRaw = formData.get("returnTo");

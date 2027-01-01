@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useActionState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
+import SessionErrorText from "@/components/SessionErrorText";
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 import {
   BATCH_LESSON_MAX,
@@ -605,10 +607,14 @@ export default function BookCalendarContent({
   // interstitial. The parent lands back here after they accept via
   // the `?next=` round-trip.
   useEffect(() => {
-    if (bookingState.status !== "policy_acceptance_required") return;
+    const isSessionExpired =
+      bookingState.status === "error" && bookingState.message === SESSION_EXPIRED_MESSAGE;
+    if (bookingState.status !== "policy_acceptance_required" && !isSessionExpired) return;
     if (selectedStartsAt !== null && locationId !== null) {
       stashPendingBooking({ startsAt: selectedStartsAt, durationMinutes, locationId, swimmerIds });
     }
+    // An ended session shows a "Sign in" link instead, which comes back here.
+    if (isSessionExpired) return;
     redirectToPolicyUpdated(RESUME_BOOKING_PATH);
     // Only a new answer from the server should redirect, not a later pick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1391,6 +1397,7 @@ export default function BookCalendarContent({
         stashBatch();
         redirectToPolicyUpdated(RESUME_BOOKING_PATH);
       } else {
+        if (result.kind === "error" && result.message === SESSION_EXPIRED_MESSAGE) stashBatch();
         setSubmitError(result.message);
       }
     });
@@ -2558,7 +2565,7 @@ export default function BookCalendarContent({
 
       {calendarView === "week" && errorMessage !== null && (
         <p role="alert" className="text-sm text-danger text-center">
-          {errorMessage}
+          <SessionErrorText message={errorMessage} returnPath={RESUME_BOOKING_PATH} />
         </p>
       )}
         </div>

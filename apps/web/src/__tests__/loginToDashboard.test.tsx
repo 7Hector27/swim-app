@@ -115,7 +115,7 @@ describe("login action", () => {
   });
 
   it("bad credentials: returns error, no redirect", async () => {
-    mockSignInWithPassword.mockResolvedValue({ data: {}, error: { message: "Invalid" } });
+    mockSignInWithPassword.mockResolvedValue({ data: {}, error: { code: "invalid_credentials", status: 400 } });
     const fd = formData({ email: PARENT.email, password: "wrong" });
 
     const result = await login({ error: null }, fd);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type BatchPreviewPick, type BatchPickState } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import PendingLabel from "@/components/PendingLabel";
 import { formatDollars } from "@/lib/formatDollars";
 
@@ -15,6 +16,7 @@ import InsufficientFundsActions, {
   NotNowButton,
   PolicyQuietLine,
 } from "./InsufficientFundsActions";
+import { RESUME_BOOKING_PATH } from "./InsufficientBalanceModal";
 import styles from "./ReviewSheet.module.css";
 import type { CreditReturn } from "./useCreditReturn";
 
@@ -314,7 +316,7 @@ function ReviewFooter(props: Props) {
     <div className="px-5 py-3 border-t border-border bg-background">
       {props.submitError !== null && (
         <p role="alert" className="text-sm text-danger mb-2">
-          {props.submitError}
+          <SessionErrorText message={props.submitError} returnPath={RESUME_BOOKING_PATH} />
         </p>
       )}
       {shortfall !== null ? (

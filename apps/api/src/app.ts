@@ -14,12 +14,18 @@ import { asyncHandler } from "./middleware/asyncHandler";
 import { errorHandler } from "./middleware/errorHandler";
 import { failRoutes } from "./middleware/failRoutes";
 import { requireUser } from "./middleware/requireUser";
-import { authEmailLimiter } from "./middleware/authEmailRateLimit";
+import {
+  authEmailLimiter,
+  resendConfirmationGapLimiter,
+  resendConfirmationHourLimiter,
+} from "./middleware/authEmailRateLimit";
 import {
   changePasswordLimiter,
   forgotPasswordIpLimiter,
   notifyPasswordChangedLimiter,
+  resendConfirmationIpLimiter,
 } from "./middleware/passwordRateLimit";
+import { confirmEmailUrl } from "./lib/confirmEmailUrl";
 import { supabase } from "./lib/supabase";
 import { supabaseAdmin } from "./lib/supabaseAdmin";
 import { createNonPersistingAuthClient } from "./lib/supabaseAuthClient";
@@ -54,11 +60,12 @@ import {
   type ForgotPasswordBody,
   ForgotPasswordBodySchema,
   HealthQuerySchema,
-  isSafeReturnTo,
   type MeResponse,
   type PatchMeBody,
   PatchMeBodySchema,
   type PolicySlug,
+  type ResendConfirmationBody,
+  ResendConfirmationBodySchema,
   type SignUpBody,
   SignUpBodySchema,
   todayLA,
@@ -204,12 +211,7 @@ export function createApp(logger: Logger) {
 
     // Always set emailRedirectTo so GoTrue never falls back to the bare site_url
     // as .RedirectTo — that would break the template's &token_hash= separator.
-    // Trailing ? on the normal-signup path lets the template safely append &token_hash=...
-    const confirmBase = `${env.siteUrl}/auth/confirm`;
-    const emailRedirectTo =
-      body.returnTo && isSafeReturnTo(body.returnTo, env.siteUrl)
-        ? `${confirmBase}?returnTo=${encodeURIComponent(body.returnTo)}`
-        : `${confirmBase}?`;
+    const emailRedirectTo = confirmEmailUrl(env.siteUrl, body.returnTo);
 
     const { data, error } = await supabase.auth.signUp({
       email: body.email,
@@ -305,6 +307,33 @@ export function createApp(logger: Logger) {
 
     res.status(201).end();
   }));
+
+  // POST /auth/resend-confirmation — send the signup confirmation email again.
+  //
+  // Same rules as forgot-password below: the answer never says whether the
+  // email has an account, and the limits run before Supabase is asked.
+  app.post(
+    "/auth/resend-confirmation",
+    validate({ body: ResendConfirmationBodySchema }),
+    resendConfirmationGapLimiter,
+    resendConfirmationHourLimiter,
+    resendConfirmationIpLimiter,
+    asyncHandler(async (req, res) => {
+      const body = req.body as ResendConfirmationBody;
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: body.email,
+        options: { emailRedirectTo: confirmEmailUrl(env.siteUrl, body.returnTo) },
+      });
+      if (error) {
+        req.log.warn(
+          { code: error.code, status: error.status },
+          "resend confirmation call returned error",
+        );
+      }
+      res.status(200).json({ ok: true });
+    }),
+  );
 
   // POST /auth/forgot-password — enumeration-safe reset request.
   //

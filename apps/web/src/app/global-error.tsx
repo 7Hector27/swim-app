@@ -3,6 +3,7 @@
 import "@/styles/globals.css";
 
 import Button from "@/components/Button";
+import { reloadPage } from "@/lib/reloadPage";
 
 // When the root layout itself throws, Next.js unmounts it and renders this
 // boundary instead, so it must own <html> and <body>. Keep this file
@@ -10,12 +11,7 @@ import Button from "@/components/Button";
 // data) — if the layout crashed, those code paths are suspect. The Button
 // component is pure UI (no data, no env), so it's safe to import here and
 // keeps the Try-again control consistent with the other error boundaries.
-export default function GlobalError({
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export default function GlobalError() {
   return (
     <html lang="en">
       <body className="min-h-screen bg-background text-text antialiased flex flex-col items-center justify-center px-page gap-5 text-center">
@@ -28,7 +24,7 @@ export default function GlobalError({
         <p className="text-text-secondary max-w-md">
           We hit an unexpected error loading the app. Try reloading.
         </p>
-        <Button onClick={reset}>Try again</Button>
+        <Button onClick={reloadPage}>Try again</Button>
       </body>
     </html>
   );

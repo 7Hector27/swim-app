@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useSession } from "@/components/Providers";
+import LogoutButton from "@/components/LogoutButton";
 import ProfileMenu from "@/components/ProfileMenu";
 import ThemeLogo from "@/components/ThemeLogo";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -12,8 +13,11 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { SITE_NAV_LINKS } from "./links";
 import MobileMenu from "./MobileMenu";
 
+const AUTH_BUTTON_CLASSES =
+  "inline-flex items-center justify-center whitespace-nowrap rounded-button bg-accent-on-section text-medal-ink font-bold text-sm px-4 tablet:px-5 h-11 cursor-pointer transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
+
 export default function SiteNav() {
-  const { isSignedIn } = useSession();
+  const { isSignedIn, sessionState } = useSession();
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -73,12 +77,14 @@ export default function SiteNav() {
               ))}
             </div>
             <ThemeToggle />
-            {isSignedIn ? (
+            {isSignedIn || sessionState === "unavailable" ? (
               <ProfileMenu />
+            ) : sessionState === "inactive" ? (
+              <LogoutButton className={AUTH_BUTTON_CLASSES} />
             ) : (
               <Link
                 href={signedOutHref}
-                className="inline-flex items-center justify-center rounded-button bg-accent-on-section text-medal-ink font-bold text-sm px-4 tablet:px-5 h-11 transition-opacity duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className={AUTH_BUTTON_CLASSES}
               >
                 {signedOutLabel}
               </Link>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 
 import type {
@@ -508,7 +509,7 @@ function BuyLessonsSection({
 
           {error ? (
             <p role="alert" className="font-body text-sm text-danger">
-              {error}
+              <SessionErrorText message={error} />
             </p>
           ) : null}
         </div>
@@ -682,7 +683,7 @@ function PackageCard({
 
       {error ? (
         <p role="alert" className="mt-2 font-body text-sm text-danger">
-          {error}
+          <SessionErrorText message={error} />
         </p>
       ) : null}
     </div>

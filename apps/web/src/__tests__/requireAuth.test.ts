@@ -6,6 +6,9 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-page-path": "/dashboard/lessons?view=past" }),
+}));
 vi.mock("@/lib/api/me", () => ({ fetchMe: vi.fn() }));
 
 import { redirect } from "next/navigation";
@@ -25,10 +28,12 @@ beforeEach(() => {
 });
 
 describe("requireAuth", () => {
-  it("redirects to /api/signout on 401 to break the stale-session loop", async () => {
+  it("on 401 clears the session and remembers the page", async () => {
     mockFetchMe.mockResolvedValue({ ok: false, status: 401 });
     await expect(requireAuth()).rejects.toThrow("NEXT_REDIRECT");
-    expect(mockRedirect).toHaveBeenCalledWith("/api/signout");
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/api/signout?reason=expired&returnTo=%2Fdashboard%2Flessons%3Fview%3Dpast",
+    );
   });
 
   it("returns null on 403", async () => {

@@ -9,6 +9,7 @@ import {
   type SwimmerClubInput,
 } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import FieldError from "@/components/FieldError";
 import LeaderboardConsent from "@/components/LeaderboardConsent";
 import SegmentedControl from "@/components/SegmentedControl";
@@ -118,7 +119,7 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
       <main className="mx-auto max-w-content w-full px-page pb-24 tablet:pb-16 flex flex-col gap-6">
         {topError && (
           <p ref={messageRef} tabIndex={-1} role="alert" className="text-sm text-danger outline-none">
-            {topError}
+            <SessionErrorText message={topError} />
           </p>
         )}
 

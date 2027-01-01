@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { isSafeReturnTo, type MissingPolicyAcceptancesResponse } from "@swim-app/shared";
+import type { MissingPolicyAcceptancesResponse } from "@swim-app/shared";
 
 import PolicyUpdatedContent from "@/content/PolicyUpdatedContent";
+import { endExpiredSession } from "@/lib/endExpiredSession";
 import { publicEnv } from "@/lib/env";
+import { policyReturnPath } from "@/lib/policyReturnPath";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -26,11 +28,7 @@ export default async function PolicyUpdatedPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const params = await searchParams;
-  // `next` comes from the URL, so anything that leaves this site is dropped.
-  const next =
-    typeof params.next === "string" && isSafeReturnTo(params.next, publicEnv.siteUrl)
-      ? params.next
-      : "/dashboard";
+  const next = policyReturnPath(params.next, publicEnv.siteUrl);
 
   const supabase = await createClient();
   const { data: sessionData } = await supabase.auth.getSession();
@@ -47,9 +45,11 @@ export default async function PolicyUpdatedPage({
       cache: "no-store",
     },
   );
-  if (!response.ok) {
-    redirect(next);
-  }
+  if (response.status === 401) return endExpiredSession();
+  // An inactive account sees its own screen there.
+  if (response.status === 403) redirect("/dashboard");
+  // Going back to `next` would only send them here again, so show the error page.
+  if (!response.ok) throw new Error(`Failed to load policies (status ${response.status})`);
   const json = (await response.json()) as MissingPolicyAcceptancesResponse;
   if (json.missing.length === 0) {
     redirect(next);

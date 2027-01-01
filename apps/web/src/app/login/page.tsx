@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 
 const NOTICE_MESSAGES: Record<string, string> = {
   "link-expired": "That link expired or was already used.",
+  "session-expired": "You were signed out. Sign in to pick up where you left off.",
   "password-updated": "Password updated. Log in with your new password.",
 };
 

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import { BatchCancelRemainingResponseSchema } from "@swim-app/shared";
@@ -33,7 +34,7 @@ export async function cancelLessonAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;
@@ -88,7 +89,7 @@ export async function cancelBatchRemainingAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;

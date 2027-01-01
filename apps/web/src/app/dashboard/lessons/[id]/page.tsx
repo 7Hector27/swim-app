@@ -3,17 +3,26 @@ import type { Metadata } from "next";
 
 import { calculateAge, todayLA, type LessonLocation, type UpcomingLesson } from "@swim-app/shared";
 
+import { isMissing, NOT_FOUND_TITLE } from "@/lib/notFoundTitle";
 import { requireAuth } from "@/lib/requireAuth";
 import { fetchHousehold } from "@/lib/api/households";
 import { fetchBatchCancelableLessons, fetchLesson, fetchLocations } from "@/lib/api/lessons";
 import { fetchSwimmers } from "@/lib/api/swimmers";
 import LessonDetailContent, { type HouseholdSwimmer } from "@/content/LessonDetailContent";
 
-export const metadata: Metadata = {
-  title: "Lesson Details · Axiom Aquatics",
-};
+interface Props {
+  params: Promise<{ id: string }>;
+}
 
-export default async function LessonDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const [auth, { id }] = await Promise.all([requireAuth(), params]);
+  // The same request the page makes, so it's only sent once.
+  const result = auth ? await fetchLesson(auth.accessToken, id) : null;
+  const isLessonMissing = result !== null && !result.ok && isMissing(result.status);
+  return { title: isLessonMissing ? NOT_FOUND_TITLE : "Lesson Details · Axiom Aquatics" };
+}
+
+export default async function LessonDetailPage({ params }: Props) {
   const { id } = await params;
   const auth = await requireAuth();
   if (!auth) redirect("/login");
@@ -27,8 +36,7 @@ export default async function LessonDetailPage({ params }: { params: Promise<{ i
   ]);
 
   if (!lessonResult.ok) {
-    // 422 is an ID that could never be real, such as a mistyped address.
-    if (lessonResult.status === 404 || lessonResult.status === 422) notFound();
+    if (isMissing(lessonResult.status)) notFound();
     throw new Error(`Failed to load lesson (status ${lessonResult.status})`);
   }
   const lesson = lessonResult.lesson;

@@ -16,6 +16,7 @@ const {
   mockDbSelect,
   mockDbTransaction,
   mockResetPasswordForEmail,
+  mockResend,
   mockReauthSignIn,
   mockReauthSignOut,
   mockAdminUpdateUserById,
@@ -26,6 +27,7 @@ const {
   mockDbSelect: vi.fn(),
   mockDbTransaction: vi.fn(),
   mockResetPasswordForEmail: vi.fn(),
+  mockResend: vi.fn(),
   mockReauthSignIn: vi.fn(),
   mockReauthSignOut: vi.fn(),
   mockAdminUpdateUserById: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("../lib/supabase", () => ({
     auth: {
       getUser: mockGetUser,
       resetPasswordForEmail: mockResetPasswordForEmail,
+      resend: mockResend,
     },
   },
 }));
@@ -135,6 +138,66 @@ beforeEach(() => {
     }),
   );
   mockEnqueuePasswordChangedEmail.mockResolvedValue("outbox-1");
+});
+
+// ── POST /auth/resend-confirmation ────────────────────────────────────────────
+
+describe("POST /auth/resend-confirmation", () => {
+  const post = (body: object) => request(app).post("/auth/resend-confirmation").send(body);
+
+  it("sends a link the email template can add its token to", async () => {
+    mockResend.mockResolvedValue({ error: null });
+    const res = await post({ email: "resend-link@example.com" });
+    expect(res.status).toBe(200);
+    const call = mockResend.mock.calls[0]?.[0];
+    expect(call).toMatchObject({ type: "signup", email: "resend-link@example.com" });
+    expect(call.options.emailRedirectTo).toMatch(/\/auth\/confirm\?$/);
+  });
+
+  it("keeps a safe page to return to and drops another site", async () => {
+    mockResend.mockResolvedValue({ error: null });
+    await post({ email: "resend-safe@example.com", returnTo: "/invite/abc" });
+    await post({ email: "resend-evil@example.com", returnTo: "https://evil.test/x" });
+    const urls = mockResend.mock.calls.map((call) => call[0].options.emailRedirectTo);
+    expect(urls[0]).toMatch(/\?returnTo=%2Finvite%2Fabc$/);
+    expect(urls[1]).toMatch(/\/auth\/confirm\?$/);
+  });
+
+  it("gives the same answer when Supabase refuses, so nobody learns who has an account", async () => {
+    mockResend.mockResolvedValueOnce({ error: null });
+    const sent = await post({ email: "resend-known@example.com" });
+    mockResend.mockResolvedValueOnce({ error: { code: "user_not_found", status: 400 } });
+    const refused = await post({ email: "resend-unknown@example.com" });
+    expect(refused.status).toBe(sent.status);
+    expect(refused.body).toEqual(sent.body);
+  });
+
+  it("allows one email a minute and five an hour, per address", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      mockResend.mockResolvedValue({ error: null });
+      const email = "resend-limit@example.com";
+      expect((await post({ email })).status).toBe(200);
+      expect((await post({ email: "RESEND-LIMIT@example.com" })).status).toBe(429);
+
+      for (let sent = 1; sent < 5; sent++) {
+        vi.advanceTimersByTime(61_000);
+        expect((await post({ email })).status).toBe(200);
+      }
+      vi.advanceTimersByTime(61_000);
+      expect((await post({ email })).status).toBe(429);
+      expect(mockResend).toHaveBeenCalledTimes(5);
+
+      expect((await post({ email: "resend-other@example.com" })).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses something that isn't an email", async () => {
+    expect((await post({ email: "nope" })).status).toBe(422);
+    expect(mockResend).not.toHaveBeenCalled();
+  });
 });
 
 // ── POST /auth/forgot-password ────────────────────────────────────────────────

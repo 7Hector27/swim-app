@@ -20,6 +20,7 @@ import {
   fetchParentSwimmerTimesView,
 } from "@/lib/api/parentProgress";
 import { fetchSwimmers } from "@/lib/api/swimmers";
+import { isMissing, NOT_FOUND_TITLE } from "@/lib/notFoundTitle";
 import { requireAuth } from "@/lib/requireAuth";
 
 interface Props {
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (auth?.profile.role !== "parent") return fallback;
   // The same request the page makes, so it's only sent once.
   const result = await fetchParentSwimmer(id, auth.accessToken);
-  if (!result.ok) return fallback;
+  if (!result.ok) return isMissing(result.status) ? { title: NOT_FOUND_TITLE } : fallback;
   return { title: `${result.swimmer.firstName}’s progress · Axiom Aquatics` };
 }
 
@@ -75,8 +76,7 @@ export default async function SwimmerPage({ params }: Props) {
   ]);
 
   if (!swimmerResult.ok) {
-    // 422 is an ID that could never be real, such as a mistyped address.
-    if (swimmerResult.status === 404 || swimmerResult.status === 422) notFound();
+    if (isMissing(swimmerResult.status)) notFound();
     if (swimmerResult.status === 403) redirect("/dashboard");
     throw new Error(`Failed to load swimmer (status ${swimmerResult.status})`);
   }

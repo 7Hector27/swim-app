@@ -28,6 +28,7 @@ import {
   yearlyClosureCoversDate,
 } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import SegmentedControl from "@/components/SegmentedControl";
 import WaveDivider from "@/components/WaveDivider";
@@ -734,7 +735,7 @@ export default function RescheduleContent({
                   className="text-sm text-danger text-center"
                   data-testid="reschedule-form-error"
                 >
-                  {rescheduleState.message}
+                  <SessionErrorText message={rescheduleState.message} />
                 </p>
               )}
 

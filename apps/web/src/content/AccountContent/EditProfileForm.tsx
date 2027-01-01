@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
+
 import { updateProfile } from "./actions";
 import type { EditState } from "./actions";
 import styles from "./AccountContent.module.css";
@@ -92,7 +94,7 @@ export default function EditProfileForm({
     >
       {state.status === "error" && (
         <p aria-live="polite" className="text-danger text-sm">
-          {state.message}
+          <SessionErrorText message={state.message} />
         </p>
       )}
 

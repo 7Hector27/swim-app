@@ -10,6 +10,7 @@ import {
 } from "@/components/AuthShell/authInputClasses";
 import Button from "@/components/Button";
 import PasswordInput from "@/components/PasswordInput";
+import ResendConfirmationButton from "@/components/ResendConfirmationButton";
 
 import { login } from "./actions";
 import { loginFieldErrors, type LoginFieldErrors } from "./helpers";
@@ -26,12 +27,12 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
   const errorRef = useRef<HTMLParagraphElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (state.error) {
-      errorRef.current?.focus();
-    }
-  }, [state.error]);
+    if (state.error) errorRef.current?.focus();
+    if (state.unconfirmedEmail !== undefined) confirmHeadingRef.current?.focus();
+  }, [state]);
 
   // One-time flash after the reset flow. Strip ?notice=password-updated from
   // the URL on mount so a browser refresh re-requests /login without the
@@ -77,6 +78,26 @@ export default function LoginContent({ notice, returnTo }: LoginContentProps) {
         <p aria-live="polite" role="status" className="text-text-secondary text-sm">
           {notice}
         </p>
+      )}
+
+      {state.unconfirmedEmail !== undefined && (
+        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-soft p-4">
+          <h2
+            ref={confirmHeadingRef}
+            tabIndex={-1}
+            className="text-lg text-heading outline-none"
+          >
+            Confirm your email first
+          </h2>
+          <p className="text-sm text-text [overflow-wrap:anywhere]">
+            Open the link we sent to <strong>{state.unconfirmedEmail}</strong>, then sign in.
+          </p>
+          <ResendConfirmationButton
+            key={state.unconfirmedEmail}
+            email={state.unconfirmedEmail}
+            {...(returnTo !== undefined && { returnTo })}
+          />
+        </div>
       )}
 
       <form

@@ -11,6 +11,7 @@ import {
   type SwimmerClubInput,
 } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import FieldError from "@/components/FieldError";
 import SegmentedControl from "@/components/SegmentedControl";
 import ClubCombobox from "@/components/SwimmerForm/ClubCombobox";
@@ -122,7 +123,7 @@ export default function EditSwimmerContent({
 
         {topError && (
           <p ref={messageRef} tabIndex={-1} role="alert" className="text-sm text-danger outline-none">
-            {topError}
+            <SessionErrorText message={topError} />
           </p>
         )}
         {noChanges && (

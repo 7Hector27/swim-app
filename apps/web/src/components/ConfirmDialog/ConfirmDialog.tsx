@@ -2,6 +2,7 @@
 
 import { useId, type RefObject } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import PendingLabel from "@/components/PendingLabel";
 import { isBackdropClick } from "@/lib/isBackdropClick";
 
@@ -73,7 +74,7 @@ export default function ConfirmDialog({
 
         {errorMessage && (
           <p role="alert" aria-live="polite" className="text-sm text-danger">
-            {errorMessage}
+            <SessionErrorText message={errorMessage} />
           </p>
         )}
 

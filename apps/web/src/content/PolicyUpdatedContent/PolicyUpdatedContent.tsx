@@ -6,6 +6,7 @@ import type { MissingPolicyAcceptancesResponse } from "@swim-app/shared";
 import { isSafeReturnTo } from "@swim-app/shared";
 
 import Button from "@/components/Button";
+import { formatShortMonthDay } from "@/lib/shortDate";
 
 import { acceptPoliciesAction } from "./actions";
 
@@ -49,7 +50,7 @@ export default function PolicyUpdatedContent({ missing, next, siteUrl }: Props) 
   }
 
   return (
-    <main className="min-h-screen bg-background">
+    <main id="main" className="flex-1 bg-background">
       <div className="mx-auto w-full max-w-[640px] px-4 py-10 tablet:py-16">
         <h1 className="font-heading text-3xl tablet:text-4xl leading-tight text-text mb-4">
           We&apos;ve updated our policies
@@ -75,28 +76,28 @@ export default function PolicyUpdatedContent({ missing, next, siteUrl }: Props) 
                     href={meta.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-link underline hover:text-link-hover"
+                    className="inline-flex min-h-11 items-center text-link underline hover:text-link-hover"
                   >
                     {meta.label}
                   </a>
                 </p>
                 <p className="font-body text-xs text-text-secondary mt-1">
-                  New version {row.currentVersion}
+                  Updated {formatShortMonthDay(row.currentVersion)}.{" "}
                   {row.lastAcceptedVersion
-                    ? ` (you previously accepted ${row.lastAcceptedVersion})`
-                    : " (you haven't accepted a version yet)"}
+                    ? `You accepted the ${formatShortMonthDay(row.lastAcceptedVersion)} version.`
+                    : "You haven't accepted this policy yet."}
                 </p>
               </li>
             );
           })}
         </ul>
 
-        <label className="flex items-start gap-3 mb-6 cursor-pointer">
+        <label className="flex min-h-11 items-center gap-3 mb-6 cursor-pointer">
           <input
             type="checkbox"
             checked={checked}
             onChange={(event) => setChecked(event.target.checked)}
-            className="mt-0.5 w-4 h-4 shrink-0 accent-button-primary-background"
+            className="w-6 h-6 shrink-0 accent-button-primary-background"
             data-testid="policy-updated-checkbox"
           />
           <span className="font-body text-sm text-text">
@@ -123,6 +124,12 @@ export default function PolicyUpdatedContent({ missing, next, siteUrl }: Props) 
         >
           {pending ? "Saving\u2026" : "Accept and continue"}
         </Button>
+        <Button href="/dashboard" variant="outline" className="mt-3 w-full">
+          Not now
+        </Button>
+        <p className="mt-3 text-center font-body text-sm text-text-secondary">
+          You can&apos;t book or pay until you accept.
+        </p>
       </div>
     </main>
   );

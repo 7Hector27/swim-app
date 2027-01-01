@@ -11,6 +11,7 @@ import type {
   LessonDurationMinutes,
 } from "@swim-app/shared";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import {
   createCheckoutSession,
@@ -63,7 +64,7 @@ async function startCheckoutAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { kind: "error", message: "Please sign in and try again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
 
   const result = await createCheckoutSession(token, body);
   if (!result.ok) {
@@ -99,7 +100,7 @@ export async function fetchHistoryAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { ok: false, message: "Please sign in and try again." };
+  if (!token) return { ok: false, message: SESSION_EXPIRED_MESSAGE };
   const page = await fetchBalanceHistory(token, {
     filter,
     ...(cursor !== null && { cursor }),

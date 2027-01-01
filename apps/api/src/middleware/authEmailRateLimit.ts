@@ -40,10 +40,9 @@ function readEmail(req: Request): string | null {
   return normalizeEmail(body?.email);
 }
 
-export const authEmailLimiter = rateLimit({
-  windowMs: WINDOW_MS,
-  limit: LIMIT,
-  standardHeaders: "draft-7",
+// The shared part of every limiter that counts by email address.
+const PER_EMAIL_OPTIONS = {
+  standardHeaders: "draft-7" as const,
   legacyHeaders: false,
   // Must match the shape of other 4xx responses so clients render it
   // through the same error path. Message is deliberately generic — does
@@ -65,4 +64,26 @@ export const authEmailLimiter = rateLimit({
     }
     return email;
   },
+};
+
+export const authEmailLimiter = rateLimit({
+  ...PER_EMAIL_OPTIONS,
+  windowMs: WINDOW_MS,
+  limit: LIMIT,
+});
+
+// "Send it again" for the confirmation email. It has its own counters, so
+// asking again never uses up someone's signup or password-reset tries.
+// The one-minute limiter goes first: a tap it refuses must not also count
+// toward the hour.
+export const resendConfirmationGapLimiter = rateLimit({
+  ...PER_EMAIL_OPTIONS,
+  windowMs: 60 * 1000,
+  limit: 1,
+});
+
+export const resendConfirmationHourLimiter = rateLimit({
+  ...PER_EMAIL_OPTIONS,
+  windowMs: WINDOW_MS,
+  limit: LIMIT,
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { useSession } from "@/components/Providers";
 import CoachNav from "@/components/CoachNav";
 import ParentNav from "@/components/ParentNav";
@@ -13,7 +15,17 @@ interface NavControllerProps {
 }
 
 export default function NavController({ hasAnyBoard }: NavControllerProps) {
-  const { isSignedIn, role } = useSession();
+  const { isSignedIn, role, sessionState } = useSession();
+  const pathname = usePathname();
+
+  // While our server is down we don't know the role, but the page address
+  // tells us which menu belongs here. Keep it, so nobody looks signed out.
+  if (sessionState === "unavailable") {
+    if (/^\/(dashboard|household)(\/|$)/.test(pathname)) {
+      return <ParentNav hasAnyBoard={hasAnyBoard} />;
+    }
+    if (/^\/coach(\/|$)/.test(pathname)) return <CoachNav />;
+  }
   if (!isSignedIn) return <SiteNav />;
   if (role === "parent") return <ParentNav hasAnyBoard={hasAnyBoard} />;
   if (role === "coach") return <CoachNav />;

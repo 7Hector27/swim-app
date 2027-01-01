@@ -54,6 +54,16 @@ export const ForgotPasswordBodySchema = z
 
 export type ForgotPasswordBody = z.infer<typeof ForgotPasswordBodySchema>;
 
+export const ResendConfirmationBodySchema = z
+  .object({
+    email: z.string().email(),
+    // Where the person was headed, so the new link still takes them there.
+    returnTo: z.string().optional(),
+  })
+  .strict();
+
+export type ResendConfirmationBody = z.infer<typeof ResendConfirmationBodySchema>;
+
 export const ChangePasswordBodySchema = z
   .object({
     currentPassword: z.string().min(1),

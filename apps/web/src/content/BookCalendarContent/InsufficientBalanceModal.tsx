@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 import { startBookingShortfallTopupAction } from "@/content/AccountBalanceContent/actions";
 import { formatDollars } from "@/lib/formatDollars";
@@ -379,7 +380,7 @@ export default function InsufficientBalanceModal({
           </p>
           {errorMessage !== null && (
             <p role="alert" className="font-body text-sm font-semibold text-danger mt-4">
-              {errorMessage}
+              <SessionErrorText message={errorMessage} returnPath={RESUME_BOOKING_PATH} />
             </p>
           )}
           <div className="mt-6">

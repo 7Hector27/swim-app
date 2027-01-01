@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type InputHTMLAttributes } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import FieldError from "@/components/FieldError";
 
 import type { FieldErrors, FormValues, PoolField } from "./helpers";
@@ -134,7 +135,7 @@ export default function PoolForm({
           tabIndex={-1}
           className="text-sm text-danger focus:outline-none"
         >
-          {formError}
+          <SessionErrorText message={formError} />
         </p>
       )}
 
