@@ -5,7 +5,7 @@ import { useId } from "react";
 import type { LessonLocation, SwimmerCount } from "@swim-app/shared";
 import { LENGTHS_ALLOWED_BY_GROUP } from "@swim-app/shared";
 
-import { handleRadioGroupKeyDown } from "@/content/BookCalendarContent/radioGroupKeys";
+import { handleRadioGroupKeyDown } from "@/lib/radioGroupKeys";
 import { formatDollars } from "@/lib/formatDollars";
 
 import { chargeForLength } from "./priceHelpers";

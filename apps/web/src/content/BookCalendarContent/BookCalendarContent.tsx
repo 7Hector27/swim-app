@@ -1529,10 +1529,10 @@ export default function BookCalendarContent({
   // the first available one. If the current week has no bookable days
   // under the new settings, the user stays on it and sees empty days.
   function refetchVisibleRange() {
-    setFetchSpec((prev) =>
+    setFetchSpec((previous) =>
       calendarView === "month"
-        ? { mode: "month", monthStr, key: prev.key + 1 }
-        : { mode: "week", monday: mondayStr, key: prev.key + 1 },
+        ? { mode: "month", monthStr, key: previous.key + 1 }
+        : { mode: "week", monday: mondayStr, key: previous.key + 1 },
     );
   }
 
@@ -1661,7 +1661,7 @@ export default function BookCalendarContent({
     setCurrentDate(newMonday);
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "week", monday: newMonday, key: previous.key + 1 }));
   }
 
   function nextWeek() {
@@ -1669,7 +1669,7 @@ export default function BookCalendarContent({
     setCurrentDate(newMonday);
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "week", monday: newMonday, key: previous.key + 1 }));
   }
 
   function showMonth(nextMonthStr: string) {
@@ -1678,7 +1678,7 @@ export default function BookCalendarContent({
     setCurrentDate(newDate);
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({ mode: "month", monthStr: nextMonthStr, key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "month", monthStr: nextMonthStr, key: previous.key + 1 }));
   }
 
   function prevMonth() {
@@ -1693,7 +1693,7 @@ export default function BookCalendarContent({
     setCurrentDate(today);
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({ mode: "search", key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "search", key: previous.key + 1 }));
   }
 
   function handleMonthDayClick(date: string) {
@@ -1701,7 +1701,7 @@ export default function BookCalendarContent({
     setCalendarView("week");
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({ mode: "week", monday: getMondayOfWeek(date), key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "week", monday: getMondayOfWeek(date), key: previous.key + 1 }));
   }
 
   function handleSwimmersChange(ids: string[]) {
@@ -1829,7 +1829,7 @@ export default function BookCalendarContent({
     const monday = getMondayOfWeek(nextOpenDate);
     setCurrentDate(nextOpenDate);
     setSelectedPhoneDay(nextOpenDate);
-    setFetchSpec((prev) => ({ mode: "week", monday, key: prev.key + 1 }));
+    setFetchSpec((previous) => ({ mode: "week", monday, key: previous.key + 1 }));
   }
 
   // ── Multi + Recurring v2 state ─────────────────────────────────────────────
@@ -2227,10 +2227,10 @@ export default function BookCalendarContent({
 
   function changeCalendarView(view: CalendarView) {
     setCalendarView(view);
-    setFetchSpec((prev) =>
+    setFetchSpec((previous) =>
       view === "week"
-        ? { mode: "search", key: prev.key + 1 }
-        : { mode: "month", monthStr: getMonthStr(currentDate), key: prev.key + 1 },
+        ? { mode: "search", key: previous.key + 1 }
+        : { mode: "month", monthStr: getMonthStr(currentDate), key: previous.key + 1 },
     );
   }
 

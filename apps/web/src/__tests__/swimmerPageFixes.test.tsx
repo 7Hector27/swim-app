@@ -311,21 +311,24 @@ describe("Overview tab", () => {
 
   it("offers a first lesson only to someone who can book and hasn't", () => {
     const { rerender } = render(
-      <OverviewEmpty swimmerFirstName="Mateo" canBook nextLessonLabel={null} hasHadLesson={false} />,
+      <OverviewEmpty swimmerId="swimmer-1" swimmerFirstName="Mateo" canBook nextLessonLabel={null} hasHadLesson={false} />,
     );
-    expect(screen.getByRole("link", { name: /Book Mateo.s first lesson/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Book Mateo.s first lesson/ })).toHaveAttribute(
+      "href",
+      "/dashboard/book?swimmer=swimmer-1",
+    );
     rerender(
-      <OverviewEmpty swimmerFirstName="Mateo" canBook={false} nextLessonLabel={null} hasHadLesson={false} />,
+      <OverviewEmpty swimmerId="swimmer-1" swimmerFirstName="Mateo" canBook={false} nextLessonLabel={null} hasHadLesson={false} />,
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     rerender(
-      <OverviewEmpty swimmerFirstName="Mateo" canBook nextLessonLabel="Thu, Jan 28" hasHadLesson={false} />,
+      <OverviewEmpty swimmerId="swimmer-1" swimmerFirstName="Mateo" canBook nextLessonLabel="Thu, Jan 28" hasHadLesson={false} />,
     );
     expect(screen.getByText(/next lesson is on Thu, Jan 28/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See lessons" })).toBeInTheDocument();
     // Lessons didn't load, so it can't say this would be the first.
     rerender(
-      <OverviewEmpty swimmerFirstName="Mateo" canBook nextLessonLabel={null} hasHadLesson={null} />,
+      <OverviewEmpty swimmerId="swimmer-1" swimmerFirstName="Mateo" canBook nextLessonLabel={null} hasHadLesson={null} />,
     );
     expect(screen.queryByText(/first lesson/)).not.toBeInTheDocument();
   });

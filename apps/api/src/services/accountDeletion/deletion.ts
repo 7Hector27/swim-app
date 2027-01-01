@@ -864,6 +864,11 @@ export async function hardDeleteCoachNotificationsForHousehold(
           .where(eq(bookingBatches.householdId, householdId)),
       ),
     );
+  // Home pool alerts have no lesson or batch. They carry the household id and
+  // the pool name the family typed, which can be the family's own name.
+  await tx
+    .delete(coachNotifications)
+    .where(sql`${coachNotifications.payload}->>'householdId' = ${householdId}`);
 }
 
 export async function insertAccountDeletedSummary(

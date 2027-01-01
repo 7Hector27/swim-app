@@ -7,7 +7,7 @@ import { PASSWORD_MIN_LENGTH } from "@swim-app/shared";
 import Button from "@/components/Button";
 import PasswordInput from "@/components/PasswordInput";
 
-import FieldError from "./FieldError";
+import FieldError from "@/components/FieldError";
 import { changePassword, type ChangePasswordState } from "./changePasswordAction";
 
 const initialState: ChangePasswordState = { status: "idle" };

@@ -3,7 +3,7 @@
 import type { WeekDayAvailability } from "@swim-app/shared";
 
 import { getSlotHHMM, isSlotInSelection } from "@/content/BookCalendarContent/helpers";
-import { handleRadioGroupKeyDown } from "@/content/BookCalendarContent/radioGroupKeys";
+import { handleRadioGroupKeyDown } from "@/lib/radioGroupKeys";
 
 // Grouped time-pill grid (AFTERNOON / EVENING) for the reschedule
 // calendar card. Mocks: docs/mocks/lessons/reschedule/reschedule-phone-

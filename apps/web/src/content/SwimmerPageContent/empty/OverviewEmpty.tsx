@@ -2,6 +2,7 @@ import Link from "next/link";
 import styles from "../SwimmerPageContent.module.css";
 
 interface OverviewEmptyProps {
+  swimmerId: string;
   swimmerFirstName: string;
   // False for viewers, who can't book.
   canBook: boolean;
@@ -14,6 +15,7 @@ interface OverviewEmptyProps {
 const BUTTON = `${styles.press} mt-6 inline-flex items-center justify-center h-11 px-6 rounded-full bg-button-primary-background text-button-primary-text text-sm font-bold no-underline`;
 
 export default function OverviewEmpty({
+  swimmerId,
   swimmerFirstName,
   canBook,
   nextLessonLabel,
@@ -37,7 +39,7 @@ export default function OverviewEmpty({
         </Link>
       ) : (
         canBook && (
-          <Link href="/dashboard/book" className={BUTTON}>
+          <Link href={`/dashboard/book?swimmer=${swimmerId}`} className={BUTTON}>
             {needsBooking ? `Book ${swimmerFirstName}\u2019s first lesson` : "Book a lesson"}
           </Link>
         )

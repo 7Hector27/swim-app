@@ -32,11 +32,12 @@ export const forgotPasswordIpLimiter = rateLimit({
   message: { error: "Too many requests, please try again later" },
 });
 
-// Same reasoning and cap for POST /auth/resend-confirmation: catches one
-// address asking for many different emails.
+// POST /auth/resend-confirmation: catches one address asking for many different
+// emails. The cap is higher because every family using the website shares the
+// same few addresses, and one person must not be able to use it up for all.
 export const resendConfirmationIpLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  limit: 60,
+  limit: 600,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Too many requests, please try again later" },

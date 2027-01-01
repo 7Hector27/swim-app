@@ -7,7 +7,7 @@ import SessionErrorText from "@/components/SessionErrorText";
 import { updateProfile } from "./actions";
 import type { EditState } from "./actions";
 import styles from "./AccountContent.module.css";
-import FieldError from "./FieldError";
+import FieldError from "@/components/FieldError";
 
 const initialState: EditState = { status: "idle" };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { BookingMode } from "./batchHelpers";
-import { handleRadioGroupKeyDown } from "./radioGroupKeys";
+import { handleRadioGroupKeyDown } from "@/lib/radioGroupKeys";
 
 interface Props {
   mode: BookingMode;

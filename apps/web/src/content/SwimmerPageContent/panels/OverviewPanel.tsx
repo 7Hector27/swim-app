@@ -69,6 +69,7 @@ export default function OverviewPanel({
   if (scoreHistory.ok && !hasAnyData) {
     return (
       <OverviewEmpty
+        swimmerId={swimmer.id}
         swimmerFirstName={swimmer.firstName}
         canBook={canBook}
         nextLessonLabel={nextLessonLabel}

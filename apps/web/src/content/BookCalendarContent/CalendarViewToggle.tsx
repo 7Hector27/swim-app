@@ -1,6 +1,6 @@
 "use client";
 
-import { handleRadioGroupKeyDown } from "./radioGroupKeys";
+import { handleRadioGroupKeyDown } from "@/lib/radioGroupKeys";
 
 export type CalendarView = "week" | "month";
 

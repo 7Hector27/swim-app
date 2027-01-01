@@ -362,6 +362,57 @@ describe("POST /webhooks/stripe", () => {
     expect(ledgerRows[0]?.amountCents).toBe(expected);
   });
 
+  it("credits exactly what a booking was short by, once, with its audit row", async () => {
+    const sessionId = await makeSessionId("shortfall");
+    const eventId = await makeEventId("shortfall");
+    // A $5.00 debt plus one 60-minute lesson for two.
+    const expected = priceForLesson(60, 2) + 500;
+    const session: SeededSession = {
+      id: sessionId,
+      amount_total: expected,
+      metadata: {
+        kind: "shortfall",
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        lessons: "60x2x1",
+        balanceCents: "-500",
+      },
+      payment_intent: "pi_test_shortfall",
+    };
+    seedSession(session);
+    const event = completedEvent({ eventId, session });
+    const deliver = () =>
+      request(app)
+        .post("/webhooks/stripe")
+        .set("Stripe-Signature", `sig:${eventId}`)
+        .set("Content-Type", "application/json")
+        .send(jsonBody(event));
+
+    expect((await deliver()).body).toEqual({ reason: "processed" });
+    expect((await deliver()).body).toEqual({ reason: "replay" });
+
+    const ledgerRows = await adminDb()
+      .select({
+        amountCents: householdBalanceLedger.amountCents,
+        entryType: householdBalanceLedger.entryType,
+      })
+      .from(householdBalanceLedger)
+      .where(eq(householdBalanceLedger.householdId, owner.householdId));
+    expect(ledgerRows).toEqual([{ amountCents: expected, entryType: "card_topup" }]);
+
+    const auditRows = await adminDb()
+      .select({ payload: householdAuditLog.payload })
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, owner.householdId),
+          eq(householdAuditLog.action, "balance_card_topup"),
+        ),
+      );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]?.payload).toMatchObject({ amountCents: expected, stripeSessionId: sessionId });
+  });
+
   it("credits balance exactly once when a second, different event arrives for the same checkout session id (Layer 2 DB UNIQUE)", async () => {
     const sessionId = await makeSessionId("same-session-diff-event");
     const expected = priceForLesson(45, 1);
