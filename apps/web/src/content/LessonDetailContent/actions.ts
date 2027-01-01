@@ -1,6 +1,8 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 import { BatchCancelRemainingResponseSchema } from "@swim-app/shared";
@@ -32,7 +34,7 @@ export async function cancelLessonAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;
@@ -60,12 +62,17 @@ export async function cancelLessonAction(
       typeof body?.refundAmountCents === "number" ? body.refundAmountCents : null;
     const newBalanceCents =
       typeof body?.newBalanceCents === "number" ? body.newBalanceCents : 0;
+    // So "Stay here" and the Lessons list show the lesson as canceled.
+    revalidatePath("/dashboard", "layout");
     return { status: "canceled", refundAmountCents, newBalanceCents };
   }
 
   const code = (responseBody as { error?: string } | null)?.error;
-  if (code === "lesson_not_active") {
-    return { status: "error", message: apiErrorMessage("lesson_not_active") };
+  if (responseStatus === 403) {
+    return { status: "error", message: "You don't have permission to cancel this lesson." };
+  }
+  if (code === "lesson_not_active" || code === "lesson_in_past" || code === "lesson_changed") {
+    return { status: "error", message: apiErrorMessage(code) };
   }
   return { status: "error", message: "Could not cancel this lesson. Please try again." };
 }
@@ -82,7 +89,7 @@ export async function cancelBatchRemainingAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;
@@ -106,6 +113,7 @@ export async function cancelBatchRemainingAction(
     // navigates back. Falls back to a pure-redirect state only if the
     // response shape is unexpected (defensive; the server contract
     // guarantees both fields).
+    revalidatePath("/dashboard", "layout");
     const parsed = BatchCancelRemainingResponseSchema.safeParse(responseBody);
     if (parsed.success) {
       return {
@@ -125,57 +133,4 @@ export async function cancelBatchRemainingAction(
     return { status: "error", message: "No lessons left to cancel in this booking." };
   }
   return { status: "error", message: "Could not cancel the remaining lessons. Please try again." };
-}
-
-export async function rescheduleLessonAction(
-  _prev: LessonDetailState,
-  formData: FormData,
-): Promise<LessonDetailState> {
-  const lessonId = formData.get("lessonId");
-  const startsAt = formData.get("startsAt");
-  const durationMinutes = formData.get("durationMinutes");
-  const locationId = formData.get("locationId");
-
-  if (typeof lessonId !== "string" || typeof startsAt !== "string" || !startsAt) {
-    return { status: "error", message: "Missing required fields." };
-  }
-
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
-
-  const patchBody: { startsAt: string; durationMinutes?: number; locationId?: string } = { startsAt };
-  if (durationMinutes && typeof durationMinutes === "string") {
-    patchBody.durationMinutes = Number(durationMinutes);
-  }
-  if (locationId && typeof locationId === "string") {
-    patchBody.locationId = locationId;
-  }
-
-  let responseStatus: number;
-  let responseBody: unknown = null;
-  try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/${lessonId}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(patchBody),
-    });
-    responseStatus = response.status;
-    try { responseBody = await response.json(); } catch { /* non-JSON */ }
-  } catch {
-    return { status: "error", message: "Could not reach the server. Please try again." };
-  }
-
-  if (responseStatus >= 200 && responseStatus < 300) {
-    redirect("/dashboard");
-  }
-
-  const code = (responseBody as { error?: string } | null)?.error;
-  if (responseStatus === 403) return { status: "error", message: "You don't have permission to reschedule this lesson." };
-  if (code) return { status: "error", message: apiErrorMessage(code) };
-  return { status: "error", message: apiErrorMessage(undefined) };
 }

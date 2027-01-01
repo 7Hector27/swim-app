@@ -51,3 +51,28 @@ export function isAfterBookingWindow(
 ): boolean {
   return laCalendarDate(startsAt) > bookingWindowEnd(now, maxWeeks);
 }
+
+// A repeating booking needs at least two weeks. One week is a single lesson.
+export const MIN_RECURRING_WEEKS = 2;
+
+// The most weeks a repeating booking can run from `startDate` with every
+// lesson on or before `windowEndDate`, without going over `maxLessons`.
+// 0 when not even the first week fits. The page and the API both use this.
+export function maxRecurringWeeksInWindow(input: {
+  weekdays: readonly number[];
+  startDate: string;
+  windowEndDate: string;
+  maxLessons: number;
+}): number {
+  const { weekdays, startDate, windowEndDate, maxLessons } = input;
+  if (weekdays.length === 0) return 0;
+  const startWeekday = isoWeekdayOfLaDate(startDate);
+  const lastFirstWeekOffset = Math.max(
+    ...weekdays.map((weekday) => (weekday - startWeekday + 7) % 7),
+  );
+  const windowDays = Math.round(
+    (Date.parse(`${windowEndDate}T12:00:00Z`) - Date.parse(`${startDate}T12:00:00Z`)) / 86_400_000,
+  );
+  const weeksInWindow = Math.floor((windowDays - lastFirstWeekOffset) / 7) + 1;
+  return Math.max(0, Math.min(Math.floor(maxLessons / weekdays.length), weeksInWindow));
+}

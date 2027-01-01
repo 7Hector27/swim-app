@@ -14,7 +14,9 @@ import {
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
 } from "./helpers";
+import { lockHomePoolsForChange } from "../../lib/homePoolLessons";
 import {
+  availabilityOverrides,
   lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
@@ -278,5 +280,95 @@ describe("moving a lesson into a home pool", () => {
     const { response } = await moveToHomePool(role);
     // The time itself may be closed on the coach's calendar.
     expect(response.body.error).not.toBe(NOT_APPROVED.error);
+  });
+});
+
+describe("booking while the pool is being deleted", () => {
+  const POOL_UNAVAILABLE = { error: "pool_unavailable" };
+  let overrideId: string;
+
+  // Open all day, so nothing but the pool can refuse these bookings.
+  beforeAll(async () => {
+    const rows = await adminDb()
+      .insert(availabilityOverrides)
+      .values({
+        kind: "custom_hours",
+        startDate: lessonDay,
+        endDate: lessonDay,
+        startTime: "08:00",
+        endTime: "20:00",
+      })
+      .returning({ id: availabilityOverrides.id });
+    overrideId = rows[0]!.id;
+  });
+
+  afterAll(async () => {
+    await adminDb().delete(availabilityOverrides).where(eq(availabilityOverrides.id, overrideId));
+  });
+
+  // The request passes its first pool check, waits for the lock, and finds the
+  // pool gone. It only waits if the route really takes the lock.
+  async function sendDuringDelete(
+    method: "post" | "patch",
+    path: string,
+    user: TestUser,
+    body: object,
+  ): Promise<request.Response> {
+    let pendingResponse: Promise<request.Response> | undefined;
+    await adminDb().transaction(async (tx) => {
+      await lockHomePoolsForChange(tx, owner.householdId);
+      pendingResponse = send(method, path, user, body).then((response) => response);
+      const settledEarly = await Promise.race([
+        pendingResponse.then((response) => response.body as unknown),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+      ]);
+      expect(settledEarly, path).toBeNull();
+      await tx
+        .update(lessonLocations)
+        .set({ isActive: false })
+        .where(eq(lessonLocations.id, homePoolId));
+    });
+    return pendingResponse!;
+  }
+
+  function singleBody() {
+    return { locationId: homePoolId, startsAt, durationMinutes: 30, swimmerIds: [swimmerId] };
+  }
+
+  it.each([
+    ["family single", "/lessons", () => owner, singleBody],
+    ["family several dates", "/lessons/batch", () => owner, batchBody],
+    [
+      "coach single",
+      "/coach/lessons",
+      () => coach,
+      () => ({ ...singleBody(), householdId: owner.householdId, chargeType: "free" }),
+    ],
+    [
+      "coach several dates",
+      "/coach/batches",
+      () => coach,
+      () => ({ ...batchBody(), chargeType: "free", confirmedPoolMoves: [] }),
+    ],
+  ])("refuses a %s booking", async (_label, path, user, body) => {
+    await setPoolStatus("approved");
+    const response = await sendDuringDelete("post", path, user(), body());
+    expect(response.status).toBe(422);
+    expect(response.body).toEqual(POOL_UNAVAILABLE);
+    const savedLessons = await adminDb()
+      .select({ id: lessons.id })
+      .from(lessons)
+      .where(eq(lessons.householdId, owner.householdId));
+    expect(savedLessons).toEqual([]);
+  });
+
+  it("refuses to move a lesson into the pool", async () => {
+    await setPoolStatus("approved");
+    const lessonId = await seedLesson(sharedPoolId);
+    const response = await sendDuringDelete("patch", `/lessons/${lessonId}`, owner, {
+      locationId: homePoolId,
+    });
+    expect(response.status).toBe(422);
+    expect(response.body).toEqual(POOL_UNAVAILABLE);
   });
 });

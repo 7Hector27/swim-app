@@ -2,6 +2,8 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSafeReturnTo } from "@swim-app/shared";
 
+import { PAGE_PATH_HEADER } from "../sessionExpired";
+
 // Everything under these needs a signed-in user.
 const PRIVATE_PATHS = ["/dashboard", "/coach", "/account", "/household"];
 
@@ -12,6 +14,9 @@ function isPrivatePath(path: string): boolean {
 }
 
 export async function updateSession(request: NextRequest) {
+  // Always set here, so a value sent by the browser is never trusted.
+  request.headers.set(PAGE_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

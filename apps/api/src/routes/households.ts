@@ -87,6 +87,7 @@ householdsRouter.get(
       members: memberRows.map((row) => ({
         // profileId is personal data — only the owner needs it for member management
         ...(householdRole === "owner" && { profileId: row.profileId }),
+        isYou: row.profileId === req.profile.id,
         role: row.role,
         fullName: row.fullName,
         joinedAt: row.joinedAt.toISOString(),
@@ -202,7 +203,7 @@ householdsRouter.delete(
       const updated = await tx
         .update(householdInvites)
         .set({ revokedAt: now })
-        .where(and(eq(householdInvites.id, id), eq(householdInvites.householdId, req.householdId), isNull(householdInvites.revokedAt)))
+        .where(and(eq(householdInvites.id, id), eq(householdInvites.householdId, req.householdId), isNull(householdInvites.revokedAt), isNull(householdInvites.acceptedAt)))
         .returning();
 
       if (!updated[0]) {
@@ -218,7 +219,7 @@ householdsRouter.delete(
     });
 
     if (notFound) {
-      res.status(404).json({ error: "Invite not found" });
+      res.status(404).json({ error: "This link was already used or turned off." });
       return;
     }
 

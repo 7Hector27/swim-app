@@ -1,10 +1,15 @@
 "use client";
 
+import type { BatchPickState } from "@swim-app/shared";
+
 import type { MultiplePick } from "./batchHelpers";
-import { formatLaDisplay } from "./batchHelpers";
+import { formatLaDisplay, pickReasonCopy } from "./batchHelpers";
 
 interface Props {
   picks: readonly MultiplePick[];
+  // Dates the server says can't be booked as picked, keyed by start time.
+  flaggedStates: ReadonlyMap<string, BatchPickState>;
+  bookingMinAdvanceHours: number | null;
   onRemove: (startsAt: string) => void;
 }
 
@@ -13,7 +18,12 @@ interface Props {
 // faint time, and a small X affordance. Rendered as its own card so the
 // list sits below the calendar card on phone and in the left column on
 // desktop.
-export default function BookDatesList({ picks, onRemove }: Props) {
+export default function BookDatesList({
+  picks,
+  flaggedStates,
+  bookingMinAdvanceHours,
+  onRemove,
+}: Props) {
   if (picks.length === 0) return null;
 
   return (
@@ -48,6 +58,11 @@ export default function BookDatesList({ picks, onRemove }: Props) {
             >
               <span className="font-bold">{splitDateTime(pick.startsAt).date}</span>
               <span className="text-text-secondary"> &middot; {splitDateTime(pick.startsAt).time}</span>
+              {flaggedStates.has(pick.startsAt) && (
+                <span className="block text-sm font-semibold text-danger" data-testid="dates-list-flag">
+                  {flagCopy(flaggedStates.get(pick.startsAt), bookingMinAdvanceHours)}
+                </span>
+              )}
             </span>
             <button
               type="button"
@@ -55,7 +70,7 @@ export default function BookDatesList({ picks, onRemove }: Props) {
               aria-label={`Remove ${formatLaDisplay(pick.startsAt)}`}
               data-testid="dates-list-remove"
               className={
-                "flex-none w-9 h-9 rounded-full inline-flex items-center justify-center text-text-secondary cursor-pointer" +
+                "flex-none w-11 h-11 rounded-full inline-flex items-center justify-center text-text-secondary cursor-pointer" +
                 " transition-[background-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                 " motion-reduce:transition-none hover:bg-surface-soft hover:text-heading" +
                 " active:scale-[0.97] motion-reduce:transform-none"
@@ -80,6 +95,14 @@ export default function BookDatesList({ picks, onRemove }: Props) {
       </ul>
     </section>
   );
+}
+
+function flagCopy(
+  state: BatchPickState | undefined,
+  bookingMinAdvanceHours: number | null,
+): string {
+  if (state === undefined) return "Not available";
+  return pickReasonCopy(state, bookingMinAdvanceHours) || "Not available";
 }
 
 function splitDateTime(startsAt: string): { date: string; time: string } {

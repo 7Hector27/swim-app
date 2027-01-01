@@ -17,13 +17,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { createApp } from "../../app";
 import {
   adminDb,
   closeAdminDb,
   createTestUser,
+  pickActiveSharedLocationIds,
   type TestUser,
 } from "./helpers";
 import {
@@ -65,13 +66,14 @@ beforeAll(async () => {
   familyB = await createTestUser("pool-pending-family-b");
   await makeCoach(coach.userId);
 
+  // The app measures from the first shared pool open today, which isn't Egret
+  // in winter.
+  const [openPoolId] = await pickActiveSharedLocationIds(1);
+  sharedPoolId = openPoolId!;
   const sharedRows = await adminDb()
-    .select({ id: lessonLocations.id, name: lessonLocations.name })
+    .select({ name: lessonLocations.name })
     .from(lessonLocations)
-    .where(and(isNull(lessonLocations.householdId), eq(lessonLocations.isActive, true)))
-    .orderBy(lessonLocations.priority, lessonLocations.createdAt)
-    .limit(1);
-  sharedPoolId = sharedRows[0]!.id;
+    .where(eq(lessonLocations.id, sharedPoolId));
   sharedPoolName = sharedRows[0]!.name;
 });
 
@@ -232,8 +234,16 @@ describe("GET /coach/home-pools/pending", () => {
     const res = await request(app)
       .post(`/coach/households/${familyA.householdId}/home-pools/${poolId}/approve`)
       .set("Authorization", `Bearer ${coach.accessToken}`)
-      .send({});
+      .send({ reason: "Gate code is on the fridge" });
     expect(res.status).toBe(200);
+
+    // The approval note is the coach's own record, so the family's email never has it.
+    const emails = await adminDb()
+      .select({ payload: lessonEmailOutbox.payload })
+      .from(lessonEmailOutbox)
+      .where(eq(lessonEmailOutbox.householdId, familyA.householdId));
+    expect(emails.length).toBeGreaterThan(0);
+    expect(JSON.stringify(emails)).not.toContain("Gate code");
 
     const bells = await adminDb()
       .select({ readAt: coachNotifications.readAt })

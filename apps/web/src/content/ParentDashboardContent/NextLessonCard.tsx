@@ -9,6 +9,7 @@ const LA = "America/Los_Angeles";
 
 interface Props {
   lesson: UpcomingLesson;
+  canReschedule: boolean;
 }
 
 // Hero card that anchors the parent dashboard with the next upcoming lesson.
@@ -17,12 +18,14 @@ interface Props {
 // explicit box-shadow highlight on dark mode. The date heading is a stretched
 // Link to /dashboard/lessons/[id]; Calendar, Reschedule, and Directions sit
 // above the overlay so their own navigation still works.
-export default function NextLessonCard({ lesson }: Props) {
+export default function NextLessonCard({ lesson, canReschedule }: Props) {
   const startsAt = new Date(lesson.startsAt);
   const endsAt = new Date(startsAt.getTime() + lesson.durationMinutes * 60 * 1000);
   const dateLine = formatDateLine(startsAt);
   const timeRange = formatTimeRange(startsAt, endsAt);
   const statusLine = statusSubtitle(lesson.status);
+  // A request isn't confirmed yet, so it has no calendar file and can't move.
+  const isConfirmed = lesson.status === "approved";
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
   const addressParts = [lesson.locationAddress, lesson.locationCity].filter(
     (part): part is string => !!part && part.length > 0,
@@ -60,7 +63,7 @@ export default function NextLessonCard({ lesson }: Props) {
           </Link>
           <p className="mt-1.5 text-xl font-bold">{timeRange}</p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-hero-text-secondary">
-            <CheckIcon />
+            {isConfirmed ? <CheckIcon /> : <ClockIcon />}
             {statusLine}
           </p>
 
@@ -92,7 +95,7 @@ export default function NextLessonCard({ lesson }: Props) {
         </div>
 
         <div className="relative z-[2] mt-4 min-[1024px]:mt-0 min-[1024px]:w-[220px] min-[1024px]:flex-none">
-          <div className="grid grid-cols-3 gap-2 min-[1024px]:grid-cols-1">
+          <div className="grid grid-flow-col auto-cols-fr gap-2 min-[1024px]:grid-flow-row min-[1024px]:grid-cols-1">
             {directionsHref && (
               <ActionTile
                 href={directionsHref}
@@ -101,18 +104,22 @@ export default function NextLessonCard({ lesson }: Props) {
                 external
               />
             )}
-            <ActionTile
-              href={`/api/lessons/${lesson.id}/calendar.ics`}
-              label="Add to calendar"
-              icon={<CalendarIcon />}
-              external
-              compactLabel="Calendar"
-            />
-            <ActionTile
-              href={`/dashboard/lessons/${lesson.id}/reschedule`}
-              label="Reschedule"
-              icon={<RepeatIcon />}
-            />
+            {isConfirmed && (
+              <ActionTile
+                href={`/api/lessons/${lesson.id}/calendar.ics`}
+                label="Add to calendar"
+                icon={<CalendarIcon />}
+                external
+                compactLabel="Calendar"
+              />
+            )}
+            {canReschedule && isConfirmed && (
+              <ActionTile
+                href={`/dashboard/lessons/${lesson.id}/reschedule`}
+                label="Reschedule"
+                icon={<RepeatIcon />}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -265,6 +272,24 @@ function CheckIcon() {
       strokeLinejoin="round"
     >
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
     </svg>
   );
 }

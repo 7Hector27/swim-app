@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "crypto";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { coachCalendarIntegrations, cronLeases, lessons } from "../db/schema";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { getEnv } from "../lib/env";
+import { lockLessons } from "../lib/lockLesson";
 import { chargeLessonComplete } from "../lib/lessonApproval";
 import {
   runFullSyncPass,
@@ -155,16 +156,19 @@ async function runCronTick(
     const now = new Date();
 
     const { expired, completed, expiredEmailOutboxIds } = await db.transaction(async (tx) => {
+      const isPastDeadline = and(eq(lessons.status, "pending"), lt(lessons.expiresAt, now));
+      const isOver = and(
+        eq(lessons.status, "approved"),
+        sql`(${lessons.startsAt} + (${lessons.durationMinutes} * interval '1 minute')) < ${now.toISOString()}`,
+      );
+      // Both passes' rows, before pass 1 takes any balance lock (ADR 051).
+      await lockLessons(tx, or(isPastDeadline, isOver));
+
       // Pass 1: expire pending lessons past their deadline.
       const expiredRows = await tx
         .update(lessons)
         .set({ status: "expired" })
-        .where(
-          and(
-            eq(lessons.status, "pending"),
-            lt(lessons.expiresAt, now),
-          ),
-        )
+        .where(isPastDeadline)
         .returning({
           id: lessons.id,
           householdId: lessons.householdId,
@@ -247,12 +251,7 @@ async function runCronTick(
       const completedRows = await tx
         .update(lessons)
         .set({ status: "completed", completedAt: now })
-        .where(
-          and(
-            eq(lessons.status, "approved"),
-            sql`(${lessons.startsAt} + (${lessons.durationMinutes} * interval '1 minute')) < ${now.toISOString()}`,
-          ),
-        )
+        .where(isOver)
         .returning({ id: lessons.id });
 
       // No outbox row for auto-complete — parents don't get a "lesson

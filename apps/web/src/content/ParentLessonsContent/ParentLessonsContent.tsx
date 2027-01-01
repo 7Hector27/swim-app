@@ -6,24 +6,39 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import type { UpcomingLesson } from "@swim-app/shared";
 
+import LessonStatusBadge from "@/components/LessonStatusBadge";
 import NextLessonHero from "@/components/NextLessonHero";
 import stretched from "@/components/NextLessonHero/stretchedLink.module.css";
 
-import { loadMorePastLessons, loadMoreUpcomingLessons } from "./actions";
-import { groupUpcoming, lessonDateLA, todayMondayLA, type UpcomingGroup } from "./weekGroups";
+import { loadMorePastLessons } from "./actions";
+import {
+  groupPastByMonth,
+  groupUpcoming,
+  lessonDateLA,
+  todayMondayLA,
+  type UpcomingGroup,
+} from "./weekGroups";
 import { pickNextLesson, lessonEndsAt, dayTagFor, type NextLessonSelection } from "./nextLesson";
 import { recurringLabel } from "./recurrence";
-import { PAGE_SIZE } from "./constants";
 
 interface Props {
-  initialLessons: UpcomingLesson[];
-  initialHasMore: boolean;
+  // Every upcoming lesson, not a page of them: the count, the calendar and the
+  // month groups all need the full list.
+  lessons: UpcomingLesson[];
   initialPast: UpcomingLesson[];
   initialPastCursor: string | null;
   nowIso: string;
+  // Owners and managers. Viewers can look but not change lessons.
+  canManage: boolean;
 }
 
 type Tab = "upcoming" | "past";
+
+const PANEL_ID = "lessons-panel";
+
+function tabId(tab: Tab): string {
+  return `lessons-tab-${tab}`;
+}
 
 export default function ParentLessonsContent(props: Props) {
   // Suspense boundary is required because useSearchParams opts the
@@ -37,13 +52,7 @@ export default function ParentLessonsContent(props: Props) {
   );
 }
 
-function LessonsContent({
-  initialLessons,
-  initialHasMore,
-  initialPast,
-  initialPastCursor,
-  nowIso,
-}: Props) {
+function LessonsContent(props: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab: Tab = searchParams.get("tab") === "past" ? "past" : "upcoming";
@@ -57,17 +66,7 @@ function LessonsContent({
     });
   };
 
-  return (
-    <LessonsShell
-      initialLessons={initialLessons}
-      initialHasMore={initialHasMore}
-      initialPast={initialPast}
-      initialPastCursor={initialPastCursor}
-      nowIso={nowIso}
-      tab={tab}
-      setTab={setTab}
-    />
-  );
+  return <LessonsShell {...props} tab={tab} setTab={setTab} />;
 }
 
 interface ShellProps extends Props {
@@ -77,21 +76,15 @@ interface ShellProps extends Props {
 }
 
 function LessonsShell({
-  initialLessons,
-  initialHasMore,
+  lessons,
   initialPast,
   initialPastCursor,
   nowIso,
+  canManage,
   tab,
   setTab,
   suspenseFallback,
 }: ShellProps) {
-  const [lessons, setLessons] = useState(initialLessons);
-  const [hasMore, setHasMore] = useState(initialHasMore);
-  const [offset, setOffset] = useState(PAGE_SIZE);
-  const [loadError, setLoadError] = useState(false);
-  const [isPending, startTransition] = useTransition();
-
   const [past, setPast] = useState<UpcomingLesson[]>(initialPast);
   const [pastCursor, setPastCursor] = useState<string | null>(initialPastCursor);
   const [pastError, setPastError] = useState(false);
@@ -99,22 +92,6 @@ function LessonsShell({
 
   const [todayMonday] = useState(() => todayMondayLA());
   const todayStr = useMemo(() => lessonDateLA(nowIso), [nowIso]);
-
-  function handleShowMore() {
-    setLoadError(false);
-    startTransition(async () => {
-      const result = await loadMoreUpcomingLessons(offset);
-      if (result === null) {
-        setLoadError(true);
-        return;
-      }
-      const gotMore = result.length > PAGE_SIZE;
-      const newLessons = gotMore ? result.slice(0, PAGE_SIZE) : result;
-      setLessons((prev) => [...prev, ...newLessons]);
-      setHasMore(gotMore);
-      setOffset((prev) => prev + PAGE_SIZE);
-    });
-  }
 
   function handleLoadMorePast() {
     if (!pastCursor) return;
@@ -159,35 +136,11 @@ function LessonsShell({
         />
       ))}
 
-      {loadError ? (
-        <p className="mt-6 text-sm text-danger">
-          Failed to load more lessons.{" "}
-          <button
-            type="button"
-            onClick={handleShowMore}
-            className="font-semibold underline hover:opacity-80"
-          >
-            Try again
-          </button>
-        </p>
-      ) : hasMore ? (
-        <div className="mt-6">
-          <button
-            type="button"
-            onClick={handleShowMore}
-            disabled={isPending}
-            className="inline-flex items-center justify-center rounded-button border-2 border-button-outline text-button-outline font-bold text-sm px-5 h-11 transition-colors duration-150 hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isPending ? "Loading…" : "Show more"}
-          </button>
-        </div>
-      ) : null}
-
       {lessons.length === 0 ? (
         <p className="mt-6 text-sm text-text-secondary">No upcoming lessons booked.</p>
-      ) : (
+      ) : canManage ? (
         <HelperLine />
-      )}
+      ) : null}
     </>
   );
 
@@ -196,13 +149,20 @@ function LessonsShell({
       {past.length === 0 ? (
         <p className="text-sm text-text-secondary">No past lessons yet.</p>
       ) : (
-        <ul className="flex flex-col gap-2.5">
-          {past.map((lesson) => (
-            <li key={lesson.id}>
-              <LessonCard lesson={lesson} allLessons={lessons} />
-            </li>
-          ))}
-        </ul>
+        groupPastByMonth(past).map((group, index) => (
+          <section key={group.key} className={index === 0 ? "" : "mt-6 min-[1024px]:mt-8"}>
+            <h2 className="text-xl text-heading font-heading font-bold min-[1024px]:text-2xl">
+              {group.label}
+            </h2>
+            <ul className="mt-2.5 flex flex-col gap-2.5">
+              {group.lessons.map((lesson) => (
+                <li key={lesson.id}>
+                  <LessonCard lesson={lesson} allLessons={lessons} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
 
       {pastError ? (
@@ -267,7 +227,7 @@ function LessonsShell({
                calendar hidden). On desktop it becomes grid column 1 and
                sticks to top-6 while the right column scrolls. */}
             <aside className="min-[1024px]:sticky min-[1024px]:top-6 min-[1024px]:self-start min-[1024px]:min-w-0">
-              {tab === "upcoming" && next && <NextLessonCard selection={next} />}
+              {tab === "upcoming" && next && <NextLessonCard selection={next} canManage={canManage} />}
               <div
                 className={`hidden min-[1024px]:block ${tab === "upcoming" && next ? "min-[1024px]:mt-4" : ""}`}
               >
@@ -285,6 +245,9 @@ function LessonsShell({
                would force the right column to blow past its 1fr track
                and push the layout wider than the viewport. */}
             <div
+              role="tabpanel"
+              id={PANEL_ID}
+              aria-labelledby={tabId(tab)}
               className={`min-[1024px]:min-w-0 ${tab === "upcoming" && next ? "mt-6 min-[1024px]:mt-0" : ""}`}
             >
               {tab === "upcoming" ? <div className="flex flex-col">{upcomingBody}</div> : pastBody}
@@ -322,7 +285,9 @@ function TabsHeader({
   function handleKey(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
-      setTab(tab === "upcoming" ? "past" : "upcoming");
+      const next: Tab = tab === "upcoming" ? "past" : "upcoming";
+      setTab(next);
+      document.getElementById(tabId(next))?.focus();
     }
   }
   return (
@@ -332,6 +297,7 @@ function TabsHeader({
       className="mt-4 flex rounded-[14px] bg-surface-soft p-1"
     >
       <TabButton
+        id={tabId("upcoming")}
         selected={tab === "upcoming"}
         onClick={() => setTab("upcoming")}
         onKeyDown={handleKey}
@@ -340,6 +306,7 @@ function TabsHeader({
         Upcoming
       </TabButton>
       <TabButton
+        id={tabId("past")}
         selected={tab === "past"}
         onClick={() => setTab("past")}
         onKeyDown={handleKey}
@@ -352,12 +319,14 @@ function TabsHeader({
 }
 
 function TabButton({
+  id,
   selected,
   onClick,
   onKeyDown,
   disabled,
   children,
 }: {
+  id: string;
   selected: boolean;
   onClick: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
@@ -368,13 +337,15 @@ function TabButton({
     <button
       type="button"
       role="tab"
+      id={id}
+      aria-controls={PANEL_ID}
       aria-selected={selected}
       tabIndex={selected ? 0 : -1}
       disabled={disabled}
       onClick={onClick}
       onKeyDown={onKeyDown}
       className={[
-        "flex-1 h-10 inline-flex items-center justify-center rounded-[11px] text-sm transition-colors duration-150",
+        "flex-1 h-11 inline-flex items-center justify-center rounded-[11px] text-sm transition-colors duration-150",
         selected
           ? "bg-background text-heading font-bold shadow-[0_1px_3px_rgba(18,23,53,.12)]"
           : "text-text-secondary font-semibold hover:text-heading",
@@ -387,7 +358,13 @@ function TabButton({
 
 // ── Next lesson card ──────────────────────────────────────────────────────────
 
-function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
+function NextLessonCard({
+  selection,
+  canManage,
+}: {
+  selection: NextLessonSelection;
+  canManage: boolean;
+}) {
   const { anchor, chain, endsAt } = selection;
   const startsAt = new Date(anchor.startsAt);
   const dateLine = formatDateHeading(startsAt);
@@ -478,7 +455,7 @@ function NextLessonCard({ selection }: { selection: NextLessonSelection }) {
         <ActionRow
           directionsHref={directionsHref}
           calendarHref={isPending ? null : `/api/lessons/${anchor.id}/calendar.ics`}
-          rescheduleHref={`${detailHref}/reschedule`}
+          rescheduleHref={canManage && !isPending ? `${detailHref}/reschedule` : null}
         />
       </div>
     </NextLessonHero>
@@ -504,7 +481,7 @@ function DetailsChevronIcon() {
 }
 
 // Drops any action whose href is null (home pool hides Directions,
-// pending lessons hide Calendar) so the remaining tiles fill the row
+// pending lessons hide Calendar and Reschedule, viewers hide Reschedule) so the remaining tiles fill the row
 // edge to edge instead of leaving a visible empty slot.
 function ActionRow({
   directionsHref,
@@ -513,7 +490,7 @@ function ActionRow({
 }: {
   directionsHref: string | null;
   calendarHref: string | null;
-  rescheduleHref: string;
+  rescheduleHref: string | null;
 }) {
   const actions: ActionTileProps[] = [];
   if (directionsHref) {
@@ -522,7 +499,10 @@ function ActionRow({
   if (calendarHref) {
     actions.push({ href: calendarHref, label: "Calendar", icon: <CalendarIcon /> });
   }
-  actions.push({ href: rescheduleHref, label: "Reschedule", icon: <RescheduleIcon /> });
+  if (rescheduleHref) {
+    actions.push({ href: rescheduleHref, label: "Reschedule", icon: <RescheduleIcon /> });
+  }
+  if (actions.length === 0) return null;
 
   // grid-cols-1/2/3 so the remaining tiles stretch to fill when
   // Directions or Calendar is omitted.
@@ -679,7 +659,7 @@ function MonthCalendarCard({
             type="button"
             aria-label="Previous month"
             onClick={goPrev}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border text-text-secondary transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             <ChevronIcon direction="left" />
           </button>
@@ -687,7 +667,7 @@ function MonthCalendarCard({
             type="button"
             aria-label="Next month"
             onClick={goNext}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-heading transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border text-heading transition-colors duration-150 hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             <ChevronIcon direction="right" />
           </button>
@@ -740,8 +720,12 @@ function MonthCalendarCard({
 
       {laterMonthWithLessons && (
         <a
-          href={`#group-${laterMonthWithLessons.monthKey}`}
-          className="mt-3 inline-block text-sm font-bold text-accent hover:opacity-80"
+          href={
+            laterMonthWithLessons.firstLessonId === anchorId
+              ? "#next-lesson"
+              : `#lesson-${laterMonthWithLessons.firstLessonId}`
+          }
+          className="mt-1.5 inline-flex min-h-11 items-center text-sm font-bold text-accent hover:opacity-80"
         >
           {laterMonthWithLessons.count} more lesson
           {laterMonthWithLessons.count === 1 ? "" : "s"} in {laterMonthWithLessons.label} →
@@ -782,7 +766,7 @@ function CalendarDay({
   // > default. Keeps the hierarchy the mock shows even when a lesson day is
   // today or in the past.
   const base =
-    "mx-auto flex h-[38px] w-[38px] items-center justify-center rounded-full text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
+    "mx-auto flex h-11 w-11 items-center justify-center rounded-full text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
   function handleClick() {
     if (isAnchor) {
@@ -812,7 +796,7 @@ function CalendarDay({
         type="button"
         onClick={handleClick}
         aria-label={`${ariaLabelDate}, lesson`}
-        className={`${base} bg-surface-soft font-bold text-accent hover:opacity-90`}
+        className={`${base} bg-surface-soft font-bold text-accent-on-soft hover:opacity-90`}
       >
         {day}
       </button>
@@ -869,22 +853,21 @@ function shiftMonth(monthKey: string, delta: number): string {
 function findLaterMonthWithLessons(
   lessons: readonly UpcomingLesson[],
   currentMonth: string,
-): { monthKey: string; label: string; count: number } | null {
-  const bucket = new Map<string, number>();
-  for (const lesson of lessons) {
-    const monthKey = lessonDateLA(lesson.startsAt).slice(0, 7);
-    if (monthKey <= currentMonth) continue;
-    bucket.set(monthKey, (bucket.get(monthKey) ?? 0) + 1);
-  }
-  if (bucket.size === 0) return null;
-  const sorted = Array.from(bucket.keys()).sort();
-  const first = sorted[0];
-  if (!first) return null;
+): { firstLessonId: string; label: string; count: number } | null {
+  const later = lessons.filter(
+    (lesson) => lessonDateLA(lesson.startsAt).slice(0, 7) > currentMonth,
+  );
+  const firstLesson = later[0];
+  if (!firstLesson) return null;
+  const first = lessonDateLA(firstLesson.startsAt).slice(0, 7);
+  const count = later.filter(
+    (lesson) => lessonDateLA(lesson.startsAt).slice(0, 7) === first,
+  ).length;
   const [year, month] = first.split("-").map(Number) as [number, number];
   const label = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" }).format(
     new Date(Date.UTC(year, month - 1, 1)),
   );
-  return { monthKey: first, label, count: bucket.get(first) ?? 0 };
+  return { firstLessonId: firstLesson.id, label, count };
 }
 
 function scrollToElement(id: string): void {
@@ -896,6 +879,16 @@ function scrollToElement(id: string): void {
   // keyboard users.
   if (element instanceof HTMLElement) element.focus({ preventScroll: true });
 }
+
+const STATUS_IN_LINK_NAME: Record<UpcomingLesson["status"], string> = {
+  approved: "",
+  pending: "waiting for Jason",
+  completed: "completed",
+  canceled: "canceled",
+  declined: "declined",
+  expired: "expired",
+  no_show: "missed",
+};
 
 // ── Lesson card ───────────────────────────────────────────────────────────────
 
@@ -919,16 +912,24 @@ function LessonCard({
   const timeRange = `${formatTime(startsAt)} to ${formatTime(endsAt)}`;
   const swimmerNames = lesson.swimmers.map((swimmer) => swimmer.firstName).join(", ");
   const streetLine = buildStreetLine(lesson);
-  const isPending = lesson.status === "pending";
   const recurring = recurringLabel(lesson, allLessons);
   const detailHref = `/dashboard/lessons/${lesson.id}`;
   const tileLabel = formatDateAriaLabel(startsAt);
+  const hasBadge = lesson.status !== "approved";
+  const linkLabel = [
+    `Open lesson on ${tileLabel}`,
+    timeRange,
+    swimmerNames,
+    STATUS_IN_LINK_NAME[lesson.status],
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <Link
       id={`lesson-${lesson.id}`}
       href={detailHref}
-      aria-label={`Open lesson on ${tileLabel}`}
+      aria-label={linkLabel}
       className="flex items-center gap-3.5 rounded-[18px] border border-border p-3.5 transition-colors duration-150 hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-[1024px]:gap-[18px] min-[1024px]:px-5 min-[1024px]:py-4"
     >
       <div
@@ -936,7 +937,7 @@ function LessonCard({
         aria-label={tileLabel}
         className="flex-none self-start flex h-[60px] w-14 flex-col items-center justify-center rounded-[14px] bg-surface-soft min-[1024px]:self-center"
       >
-        <span className="text-xs font-bold tracking-[.1em] text-accent">{weekdayShort}</span>
+        <span className="text-xs font-bold tracking-[.1em] text-accent-on-soft">{weekdayShort}</span>
         <span className="text-2xl font-heading font-bold leading-[1.05] text-heading">
           {dayNumber}
         </span>
@@ -996,16 +997,11 @@ function LessonCard({
           </span>
         </div>
 
-        {(isPending || recurring) && (
+        {(hasBadge || recurring) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {isPending && (
-              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-text-secondary border border-border text-xs font-bold">
-                <span className="h-[7px] w-[7px] rounded-full bg-accent" />
-                Waiting for Jason
-              </span>
-            )}
+            <LessonStatusBadge status={lesson.status} viewer="parent" />
             {recurring && (
-              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-accent text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-surface-soft text-accent-on-soft text-xs font-semibold">
                 <RepeatIcon />
                 {recurring}
               </span>

@@ -84,6 +84,16 @@ export interface LessonEmailLocation {
   isHomePool: boolean;
 }
 
+export interface LessonEmailChange {
+  // Still waiting for the coach after the change, so nothing is confirmed.
+  isPending: boolean;
+  previousStartsAtLocalDisplay: string;
+  previousDurationMinutes: number;
+  previousLocationName: string;
+  // Null when the price stayed the same or the lesson is free.
+  price: { previousCents: number; currentCents: number } | null;
+}
+
 // Frozen render inputs. Written into lesson_email_outbox.payload at outbox
 // write time; a later edit on the lesson row never retroactively repaints a
 // scheduled email. Phase 1 uses this to render a plain-text body; phase 2
@@ -141,6 +151,10 @@ export interface LessonEmailPayload {
   // non-null.
   refundAmountCents: number | null;
   newBalanceCents: number | null;
+  // lesson_rescheduled only. What the lesson was before the change, so the email
+  // can name everything that is different. Missing on rows written before this
+  // was stored, and on pool auto-moves.
+  change?: LessonEmailChange;
   // Set to true when a lesson_rescheduled event was emitted by the
   // pool-auto-move engine (closure created/edited or pool hidden). The
   // LessonRescheduled template branches on this to swap the intro copy

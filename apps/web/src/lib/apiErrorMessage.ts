@@ -2,11 +2,17 @@ const MESSAGES: Record<string, string> = {
   slot_unavailable: "That time isn't available anymore. Pick another one.",
   pool_closed: "This pool is closed on that date. Pick another day or pool.",
   home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
+  pool_unavailable: "This pool isn't available anymore. Pick another pool.",
   pool_closures_named_pools_only: "Closures only apply to named pools, not home pools.",
+  swimmer_needs_short_lesson:
+    "Swimmers 3 and under have 30 minute lessons. Contact Coach Jason if you need a longer one.",
   not_a_lesson_day: "Jason doesn't teach on that day.",
   too_far: "That time is more than 10 weeks away.",
   insufficient_balance: "Not enough on your balance for a longer lesson.",
   lesson_not_active: "This lesson has already been canceled or completed.",
+  lesson_changed:
+    "This lesson changed while you had it open. Refresh the page to see it, then try again.",
+  lesson_not_approved: "Coach Jason hasn't confirmed this lesson yet, so it can't be changed.",
   lesson_in_past: "This lesson has already started and can't be changed.",
   invalid_event: "That distance and stroke combination isn't a valid event.",
   invalid_time: "Use the format M:SS.HH or SS.HH (e.g. 1:02.34 or 58.30).",

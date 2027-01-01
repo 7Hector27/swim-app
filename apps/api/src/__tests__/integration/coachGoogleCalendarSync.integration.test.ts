@@ -72,6 +72,18 @@ let coach: TestUser;
 let locationId: string;
 let swimmerIds: string[] = [];
 
+// Some hours ago, but never before midnight in Los Angeles: the sync only looks
+// at lessons from today on, so these tests must also hold just after midnight.
+function earlierTodayLA(hoursAgo: number): Date {
+  const now = new Date();
+  const [hours = 0, minutes = 0, seconds = 0] = now
+    .toLocaleTimeString("en-GB", { timeZone: "America/Los_Angeles", hourCycle: "h23" })
+    .split(":")
+    .map(Number);
+  const secondsSinceMidnight = hours * 3600 + minutes * 60 + seconds;
+  return new Date(now.getTime() - Math.min(hoursAgo * 3600, secondsSinceMidnight) * 1000);
+}
+
 async function makeCoach(userId: string): Promise<void> {
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
 }
@@ -1156,7 +1168,7 @@ describe("background state-change hooks", () => {
     // deleted on retry because shouldExist was gated on starts_at > now().
     // Now the deterministic path is upsert (keeps the event).
     await seedCoachIntegration();
-    const pastStart = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    const pastStart = earlierTodayLA(3);
     const inserted = await adminDb()
       .insert(lessons)
       .values({
@@ -1302,8 +1314,7 @@ describe("full pass covers today + already-synced + strays", () => {
   it("connect reconciles a lesson from earlier today AND an already-synced future lesson", async () => {
     await seedCoachIntegration();
     // Earlier today in LA — within the sync window — approved, never synced.
-    // Use a timestamp 1 hour before "now" so it's still today-LA.
-    const earlierTodayStart = new Date(Date.now() - 60 * 60 * 1000);
+    const earlierTodayStart = earlierTodayLA(1);
     const earlierTodayId = await seedLesson({
       status: "approved",
       startsAt: earlierTodayStart,

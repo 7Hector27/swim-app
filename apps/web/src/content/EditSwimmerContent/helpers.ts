@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { SwimmerClubInputSchema } from "@swim-app/shared";
 import type { ParentSwimmer, UpdateSwimmerBody } from "@swim-app/shared";
 
 import { isApiBody, mapZodErrors } from "@/lib/mapZodErrors";
@@ -75,13 +74,19 @@ export function mapPublicToggleApiResponse(
   return { status: "error", message: "Something went wrong. Please try again." };
 }
 
+// Shape only. Length rules run on what is being changed, so a club saved before
+// those rules existed doesn't block other edits.
+export const ClubListSchema = z.array(
+  z.union([z.object({ clubId: z.string() }), z.object({ otherClubName: z.string() })]),
+);
+
 export const InitialSnapshotSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),
   birthDate: z.string(),
   sex: z.enum(["female", "male"]),
   isPublic: z.boolean(),
-  clubs: z.array(SwimmerClubInputSchema),
+  clubs: ClubListSchema,
 });
 
 export type InitialSnapshot = z.infer<typeof InitialSnapshotSchema>;

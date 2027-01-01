@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { IdParams } from "@swim-app/shared";
 import { db } from "../db/client";
-import { clubs, householdAuditLog, leagueRegistrations, swimmers, swimmerClubs } from "../db/schema";
+import { clubs, householdAuditLog, leagueRegistrations, lessonSwimmers, lessons, swimmers, swimmerClubs } from "../db/schema";
 import { requireUser } from "../middleware/requireUser";
 import { requireParent } from "../middleware/requireParent";
 import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
@@ -23,6 +23,7 @@ import {
   type UpdateSwimmerBody,
   type ParentSwimmer,
   type LeagueRegistrationParams,
+  type RemoveSwimmerBlocked,
 } from "@swim-app/shared";
 
 export const swimmersRouter = Router();
@@ -444,7 +445,26 @@ swimmersRouter.delete(
   requireHouseholdRole("owner"),
   asyncHandler(async (req, res) => {
     const { id: swimmerId } = req.params as unknown as IdParams;
-    await db.transaction(async (tx) => {
+    const upcomingLessonCount = await db.transaction(async (tx) => {
+      // Bookings take this lock too. One that got it first is counted below;
+      // one that gets it after us sees the swimmer is gone and is refused.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + req.householdId}))`,
+      );
+      const [upcoming] = await tx
+        .select({ total: count() })
+        .from(lessonSwimmers)
+        .innerJoin(lessons, eq(lessons.id, lessonSwimmers.lessonId))
+        .where(
+          and(
+            eq(lessonSwimmers.swimmerId, swimmerId),
+            inArray(lessons.status, ["pending", "approved"]),
+            gt(lessons.startsAt, new Date()),
+          ),
+        );
+      const total = upcoming?.total ?? 0;
+      if (total > 0) return total;
+
       await tx
         .update(swimmers)
         .set({ archivedAt: new Date() })
@@ -455,7 +475,17 @@ swimmersRouter.delete(
         action: "swimmer_archived",
         targetSwimmerId: swimmerId,
       });
+      return 0;
     });
+    if (upcomingLessonCount > 0) {
+      const blocked: RemoveSwimmerBlocked = {
+        error: "This swimmer still has upcoming lessons.",
+        code: "has_upcoming_lessons",
+        upcomingLessonCount,
+      };
+      res.status(409).json(blocked);
+      return;
+    }
     res.status(204).end();
   }),
 );

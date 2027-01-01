@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { formatSignedDollars } from "@/components/BalanceHistory";
-import { formatApproxHours } from "@/content/AccountBalanceContent/formatters";
+import { formatBalanceCoverage } from "@/lib/formatBalanceCoverage";
 import { formatDollars } from "@/lib/formatDollars";
 
 describe("formatDollars", () => {
@@ -46,20 +46,20 @@ describe("formatSignedDollars", () => {
   });
 });
 
-describe("formatApproxHours", () => {
-  it("renders 0 as '≈ 0 hours'", () => {
-    expect(formatApproxHours(0)).toBe("≈ 0 hours");
+describe("formatBalanceCoverage", () => {
+  it.each([0, 500, 5_999])("says %i cents is not enough for a lesson", (balanceCents) => {
+    expect(formatBalanceCoverage(balanceCents, 0)).toBe("Not quite enough for a 30-minute lesson");
+  });
+
+  it.each([6_000, 11_999])("says %i cents is enough for one more lesson", (balanceCents) => {
+    expect(formatBalanceCoverage(balanceCents, 0.5)).toBe("Enough for 1 more 30-minute lesson");
   });
 
   it("uses singular 'hour' at exactly 1", () => {
-    expect(formatApproxHours(1)).toBe("≈ 1 hour");
+    expect(formatBalanceCoverage(12_000, 1)).toBe("About 1 hour of one-on-one lessons");
   });
 
-  it("renders whole numbers without a decimal", () => {
-    expect(formatApproxHours(3)).toBe("≈ 3 hours");
-  });
-
-  it("renders halves with one decimal place", () => {
-    expect(formatApproxHours(3.5)).toBe("≈ 3.5 hours");
+  it("shows halves with one decimal", () => {
+    expect(formatBalanceCoverage(68_400, 5.5)).toBe("About 5.5 hours of one-on-one lessons");
   });
 });

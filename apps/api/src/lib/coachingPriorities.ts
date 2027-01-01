@@ -12,6 +12,7 @@ export interface CoachingPrioritiesInput {
   grades: GradeMap;
   graph: BuiltOnGraph;
   sortOrder: SortOrderMap;
+  // Active skills only.
   nameBySlug: Map<string, string>;
 }
 
@@ -37,11 +38,14 @@ export function rankCoachingPriorities({
 
   const priorities: ProgressCoachingPriority[] = [];
   for (const slug of Object.keys(grades)) {
+    // No name means the skill was archived. Nobody works on those.
+    const name = nameBySlug.get(slug);
+    if (name === undefined) continue;
     const chain = findDeepestLowFoundation(slug, grades, graph, sortOrder);
     if (chain === null) continue;
     priorities.push({
       targetSlug: slug,
-      targetName: nameBySlug.get(slug) ?? slug,
+      targetName: name,
       chain: chain.map((entry) => ({
         slug: entry.slug,
         name: nameBySlug.get(entry.slug) ?? entry.slug,
@@ -52,6 +56,8 @@ export function rankCoachingPriorities({
   return priorities.sort(
     (priorityA, priorityB) =>
       deepestScore(priorityA.chain) - deepestScore(priorityB.chain) ||
-      (sortOrder[priorityA.targetSlug] ?? 0) - (sortOrder[priorityB.targetSlug] ?? 0),
+      (sortOrder[priorityA.targetSlug] ?? 0) - (sortOrder[priorityB.targetSlug] ?? 0) ||
+      // Catalog order restarts in each category, so the slug settles the rest.
+      priorityA.targetSlug.localeCompare(priorityB.targetSlug),
   );
 }

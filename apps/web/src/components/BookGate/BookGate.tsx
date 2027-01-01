@@ -17,11 +17,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 // $60 = cheapest private lesson (30 min × 1 swimmer). Matches the
 // threshold used by the balance page and the booking low-funds banner.
 const MIN_LESSON_PRICE_CENTS = 6_000;
+const DEFAULT_BOOK_HREF = "/dashboard/book";
 
 type GateReason = "no_swimmers" | "low_funds" | null;
 
@@ -35,7 +36,7 @@ interface BookGateValue {
   // Returns the reason the parent should NOT proceed directly, or null
   // if they can navigate straight to /dashboard/book.
   evaluate: () => GateReason;
-  openGate: (reason: Exclude<GateReason, null>) => void;
+  openGate: (reason: Exclude<GateReason, null>, bookHref?: string) => void;
 }
 
 const BookGateContext = createContext<BookGateValue>({
@@ -64,6 +65,8 @@ export function BookGateProvider({
   children,
 }: BookGateProviderProps) {
   const [openReason, setOpenReason] = useState<GateReason>(null);
+  // Where the tapped link was headed, so browsing anyway keeps its swimmer.
+  const [pendingHref, setPendingHref] = useState(DEFAULT_BOOK_HREF);
 
   const evaluate = useCallback((): GateReason => {
     if (isViewer) return null;
@@ -74,7 +77,8 @@ export function BookGateProvider({
     return null;
   }, [isViewer, swimmerCount, balanceCents]);
 
-  const openGate = useCallback((reason: Exclude<GateReason, null>) => {
+  const openGate = useCallback((reason: Exclude<GateReason, null>, bookHref = DEFAULT_BOOK_HREF) => {
+    setPendingHref(bookHref);
     setOpenReason(reason);
   }, []);
 
@@ -93,7 +97,7 @@ export function BookGateProvider({
         <NoSwimmersModal onClose={() => setOpenReason(null)} />
       )}
       {openReason === "low_funds" && (
-        <LowFundsModal onClose={() => setOpenReason(null)} />
+        <LowFundsModal bookHref={pendingHref} onClose={() => setOpenReason(null)} />
       )}
     </BookGateContext.Provider>
   );
@@ -117,7 +121,7 @@ interface BookLinkProps {
 }
 
 export function BookLink({
-  href = "/dashboard/book",
+  href = DEFAULT_BOOK_HREF,
   prefetch = false,
   className,
   "aria-label": ariaLabel,
@@ -145,7 +149,7 @@ export function BookLink({
     const reason = evaluate();
     if (reason === null) return;
     event.preventDefault();
-    openGate(reason);
+    openGate(reason, href);
   }
 
   return (
@@ -219,14 +223,14 @@ function NoSwimmersModal({ onClose }: ModalProps) {
   );
 }
 
-function LowFundsModal({ onClose }: ModalProps) {
+function LowFundsModal({ bookHref, onClose }: ModalProps & { bookHref: string }) {
   const router = useRouter();
   function handleBrowseAnyway() {
     onClose();
     // router.push instead of a Link so we can close the modal in the
     // same frame; prefetch isn't valuable here (landing on book fires
     // its own data fetch).
-    router.push("/dashboard/book");
+    router.push(bookHref);
   }
   return (
     <ModalShell titleId="book-gate-low-funds-title" onClose={onClose}>
@@ -284,22 +288,42 @@ function ModalShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  function handleBackdrop(event: React.MouseEvent<HTMLDivElement>) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // showModal gives us the focus trap and moves focus in. The dialog unmounts
+  // instead of closing, so focus has to be handed back by hand.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previouslyFocused = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      // Closing first lifts the inert state, so the opener can take focus.
+      dialog?.close();
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
+    };
+  }, []);
+
+  function handleCancel(event: React.SyntheticEvent<HTMLDialogElement>) {
+    event.preventDefault();
+    onClose();
+  }
+
+  function handleBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
     if (event.target === event.currentTarget) onClose();
   }
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-labelledby={titleId}
+      onCancel={handleCancel}
       data-testid="book-gate-modal"
       onClick={handleBackdrop}
-      className="fixed inset-0 z-50 flex items-end tablet:items-center justify-center bg-ink/60 p-0 tablet:p-4"
+      className="fixed inset-0 m-0 h-full w-full max-h-none max-w-none flex items-end tablet:items-center justify-center bg-ink/60 text-text p-0 tablet:p-4"
     >
       <div className="w-full max-w-[420px] bg-background rounded-t-card tablet:rounded-card border border-border p-6 flex flex-col gap-4">
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
 

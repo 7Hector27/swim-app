@@ -65,6 +65,8 @@ export async function fetchParentHomePools(
   }
 }
 
+const POOL_ROLE_MESSAGE = "Only household owners and managers can change home pools.";
+
 export type CreateParentHomePoolResult =
   | { kind: "ok"; data: ParentHomePoolCreateResponse }
   | { kind: "not_routable" }
@@ -101,6 +103,7 @@ export async function createParentHomePool(
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     if (body?.error === "address_not_routable") return { kind: "not_routable" };
   }
+  if (response.status === 403) return { kind: "error", message: POOL_ROLE_MESSAGE };
   return { kind: "error", message: "Could not add the pool. Please try again." };
 }
 
@@ -163,6 +166,7 @@ export async function patchParentHomePool(
     const raw = (await response.json().catch(() => null)) as { error?: string } | null;
     if (raw?.error === "address_not_routable") return { kind: "not_routable" };
   }
+  if (response.status === 403) return { kind: "error", message: POOL_ROLE_MESSAGE };
   return { kind: "error", message: "Could not save the change. Please try again." };
 }
 
@@ -189,6 +193,7 @@ export async function deleteParentHomePool(
     return { kind: "error", message: "Could not reach the server. Please try again." };
   }
   if (response.status === 204) return { kind: "ok" };
+  if (response.status === 403) return { kind: "error", message: POOL_ROLE_MESSAGE };
   if (response.status === 404) return { kind: "not_found" };
   if (response.status === 409) {
     // Parent DELETE returns `home_pool_delete_blocked` (docs/plans/

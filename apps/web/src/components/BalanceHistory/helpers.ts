@@ -1,28 +1,5 @@
 import type { BalanceHistoryEntry } from "@swim-app/shared";
 
-export type HistoryFilter = "all" | "lessons" | "refunds" | "adjustments";
-
-// Icon-kind driven filter so a future entryType lands in the right chip
-// as soon as it picks a kind (receipt / refund / adjust / plus). "Added
-// funds" and "Package bonus" use the plus icon and sit under Adjustments
-// alongside coach writes; none of them are lesson charges or refunds.
-export function matchesFilter(entry: BalanceHistoryEntry, filter: HistoryFilter): boolean {
-  if (filter === "all") return true;
-  if (filter === "lessons") {
-    return entry.entryType === "lesson_charge" || entry.entryType === "free_lesson";
-  }
-  if (filter === "refunds") {
-    return entry.entryType === "refund_to_balance" || entry.entryType === "cash_refund";
-  }
-  // "adjustments": every non-lesson, non-refund row.
-  return !(
-    entry.entryType === "lesson_charge" ||
-    entry.entryType === "free_lesson" ||
-    entry.entryType === "refund_to_balance" ||
-    entry.entryType === "cash_refund"
-  );
-}
-
 export interface HistoryDayGroup {
   key: string;
   heading: string;
@@ -44,8 +21,9 @@ function laDayKey(iso: string): string {
   return `${year}-${month}-${day}`;
 }
 
-// "SUN, DEC 27" — matches the uppercase day header in the mock.
-function laDayHeading(iso: string): string {
+// "SUN, DEC 27" — matches the uppercase day header in the mock. Days from
+// another year add it: "SAT, DEC 27, 2025".
+function laDayHeading(iso: string, now: Date): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     weekday: "short",
@@ -55,14 +33,19 @@ function laDayHeading(iso: string): string {
   const weekday = parts.find((part) => part.type === "weekday")?.value ?? "";
   const month = parts.find((part) => part.type === "month")?.value ?? "";
   const day = parts.find((part) => part.type === "day")?.value ?? "";
-  return `${weekday}, ${month} ${day}`.toUpperCase();
+  const year = laDayKey(iso).slice(0, 4);
+  const yearSuffix = year === laDayKey(now.toISOString()).slice(0, 4) ? "" : `, ${year}`;
+  return `${weekday}, ${month} ${day}${yearSuffix}`.toUpperCase();
 }
 
 // Preserves the entry order the API returns (DESC by createdAt+id) so the
 // groups appear in the same reverse-chronological order the user sees on
 // /account/balance. A row that lands on an existing day via Load more
 // slots into the right group instead of starting a new one.
-export function groupByLaDay(entries: readonly BalanceHistoryEntry[]): HistoryDayGroup[] {
+export function groupByLaDay(
+  entries: readonly BalanceHistoryEntry[],
+  now: Date = new Date(),
+): HistoryDayGroup[] {
   const groups: HistoryDayGroup[] = [];
   const byKey = new Map<string, HistoryDayGroup>();
   for (const entry of entries) {
@@ -74,7 +57,7 @@ export function groupByLaDay(entries: readonly BalanceHistoryEntry[]): HistoryDa
     }
     const group: HistoryDayGroup = {
       key,
-      heading: laDayHeading(entry.createdAt),
+      heading: laDayHeading(entry.createdAt, now),
       entries: [entry],
     };
     byKey.set(key, group);

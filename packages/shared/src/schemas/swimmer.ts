@@ -81,21 +81,55 @@ export type SwimmerClub = z.infer<typeof SwimmerClubSchema>;
 
 // ── API input schemas (client-facing) ────────────────────────────────────────
 
+export const SWIMMER_NAME_MAX_LENGTH = 50;
+export const CLUB_NAME_MAX_LENGTH = 100;
+const SWIMMER_MAX_AGE_YEARS = 100;
+
+const nameTooLong = `Use ${SWIMMER_NAME_MAX_LENGTH} characters or fewer.`;
+const FirstNameInputSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a first name.")
+  .max(SWIMMER_NAME_MAX_LENGTH, nameTooLong);
+const LastNameInputSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a last name.")
+  .max(SWIMMER_NAME_MAX_LENGTH, nameTooLong);
+
+// ISO dates compare correctly as strings, so only the year has to move.
+function oldestSwimmerBirthDate(): string {
+  const today = todayLA();
+  return `${Number(today.slice(0, 4)) - SWIMMER_MAX_AGE_YEARS}${today.slice(4)}`;
+}
+
+const SwimmerBirthDateInputSchema = z
+  .string()
+  .date("Enter a birth date.")
+  .refine((birthDate) => birthDate < todayLA(), "Birth date must be in the past")
+  .refine(
+    (birthDate) => birthDate >= oldestSwimmerBirthDate(),
+    `Enter a birth date within the last ${SWIMMER_MAX_AGE_YEARS} years.`,
+  );
+
 export const SwimmerClubInputSchema = z.union([
   z.object({ clubId: z.string().uuid() }),
-  z.object({ otherClubName: z.string().trim().min(1) }),
+  z.object({
+    otherClubName: z
+      .string()
+      .trim()
+      .min(1, "Enter a club name.")
+      .max(CLUB_NAME_MAX_LENGTH, `Use ${CLUB_NAME_MAX_LENGTH} characters or fewer.`),
+  }),
 ]);
 
 export type SwimmerClubInput = z.infer<typeof SwimmerClubInputSchema>;
 
 export const CreateSwimmerBodySchema = z
   .object({
-    firstName: z.string().trim().min(1),
-    lastName: z.string().trim().min(1),
-    birthDate: z
-      .string()
-      .date()
-      .refine((val) => val < todayLA(), "Birth date must be in the past"),
+    firstName: FirstNameInputSchema,
+    lastName: LastNameInputSchema,
+    birthDate: SwimmerBirthDateInputSchema,
     sex: SexSchema,
     isPublic: z.boolean(),
     // Same shape as UpdateSwimmerBodySchema: optional on the wire, but
@@ -120,13 +154,9 @@ export type CreateSwimmerBody = z.infer<typeof CreateSwimmerBodySchema>;
 
 export const UpdateSwimmerBodySchema = z
   .object({
-    firstName: z.string().trim().min(1).optional(),
-    lastName: z.string().trim().min(1).optional(),
-    birthDate: z
-      .string()
-      .date()
-      .refine((val) => val < todayLA(), "Birth date must be in the past")
-      .optional(),
+    firstName: FirstNameInputSchema.optional(),
+    lastName: LastNameInputSchema.optional(),
+    birthDate: SwimmerBirthDateInputSchema.optional(),
     sex: SexSchema.optional(),
     isPublic: z.boolean().optional(),
     consentAcknowledged: z.literal(true).optional(),
@@ -145,6 +175,15 @@ export const UpdateSwimmerBodySchema = z
   );
 
 export type UpdateSwimmerBody = z.infer<typeof UpdateSwimmerBodySchema>;
+
+// 409 from DELETE /swimmers/:id: the swimmer still has lessons to cancel.
+export const RemoveSwimmerBlockedSchema = z.object({
+  error: z.string(),
+  code: z.literal("has_upcoming_lessons"),
+  upcomingLessonCount: z.number().int().positive(),
+});
+
+export type RemoveSwimmerBlocked = z.infer<typeof RemoveSwimmerBlockedSchema>;
 
 // ── API response schemas ──────────────────────────────────────────────────────
 
@@ -304,12 +343,9 @@ export type PatchCoachSwimmerBody = z.infer<typeof PatchCoachSwimmerBodySchema>;
 // minimal so Jason can add a swimmer in one tap).
 export const CreateCoachSwimmerBodySchema = z
   .object({
-    firstName: z.string().trim().min(1),
-    lastName: z.string().trim().min(1),
-    birthDate: z
-      .string()
-      .date()
-      .refine((val) => val < todayLA(), "Birth date must be in the past"),
+    firstName: FirstNameInputSchema,
+    lastName: LastNameInputSchema,
+    birthDate: SwimmerBirthDateInputSchema,
     sex: SexSchema,
   })
   .strict();
@@ -419,13 +455,22 @@ export type ClaimPreviewResponse = z.infer<typeof ClaimPreviewResponseSchema>;
 // Request body for POST /claim/:token/accept. `guardianConfirmed: true` is
 // the explicit guardian-consent checkbox from section 3.2. `makePublic` is
 // owner-only — the handler ignores it for managers and rejects viewers up
-// front (no makePublic choice reaches them).
+// front (no makePublic choice reaches them). It needs the same
+// acknowledgement as creating or editing a public swimmer.
 export const AcceptClaimBodySchema = z
   .object({
     guardianConfirmed: z.literal(true),
     makePublic: z.boolean().default(false),
+    consentAcknowledged: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (body) => body.makePublic !== true || body.consentAcknowledged === true,
+    {
+      message: "Consent acknowledgement is required to make a swimmer public",
+      path: ["consentAcknowledged"],
+    },
+  );
 
 export type AcceptClaimBody = z.infer<typeof AcceptClaimBodySchema>;
 

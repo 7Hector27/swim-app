@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import ConfirmDialog from "@/components/ConfirmDialog";
+import { BookLink } from "@/components/BookGate";
 import { paletteFor } from "@/lib/avatarPalette";
-import type { RemoveSwimmerState } from "./actions";
+import { useRemoveSwimmer } from "./removeSwimmerContext";
 import styles from "./SwimmerCard.module.css";
 
 interface SwimmerCardProps {
@@ -19,7 +19,8 @@ interface SwimmerCardProps {
   bestEvent: { label: string; timeString: string } | null;
   onLeaderboards: boolean;
   colorIndex: number;
-  removeAction: (_prevState: RemoveSwimmerState, _formData: FormData) => Promise<RemoveSwimmerState>;
+  canBook: boolean;
+  canRemove: boolean;
 }
 
 export default function SwimmerCard({
@@ -34,19 +35,15 @@ export default function SwimmerCard({
   bestEvent,
   onLeaderboards,
   colorIndex,
-  removeAction,
+  canBook,
+  canRemove,
 }: SwimmerCardProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const [removeState, removeFormAction, isRemoving] = useActionState<RemoveSwimmerState, FormData>(
-    removeAction,
-    { status: "idle" },
-  );
+  const openRemoveSwimmer = useRemoveSwimmer();
 
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const formId = `remove-swimmer-${id}`;
   const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
   const subheader = isNewSwimmer
     ? "New swimmer"
@@ -71,18 +68,8 @@ export default function SwimmerCard({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [overflowOpen]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    function handleClose() {
-      overflowTriggerRef.current?.focus();
-    }
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, []);
-
   function handleOverflowKeyDown(event: React.KeyboardEvent) {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && overflowOpen) {
       setOverflowOpen(false);
       overflowTriggerRef.current?.focus();
     }
@@ -90,19 +77,13 @@ export default function SwimmerCard({
 
   function handleRemoveClick() {
     setOverflowOpen(false);
-    dialogRef.current?.showModal();
+    openRemoveSwimmer({ id, firstName, trigger: overflowTriggerRef.current });
   }
 
-  function handleDialogCancel() {
-    dialogRef.current?.close();
-  }
-
-  const showBookFirstLesson = isNewSwimmer && !hasUpcomingLesson;
+  const showBookFirstLesson = canBook && isNewSwimmer && !hasUpcomingLesson;
 
   return (
-    <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3">
-      <form id={formId} action={removeFormAction} className="hidden" />
-
+    <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3 break-words">
       <div className="flex items-center gap-3">
         <div
           className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center font-heading font-bold text-base ${palette.light} ${palette.dark}`}
@@ -113,7 +94,7 @@ export default function SwimmerCard({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-heading font-bold text-xl text-text">
+            <p className="min-w-0 font-heading font-bold text-xl text-text">
               {firstName} {lastName}
             </p>
             {onLeaderboards && (
@@ -129,42 +110,43 @@ export default function SwimmerCard({
           <p className="text-sm text-text-secondary mt-0.5 truncate">{subheader}</p>
         </div>
 
-        <div className="relative flex-shrink-0">
-          <button
-            ref={overflowTriggerRef}
-            type="button"
-            aria-label={`More options for ${firstName}`}
-            aria-haspopup="menu"
-            aria-expanded={overflowOpen}
-            onClick={() => setOverflowOpen((open) => !open)}
-            className="flex items-center justify-center w-11 h-11 -mr-2 rounded-full text-text-secondary hover:bg-surface-soft transition-colors duration-150"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="12" cy="5" r="1.8" />
-              <circle cx="12" cy="12" r="1.8" />
-              <circle cx="12" cy="19" r="1.8" />
-            </svg>
-          </button>
-
-          {overflowOpen && (
-            <div
-              ref={overflowMenuRef}
-              role="menu"
-              aria-label={`Options for ${firstName}`}
-              onKeyDown={handleOverflowKeyDown}
-              className={`absolute right-0 top-full mt-1 w-44 rounded-[10px] bg-surface-soft border border-border z-10 overflow-hidden py-1 ${styles.overflowMenu}`}
+        {canRemove && (
+          <div className="relative flex-shrink-0" onKeyDown={handleOverflowKeyDown}>
+            <button
+              ref={overflowTriggerRef}
+              type="button"
+              aria-label={`More options for ${firstName}`}
+              aria-haspopup="menu"
+              aria-expanded={overflowOpen}
+              onClick={() => setOverflowOpen((open) => !open)}
+              className="flex items-center justify-center w-11 h-11 -mr-2 rounded-full text-text-secondary hover:bg-surface-soft transition-colors duration-150"
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleRemoveClick}
-                className="w-full text-left flex items-center px-4 h-11 text-sm font-semibold text-danger hover:bg-border/40 transition-colors duration-100 focus-visible:outline-none focus-visible:bg-border/60"
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="12" cy="19" r="1.8" />
+              </svg>
+            </button>
+
+            {overflowOpen && (
+              <div
+                ref={overflowMenuRef}
+                role="menu"
+                aria-label={`Options for ${firstName}`}
+                className={`absolute right-0 top-full mt-1 w-44 rounded-[10px] bg-surface-soft border border-border z-10 overflow-hidden py-1 ${styles.overflowMenu}`}
               >
-                Remove {firstName}
-              </button>
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleRemoveClick}
+                  className="w-full text-left block px-4 py-3 min-h-11 text-sm font-semibold text-danger hover:bg-border/40 transition-colors duration-100 focus-visible:outline-none focus-visible:bg-border/60"
+                >
+                  Remove {firstName}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {isNewSwimmer ? (
@@ -178,33 +160,21 @@ export default function SwimmerCard({
 
       <div className="mt-auto">
         {showBookFirstLesson ? (
-          <a
-            href="/dashboard/book"
-            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
+          <BookLink
+            href={`/dashboard/book?swimmer=${id}`}
+            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent-on-soft font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
           >
             Book first lesson
-          </a>
+          </BookLink>
         ) : (
           <a
             href={`/dashboard/swimmers/${id}`}
-            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
+            className="flex items-center justify-center h-11 rounded-full bg-surface-soft text-accent-on-soft font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap"
           >
             View progress
           </a>
         )}
       </div>
-
-      <ConfirmDialog
-        dialogRef={dialogRef}
-        title={`Remove ${firstName}?`}
-        description="This will permanently remove this swimmer and all their data from your account."
-        formId={formId}
-        confirmLabel="Remove"
-        confirmDanger
-        isPending={isRemoving}
-        {...(removeState.status === "error" && { errorMessage: removeState.message })}
-        onCancel={handleDialogCancel}
-      />
     </div>
   );
 }

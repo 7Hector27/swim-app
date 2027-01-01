@@ -66,7 +66,7 @@ const FAULT_TREND_WINDOW_DAYS = 90;
 // grade per plain slug. Non-sided keys are copied through. Mirrors the collapse
 // loop in computeSwimmerProgress so category rollups and head-position lookups
 // use the same effective grades.
-function collapseSidedGrades(grades: GradeMap): GradeMap {
+export function collapseSidedGrades(grades: GradeMap): GradeMap {
   const collapsed: GradeMap = {};
   for (const [key, value] of Object.entries(grades)) {
     if (!key.includes(":")) {

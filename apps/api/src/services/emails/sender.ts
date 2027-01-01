@@ -25,6 +25,7 @@ import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { logger as rootLogger } from "../../logger";
 import { buildBatchIcs, type BatchIcsFilteredLesson, type BatchIcsMethod } from "./batchIcs";
 import {
+  atBatchPool,
   batchEmailKind,
   type BatchEmailEvent,
   type BatchEmailKind,
@@ -797,6 +798,16 @@ export function applySendTimeFilter(
       changedLessonIds.push(lesson.lessonId);
       continue;
     }
+    // A request still waiting for the coach. Nothing bumped its sequence and
+    // there is no invite yet, so the email lists it without a calendar event.
+    if (row.event === "batch_booked" && lesson.status === "pending") {
+      const isStillWaiting =
+        live.status === "pending" &&
+        live.calendarSequence === lesson.calendarSequence &&
+        live.startsAt.getTime() > nowMs;
+      if (!isStillWaiting) changedLessonIds.push(lesson.lessonId);
+      continue;
+    }
     // "calendar_sequence still matches the payload snapshot" means the
     // lesson has not been bumped past the one-step bump our own write did.
     // After our write, the lesson's sequence is snapshot + 1. If anything
@@ -1000,7 +1011,7 @@ export function buildBatchSubject(
   payload: BatchEmailPayload,
   keptCount: number,
 ): string {
-  const poolName = payload.location.name;
+  const atPool = atBatchPool(payload, payload.lessons);
   const modeWord = payload.mode === "weekly" ? "weekly " : "";
   const approvedCount = payload.lessons.filter((l) => l.status === "approved").length;
   const pendingCount = payload.lessons.filter((l) => l.status === "pending").length;
@@ -1016,26 +1027,26 @@ export function buildBatchSubject(
       // Coach-scheduled batches skip the approval queue; every lesson is
       // already approved, so the subject speaks to the family about who
       // did the scheduling.
-      return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
+      return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"}${atPool}`;
     }
     if (pendingCount === 0) {
-      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName} are booked`;
+      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"}${atPool} ${approvedCount === 1 ? "is" : "are"} booked`;
     }
     if (approvedCount === 0) {
-      return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
+      return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"}${atPool}`;
     }
-    return `${approvedCount + pendingCount} ${modeWord}lessons at ${poolName}: ${approvedCount} confirmed, ${pendingCount} waiting for ${coachName}`;
+    return `${approvedCount + pendingCount} ${modeWord}lessons${atPool}: ${approvedCount} confirmed, ${pendingCount} waiting for ${coachName}`;
   }
   if (event === "batch_approved") {
-    return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"} at ${poolName}`;
+    return `${coachName} confirmed ${approvedCount} ${approvedCount === 1 ? "lesson" : "more lessons"}${atPool}`;
   }
   if (event === "batch_declined") {
     const declinedCount = payload.lessons.length;
-    return `${declinedCount} lesson ${declinedCount === 1 ? "request" : "requests"} at ${poolName} not booked`;
+    return `${declinedCount} lesson ${declinedCount === 1 ? "request" : "requests"}${atPool} not booked`;
   }
   // batch_canceled
   const count = canceledCount || keptCount;
-  return `${count} ${count === 1 ? "lesson" : "lessons"} at ${poolName} canceled`;
+  return `${count} ${count === 1 ? "lesson" : "lessons"}${atPool} canceled`;
 }
 
 // ─── Bulk-cancel sender (ADR 033) ───────────────────────────────────────
@@ -2119,10 +2130,13 @@ async function sendParentHomePoolDecidedInner(outboxId: string): Promise<void> {
         ? `Your home pool "${poolName}" was not approved`
         : `Your home pool "${poolName}" was removed`;
   const signoff = coachFirstName ? `Thanks,\n${coachFirstName}` : "Thanks";
-  const reasonBlock = reason ? `\n\nNote from Jason:\n${reason}\n` : "";
+  // Only a rejection note is written for the family. Approval emails queued by an
+  // older version can still carry the coach's private note, so it's dropped here too.
+  const reasonBlock =
+    decision === "rejected" && reason ? `\n\nNote from Jason:\n${reason}\n` : "";
   const bodyLine =
     decision === "approved"
-      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.${reasonBlock}`
+      ? `Your home pool "${poolName}" has been approved. You can now book lessons at that pool from your account.`
       : decision === "rejected"
         ? `Your home pool "${poolName}" was not approved. You can review the details and add a different pool from your account.${reasonBlock}`
         : `Coach Jason removed "${poolName}" from your household. You can add a different pool from your account at any time.`;

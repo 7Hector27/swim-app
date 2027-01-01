@@ -168,7 +168,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   actions.searchHouseholdsAction.mockResolvedValue({ ok: true, data: [HOUSEHOLD] });
   actions.fetchFamilyDetailsAction.mockResolvedValue({
-    [HOUSEHOLD_ID]: { ownerFullName: "Hector Carbajal", balanceCents: 61_000 },
+    [HOUSEHOLD_ID]: { ownerFullName: "Hector Carbajal", balanceCents: 61_000, alwaysChargeOneKidRate: false },
   });
   actions.fetchFamilyHomePoolsAction.mockResolvedValue([HOME_POOL]);
   actions.fetchCoachWeekLessonsAction.mockResolvedValue([]);
@@ -323,7 +323,7 @@ describe("One lesson", () => {
 
   it("blocks a charge the balance can't cover but still allows a free lesson", async () => {
     actions.fetchFamilyDetailsAction.mockResolvedValue({
-      [HOUSEHOLD_ID]: { ownerFullName: null, balanceCents: 1_000 },
+      [HOUSEHOLD_ID]: { ownerFullName: null, balanceCents: 1_000, alwaysChargeOneKidRate: false },
     });
     renderPage();
     await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
@@ -448,6 +448,25 @@ describe("Several dates", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Thu, Oct 29 · 5:00 PM" }));
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Book 2 lessons" })).toBeInTheDocument();
+  });
+
+  it("charges the 1-swimmer price for a family on the 1-kid rate", async () => {
+    actions.fetchFamilyDetailsAction.mockResolvedValue({
+      [HOUSEHOLD_ID]: {
+        ownerFullName: "Hector Carbajal",
+        balanceCents: 61_000,
+        alwaysChargeOneKidRate: true,
+      },
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Change/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Lily/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Pick a time/ }));
+    chooseMode("Several dates");
+    await pickTime(/^Tuesday, Oct 27/, "4:30 PM");
+    await pickTime(/^Thursday, Oct 29/, "5:00 PM");
+    // Two swimmers, 45 minutes: $90 a lesson, not the $120 group price.
+    expect(await screen.findByText("Balance goes from $610.00 to $430.00.")).toBeInTheDocument();
   });
 
   it("books every pick at once and lists them on Done", async () => {

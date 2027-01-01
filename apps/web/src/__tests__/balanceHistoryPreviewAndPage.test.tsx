@@ -10,16 +10,22 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import type { BalanceHistoryEntry, BalanceHistoryResponse } from "@swim-app/shared";
 
-const { fetchMoreHistoryMock } = vi.hoisted(() => ({
-  fetchMoreHistoryMock: vi.fn(),
+const { fetchHistoryMock } = vi.hoisted(() => ({
+  fetchHistoryMock: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/account/balance",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("@/content/AccountBalanceContent/actions", () => ({
   startPackageCheckoutAction: vi.fn(),
   startLessonTopupAction: vi.fn(),
   refreshBalanceAction: vi.fn().mockResolvedValue(null),
-  fetchMoreHistoryAction: (...args: Parameters<typeof fetchMoreHistoryMock>) =>
-    fetchMoreHistoryMock(...args),
+  fetchHistoryAction: (...args: Parameters<typeof fetchHistoryMock>) =>
+    fetchHistoryMock(...args),
 }));
 
 import AccountBalanceContent from "@/content/AccountBalanceContent/AccountBalanceContent";
@@ -137,7 +143,6 @@ describe("AccountBalanceContent — history preview", () => {
       <AccountBalanceContent
         balance={{ balanceCents: 10_000, approximatePrivateHours: 1, effectiveUsualGroupSize: 1, alwaysChargeOneKidRate: false, allowFourKidLessons: false }}
         initialHistory={history}
-        activeSwimmerCount={1}
         topupState={null}
         resumeBookingReturnTo={null}
       />,
@@ -316,27 +321,42 @@ describe("BalanceHistoryContent — filter chips", () => {
     expect(screen.getAllByText("Adjustment")[0]).toBeInTheDocument();
   });
 
-  it("filters to lesson rows when 'Lessons' is picked", () => {
-    renderHistory({ entries: mixedEntries(), nextCursor: null });
-    fireEvent.click(screen.getByRole("radio", { name: "Lessons" }));
-    expect(screen.getByText(/Lesson \u00B7 Lily/)).toBeInTheDocument();
-    expect(screen.queryByText(/Refund \u00B7 Lily, Timmy/)).toBeNull();
-    expect(screen.queryByText(/Note from Coach Jason/)).toBeNull();
-  });
-
-  it("filters to refund rows when 'Refunds' is picked", () => {
-    renderHistory({ entries: mixedEntries(), nextCursor: null });
-    fireEvent.click(screen.getByRole("radio", { name: "Refunds" }));
-    expect(screen.getByText(/Refund \u00B7 Lily, Timmy/)).toBeInTheDocument();
-    expect(screen.queryByText(/Lesson \u00B7 Lily/)).toBeNull();
-  });
-
-  it("filters to non-lesson, non-refund rows when 'Adjustments' is picked", () => {
-    renderHistory({ entries: mixedEntries(), nextCursor: null });
-    fireEvent.click(screen.getByRole("radio", { name: "Adjustments" }));
+  it("asks the server for the chosen filter, so rows that aren't loaded yet still show", async () => {
+    fetchHistoryMock.mockResolvedValueOnce({
+      ok: true,
+      data: { entries: [makeAdjustmentEntry()], nextCursor: null },
+    });
+    renderHistory({ entries: [makeLessonEntry(), makeRefundEntry()], nextCursor: "row-2" });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Adjustments" }));
+    });
+    expect(fetchHistoryMock).toHaveBeenCalledWith("adjustments", null);
     expect(screen.getAllByText("Adjustment")[0]).toBeInTheDocument();
     expect(screen.queryByText(/Lesson \u00B7 Lily/)).toBeNull();
-    expect(screen.queryByText(/Refund \u00B7 Lily, Timmy/)).toBeNull();
+    expect(screen.queryByTestId("balance-history-load-more")).toBeNull();
+
+    // Back to All: already loaded, so no second request.
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(screen.getByText(/Lesson \u00B7 Lily/)).toBeInTheDocument();
+    expect(fetchHistoryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a retry when a filter can't load", async () => {
+    fetchHistoryMock.mockRejectedValueOnce(new Error("offline"));
+    renderHistory({ entries: [makeLessonEntry()], nextCursor: null });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Refunds" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load your transactions.");
+    fetchHistoryMock.mockResolvedValueOnce({
+      ok: true,
+      data: { entries: [makeRefundEntry()], nextCursor: null },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    expect(screen.getByText(/Refund \u00B7 Lily, Timmy/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -351,10 +371,19 @@ describe("BalanceHistoryContent — empty states", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("shows a filtered empty state when the active filter hides every loaded row", () => {
+  it("doesn't claim there are no transactions when the first page failed to load", () => {
+    render(<BalanceHistoryContent initial={null} balanceCents={null} />);
+    expect(screen.queryByText("No transactions yet.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("shows a filtered empty state when the filter has no rows", async () => {
+    fetchHistoryMock.mockResolvedValueOnce({ ok: true, data: { entries: [], nextCursor: null } });
     renderHistory({ entries: [makeLessonEntry()], nextCursor: null });
-    fireEvent.click(screen.getByRole("radio", { name: "Refunds" }));
-    expect(screen.getByText("No matching transactions.")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Refunds" }));
+    });
+    expect(screen.getByText("Nothing here yet.")).toBeInTheDocument();
   });
 });
 
@@ -407,7 +436,7 @@ describe("BalanceHistoryContent — Load more", () => {
         runningBalanceCents: 2200,
       },
     ];
-    fetchMoreHistoryMock.mockResolvedValueOnce({
+    fetchHistoryMock.mockResolvedValueOnce({
       ok: true,
       data: { entries: page2, nextCursor: null },
     });
@@ -416,7 +445,7 @@ describe("BalanceHistoryContent — Load more", () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId("balance-history-load-more"));
     });
-    expect(fetchMoreHistoryMock).toHaveBeenCalledWith("cursor-page-2");
+    expect(fetchHistoryMock).toHaveBeenCalledWith("all", "cursor-page-2");
 
     const list = screen.getByTestId("balance-history-list");
     // Day groups: Oct 27 (p1-a + p2-a), Oct 26 (p1-b), Oct 20 (p2-b).
@@ -432,9 +461,28 @@ describe("BalanceHistoryContent — Load more", () => {
     expect(screen.queryByTestId("balance-history-load-more")).toBeNull();
   });
 
-  it("surfaces an error message when fetchMoreHistoryAction fails", async () => {
+  it("doesn't load the same page twice when chips are switched mid-load", async () => {
+    let finishLoading: (result: unknown) => void = () => undefined;
+    fetchHistoryMock
+      .mockReturnValueOnce(new Promise((resolve) => { finishLoading = resolve; }))
+      .mockResolvedValueOnce({ ok: true, data: { entries: [], nextCursor: null } });
+    renderHistory({ entries: [makeEntry(0)], nextCursor: "entry-0" });
+    fireEvent.click(screen.getByTestId("balance-history-load-more"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Lessons" }));
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    fireEvent.click(screen.getByTestId("balance-history-load-more"));
+    await act(async () => {
+      finishLoading({ ok: true, data: { entries: [makeEntry(1)], nextCursor: null } });
+    });
+    expect(fetchHistoryMock).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText(/Entry 1/)).toHaveLength(1);
+  });
+
+  it("surfaces an error message when the next page can't load", async () => {
     const entries = Array.from({ length: 20 }, (_, index) => makeEntry(index));
-    fetchMoreHistoryMock.mockResolvedValueOnce({
+    fetchHistoryMock.mockResolvedValueOnce({
       ok: false,
       message: "Couldn't load more. Try again.",
     });
@@ -443,5 +491,23 @@ describe("BalanceHistoryContent — Load more", () => {
       fireEvent.click(screen.getByTestId("balance-history-load-more"));
     });
     expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load more/i);
+  });
+});
+
+describe("BalanceHistoryContent — older years and Link payments", () => {
+  it("adds the year to a day from another year, and says when a payment used Link", () => {
+    renderHistory({
+      entries: [
+        makeAdjustmentEntry({
+          entryType: "card_topup",
+          createdAt: "2020-12-27T20:00:00+00:00",
+          reason: null,
+          paidWithLink: true,
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("SUN, DEC 27, 2020");
+    expect(screen.getByText("Paid with Link")).toBeInTheDocument();
   });
 });

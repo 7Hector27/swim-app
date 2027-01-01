@@ -167,7 +167,9 @@ export default function CoachBatchDetailContent({ batch }: Props) {
         <div className="flex flex-col gap-3">
           <RefundLine refundCents={sumCharges(pendingLessons)} />
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-text-secondary">Reason (optional)</span>
+            <span className="text-xs font-semibold text-text-secondary">
+              Reason (optional). The family will see this.
+            </span>
             <textarea
               name="reason"
               form={DECLINE_FORM_ID}

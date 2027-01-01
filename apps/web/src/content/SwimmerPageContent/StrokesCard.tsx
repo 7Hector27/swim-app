@@ -282,12 +282,10 @@ function CoachSorted({ axes }: { axes: CoachGradeAxis[] }) {
       {unrated.map((axis) => (
         <li
           key={axis.stroke}
-          className="grid items-center gap-3 py-2"
-          style={{ gridTemplateColumns: "140px 1fr 110px" }}
+          className={`${STROKE_ROW} py-2`}
         >
           <span className="text-sm text-text-secondary">{STROKE_LABELS[axis.stroke]}</span>
-          <span className="text-sm text-text-secondary">Not rated yet</span>
-          <span />
+          <span className="text-right text-sm text-text-secondary tablet:text-left">Not rated yet</span>
         </li>
       ))}
     </ul>
@@ -386,12 +384,10 @@ function MeetSorted({ axes }: { axes: MeetTimeAxis[] }) {
       {unrated.map((axis) => (
         <li
           key={axis.stroke}
-          className="grid items-center gap-3 py-2"
-          style={{ gridTemplateColumns: "140px 1fr 110px" }}
+          className={`${STROKE_ROW} py-2`}
         >
           <span className="text-sm text-text-secondary">{STROKE_LABELS[axis.stroke]}</span>
-          <span className="text-sm text-text-secondary">No meet yet</span>
-          <span />
+          <span className="text-right text-sm text-text-secondary tablet:text-left">No meet yet</span>
         </li>
       ))}
     </ul>
@@ -427,6 +423,10 @@ function SideCallout({
   );
 }
 
+// On a phone the bar drops under its stroke's name so it keeps the full width.
+const STROKE_ROW =
+  "grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 tablet:grid-cols-[140px_1fr_110px]";
+
 interface SortedRowProps {
   label: string;
   value: number | null;
@@ -447,8 +447,7 @@ function SortedRow({
 }: SortedRowProps) {
   return (
     <li
-      className="grid items-center gap-3 py-1"
-      style={{ gridTemplateColumns: "140px 1fr 110px" }}
+      className={`${STROKE_ROW} py-1`}
     >
       <div className="min-w-0 text-sm">
         <span className="font-bold text-heading">{label}</span>
@@ -456,7 +455,7 @@ function SortedRow({
           <span className="ml-1 font-extrabold text-accent">{" · Strongest"}</span>
         )}
       </div>
-      <div className="relative h-2 rounded-full bg-surface-soft">
+      <div className="relative order-last col-span-2 h-2 rounded-full bg-surface-soft tablet:order-none tablet:col-span-1">
         <span
           className={styles.grow}
           style={{
@@ -598,7 +597,7 @@ function RadarChart({ max, rings, ringLabel, axes, drawShape }: RadarChartProps)
             x={RADAR_CENTER_X - 6}
             y={point.y + 3}
             textAnchor="end"
-            fontSize="9"
+            fontSize="13"
             fill="var(--color-text-secondary)"
             fontFamily="Figtree, system-ui"
           >
@@ -667,7 +666,7 @@ function RadarChart({ max, rings, ringLabel, axes, drawShape }: RadarChartProps)
             <text
               x={point.x}
               y={point.y}
-              fontSize="11"
+              fontSize="14"
               fontWeight={axis.isStrongest ? 800 : 600}
               textAnchor={anchor}
               fill={axis.hasData ? "var(--color-heading)" : "var(--color-text-secondary)"}
@@ -678,8 +677,8 @@ function RadarChart({ max, rings, ringLabel, axes, drawShape }: RadarChartProps)
             {!axis.hasData && (
               <text
                 x={point.x}
-                y={point.y + 12}
-                fontSize="9"
+                y={point.y + 14}
+                fontSize="13"
                 textAnchor={anchor}
                 fill="var(--color-text-secondary)"
                 fontFamily="Figtree, system-ui"

@@ -21,6 +21,7 @@ import { mapConfigRow, mapOverrideRow, mapSeasonRow } from "../lib/availabilityM
 import { enqueueLessonEmail } from "./emails/outbox";
 import { computeAvailableSlots, getDateInLA } from "../lib/slots";
 import { nowUtc as getNowUtc } from "../lib/clock";
+import { lockLessons } from "../lib/lockLesson";
 
 // Pool-auto-move engine. When a closure or hide widens the set of
 // dates a pool can't host, every upcoming lesson at that pool gets a
@@ -83,13 +84,7 @@ export async function autoMoveOneLesson(input: {
   reason: AutoMoveReason;
 }): Promise<MovedLessonSummary | NeedsAttentionLesson | null> {
   const { tx } = input;
-  const lessonRows = await tx
-    .select()
-    .from(lessons)
-    .where(eq(lessons.id, input.lessonId))
-    .for("update")
-    .limit(1);
-  const lesson = lessonRows[0];
+  const [lesson] = await lockLessons(tx, eq(lessons.id, input.lessonId));
   if (!lesson || !isAutoMoveable(lesson) || lesson.locationId === null) return null;
   const context = await loadMoveContext(tx);
   return runMove(input.tx, lesson as LoadedLesson, context, input.reason, input.actorId);
@@ -155,18 +150,15 @@ function isAutoMoveable(lesson: typeof lessons.$inferSelect): boolean {
 }
 
 async function selectAffectedLessons(tx: Tx, locationId: string): Promise<LoadedLesson[]> {
-  const rows = await tx
-    .select()
-    .from(lessons)
-    .where(
-      and(
-        eq(lessons.locationId, locationId),
-        inArray(lessons.status, ["pending", "approved"]),
-        gt(lessons.startsAt, new Date()),
-        isNull(lessons.anonymizedAt),
-      ),
-    )
-    .for("update");
+  const rows = await lockLessons(
+    tx,
+    and(
+      eq(lessons.locationId, locationId),
+      inArray(lessons.status, ["pending", "approved"]),
+      gt(lessons.startsAt, new Date()),
+      isNull(lessons.anonymizedAt),
+    ),
+  );
   return rows.filter(isAutoMoveable) as LoadedLesson[];
 }
 

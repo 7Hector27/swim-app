@@ -1,12 +1,14 @@
 import Link from "next/link";
 
+import { formatShortDollars } from "./helpers";
+
 interface BalanceSectionProps {
   balanceCents: number | null;
 }
 
 export default function BalanceSection({ balanceCents }: BalanceSectionProps) {
   const headingId = "account-balance-heading";
-  const amount = balanceCents === null ? null : formatWholeDollars(balanceCents);
+  const amount = balanceCents === null ? null : formatShortDollars(balanceCents);
 
   return (
     <section
@@ -48,10 +50,6 @@ export default function BalanceSection({ balanceCents }: BalanceSectionProps) {
       </div>
     </section>
   );
-}
-
-function formatWholeDollars(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
 function WalletIcon() {

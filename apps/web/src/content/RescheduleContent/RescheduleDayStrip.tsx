@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import type { WeekDayAvailability } from "@swim-app/shared";
 
 // Week-row of day tiles for the reschedule calendar card (mocks:
@@ -61,8 +63,23 @@ export default function RescheduleDayStrip({
   currentLessonDate,
   onDaySelect,
 }: Props) {
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the week is wider than the card, so bring the chosen day into view.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const chosen = strip?.querySelector<HTMLElement>('[data-selected="true"]');
+    if (!strip || !chosen) return;
+    strip.scrollLeft = chosen.offsetLeft - (strip.clientWidth - chosen.clientWidth) / 2;
+  }, [selectedDate, days]);
+
   return (
-    <div className="grid grid-cols-7 gap-2">
+    <div
+      ref={stripRef}
+      role="group"
+      aria-label="Day"
+      className="relative -m-1 flex gap-2 overflow-x-auto p-1 scrollbar-none tablet:grid tablet:grid-cols-7"
+    >
       {days.map((day) => {
         const isSelected = day.date === selectedDate;
         const isCurrent = day.date === currentLessonDate;
@@ -81,7 +98,7 @@ export default function RescheduleDayStrip({
           stateClass = "bg-heading text-background border border-heading";
           dowClass = "text-background";
           numberClass = "text-background";
-          subClass = "text-background/75";
+          subClass = "text-background";
         } else if (isCurrent) {
           stateClass =
             "bg-surface-raised text-text border-2 border-dashed border-accent";
@@ -115,7 +132,7 @@ export default function RescheduleDayStrip({
             disabled={disabled}
             aria-pressed={isSelected}
             aria-current={isToday ? "date" : undefined}
-            className={`relative min-h-[76px] flex flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 py-2 text-sm font-bold transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed ${stateClass}`}
+            className={`relative min-h-[76px] w-[68px] flex-none tablet:w-auto flex flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 py-2 text-sm font-bold transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed ${stateClass}`}
           >
             <span className={`text-[13px] font-bold ${dowClass}`}>
               {getDowAbbr(day.date)}

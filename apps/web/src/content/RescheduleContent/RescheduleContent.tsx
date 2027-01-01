@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   useActionState,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -24,19 +23,18 @@ import {
   clampSwimmerCount,
   closureCoversDate,
   isParentBookableLength,
-  resolveDefaultPool,
   shortestAllowedLength,
   todayLA,
   yearlyClosureCoversDate,
 } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import SegmentedControl from "@/components/SegmentedControl";
 import WaveDivider from "@/components/WaveDivider";
 import {
   fetchMonthRangeAction,
   fetchRangeAction,
-  findFirstAvailableDayAction,
 } from "@/content/BookCalendarContent/actions";
 import MonthGrid from "@/content/BookCalendarContent/MonthGrid";
 import {
@@ -44,16 +42,12 @@ import {
   formatSlotRangeWithDate,
   formatSlotTime,
   getMondayOfWeek,
-  getSlotHHMM,
   maxBookableDateLA,
 } from "@/content/BookCalendarContent/helpers";
 import { formatDollars } from "@/lib/formatDollars";
 
-import {
-  cancelLessonAction,
-  rescheduleLessonAction,
-  type RescheduleState,
-} from "./actions";
+import { rescheduleLessonAction, type RescheduleState } from "./actions";
+import { chargeForLength } from "./priceHelpers";
 import RescheduleDayStrip from "./RescheduleDayStrip";
 import ReschedulePoolLength from "./ReschedulePoolLength";
 import RescheduleTimeGroups from "./RescheduleTimeGroups";
@@ -77,6 +71,21 @@ const LA = "America/Los_Angeles";
 
 function getLessonDateLA(startsAt: string): string {
   return new Intl.DateTimeFormat("sv", { timeZone: LA }).format(new Date(startsAt));
+}
+
+// Whether the lesson's own start time is free for the pool and length in this
+// answer. Null when the week shown doesn't include the lesson's day.
+function isCurrentTimeOpen(
+  week: WeekAvailabilityResponse,
+  lessonDate: string,
+  startsAt: string,
+): boolean | null {
+  const day = week.days.find((candidate) => candidate.date === lessonDate);
+  if (!day) return null;
+  const startMs = new Date(startsAt).getTime();
+  return day.slots.some(
+    (slot) => slot.state === "available" && new Date(slot.startsAt).getTime() === startMs,
+  );
 }
 
 function getMonthStr(dateStr: string): string {
@@ -113,15 +122,6 @@ function formatLessonTimeRange(startsAt: string, durationMinutes: number): strin
       hour12: true,
     }).format(date);
   return `${fmt(start)} to ${fmt(end)}`;
-}
-
-function formatLessonDateFull(startsAt: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: LA,
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date(startsAt));
 }
 
 function formatShortDateLA(startsAt: string): string {
@@ -161,7 +161,6 @@ export default function RescheduleContent({
 }: Props) {
   const today = todayLA();
   const lessonDateLA = getLessonDateLA(lesson.startsAt);
-  const lessonStartHHMM = getSlotHHMM(lesson.startsAt);
   const swimmerCount = clampSwimmerCount(lesson.swimmers.length) as SwimmerCount;
 
   const [calendarView, setCalendarView] = useState<CalendarView>("week");
@@ -177,6 +176,16 @@ export default function RescheduleContent({
   const [monthData, setMonthData] = useState<MonthAvailabilityResponse | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [changeOpen, setChangeOpen] = useState(false);
+  // A length can start out changed (Coach set one the family can't book), so
+  // keeping the current time waits for the parent's own choice.
+  const [hasChosenLengthOrPool, setHasChosenLengthOrPool] = useState(false);
+  // What the lesson's own day says for one pool and length. Kept when the
+  // parent moves to another week.
+  const [currentTimeCheck, setCurrentTimeCheck] = useState<{
+    key: string;
+    isOpen: boolean;
+    needsApproval: boolean;
+  } | null>(null);
 
   const [fetchSpec, setFetchSpec] = useState<FetchSpec>({
     mode: "week",
@@ -191,26 +200,16 @@ export default function RescheduleContent({
     FormData
   >(rescheduleLessonAction, { status: "idle" });
 
-  const [cancelState, cancelFormAction, isCanceling] = useActionState<
-    RescheduleState,
-    FormData
-  >(cancelLessonAction, { status: "idle" });
-
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
-  const cancelDialogRef = useRef<HTMLDialogElement>(null);
 
-  // ── Pool auto-switch (unchanged semantics from prior implementation) ──
-  const resolvablePools = useMemo(
-    () =>
-      locations.map((location) => ({
-        id: location.id,
-        isActive: location.isActive,
-        isHomePool: location.isHomePool,
-        isDefaultHomePool: location.isDefaultHomePool,
-        priority: location.priority,
-      })),
-    [locations],
-  );
+  const durationUnchanged = durationMinutes === lesson.durationMinutes;
+  const locationUnchanged = locationId === lesson.locationId;
+  const isLengthOrPoolChanged = !durationUnchanged || !locationUnchanged;
+  const currentTimeKey = `${locationId} ${durationMinutes}`;
+  const knownTimeCheck = currentTimeCheck?.key === currentTimeKey ? currentTimeCheck : null;
+
+  // ── Is the chosen pool usable on the day shown? ───────────────────────
+  // Never switched for the parent: they see why and pick again themselves.
   const currentPoolClosed = useMemo(() => {
     for (const closure of oneOffClosures) {
       if (closure.locationId !== locationId) continue;
@@ -226,26 +225,6 @@ export default function RescheduleContent({
     () => !locations.some((loc) => loc.id === locationId),
     [locations, locationId],
   );
-  useEffect(() => {
-    if (!currentPoolClosed && !currentPoolHidden) return;
-    const next = resolveDefaultPool({
-      pools: resolvablePools,
-      oneOffClosures,
-      yearlyClosures,
-      forDateLA: currentDate,
-    });
-    if (next === null || next === locationId) return;
-    setLocationId(next);
-  }, [
-    currentPoolClosed,
-    currentPoolHidden,
-    currentDate,
-    locationId,
-    resolvablePools,
-    oneOffClosures,
-    yearlyClosures,
-  ]);
-
   // ── Week/month nav bounds ─────────────────────────────────────────────
   const mondayStr = getMondayOfWeek(currentDate);
   const monthStr = getMonthStr(currentDate);
@@ -263,7 +242,43 @@ export default function RescheduleContent({
 
   // ── Availability fetching (view / monday / location / length) ──────────
   useEffect(() => {
+    // Ignore an answer that arrives after a newer question was asked.
+    let isStale = false;
     setFetchError(null);
+
+    function checkCurrentTime(week: WeekAvailabilityResponse) {
+      const isOpen = isCurrentTimeOpen(week, lessonDateLA, lesson.startsAt);
+      if (isOpen === null) return;
+      setCurrentTimeCheck({
+        key: currentTimeKey,
+        isOpen,
+        needsApproval: week.needsApproval,
+      });
+    }
+
+    // The calendar is on another week or on Month, so ask about the lesson's
+    // own day too.
+    const isLessonWeekShown =
+      calendarView === "week" &&
+      fetchSpec.mode === "week" &&
+      fetchSpec.monday === getMondayOfWeek(lessonDateLA);
+    if (
+      isLengthOrPoolChanged &&
+      !isLessonWeekShown &&
+      currentTimeCheck?.key !== currentTimeKey
+    ) {
+      startFetching(async () => {
+        const lessonWeek = await fetchRangeAction({
+          view: "week",
+          date: getMondayOfWeek(lessonDateLA),
+          durationMinutes,
+          locationId,
+          excludeLessonId: lesson.id,
+        });
+        if (!isStale && lessonWeek !== null) checkCurrentTime(lessonWeek);
+      });
+    }
+
     startFetching(async () => {
       if (calendarView === "month") {
         const result = await fetchMonthRangeAction({
@@ -272,6 +287,7 @@ export default function RescheduleContent({
           locationId,
           excludeLessonId: lesson.id,
         });
+        if (isStale) return;
         if (result !== null) setMonthData(result);
         else setFetchError("Could not load open times. Try again.");
         return;
@@ -284,9 +300,17 @@ export default function RescheduleContent({
         locationId,
         excludeLessonId: lesson.id,
       });
-      if (result !== null) setWeekData(result);
-      else setFetchError("Could not load open times. Try again.");
+      if (isStale) return;
+      if (result === null) {
+        setFetchError("Could not load open times. Try again.");
+        return;
+      }
+      setWeekData(result);
+      checkCurrentTime(result);
     });
+    return () => {
+      isStale = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchSpec, locationId, durationMinutes, calendarView]);
 
@@ -346,50 +370,21 @@ export default function RescheduleContent({
   }
 
   // ── Pool / length change handlers ─────────────────────────────────────
-  const refetchFirstAvailable = useCallback(
-    async (nextLocationId: string, nextDuration: 30 | 45 | 60) => {
-      const result = await findFirstAvailableDayAction({
-        fromDate: today,
-        durationMinutes: nextDuration,
-        locationId: nextLocationId,
-        excludeLessonId: lesson.id,
-      });
-      if (result === null) return;
-      if (result.firstAvailableDate !== null) {
-        const newDate = result.firstAvailableDate;
-        setCurrentDate(newDate);
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(newDate),
-          key: prev.key + 1,
-        }));
-      } else {
-        setWeekData(result.weekData);
-        setFetchSpec((prev) => ({
-          mode: "week",
-          monday: getMondayOfWeek(today),
-          key: prev.key + 1,
-        }));
-      }
-    },
-    [lesson.id, today],
-  );
-
+  // The day on screen stays. The effect above reloads its times.
   function handlePoolChange(id: string) {
+    setHasChosenLengthOrPool(true);
     if (id === locationId) return;
     setLocationId(id);
     setSelectedStartsAt(null);
-    startFetching(() => refetchFirstAvailable(id, durationMinutes));
   }
   function handleLengthChange(minutes: 30 | 45 | 60) {
+    setHasChosenLengthOrPool(true);
     if (minutes === durationMinutes) return;
     setDurationMinutes(minutes);
     // Any previously-picked time is sized to the old duration; clearing
     // it protects the "Your change" preview from showing a stale range
     // and matches the "changing length may invalidate your pick" note.
     setSelectedStartsAt(null);
-    startFetching(() => refetchFirstAvailable(locationId, minutes));
   }
 
   function handleSlotClick(slot: { startsAt: string; state: string }) {
@@ -399,7 +394,7 @@ export default function RescheduleContent({
   }
 
   function handleConfirm() {
-    if (!selectedStartsAt) return;
+    if (newStartsAt === null) return;
     confirmDialogRef.current?.showModal();
   }
 
@@ -407,49 +402,59 @@ export default function RescheduleContent({
   const swimmerNames = lesson.swimmers
     .map((swimmer) => swimmer.firstName)
     .join(", ");
-  const lessonDateFull = formatLessonDateFull(lesson.startsAt);
   const lessonTimeRange = formatLessonTimeRange(lesson.startsAt, lesson.durationMinutes);
   const currentLocationName =
     locations.find((loc) => loc.id === locationId)?.name ?? lesson.locationName;
 
-  const durationUnchanged = durationMinutes === lesson.durationMinutes;
-  const locationUnchanged = locationId === lesson.locationId;
+  const currentTimeFits = knownTimeCheck?.isOpen ?? false;
+  // With only a new length or pool, the lesson keeps its start time unless the
+  // parent picks another one.
+  const newStartsAt =
+    selectedStartsAt ??
+    (isLengthOrPoolChanged && hasChosenLengthOrPool && !currentPoolHidden && currentTimeFits
+      ? lesson.startsAt
+      : null);
+  const isKeepingTime = newStartsAt !== null && newStartsAt === lesson.startsAt;
+  const pickTimePrompt =
+    isLengthOrPoolChanged && knownTimeCheck !== null && !currentTimeFits
+      ? "Your current time isn't open for this. Pick a new time."
+      : "Pick a new time";
+  const currentCharge =
+    typeof lesson.chargeAmountCents === "number" && lesson.chargeAmountCents > 0
+      ? { cents: lesson.chargeAmountCents, durationMinutes: lesson.durationMinutes }
+      : null;
   const priceNote: string = computePriceNote({
     durationUnchanged,
     locationUnchanged,
-    oldDurationMinutes: lesson.durationMinutes,
     newDurationMinutes: durationMinutes,
-    oldChargeCents: lesson.chargeAmountCents ?? null,
+    currentCharge,
   });
 
-  // `weekData.needsApproval` is the authoritative signal for the chosen
+  // `needsApproval` is the authoritative signal for the chosen
   // pool: true means a booking at this location on this family currently
   // requires coach approval (shared-pool first use, drive-time flag, etc.).
   // Mirrors the gate the server applies at PATCH time.
   const willNeedApproval =
-    selectedStartsAt !== null && (weekData?.needsApproval ?? false);
+    newStartsAt !== null &&
+    ((isKeepingTime ? knownTimeCheck : weekData)?.needsApproval ?? false);
 
   // Whether the reschedule will actually move money. "N min adds/saves $X"
   // runs only when both are true: duration changed AND the lesson had an
   // outstanding charge. "Free / legacy / unchanged length" paths show no
   // dollar delta even if the pool changed, so the phone bar can safely
   // swap in the approval line without losing a useful price number.
-  const hasPriceChange =
-    !durationUnchanged &&
-    typeof lesson.chargeAmountCents === "number" &&
-    lesson.chargeAmountCents > 0;
+  const hasPriceChange = !durationUnchanged && currentCharge !== null;
 
   const oldFromLabel = `${formatShortDateLA(lesson.startsAt)} \u00B7 ${formatSlotTime(lesson.startsAt)}`;
-  const newToDateLabel = selectedStartsAt
-    ? formatShortDateLA(selectedStartsAt)
+  const newToDateLabel = newStartsAt
+    ? formatShortDateLA(newStartsAt)
     : null;
-  const newToRangeLabel = selectedStartsAt
-    ? formatLessonTimeRange(selectedStartsAt, durationMinutes)
+  const newToRangeLabel = newStartsAt
+    ? formatLessonTimeRange(newStartsAt, durationMinutes)
     : null;
 
-  const cancelDescription = `${lessonDateFull} at ${formatSlotTime(lesson.startsAt)} at ${lesson.locationName}. This can't be undone.`;
-  const rescheduleDescription = selectedStartsAt
-    ? `Move to ${formatSlotRangeWithDate(selectedStartsAt, durationMinutes)} at ${currentLocationName}.`
+  const rescheduleDescription = newStartsAt
+    ? `Your lesson will be ${formatSlotRangeWithDate(newStartsAt, durationMinutes)} at ${currentLocationName}.`
     : "";
 
   const selectedDay = weekData?.days.find((day) => day.date === currentDate) ?? null;
@@ -471,16 +476,20 @@ export default function RescheduleContent({
   // doesn't keep tapping into the same 422 — they have to top up first
   // (or change back to a cheaper length) before Confirm becomes live.
   const canConfirm =
-    selectedStartsAt !== null && !isRescheduling && insufficientBalance === null;
+    newStartsAt !== null &&
+    !isFetching &&
+    !isRescheduling &&
+    insufficientBalance === null;
+  const confirmLabel = isKeepingTime ? "Confirm change" : "Confirm new time";
 
   return (
     <>
       {/* Navy hero with back link + title. */}
       <section className="bg-section text-text-on-section">
-        <div className="mx-auto max-w-content px-page pt-6 pb-8 tablet:pt-10 tablet:pb-10">
+        <div className="mx-auto max-w-content px-page pt-3 pb-8 tablet:pt-6 tablet:pb-10">
           <Link
             href={`/dashboard/lessons/${lesson.id}`}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-md"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-md"
           >
             <svg
               aria-hidden="true"
@@ -497,11 +506,11 @@ export default function RescheduleContent({
             </svg>
             Lesson
           </Link>
-          <h1 className="mt-3 m-0 font-heading text-[30px] leading-[1.1] tablet:text-[44px]">
+          <h1 className="m-0 font-heading text-[30px] leading-[1.1] tablet:text-[44px]">
             Reschedule lesson.
           </h1>
           <p className="mt-1.5 text-[15px] text-text-secondary-on-section">
-            Your current time stays held until you confirm a new one.
+            Your lesson stays as it is until you confirm.
           </p>
         </div>
       </section>
@@ -517,9 +526,9 @@ export default function RescheduleContent({
             <div className="flex flex-col gap-5 min-w-0">
               {/* Current time card */}
               <section className="bg-surface-raised text-text border border-border rounded-card px-5 py-5 tablet:px-6">
-                <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
+                <h2 className="font-body text-xs font-extrabold tracking-[0.08em] text-text-secondary">
                   CURRENT TIME
-                </div>
+                </h2>
                 <div className="mt-2.5 flex items-center gap-3.5">
                   <div
                     aria-hidden="true"
@@ -548,10 +557,12 @@ export default function RescheduleContent({
               <ReschedulePoolLength
                 pools={locations}
                 selectedPoolId={locationId}
+                selectedPoolName={currentLocationName}
                 onSelectPool={handlePoolChange}
                 durationMinutes={durationMinutes}
                 onSelectLength={handleLengthChange}
                 swimmerCount={swimmerCount}
+                currentCharge={currentCharge}
                 isOpen={changeOpen}
                 onToggle={() => setChangeOpen((open) => !open)}
               />
@@ -624,24 +635,47 @@ export default function RescheduleContent({
                 {calendarView === "week" && weekData !== null && !isFetching && (
                   <div className="border-t border-border px-5 py-5 tablet:px-6 flex flex-col gap-4">
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[18px] font-extrabold text-heading">
+                      <h2 className="font-body text-[18px] font-extrabold text-heading">
                         {dayHeading}
-                      </span>
+                      </h2>
                       <span className="text-[13px] text-text-secondary">
                         Times are start times
                       </span>
                     </div>
-                    <RescheduleTimeGroups
-                      day={selectedDay}
-                      durationMinutes={durationMinutes}
-                      selectedStartsAt={selectedStartsAt}
-                      currentLessonStartHHMM={
-                        currentDate === lessonDateLA ? lessonStartHHMM : null
-                      }
-                      currentLessonDurationMinutes={lesson.durationMinutes}
-                      onSlotClick={handleSlotClick}
-                    />
-                    <SlotLegend />
+                    {currentPoolClosed || currentPoolHidden ? (
+                      <div
+                        role="status"
+                        data-testid="reschedule-pool-closed"
+                        className="flex flex-col items-start gap-1 rounded-[14px] bg-surface-soft px-4 py-3.5"
+                      >
+                        <p className="text-sm font-semibold text-heading">
+                          {currentPoolHidden
+                            ? `${currentLocationName} isn't available anymore. Pick another pool.`
+                            : `${currentLocationName} is closed on ${dayHeading}. Pick another day or pool.`}
+                        </p>
+                        {!changeOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setChangeOpen(true)}
+                            className="min-h-11 text-sm font-bold text-accent-on-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-md"
+                          >
+                            Change pool
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <RescheduleTimeGroups
+                          day={selectedDay}
+                          durationMinutes={durationMinutes}
+                          selectedStartsAt={newStartsAt}
+                          currentStartsAt={lesson.startsAt}
+                          canKeepCurrentStart={isLengthOrPoolChanged}
+                          onSlotClick={handleSlotClick}
+                        />
+                        <SlotLegend />
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -701,7 +735,7 @@ export default function RescheduleContent({
                   className="text-sm text-danger text-center"
                   data-testid="reschedule-form-error"
                 >
-                  {rescheduleState.message}
+                  <SessionErrorText message={rescheduleState.message} />
                 </p>
               )}
 
@@ -722,9 +756,9 @@ export default function RescheduleContent({
                 className="bg-surface-raised text-text border border-border rounded-card p-5"
                 data-testid="reschedule-change-card"
               >
-                <div className="text-xs font-extrabold tracking-[0.08em] text-text-secondary">
+                <h2 className="font-body text-xs font-extrabold tracking-[0.08em] text-text-secondary">
                   YOUR CHANGE
-                </div>
+                </h2>
                 <div className="mt-3 px-3.5 py-3 rounded-[14px] border-2 border-dashed border-border">
                   <div className="text-xs font-extrabold text-text-secondary">
                     FROM
@@ -732,6 +766,11 @@ export default function RescheduleContent({
                   <div className="text-[15px] font-bold text-text-secondary line-through">
                     {oldFromLabel}
                   </div>
+                  {isLengthOrPoolChanged && (
+                    <div className="text-sm text-text-secondary">
+                      {lesson.durationMinutes} min at {lesson.locationName}
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-center text-accent py-1.5">
                   <svg
@@ -752,7 +791,7 @@ export default function RescheduleContent({
                 <div
                   className={`px-3.5 py-3 rounded-[14px] ${newToDateLabel ? "bg-surface-soft" : "border border-dashed border-border"}`}
                 >
-                  <div className="text-xs font-extrabold text-accent">TO</div>
+                  <div className="text-xs font-extrabold text-accent-on-soft">TO</div>
                   {newToDateLabel && newToRangeLabel ? (
                     <>
                       <div className="font-heading text-[20px] leading-[1.1] text-heading">
@@ -761,6 +800,14 @@ export default function RescheduleContent({
                       <div className="text-[15px] text-text">
                         {newToRangeLabel}
                       </div>
+                      {isLengthOrPoolChanged && (
+                        <div
+                          className="text-sm text-text-secondary"
+                          data-testid="reschedule-change-details"
+                        >
+                          {durationMinutes} min at {currentLocationName}
+                        </div>
+                      )}
                       {willNeedApproval && (
                         <span
                           data-testid="reschedule-approval-pill-sidebar"
@@ -772,7 +819,7 @@ export default function RescheduleContent({
                     </>
                   ) : (
                     <div className="text-[15px] text-text-secondary">
-                      Pick a new time
+                      {pickTimePrompt}
                     </div>
                   )}
                 </div>
@@ -828,7 +875,7 @@ export default function RescheduleContent({
                   data-testid="reschedule-confirm-sidebar"
                   className="mt-3.5 w-full h-[52px] rounded-full bg-accent text-text-on-section text-base font-bold transition-[opacity,transform] active:scale-[0.97] motion-reduce:transform-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {isRescheduling ? "Confirming\u2026" : "Confirm new time"}
+                  {isRescheduling ? "Confirming\u2026" : confirmLabel}
                 </button>
                 <Link
                   href={`/dashboard/lessons/${lesson.id}`}
@@ -846,20 +893,28 @@ export default function RescheduleContent({
       <div
         role="region"
         aria-label="Reschedule summary"
-        className="tablet:hidden sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px))] z-30 -mx-[var(--page-padding)] bg-surface-raised text-text border-t border-border px-4 py-3"
+        className="tablet:hidden sticky bottom-[calc(var(--tab-bar-height)_+_env(safe-area-inset-bottom,_0px))] z-30 bg-surface-raised text-text border-t border-border px-4 py-3"
         data-testid="reschedule-phone-bar"
       >
         <div className="flex items-center gap-3">
           <div className="flex-1 min-w-0">
-            <div className="text-xs text-text-secondary line-through truncate">
+            <div
+              className={`text-xs text-text-secondary truncate ${isKeepingTime ? "" : "line-through"}`}
+            >
               {oldFromLabel}
             </div>
             <div
-              className={`text-base font-extrabold truncate ${newToDateLabel ? "text-heading" : "text-text-secondary"}`}
+              className={
+                newToDateLabel
+                  ? "text-base font-extrabold truncate text-heading"
+                  : "text-sm font-extrabold leading-snug text-text-secondary"
+              }
             >
-              {newToDateLabel && newToRangeLabel
-                ? `${newToDateLabel} \u00B7 ${formatSlotTime(selectedStartsAt as string)}`
-                : "Pick a new time"}
+              {isKeepingTime
+                ? `${durationMinutes} min at ${currentLocationName}`
+                : newToDateLabel && newToRangeLabel
+                  ? `${newToDateLabel} \u00B7 ${formatSlotTime(newStartsAt as string)}`
+                  : pickTimePrompt}
             </div>
             {/* Shortfall message wins over price + approval copy: it's
                 the one actionable thing the parent needs to see to move
@@ -934,25 +989,16 @@ export default function RescheduleContent({
       >
         <input type="hidden" name="lessonId" value={lesson.id} />
         <input type="hidden" name="oldStartsAt" value={lesson.startsAt} />
-        <input type="hidden" name="newStartsAt" value={selectedStartsAt ?? ""} />
+        <input type="hidden" name="newStartsAt" value={newStartsAt ?? ""} />
         <input type="hidden" name="durationMinutes" value={durationMinutes} />
         <input type="hidden" name="locationId" value={locationId} />
       </form>
-      <form
-        id="reschedule-cancel-form"
-        action={cancelFormAction}
-        aria-hidden="true"
-        className="sr-only"
-      >
-        <input type="hidden" name="lessonId" value={lesson.id} />
-      </form>
-
       <ConfirmDialog
         dialogRef={confirmDialogRef}
-        title="Confirm new time?"
+        title={isKeepingTime ? "Confirm change?" : "Confirm new time?"}
         description={rescheduleDescription}
         formId="reschedule-confirm-form"
-        confirmLabel="Confirm new time"
+        confirmLabel={confirmLabel}
         isPending={isRescheduling}
         {...(rescheduleState.status === "error"
           ? { errorMessage: rescheduleState.message }
@@ -960,35 +1006,17 @@ export default function RescheduleContent({
         onCancel={() => confirmDialogRef.current?.close()}
       >
         <ReschedulePriceDiff
-          lesson={lesson}
+          currentCharge={currentCharge}
           newDurationMinutes={durationMinutes}
-          testid="parent-reschedule-price-diff"
         />
       </ConfirmDialog>
 
-      <ConfirmDialog
-        dialogRef={cancelDialogRef}
-        title="Cancel this lesson?"
-        description={cancelDescription}
-        formId="reschedule-cancel-form"
-        confirmLabel="Cancel lesson"
-        confirmDanger
-        cancelLabel="Keep it"
-        isPending={isCanceling}
-        {...(cancelState.status === "error"
-          ? { errorMessage: cancelState.message }
-          : {})}
-        onCancel={() => cancelDialogRef.current?.close()}
-      />
     </>
   );
 }
 
 // ── Inline legend ─────────────────────────────────────────────────────────────
 
-// Local legend for the mock's four-key row (Open / Your new time /
-// Current lesson / Taken). Inline here so the shared coach-side
-// RescheduleLegend keeps its existing five-key shape.
 function SlotLegend() {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-text-secondary">
@@ -1068,91 +1096,43 @@ function RoundNavButton({
 
 // ── Price note computation ───────────────────────────────────────────────────
 
-// Returns the muted one-liner shown under the "TO" tile / in the phone
-// sticky bar. The delta mirrors the server's reprice math (ADR 043 §4,
-// apps/api/src/routes/lessons.ts:2174-2199): on a duration change, the
-// API refunds the outstanding `lesson_charge` and writes a NEW charge
-// pro-rated from the stored amount, never recomputed at the current
-// priceForLesson rate card. So we also pro-rate here — `priceForLesson`
-// is not the source of truth for existing lessons, since a family on
-// `always_charge_one_kid_rate` or a pre-change rate card can have an
-// outstanding charge that doesn't match today's card. Pro-rating from
-// `oldChargeCents` keeps the displayed delta identical to what the API
-// will actually move.
-//
-// Package families (Cannonball / Deep End) are unaffected: the discount
-// is on the top-up purchase, not the per-lesson charge. The stored
-// charge is still full rate, so the delta comes out the same.
-//
-// Cases:
-//   - "Same pool and length, so no change to the price." — neither changed.
-//   - "Same length, pool only." — pool only; price is not pool-dependent.
-//   - "N min adds $X." / "N min saves $X." — length changed with an
-//     outstanding charge.
-//   - "N min changes the price." — length changed on a free/legacy
-//     lesson with no outstanding charge (API applies no money move).
+// The line under the "TO" box and in the phone bar. Priced by chargeForLength, so
+// it is always what the API will move.
 function computePriceNote(args: {
   durationUnchanged: boolean;
   locationUnchanged: boolean;
-  oldDurationMinutes: 30 | 45 | 60;
   newDurationMinutes: 30 | 45 | 60;
-  oldChargeCents: number | null;
+  currentCharge: { cents: number; durationMinutes: number } | null;
 }): string {
-  const {
-    durationUnchanged,
-    locationUnchanged,
-    oldDurationMinutes,
-    newDurationMinutes,
-    oldChargeCents,
-  } = args;
-  if (durationUnchanged && locationUnchanged) {
-    return "Same pool and length, so no change to the price.";
-  }
+  const { durationUnchanged, locationUnchanged, newDurationMinutes, currentCharge } = args;
   if (durationUnchanged) {
-    return "Same length, pool only.";
+    return locationUnchanged
+      ? "Same pool and length, so no change to the price."
+      : "Same length, so no change to the price.";
   }
-  if (oldChargeCents === null || oldChargeCents <= 0) {
-    return `${newDurationMinutes} min changes the price.`;
-  }
-  // Pro-rate the stored charge to the new length — matches the API.
-  const newChargeCents = Math.round(
-    (Math.abs(oldChargeCents) * newDurationMinutes) / oldDurationMinutes,
-  );
-  const delta = newChargeCents - Math.abs(oldChargeCents);
-  if (delta === 0) return "Same length tier, so no change to the price.";
-  if (delta > 0) {
-    return `${newDurationMinutes} min adds ${formatDollars(delta)}.`;
-  }
-  return `${newDurationMinutes} min saves ${formatDollars(-delta)}.`;
+  if (currentCharge === null) return "No change to the price.";
+  const delta = chargeForLength(currentCharge, newDurationMinutes) - currentCharge.cents;
+  return delta > 0
+    ? `${newDurationMinutes} min adds ${formatDollars(delta)}.`
+    : `${newDurationMinutes} min saves ${formatDollars(-delta)}.`;
 }
 
-// Price-diff preview inside the confirm-reschedule dialog. Mirrors the
-// server-side reprice math (pro-ration from the stored charge) so the
-// dialog never promises a dollar move the API won't actually make.
+// The money line in the confirm dialog.
 function ReschedulePriceDiff({
-  lesson,
+  currentCharge,
   newDurationMinutes,
-  testid,
 }: {
-  lesson: UpcomingLesson;
+  currentCharge: { cents: number; durationMinutes: number } | null;
   newDurationMinutes: 30 | 45 | 60;
-  testid: string;
 }) {
-  if (newDurationMinutes === lesson.durationMinutes) return null;
-  if (
-    typeof lesson.chargeAmountCents !== "number" ||
-    lesson.chargeAmountCents <= 0
-  ) {
-    return null;
-  }
-  const oldCharge = Math.abs(lesson.chargeAmountCents);
-  const newChargeCents = Math.round(
-    (oldCharge * newDurationMinutes) / lesson.durationMinutes,
-  );
-  const deltaCents = newChargeCents - oldCharge;
+  if (currentCharge === null) return null;
+  const deltaCents = chargeForLength(currentCharge, newDurationMinutes) - currentCharge.cents;
   if (deltaCents === 0) return null;
   return (
-    <p className="text-sm text-text leading-relaxed" data-testid={testid}>
+    <p
+      className="text-sm text-text leading-relaxed"
+      data-testid="parent-reschedule-price-diff"
+    >
       {deltaCents > 0 ? (
         <>
           <span className="font-semibold">{formatDollars(deltaCents)}</span> more
@@ -1167,4 +1147,3 @@ function ReschedulePriceDiff({
     </p>
   );
 }
-

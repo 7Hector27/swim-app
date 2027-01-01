@@ -146,6 +146,8 @@ function fundsRow(
   }
   if (entry.cardLast4 !== null) {
     details.push({ icon: "card", text: `Card ending ${entry.cardLast4}` });
+  } else if (entry.paidWithLink) {
+    details.push({ icon: "card", text: "Paid with Link" });
   }
   return {
     tone: "accent",

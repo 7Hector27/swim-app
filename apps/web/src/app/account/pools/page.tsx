@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import AccountPoolsContent from "@/content/AccountPoolsContent";
-import { fetchParentHomePools } from "@/lib/api/households";
+import { fetchHousehold, fetchParentHomePools } from "@/lib/api/households";
 import { requireAuth } from "@/lib/requireAuth";
 
 export const metadata: Metadata = {
@@ -16,10 +16,15 @@ export default async function AccountPoolsPage() {
     redirect("/account");
   }
 
-  const result = await fetchParentHomePools(auth.accessToken);
+  const [result, householdResult] = await Promise.all([
+    fetchParentHomePools(auth.accessToken),
+    fetchHousehold(auth.accessToken),
+  ]);
   if (!result.ok) {
     throw new Error(`Failed to load home pools (${result.reason})`);
   }
 
-  return <AccountPoolsContent initialPools={result.data} />;
+  const isViewer = householdResult.ok && householdResult.household?.myRole === "viewer";
+
+  return <AccountPoolsContent initialPools={result.data} isViewer={isViewer} />;
 }

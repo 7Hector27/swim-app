@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 
 import type {
@@ -35,6 +36,7 @@ import {
   startPackageCheckoutAction,
 } from "./actions";
 import { formatDollars } from "@/lib/formatDollars";
+import { nextRadioIndex } from "@/lib/radioGroupKeys";
 import BalanceHero from "./BalanceHero";
 import styles from "./AccountBalanceContent.module.css";
 
@@ -58,7 +60,6 @@ const PACKAGE_COPY: Record<PackageTier, { name: string; hours: number; discount:
 interface AccountBalanceContentProps {
   balance: BalanceResponse | null;
   initialHistory: BalanceHistoryResponse | null;
-  activeSwimmerCount: SwimmerCount;
   topupState: "success" | "cancelled" | null;
   resumeBookingReturnTo: string | null;
 }
@@ -66,22 +67,35 @@ interface AccountBalanceContentProps {
 export default function AccountBalanceContent({
   balance,
   initialHistory,
-  activeSwimmerCount,
   topupState,
   resumeBookingReturnTo,
 }: AccountBalanceContentProps) {
+  const router = useRouter();
   const successReturnTo = resumeBookingReturnTo ?? "/account/balance";
+  // Kept from the first render: the banner takes ?topup out of the address,
+  // which re-renders this page without the prop.
+  const [topupResult] = useState(topupState);
   const [current, setCurrent] = useState(balance);
-  const initialBalanceCentsRef = useRef<number>(balance?.balanceCents ?? 0);
+  const initialBalanceCentsRef = useRef<number | null>(balance?.balanceCents ?? null);
   useEffect(() => {
-    if (topupState !== "success") return;
+    if (topupResult !== "success") return;
     let cancelled = false;
     let attempts = 0;
     const timer = setInterval(async () => {
       attempts += 1;
       try {
         const next = await refreshBalanceAction();
-        if (!cancelled && next) setCurrent(next);
+        if (!cancelled && next) {
+          setCurrent(next);
+          // The page loaded without a balance: this is the first one we know,
+          // so it can't tell us whether the credit has arrived.
+          initialBalanceCentsRef.current ??= next.balanceCents;
+          if (next.balanceCents !== initialBalanceCentsRef.current) {
+            clearInterval(timer);
+            // Brings the new transactions into Recent activity.
+            router.refresh();
+          }
+        }
       } catch {
         // swallow — the refresh is best-effort
       }
@@ -91,9 +105,9 @@ export default function AccountBalanceContent({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [topupState]);
+  }, [topupResult, router]);
   const balanceUpdated =
-    (current?.balanceCents ?? 0) !== initialBalanceCentsRef.current;
+    current !== null && current.balanceCents !== initialBalanceCentsRef.current;
 
   const showCoverageCard =
     current !== null && current.balanceCents >= MIN_LESSON_PRICE_CENTS;
@@ -103,20 +117,20 @@ export default function AccountBalanceContent({
       <BalanceHero balance={current} />
 
       <div className="mx-auto w-full max-w-[720px] px-page pt-1 pb-14 flex flex-col gap-6">
-        {topupState ? (
-          <TopupResultBanner state={topupState} balanceUpdated={balanceUpdated} />
+        {topupResult ? (
+          <TopupResultBanner state={topupResult} balanceUpdated={balanceUpdated} />
         ) : null}
 
         {resumeBookingReturnTo ? (
           <div
             role="status"
             aria-live="polite"
-            className="rounded-card border border-divider-section bg-surface-raised text-text-on-section p-4"
+            className="rounded-card border border-border bg-surface-raised text-text p-4"
           >
             <p className="font-body font-semibold">
               Add credit, then finish your booking.
             </p>
-            <p className="font-body text-sm text-text-secondary-on-section mt-1">
+            <p className="font-body text-sm text-text-secondary mt-1">
               After checkout we&apos;ll bring you back to your pending lesson.
             </p>
           </div>
@@ -131,21 +145,42 @@ export default function AccountBalanceContent({
           />
         ) : null}
 
-        <BuyLessonsSection
-          defaultSwimmerCount={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
-          allowFourKidLessons={balance?.allowFourKidLessons ?? false}
-          alwaysChargeOneKidRate={balance?.alwaysChargeOneKidRate ?? false}
-          successReturnTo={successReturnTo}
-        />
+        {balance === null ? (
+          <BalanceUnavailable />
+        ) : (
+          <>
+            <BuyLessonsSection
+              defaultSwimmerCount={balance.effectiveUsualGroupSize}
+              allowFourKidLessons={balance.allowFourKidLessons}
+              alwaysChargeOneKidRate={balance.alwaysChargeOneKidRate}
+              successReturnTo={successReturnTo}
+            />
 
-        <PackagesSection
-          effectiveGroup={balance?.effectiveUsualGroupSize ?? activeSwimmerCount}
-          successReturnTo={successReturnTo}
-        />
+            <PackagesSection
+              effectiveGroup={balance.effectiveUsualGroupSize}
+              successReturnTo={successReturnTo}
+            />
+          </>
+        )}
 
         <HistorySection initial={initialHistory} />
       </div>
     </main>
+  );
+}
+
+// Without the balance we also don't know this family's rates, so there is
+// nothing safe to offer for sale.
+function BalanceUnavailable() {
+  return (
+    <section className="rounded-card border border-border bg-surface-raised p-6">
+      <h2 className="m-0 font-heading text-2xl leading-tight text-heading">
+        We couldn&apos;t load your balance.
+      </h2>
+      <p className="mt-1 font-body text-sm text-text-secondary">
+        Your credit is safe. Refresh the page to try again.
+      </p>
+    </section>
   );
 }
 
@@ -206,12 +241,6 @@ function TopupResultBanner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
-  useEffect(() => {
-    if (state !== "success") return;
-    if (balanceUpdated) startDismiss();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [balanceUpdated, state]);
-
   if (!visible) return null;
 
   const reduced = typeof window !== "undefined" && prefersReducedMotion();
@@ -229,12 +258,14 @@ function TopupResultBanner({
         aria-live="polite"
         data-testid="topup-success-banner"
         style={{ opacity: fading ? 0 : 1, transform, ...transitionStyle }}
-        className="rounded-card border border-divider-section bg-surface-raised text-text-on-section p-4 flex items-start gap-3"
+        className="rounded-card border border-border bg-surface-raised text-text p-4 flex items-start gap-3"
       >
         <div className="flex-1 min-w-0">
-          <p className="font-body font-semibold">Thanks. Your balance is refreshing.</p>
-          <p className="font-body text-sm text-text-secondary-on-section mt-1">
-            If it doesn&apos;t update in a moment, refresh the page.
+          <p className="font-body font-semibold">Thanks for your payment.</p>
+          <p className="font-body text-sm text-text-secondary mt-1">
+            {balanceUpdated
+              ? "Your new credit is on your balance."
+              : "New credit can take a moment to show. If you don't see it, refresh the page."}
           </p>
         </div>
         <button
@@ -242,7 +273,7 @@ function TopupResultBanner({
           onClick={startDismiss}
           aria-label="Dismiss"
           data-testid="topup-banner-close"
-          className="shrink-0 -mr-2 -mt-2 min-h-11 min-w-11 rounded-full text-text-secondary-on-section hover:bg-background/20 flex items-center justify-center text-lg leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          className="shrink-0 -mr-2 -mt-2 min-h-11 min-w-11 rounded-full text-text-secondary hover:bg-background flex items-center justify-center text-lg leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           <span aria-hidden="true">&times;</span>
         </button>
@@ -306,7 +337,7 @@ function BuyLessonsSection({
   const [quantity, setQuantity] = useState<number>(1);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const quantityId = useId();
+  const quantityLabelId = useId();
 
   const perLessonCents = priceForLesson(duration, swimmerCount);
   const totalCents = perLessonCents * quantity;
@@ -319,12 +350,9 @@ function BuyLessonsSection({
   }
 
   function handleQuantityChange(next: number) {
-    if (!Number.isFinite(next)) return;
-    const clamped = Math.min(
-      LESSON_TOPUP_MAX_QUANTITY,
-      Math.max(LESSON_TOPUP_MIN_QUANTITY, Math.round(next)),
+    setQuantity(
+      Math.min(LESSON_TOPUP_MAX_QUANTITY, Math.max(LESSON_TOPUP_MIN_QUANTITY, next)),
     );
-    setQuantity(clamped);
   }
 
   function handleBuy() {
@@ -391,14 +419,14 @@ function BuyLessonsSection({
             />
           ) : null}
 
-          <div>
+          <div role="group" aria-labelledby={quantityLabelId}>
             <div className="flex items-baseline justify-between">
-              <label
-                htmlFor={quantityId}
+              <span
+                id={quantityLabelId}
                 className="font-body text-sm font-bold text-heading"
               >
                 How many lessons
-              </label>
+              </span>
               <span className="font-body text-[13px] text-text-secondary">
                 Up to {LESSON_TOPUP_MAX_QUANTITY}
               </span>
@@ -423,22 +451,11 @@ function BuyLessonsSection({
               </button>
               <div
                 data-testid="buy-lessons-quantity-display"
-                aria-hidden="true"
+                role="status"
                 className="flex-1 h-12 rounded-full bg-surface-soft flex items-center justify-center font-heading text-[22px] leading-none text-heading tabular-nums"
               >
                 {quantity}
               </div>
-              <input
-                id={quantityId}
-                data-testid="buy-lessons-quantity"
-                type="number"
-                inputMode="numeric"
-                min={LESSON_TOPUP_MIN_QUANTITY}
-                max={LESSON_TOPUP_MAX_QUANTITY}
-                value={quantity}
-                onChange={(event) => handleQuantityChange(Number(event.target.value))}
-                className="sr-only"
-              />
               <button
                 type="button"
                 aria-label="Increase quantity"
@@ -492,7 +509,7 @@ function BuyLessonsSection({
 
           {error ? (
             <p role="alert" className="font-body text-sm text-danger">
-              {error}
+              <SessionErrorText message={error} />
             </p>
           ) : null}
         </div>
@@ -666,7 +683,7 @@ function PackageCard({
 
       {error ? (
         <p role="alert" className="mt-2 font-body text-sm text-danger">
-          {error}
+          <SessionErrorText message={error} />
         </p>
       ) : null}
     </div>
@@ -690,7 +707,11 @@ function HistorySection({ initial }: { initial: BalanceHistoryResponse | null })
       >
         Recent activity
       </h2>
-      {preview.length === 0 ? (
+      {initial === null ? (
+        <p className="font-body text-sm text-text-secondary">
+          We couldn&apos;t load your activity. Refresh the page to try again.
+        </p>
+      ) : preview.length === 0 ? (
         <p className="font-body text-sm text-text-secondary">
           Nothing yet. Add credit above to get started.
         </p>
@@ -740,6 +761,20 @@ function SegmentPills<T extends number>({
   selected: T;
   onChange: (value: T) => void;
 }) {
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  function handleKeyDown(event: KeyboardEvent, currentIndex: number) {
+    const nextIndex = nextRadioIndex(
+      event.key,
+      currentIndex,
+      options.map((option) => option.disabled === true),
+    );
+    if (nextIndex === null) return;
+    event.preventDefault();
+    buttonRefs.current[nextIndex]?.focus();
+    onChange(options[nextIndex]!.value);
+  }
+
   return (
     <div>
       <p className="font-body text-sm font-bold text-heading mb-2">{label}</p>
@@ -748,7 +783,7 @@ function SegmentPills<T extends number>({
         aria-label={ariaLabel}
         className="flex p-1 rounded-full bg-surface-soft"
       >
-        {options.map((option) => {
+        {options.map((option, index) => {
           const isSelected = option.value === selected;
           const disabled = option.disabled === true;
           // bg-heading / text-background flip across themes: dark navy
@@ -764,8 +799,13 @@ function SegmentPills<T extends number>({
           return (
             <button
               key={option.value}
+              ref={(element) => {
+                buttonRefs.current[index] = element;
+              }}
               type="button"
               role="radio"
+              tabIndex={isSelected ? 0 : -1}
+              onKeyDown={(event) => handleKeyDown(event, index)}
               aria-checked={isSelected}
               aria-disabled={disabled || undefined}
               disabled={disabled}

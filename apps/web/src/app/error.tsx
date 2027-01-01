@@ -1,20 +1,7 @@
 "use client";
 
-import Button from "@/components/Button";
+import ErrorScreen from "@/components/ErrorScreen";
 
-export default function RouteError({
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center min-h-screen px-page gap-6 text-center">
-      <h1 className="text-heading">Something went wrong</h1>
-      <p className="text-text-secondary">
-        We hit an unexpected error. Try refreshing the page.
-      </p>
-      <Button onClick={reset}>Try again</Button>
-    </div>
-  );
+export default function RouteError() {
+  return <ErrorScreen detail="It's a problem on our side, not yours. Try again in a moment." />;
 }

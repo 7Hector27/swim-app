@@ -14,13 +14,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { createApp } from "../../app";
 import {
   adminDb,
   closeAdminDb,
+  createSharedPoolForTest,
   createTestUser,
   createTestUserInHousehold,
+  deleteSharedPoolForTest,
   seedHouseholdBalanceForTest,
   type TestUser,
 } from "./helpers";
@@ -32,7 +34,6 @@ import {
   householdAuditLog,
   householdBalanceLedger,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   profiles,
@@ -250,14 +251,7 @@ beforeAll(async () => {
   coach = await createTestUser("batch-phase3-coach");
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
 
-  // Filter to shared pools (household_id IS NULL) so a stray home pool from
-  // another integration test doesn't short-circuit the location guard.
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(and(eq(lessonLocations.isActive, true), isNull(lessonLocations.householdId)))
-    .limit(1);
-  locationId = locs[0]?.id ?? "";
+  locationId = await createSharedPoolForTest("Batch Phase 3 Test Pool");
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
@@ -297,6 +291,7 @@ afterAll(async () => {
     }
   }
   __setClockForTests(null);
+  if (locationId) await deleteSharedPoolForTest(locationId);
   await closeAdminDb();
 });
 

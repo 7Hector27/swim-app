@@ -71,6 +71,7 @@ describe("AccountContent → NotificationsSection prop plumbing", () => {
         vapidPublicKey="AAAA"
         deletionPreview={null}
         balanceCents={null}
+        isViewer={false}
         swimmerCount={null}
         nextLesson={null}
         homePools={null}
@@ -94,11 +95,31 @@ describe("AccountContent → NotificationsSection prop plumbing", () => {
         vapidPublicKey={undefined}
         deletionPreview={null}
         balanceCents={null}
+        isViewer={false}
         swimmerCount={null}
         nextLesson={null}
         homePools={null}
       />,
     );
     expect(screen.queryByRole("heading", { name: /notifications/i })).not.toBeInTheDocument();
+  });
+
+  it("hides every balance surface from household viewers", () => {
+    render(
+      <AccountContent
+        profile={{ ...coachProfile, role: "parent" }}
+        googleCalendarStatus={null}
+        googleConnectError={false}
+        googleDisconnectError={false}
+        vapidPublicKey={undefined}
+        deletionPreview={null}
+        balanceCents={null}
+        isViewer
+        swimmerCount={null}
+        nextLesson={null}
+        homePools={null}
+      />,
+    );
+    expect(screen.queryByText("Balance")).not.toBeInTheDocument();
   });
 });

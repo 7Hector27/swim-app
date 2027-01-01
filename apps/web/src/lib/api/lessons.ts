@@ -330,6 +330,24 @@ export async function fetchUpcomingLessons(
   }
 }
 
+const UPCOMING_PAGE_LIMIT = 50;
+
+// Bookings stop at the booking window, so this is one or two requests.
+export async function fetchAllUpcomingLessons(
+  accessToken: string,
+): Promise<LoadResult<UpcomingLesson[]>> {
+  const lessons: UpcomingLesson[] = [];
+  for (;;) {
+    const page = await fetchUpcomingLessons(accessToken, {
+      limit: UPCOMING_PAGE_LIMIT,
+      offset: lessons.length,
+    });
+    if (!page.ok) return page;
+    lessons.push(...page.data.items);
+    if (page.data.items.length < UPCOMING_PAGE_LIMIT) return loadOk(lessons);
+  }
+}
+
 export async function fetchBatchCancelableLessons(
   accessToken: string,
   batchId: string,

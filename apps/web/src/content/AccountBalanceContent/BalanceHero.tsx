@@ -3,16 +3,10 @@
 import SwimmerFormHero from "@/components/SwimmerFormHero";
 
 import type { BalanceResponse } from "@swim-app/shared";
-import { lessonTypeLabel } from "@swim-app/shared";
 
-import { formatApproxHours } from "@/lib/formatApproxHours";
+import { formatBalanceCoverage } from "@/lib/formatBalanceCoverage";
 import { formatDollars } from "@/lib/formatDollars";
 import { useCountUp } from "./useCountUp";
-
-// Shared threshold: below one 30-minute private lesson ($60) the hours
-// line reads "Not quite enough for a 30-minute lesson" instead of a
-// zero-rounded approximation. Matches the shared BalanceCoverage logic.
-const MIN_LESSON_PRICE_CENTS = 6_000;
 
 interface Props {
   balance: BalanceResponse | null;
@@ -21,17 +15,10 @@ interface Props {
 export default function BalanceHero({ balance }: Props) {
   const targetCents = balance?.balanceCents ?? 0;
   const animatedCents = useCountUp(targetCents, 900);
-  const effectiveGroup = balance?.effectiveUsualGroupSize ?? 1;
-  const groupLabel = lessonTypeLabel(effectiveGroup);
-  const hasCoverage =
-    balance !== null && balance.balanceCents >= MIN_LESSON_PRICE_CENTS;
-  const belowThreshold =
-    balance !== null && balance.balanceCents < MIN_LESSON_PRICE_CENTS;
-  const tooltip = balance?.alwaysChargeOneKidRate
-    ? "Your family is charged at the 1-swimmer rate ($120/hr) on every lesson."
-    : `Based on a ${effectiveGroup}-swimmer lesson at your family's usual group size.`;
 
-  const rightSlot = (
+  const rightSlot = balance === null ? (
+    <p className="text-sm text-text-secondary-on-section">Balance unavailable</p>
+  ) : (
     <div>
       <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
         CURRENT BALANCE
@@ -42,22 +29,12 @@ export default function BalanceHero({ balance }: Props) {
       >
         {formatDollars(animatedCents)}
       </div>
-      {hasCoverage ? (
-        <p
-          className="mt-0.5 text-sm text-text-secondary-on-section"
-          title={tooltip}
-          data-testid="balance-hours-line"
-        >
-          {formatApproxHours(balance.approximatePrivateHours)} of {groupLabel} lessons
-        </p>
-      ) : belowThreshold ? (
-        <p
-          className="mt-0.5 text-sm text-text-secondary-on-section"
-          data-testid="balance-not-enough"
-        >
-          Not quite enough for a 30-minute lesson
-        </p>
-      ) : null}
+      <p
+        className="mt-0.5 text-sm text-text-secondary-on-section"
+        data-testid="balance-coverage-line"
+      >
+        {formatBalanceCoverage(balance.balanceCents, balance.approximatePrivateHours)}
+      </p>
     </div>
   );
 

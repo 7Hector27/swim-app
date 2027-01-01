@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { createHash } from "crypto";
-import { and, count, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, count, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AcceptInviteResponse, InviteStatusResponse } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -15,6 +15,9 @@ import { requireUser } from "../middleware/requireUser";
 import { requireParent } from "../middleware/requireParent";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { scrubEmailOutboxForHousehold } from "../services/accountDeletion/deletion";
+import { getHouseholdBalance } from "../services/balance/ledger";
+import { expireOpenCheckoutSessions } from "../services/stripe";
 
 export const invitesRouter = Router();
 
@@ -73,7 +76,10 @@ invitesRouter.get(
       status = "pending";
     }
 
-    const body: InviteStatusResponse = { householdName: invite.householdName, status };
+    const body: InviteStatusResponse = {
+      householdName: status === "pending" ? invite.householdName : null,
+      status,
+    };
     res.json(body);
   }),
 );
@@ -91,6 +97,7 @@ invitesRouter.post(
     const now = new Date();
 
     let targetHouseholdId: string | undefined;
+    let closedHouseholdId: string | undefined;
 
     try {
       await db.transaction(async (tx) => {
@@ -116,7 +123,7 @@ invitesRouter.post(
 
         // 3. Get caller's current household membership
         const callerMemberRows = await tx
-          .select({ householdId: householdMembers.householdId })
+          .select({ householdId: householdMembers.householdId, role: householdMembers.role })
           .from(householdMembers)
           .where(eq(householdMembers.profileId, req.profile.id))
           .limit(1);
@@ -128,6 +135,16 @@ invitesRouter.post(
         // 4. Block: already in this household
         if (callerHouseholdId === invite.householdId) {
           throw new InviteError(409, "already_member", "You're already a member of this household.");
+        }
+
+        // Managers and viewers don't own their household, so the checks below
+        // would describe someone else's swimmers. They leave first.
+        if (callerMemberRows[0]?.role !== "owner") {
+          throw new InviteError(
+            409,
+            "must_leave_first",
+            "You're in another household. Leave it from your household page, then open this link again.",
+          );
         }
 
         // 5. Block: caller's household has swimmers (archived rows count too)
@@ -161,6 +178,20 @@ invitesRouter.post(
           );
         }
 
+        // Block: joining deletes the caller's household, which would strand any
+        // money on it. The lock serializes this with other balance writers. A
+        // payment page still open at Stripe is closed after the commit below.
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${"household-balance:" + callerHouseholdId}))`,
+        );
+        if ((await getHouseholdBalance(callerHouseholdId, tx)) !== 0) {
+          throw new InviteError(
+            409,
+            "has_balance",
+            "Your household still has a balance. Contact Coach Jason before you join another household.",
+          );
+        }
+
         // 7. CAS update — atomically claim the invite.  Re-checks the same
         //    conditions so concurrent accepts of the same token give exactly
         //    one success and one 409.
@@ -186,6 +217,9 @@ invitesRouter.post(
         //    on household_id, so they are removed automatically.
         //    swimmers.household_id is ON DELETE RESTRICT — confirmed in schema.ts;
         //    the swimmer count check above guarantees zero rows here.
+        //    lesson_email_outbox.household_id is also RESTRICT, and every top-up
+        //    writes a row there, so clear those first.
+        await scrubEmailOutboxForHousehold(tx, callerHouseholdId, []);
         await tx.delete(households).where(eq(households.id, callerHouseholdId));
 
         // 9. Add caller as a viewer in the target household
@@ -204,6 +238,7 @@ invitesRouter.post(
         });
 
         targetHouseholdId = invite.householdId;
+        closedHouseholdId = callerHouseholdId;
       });
     } catch (err) {
       if (err instanceof InviteError) {
@@ -216,6 +251,7 @@ invitesRouter.post(
     // targetHouseholdId is set inside the transaction and only reachable here
     // when the transaction committed without throwing.
     if (!targetHouseholdId) throw new Error("targetHouseholdId unset after committed transaction");
+    if (closedHouseholdId) await expireOpenCheckoutSessions(closedHouseholdId, req.log);
     const body: AcceptInviteResponse = { householdId: targetHouseholdId };
     res.json(body);
   }),

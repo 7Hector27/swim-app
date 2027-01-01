@@ -131,6 +131,36 @@ export async function pickActiveSharedLocationIds(count: number): Promise<string
 }
 
 /**
+ * Creates a shared pool with no closures, for tests that book real dates.
+ * The seeded pools are shared by every suite and can be closed (Egret Park
+ * closes every winter), so a test that borrows one can fail on a correct
+ * refusal. Remove it with `deleteSharedPoolForTest` after the file's lessons.
+ */
+export async function createSharedPoolForTest(
+  name: string,
+  options: { priority?: number } = {},
+): Promise<string> {
+  const rows = await adminDb()
+    .insert(lessonLocations)
+    .values({
+      name,
+      address: "1 Test Way",
+      city: "Irvine",
+      state: "CA",
+      zip: "92620",
+      householdId: null,
+      isActive: true,
+      ...(options.priority !== undefined && { priority: options.priority }),
+    })
+    .returning({ id: lessonLocations.id });
+  return rows[0]!.id;
+}
+
+export async function deleteSharedPoolForTest(locationId: string): Promise<void> {
+  await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, locationId));
+}
+
+/**
  * Settle in-flight notify* stub work, then delete every coach_notifications
  * row that references the given household's lessons. Call this BEFORE
  * deleting lessons / batches / households in test cleanup — the

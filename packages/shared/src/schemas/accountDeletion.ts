@@ -53,8 +53,8 @@ export const DeletionPreviewResponseSchema = z
     // Jason before deleting if you'd like it back.") — deletion still
     // proceeds; the ledger rows survive anonymized. Zero on the leave
     // path (that call doesn't touch the ledger). Null when the preview
-    // couldn't read the balance (fetch failure) — the UI hides the
-    // note rather than guess.
+    // couldn't read the balance (fetch failure) or the caller is a
+    // viewer, who may not see it — the UI hides the note.
     balanceCents: z.number().int().nullable(),
     // ADR 036 Phase 8 Part B Stop 2: pre-deletion cash-out breakdown
     // so the UI can render "$X will be refunded to your card. $Y of

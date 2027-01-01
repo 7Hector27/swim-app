@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 
 import type { DeletionPreviewResponse } from "@swim-app/shared";
 import {
@@ -32,6 +32,9 @@ interface DeleteAccountSectionProps {
 export default function DeleteAccountSection({ preview }: DeleteAccountSectionProps) {
   const [expanded, setExpanded] = useState(false);
   const [confirmationPhrase, setConfirmationPhrase] = useState("");
+  const previewRef = useRef<HTMLDivElement>(null);
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
+  const wasExpandedRef = useRef(false);
   const [state, formAction, isPending] = useActionState(
     confirmDeletionAction,
     initialDeleteAccountState,
@@ -40,6 +43,14 @@ export default function DeleteAccountSection({ preview }: DeleteAccountSectionPr
   const passwordId = useId();
   const phraseId = useId();
   const sectionHeadingId = useId();
+
+  // The expand button unmounts when the preview opens and comes back when it
+  // closes, so keyboard focus is moved by hand both ways.
+  useEffect(() => {
+    if (expanded) previewRef.current?.focus();
+    else if (wasExpandedRef.current) expandButtonRef.current?.focus();
+    wasExpandedRef.current = expanded;
+  }, [expanded]);
 
   // iPhone autocapitalizes the first word (autoCapitalize="none" on the
   // input mitigates it but older iOS versions ignore it on some fields),
@@ -77,6 +88,7 @@ export default function DeleteAccountSection({ preview }: DeleteAccountSectionPr
         <DeleteCardHeader headingId={sectionHeadingId} />
         {!expanded && (
           <Button
+            ref={expandButtonRef}
             type="button"
             variant="outline"
             onClick={() => setExpanded(true)}
@@ -89,7 +101,7 @@ export default function DeleteAccountSection({ preview }: DeleteAccountSectionPr
       </div>
 
       {expanded && (
-        <div className={styles.deleteExpand}>
+        <div ref={previewRef} tabIndex={-1} className={`${styles.deleteExpand} outline-none`}>
           <div className="flex flex-col gap-4">
             <div className="border-t border-border" aria-hidden="true" />
             <DeletionPreviewCopy preview={preview} deletionCase={deletionCase} />
@@ -191,7 +203,8 @@ function CashOutBreakdownCopy({
           <strong data-testid="delete-account-preview-writeoff">
             {formatDollars(writeOffCents)}
           </strong>{" "}
-          of unused bonus credit will be forfeited.
+          of lesson credit wasn&apos;t paid by card, so it can&apos;t be refunded automatically.
+          Contact Coach Jason before you delete your account.
         </>
       )}
     </p>

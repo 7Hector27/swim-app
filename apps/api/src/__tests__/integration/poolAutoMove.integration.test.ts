@@ -51,6 +51,9 @@ let swimmerId: string;
 let egretId: string;
 let swallowsId: string;
 let commonsId: string;
+// The seeded yearly closures this file clears, put back in afterAll so later
+// files and runs still see Egret closed for the winter.
+let seededYearlyClosures: Array<typeof poolClosuresYearly.$inferSelect> = [];
 
 async function makeCoach(userId: string): Promise<void> {
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
@@ -157,6 +160,10 @@ beforeAll(async () => {
   if (!egretId || !swallowsId || !commonsId) {
     throw new Error("auto-move integration test expects the three seeded shared pools");
   }
+  seededYearlyClosures = await adminDb()
+    .select()
+    .from(poolClosuresYearly)
+    .where(inArray(poolClosuresYearly.locationId, [egretId, swallowsId, commonsId]));
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
@@ -180,6 +187,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await wipeFixtures();
+  if (seededYearlyClosures.length > 0) {
+    await adminDb().insert(poolClosuresYearly).values(seededYearlyClosures);
+  }
   await adminDb()
     .update(lessonLocations)
     .set({ isActive: true })
@@ -408,6 +418,7 @@ describe("PATCH /coach/pool-closures/:id — auto-move on expansion", () => {
       // via the parent endpoint which validates; keep incrementing until
       // success.
       let dayTwoSlot: string | null = null;
+      let lessonTwoId: string | null = null;
       const baseDate = new Date(dayOneSlot);
       for (let dayOffset = 1; dayOffset <= 14; dayOffset += 1) {
         const candidate = new Date(baseDate);
@@ -425,19 +436,11 @@ describe("PATCH /coach/pool-closures/:id — auto-move on expansion", () => {
           });
         if (attempt.status === 201) {
           dayTwoSlot = candidate.toISOString();
+          lessonTwoId = attempt.body.id as string;
           break;
         }
       }
-      if (!dayTwoSlot) throw new Error("Couldn't find a bookable day-two slot at Egret");
-      const lessonTwoId = (
-        await adminDb()
-          .select({ id: lessons.id })
-          .from(lessons)
-          .where(
-            and(eq(lessons.locationId, egretId), eq(lessons.startsAt, new Date(dayTwoSlot))),
-          )
-          .limit(1)
-      )[0]!.id;
+      if (!dayTwoSlot || !lessonTwoId) throw new Error("Couldn't find a bookable day-two slot at Egret");
       const dayTwoDate = toLaDate(dayTwoSlot);
 
       // Create a one-day closure on day one only — moves lesson one away

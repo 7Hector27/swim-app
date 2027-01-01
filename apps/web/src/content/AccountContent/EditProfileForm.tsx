@@ -2,14 +2,12 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 
+import SessionErrorText from "@/components/SessionErrorText";
+
 import { updateProfile } from "./actions";
 import type { EditState } from "./actions";
 import styles from "./AccountContent.module.css";
-
-function FieldError({ message }: { message: string | undefined }) {
-  if (!message) return null;
-  return <p className="text-danger text-xs mt-1">{message}</p>;
-}
+import FieldError from "@/components/FieldError";
 
 const initialState: EditState = { status: "idle" };
 
@@ -31,6 +29,10 @@ export default function EditProfileForm({
   email,
 }: EditProfileFormProps) {
   const [state, formAction, isPending] = useActionState(updateProfile, initialState);
+  // Controlled so React's reset after a form action can't put the old
+  // values back.
+  const [fullName, setFullName] = useState(initialFullName ?? "");
+  const [phone, setPhone] = useState(initialPhone ?? "");
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [swapping, setSwapping] = useState(false);
@@ -92,7 +94,7 @@ export default function EditProfileForm({
     >
       {state.status === "error" && (
         <p aria-live="polite" className="text-danger text-sm">
-          {state.message}
+          <SessionErrorText message={state.message} />
         </p>
       )}
 
@@ -107,10 +109,13 @@ export default function EditProfileForm({
             type="text"
             autoComplete="name"
             required
-            defaultValue={initialFullName ?? ""}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            aria-invalid={fieldErrors["fullName"] !== undefined}
+            {...(fieldErrors["fullName"] && { "aria-describedby": "fullName-error" })}
             className="h-12 px-4 rounded-[12px] border border-border bg-background text-text placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-focus-ring)]"
           />
-          <FieldError message={fieldErrors["fullName"]} />
+          <FieldError id="fullName-error" message={fieldErrors["fullName"]} />
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -123,11 +128,14 @@ export default function EditProfileForm({
             name="phone"
             type="tel"
             autoComplete="tel"
-            defaultValue={initialPhone ?? ""}
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            aria-invalid={fieldErrors["phone"] !== undefined}
+            {...(fieldErrors["phone"] && { "aria-describedby": "phone-error" })}
             placeholder="(949) 555-0000"
             className="h-12 px-4 rounded-[12px] border border-border bg-background text-text placeholder:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-focus-ring)]"
           />
-          <FieldError message={fieldErrors["phone"]} />
+          <FieldError id="phone-error" message={fieldErrors["phone"]} />
         </div>
 
         <div className="flex flex-col gap-1.5 tablet:col-span-2">

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { apiErrorMessage } from "@/lib/apiErrorMessage";
 
@@ -65,7 +66,7 @@ export async function rescheduleLessonAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   const patchBody: Record<string, unknown> = { startsAt: newStartsAt };
   if (typeof durationMinutes === "string" && durationMinutes) {
@@ -100,7 +101,16 @@ export async function rescheduleLessonAction(
     redirect(`/dashboard?rescheduled=${lessonId}&from=${encodeURIComponent(oldStartsAt)}`);
   }
 
-  const code = (responseBody as { error?: string } | null)?.error;
+  const { error: code, bookingMinAdvanceHours } = (responseBody ?? {}) as {
+    error?: string;
+    bookingMinAdvanceHours?: number;
+  };
+  if (code === "too_soon" && typeof bookingMinAdvanceHours === "number") {
+    return {
+      status: "error",
+      message: `Changes need at least ${bookingMinAdvanceHours} hours' notice. Text Jason to change this lesson.`,
+    };
+  }
   if (responseStatus === 403)
     return { status: "error", message: "You don't have permission to reschedule this lesson." };
   if (responseStatus === 422 && code === "insufficient_balance") {
@@ -119,41 +129,4 @@ export async function rescheduleLessonAction(
   }
   if (code) return { status: "error", message: apiErrorMessage(code) };
   return { status: "error", message: apiErrorMessage(undefined) };
-}
-
-export async function cancelLessonAction(
-  _prev: RescheduleState,
-  formData: FormData,
-): Promise<RescheduleState> {
-  const lessonId = formData.get("lessonId");
-  if (typeof lessonId !== "string") return { status: "error", message: "Missing lesson ID." };
-
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
-
-  let responseStatus: number;
-  let responseBody: unknown = null;
-  try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/${lessonId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    responseStatus = response.status;
-    try {
-      responseBody = await response.json();
-    } catch {
-      // non-JSON body
-    }
-  } catch {
-    return { status: "error", message: "Could not reach the server. Please try again." };
-  }
-
-  if (responseStatus >= 200 && responseStatus < 300) redirect("/dashboard");
-
-  const code = (responseBody as { error?: string } | null)?.error;
-  if (code === "lesson_not_active")
-    return { status: "error", message: apiErrorMessage("lesson_not_active") };
-  return { status: "error", message: "Could not cancel this lesson. Please try again." };
 }

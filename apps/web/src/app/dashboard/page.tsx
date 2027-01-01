@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 interface Props {
-  searchParams: Promise<{ booked?: string; rescheduled?: string; from?: string }>;
+  searchParams: Promise<{ booked?: string; rescheduled?: string; from?: string | string[] }>;
 }
 
 export default async function DashboardPage({ searchParams }: Props) {

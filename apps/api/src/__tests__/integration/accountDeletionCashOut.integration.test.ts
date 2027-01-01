@@ -27,6 +27,7 @@ import {
   householdBalanceLedger,
   households,
   lessonEmailOutbox,
+  profiles,
 } from "../../db/schema";
 import {
   applyLedgerEntry,
@@ -224,6 +225,10 @@ describe("account deletion × cash-out confirm", () => {
   });
 
   it("with unmatched residual creates a needs-manual-handling job that survives household anonymization", async () => {
+    // The alert goes to the active coach, so there has to be one.
+    const coach = await createTestUser("delete-cashout-residual-coach");
+    testUsers.push(coach);
+    await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
     const owner = await createTestUser("delete-cashout-residual");
     testUsers.push(owner);
     const householdIdSnapshot = owner.householdId;

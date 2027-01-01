@@ -156,7 +156,7 @@ export default function InviteContent({
   if (status !== "pending") {
     return (
       <AuthShell
-        title="Invite expired."
+        title="Invite unavailable."
         subtitle="Invite links only last a few days."
         cardSize="sm"
       >
@@ -171,7 +171,7 @@ export default function InviteContent({
             This invite can&apos;t be used.
           </h2>
           <p className="text-sm text-text leading-relaxed">
-            It expired or was already used.
+            It expired, was turned off, or was already used.
           </p>
           <p className="text-xs text-text-secondary leading-normal">
             Ask the person who sent it for a new link.
@@ -276,6 +276,9 @@ export default function InviteContent({
 
         <p className="mt-2.5 text-xs text-text-secondary">
           The owner can change your role later.
+        </p>
+        <p className="mt-2.5 text-sm font-bold text-text">
+          Your current household will be closed.
         </p>
       </div>
 

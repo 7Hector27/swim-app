@@ -56,7 +56,11 @@ export default function HouseholdSettingsContent({ household, pendingInvite, now
 
         <Card>
           <CardHeader title="Leave household" />
-          <LeaveCard myRole={household.myRole} householdName={household.name} />
+          <LeaveCard
+            myRole={household.myRole}
+            householdName={household.name}
+            isOnlyMember={memberCount === 1}
+          />
         </Card>
       </main>
     </div>

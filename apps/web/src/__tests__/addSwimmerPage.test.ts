@@ -5,17 +5,19 @@
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
-const { mockRedirect, mockRequireAuth, mockFetchClubs } = vi.hoisted(() => ({
+const { mockRedirect, mockRequireAuth, mockFetchClubs, mockFetchHousehold } = vi.hoisted(() => ({
   mockRedirect: vi.fn((target: string) => {
     throw new Error(`NEXT_REDIRECT:${target}`);
   }),
   mockRequireAuth: vi.fn(),
   mockFetchClubs: vi.fn(),
+  mockFetchHousehold: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 vi.mock("@/lib/requireAuth", () => ({ requireAuth: mockRequireAuth }));
 vi.mock("@/lib/api/clubs", () => ({ fetchClubs: mockFetchClubs }));
+vi.mock("@/lib/api/households", () => ({ fetchHousehold: mockFetchHousehold }));
 vi.mock("@/content/AddSwimmerContent", () => ({ default: () => null }));
 
 const PARENT_AUTH = {
@@ -34,6 +36,7 @@ beforeEach(() => {
   mockRequireAuth.mockReset();
   mockFetchClubs.mockReset();
   mockRequireAuth.mockResolvedValue(PARENT_AUTH);
+  mockFetchHousehold.mockResolvedValue({ ok: true, household: { myRole: "owner" } });
 });
 
 describe("/dashboard/swimmers/new page", () => {
@@ -43,6 +46,13 @@ describe("/dashboard/swimmers/new page", () => {
       "../app/dashboard/swimmers/new/page"
     );
     await expect(AddSwimmerPage()).rejects.toThrow(/Failed to load clubs/);
+  });
+
+  it("sends viewers back to the dashboard", async () => {
+    mockFetchClubs.mockResolvedValue({ ok: true, data: [] });
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: { myRole: "viewer" } });
+    const { default: AddSwimmerPage } = await import("../app/dashboard/swimmers/new/page");
+    await expect(AddSwimmerPage()).rejects.toThrow("NEXT_REDIRECT:/dashboard");
   });
 
   it("renders on the happy path", async () => {

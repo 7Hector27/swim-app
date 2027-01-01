@@ -241,6 +241,90 @@ describe("GET /swimmers/:id/progress", () => {
     await coach.cleanup();
   });
 
+  it("sends only the current grade after Coach corrects one, with no trace of the old grade", async () => {
+    const coach = await createTestUser("parent-progress-coach-correct");
+    await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
+    const grading = {
+      notLegal: false,
+      noConcept: false,
+      side: null,
+      capacityValue: null,
+      capacityUnit: null,
+      measurementValue: null,
+      measurementUnit: null,
+      note: null,
+      faultTags: [],
+    };
+
+    const created = await request(app)
+      .post(`/coach/swimmers/${swimmerId}/sessions`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({
+        screenSlug: "freestyle",
+        breathingPattern: "every_3",
+        sessionDate: "2026-10-12",
+        context: "practice",
+        coachingPriority: "Kick",
+        ratings: [{ ...grading, skillId, grade: 1, ratedAt: "2026-10-12T10:00:00.000Z" }],
+      });
+    expect(created.status).toBe(201);
+    const { sessionId, ratingIds } = created.body as { sessionId: string; ratingIds: string[] };
+
+    const corrected = await request(app)
+      .patch(`/coach/sessions/${sessionId}`)
+      .set("Authorization", `Bearer ${coach.accessToken}`)
+      .send({
+        sessionDate: "2026-10-12",
+        context: "practice",
+        breathingPattern: "every_3",
+        coachingPriority: "Kick",
+        ratings: [
+          {
+            ...grading,
+            ratingId: ratingIds[0],
+            grade: 4,
+            golfScoreCategory: null,
+            timeSeconds: null,
+            strokeCountValue: null,
+          },
+        ],
+      });
+    expect(corrected.status).toBe(200);
+    expect(corrected.body.writeCount).toBe(1);
+
+    const response = await request(app)
+      .get(`/swimmers/${swimmerId}/progress`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(response.status).toBe(200);
+    const skill = (
+      response.body.skills as Array<{
+        skillId: string;
+        current: { grade: number };
+        history: Array<Record<string, unknown>>;
+      }>
+    ).find((candidate) => candidate.skillId === skillId)!;
+    expect(skill.current.grade).toBe(4);
+    expect(skill.history.map((point) => point.grade)).toEqual([4]);
+    for (const key of ["previousValue", "edited", "sessionId", "faultTags"]) {
+      expect(skill.history[0]).not.toHaveProperty(key);
+    }
+    expect(JSON.stringify(response.body)).not.toContain(ratingIds[0]);
+
+    const scoreHistory = await request(app)
+      .get(`/swimmers/${swimmerId}/score-history`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(scoreHistory.status).toBe(200);
+    const points = scoreHistory.body.points as Array<{
+      counts: { level1: number; level4: number };
+    }>;
+    expect(points.map((point) => [point.counts.level1, point.counts.level4])).toEqual([[0, 1]]);
+
+    // Cleanup. The two ratings point at each other, so they go in one statement.
+    await adminDb().delete(skillRatings).where(eq(skillRatings.swimmerId, swimmerId));
+    await adminDb().delete(evaluationSessions).where(eq(evaluationSessions.swimmerId, swimmerId));
+    await coach.cleanup();
+  });
+
   it("latestCoachingPriority carries the authoring coach's name", async () => {
     const coach = await createTestUser("parent-progress-priority-coach");
     await adminDb().update(profiles).set({ role: "coach", fullName: "Jason Riley" }).where(eq(profiles.id, coach.userId));

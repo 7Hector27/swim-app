@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import AccountBalanceContent from "@/content/AccountBalanceContent";
+import BalanceViewerNotice from "@/components/BalanceViewerNotice";
 import { fetchBalance, fetchBalanceHistory } from "@/lib/api/balance";
 import { fetchHousehold } from "@/lib/api/households";
 import { requireAuth } from "@/lib/requireAuth";
@@ -16,12 +18,17 @@ interface BalancePageProps {
 export default async function AccountBalancePage({ searchParams }: BalancePageProps) {
   const auth = await requireAuth();
   if (!auth) return null;
+  if (auth.profile.role === "coach") redirect("/dashboard");
 
   const [balance, historyPage, householdResult] = await Promise.all([
     fetchBalance(auth.accessToken),
     fetchBalanceHistory(auth.accessToken),
     fetchHousehold(auth.accessToken),
   ]);
+
+  if (householdResult.ok && householdResult.household?.myRole === "viewer") {
+    return <BalanceViewerNotice />;
+  }
 
   const resolvedParams = await searchParams;
   const topupRaw = Array.isArray(resolvedParams.topup)
@@ -40,20 +47,10 @@ export default async function AccountBalancePage({ searchParams }: BalancePagePr
     : resolvedParams.resume;
   const resumeBookingReturnTo = resumeRaw === "book" ? "/dashboard/book?resume=1" : null;
 
-  // Default swimmer count for the package highlight + topup form prefill:
-  // the household's active swimmer count, clamped to 1..4. Falls back to
-  // 1 for brand-new households with no swimmers yet.
-  const swimmerCountRaw =
-    householdResult.ok && householdResult.household
-      ? householdResult.household.swimmerIds.length
-      : 1;
-  const activeSwimmerCount = Math.max(1, Math.min(4, swimmerCountRaw)) as 1 | 2 | 3 | 4;
-
   return (
     <AccountBalanceContent
       balance={balance}
       initialHistory={historyPage}
-      activeSwimmerCount={activeSwimmerCount}
       topupState={topupState}
       resumeBookingReturnTo={resumeBookingReturnTo}
     />

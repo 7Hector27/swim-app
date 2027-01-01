@@ -70,7 +70,8 @@ describe("ClaimContent — pending, owner", () => {
     expect(screen.getByText("Born February 2021")).toBeInTheDocument();
     expect(screen.getByText("Comes with Frankie")).toBeInTheDocument();
     expect(screen.getByText("Skills and evaluations")).toBeInTheDocument();
-    expect(screen.getByText(/Coach Jason\u2019s notes/)).toBeInTheDocument();
+    // Coach notes are never shown to parents, so the page must not offer them.
+    expect(screen.queryByText(/notes/)).not.toBeInTheDocument();
     expect(screen.getByText("Meet times")).toBeInTheDocument();
   });
 
@@ -87,37 +88,51 @@ describe("ClaimContent — pending, owner", () => {
     expect(button).toBeEnabled();
   });
 
-  it("owner sees the public-leaderboards switch off by default", () => {
+  it("starts with leaderboards off, the explanation shown and no consent box", () => {
     render(<ClaimContent {...BASE_PROPS} />);
-    const switchEl = screen.getByRole("switch", { name: /Public leaderboards/i });
-    expect(switchEl).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("switch", { name: /Public leaderboards/i })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
     expect(screen.getByText("Off. You can turn this on later.")).toBeInTheDocument();
-    // Public preview section should NOT be rendered when off.
-    expect(screen.queryByText(/first name and last initial/i)).toBeNull();
+    expect(screen.getByText(/Anyone can see a first name and last initial/)).toBeInTheDocument();
+    expect(screen.getByText(/stay private/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /public leaderboards/ })).toBeNull();
   });
 
-  it("turning the switch on reveals the public preview and submits makePublic=on", () => {
+  it("needs its own tick when leaderboards are turned on", () => {
+    render(<ClaimContent {...BASE_PROPS} />);
+    const accept = screen.getByRole("button", { name: "Accept and add Frankie" });
+    const switchEl = screen.getByRole("switch", { name: /Public leaderboards/i });
+    fireEvent.click(screen.getByRole("checkbox", { name: /parent or legal guardian/i }));
+    fireEvent.click(switchEl);
+    expect(screen.getByText("On. Tick the box below to agree.")).toBeInTheDocument();
+    expect(accept).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /agree to show them on public/ }));
+    expect(screen.getByText("On. Frankie can show up.")).toBeInTheDocument();
+    expect(accept).toBeEnabled();
+    fireEvent.click(accept);
+    const formData = mockFormAction.mock.calls[0]![0] as FormData;
+    expect(formData.get("makePublic")).toBe("on");
+    expect(formData.get("consentAcknowledged")).toBe("true");
+  });
+
+  it("drops the tick when leaderboards are turned off again", () => {
     render(<ClaimContent {...BASE_PROPS} />);
     const switchEl = screen.getByRole("switch", { name: /Public leaderboards/i });
+    fireEvent.click(screen.getByRole("checkbox", { name: /parent or legal guardian/i }));
     fireEvent.click(switchEl);
-    expect(switchEl).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText("On. Frankie will show up.")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Anyone can see their first name and last initial, their age group and meet times\./,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Full name, birthday, photo and club details stay private\./,
-      ),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /agree to show them on public/ }));
+    fireEvent.click(switchEl);
 
-    // Hidden input is wired up so the server action receives makePublic=on.
-    const hidden = document.querySelector(
-      'input[type="hidden"][name="makePublic"]',
-    ) as HTMLInputElement | null;
-    expect(hidden?.value).toBe("on");
+    fireEvent.click(screen.getByRole("button", { name: "Accept and add Frankie" }));
+    const formData = mockFormAction.mock.calls[0]![0] as FormData;
+    expect(formData.get("makePublic")).toBeNull();
+    expect(formData.get("consentAcknowledged")).toBeNull();
+
+    fireEvent.click(switchEl);
+    expect(screen.getByRole("checkbox", { name: /agree to show them on public/ })).not.toBeChecked();
   });
 
   it("'Not now' link points at /dashboard", () => {
@@ -162,7 +177,7 @@ describe("ClaimContent — pending, manager", () => {
 });
 
 describe("ClaimContent — pending, viewer", () => {
-  it("shows neither the switch nor the manager note", () => {
+  it("explains that viewers can't accept instead of showing the form", () => {
     render(
       <ClaimContent
         status="pending"
@@ -172,6 +187,8 @@ describe("ClaimContent — pending, viewer", () => {
         householdRole="viewer"
       />,
     );
+    expect(screen.getByText(/You're a viewer in your household/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
     expect(
       screen.queryByRole("switch", { name: /Public leaderboards/i }),
     ).toBeNull();

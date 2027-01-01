@@ -112,6 +112,8 @@ export default function ProfileMenu({ hasAnyBoard = true }: ProfileMenuProps) {
       setIsOpen(true);
       setTimeout(() => itemRefs.current[0]?.focus(), 0);
     }
+    // After a mouse click the menu is open but focus is still on the trigger.
+    if (event.key === "Escape") setIsOpen(false);
     if (event.key === "ArrowUp") {
       event.preventDefault();
       setIsOpen(true);

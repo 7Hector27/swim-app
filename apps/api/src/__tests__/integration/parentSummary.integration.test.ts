@@ -367,6 +367,62 @@ describe("GET /swimmers/me/summary", () => {
     expect(bob!.onLeaderboards).toBe(false);
   });
 
+  it("names the same focus skill as the swimmer page, and counts only skills that count", async () => {
+    const [kick, composite] = await Promise.all([
+      adminDb().select().from(skills).where(eq(skills.slug, "free-kick")),
+      adminDb().select().from(skills).where(eq(skills.type, "composite")).limit(1),
+    ]);
+    const [session] = await adminDb()
+      .insert(evaluationSessions)
+      .values({
+        swimmerId: bobId,
+        coachId: coachProfileId,
+        categoryId,
+        screenSlug: "freestyle",
+        sessionDate: "2026-10-21",
+        context: "practice",
+      })
+      .returning({ id: evaluationSessions.id });
+    const rating = {
+      sessionId: session!.id,
+      swimmerId: bobId,
+      coachId: coachProfileId,
+      ratedAt: new Date("2026-10-21T10:00:00Z"),
+    };
+    await adminDb()
+      .insert(skillRatings)
+      .values([
+        { ...rating, skillId: kick[0]!.id, grade: 1 },
+        { ...rating, skillId: composite[0]!.id, grade: 5 },
+      ]);
+
+    try {
+      const [summaryResponse, progressResponse] = await Promise.all([
+        request(app)
+          .get("/swimmers/me/summary")
+          .set("Authorization", `Bearer ${owner.accessToken}`),
+        request(app)
+          .get(`/swimmers/${bobId}/progress`)
+          .set("Authorization", `Bearer ${owner.accessToken}`),
+      ]);
+      expect(summaryResponse.status).toBe(200);
+      const bob = (
+        summaryResponse.body.summaries as Array<{
+          swimmerId: string;
+          focusSkill: { skillName: string } | null;
+          skillsRated: { rated: number; total: number } | null;
+        }>
+      ).find((summary) => summary.swimmerId === bobId)!;
+      expect(bob.focusSkill).toEqual({ skillName: kick[0]!.name });
+      expect(bob.focusSkill!.skillName).toBe(progressResponse.body.coachingPriorities[0].targetName);
+      // The composite rating isn't part of the total, so it isn't counted.
+      expect(bob.skillsRated!.rated).toBe(1);
+    } finally {
+      await adminDb().delete(skillRatings).where(eq(skillRatings.swimmerId, bobId));
+      await adminDb().delete(evaluationSessions).where(eq(evaluationSessions.swimmerId, bobId));
+    }
+  });
+
   it("a parent in a different household never sees this household's data", async () => {
     const response = await request(app)
       .get("/swimmers/me/summary")

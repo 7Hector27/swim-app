@@ -1,18 +1,14 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { PASSWORD_MIN_LENGTH } from "@swim-app/shared";
 
 import Button from "@/components/Button";
 import PasswordInput from "@/components/PasswordInput";
 
+import FieldError from "@/components/FieldError";
 import { changePassword, type ChangePasswordState } from "./changePasswordAction";
-
-function FieldError({ message }: { message: string | undefined }) {
-  if (!message) return null;
-  return <p className="text-danger text-xs mt-1">{message}</p>;
-}
 
 const initialState: ChangePasswordState = { status: "idle" };
 
@@ -26,7 +22,10 @@ interface ChangePasswordFormProps {
 
 export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps = {}) {
   const [state, formAction, isPending] = useActionState(changePassword, initialState);
-  const formRef = useRef<HTMLFormElement>(null);
+  // Controlled so a mistake in one box doesn't empty all three.
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const fieldErrors = state.status === "field_errors" ? state.errors : {};
   const topError = state.status === "error" ? state.message : "";
@@ -34,15 +33,20 @@ export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps
   // Clear the inputs after a successful change so the next render shows
   // empty fields alongside the success note (the user doesn't need the
   // old new-password hanging around).
-  if (state.status === "success") {
-    formRef.current?.reset();
-  }
+  useEffect(() => {
+    if (state.status !== "success") return;
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+  }, [state]);
 
   return (
-    <form ref={formRef} action={formAction} noValidate className="flex flex-col gap-5">
+    <form action={formAction} noValidate className="flex flex-col gap-5">
       {state.status === "success" && (
         <p role="status" aria-live="polite" className="text-success text-sm">
-          Password updated.
+          {state.signedIn
+            ? "Password updated. Other devices are signed out."
+            : "Password updated. Please sign in again with your new password."}
         </p>
       )}
       {topError && (
@@ -59,9 +63,13 @@ export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps
           id="currentPassword"
           name="currentPassword"
           autoComplete="current-password"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          aria-invalid={fieldErrors.currentPassword !== undefined}
+          {...(fieldErrors.currentPassword && { "aria-describedby": "currentPassword-error" })}
           required
         />
-        <FieldError message={fieldErrors.currentPassword} />
+        <FieldError id="currentPassword-error" message={fieldErrors.currentPassword} />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -72,13 +80,19 @@ export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps
           id="newPassword"
           name="newPassword"
           autoComplete="new-password"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          aria-invalid={fieldErrors.newPassword !== undefined}
+          aria-describedby={fieldErrors.newPassword ? "newPassword-error" : "newPassword-hint"}
           minLength={PASSWORD_MIN_LENGTH}
           required
         />
-        <p className="text-xs text-text-secondary">
-          Must be at least {PASSWORD_MIN_LENGTH} characters.
-        </p>
-        <FieldError message={fieldErrors.newPassword} />
+        {!fieldErrors.newPassword && (
+          <p id="newPassword-hint" className="text-xs text-text-secondary">
+            Must be at least {PASSWORD_MIN_LENGTH} characters.
+          </p>
+        )}
+        <FieldError id="newPassword-error" message={fieldErrors.newPassword} />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -89,10 +103,14 @@ export default function ChangePasswordForm({ onCancel }: ChangePasswordFormProps
           id="confirmPassword"
           name="confirmPassword"
           autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          aria-invalid={fieldErrors.confirmPassword !== undefined}
+          {...(fieldErrors.confirmPassword && { "aria-describedby": "confirmPassword-error" })}
           minLength={PASSWORD_MIN_LENGTH}
           required
         />
-        <FieldError message={fieldErrors.confirmPassword} />
+        <FieldError id="confirmPassword-error" message={fieldErrors.confirmPassword} />
       </div>
 
       <div className="flex flex-col gap-3 tablet:flex-row-reverse tablet:items-center tablet:justify-start">

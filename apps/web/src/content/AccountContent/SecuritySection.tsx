@@ -16,6 +16,9 @@ import styles from "./AccountContent.module.css";
 export default function SecuritySection() {
   const headingId = "account-security-heading";
   const [open, setOpen] = useState(false);
+  // Bumped on Cancel so the form remounts empty: no typed passwords or old
+  // messages when it is opened again.
+  const [formKey, setFormKey] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelId = "account-change-password-panel";
@@ -37,6 +40,7 @@ export default function SecuritySection() {
 
   function handleCancel() {
     setOpen(false);
+    setFormKey((previousKey) => previousKey + 1);
     // Return focus to the trigger so keyboard users land back on it.
     window.setTimeout(() => {
       toggleRef.current?.focus();
@@ -95,11 +99,11 @@ export default function SecuritySection() {
           data-testid="account-change-password-panel"
           data-state={open ? "open" : "closed"}
           className={`${styles.passwordReveal} ${open ? styles.passwordRevealOpen : ""}`}
-          aria-hidden={!open}
+          inert={!open}
         >
           <div className={styles.passwordRevealInner}>
-            <div ref={panelRef} className="pt-4">
-              <ChangePasswordForm onCancel={handleCancel} />
+            <div ref={panelRef} className="pt-4 pb-1">
+              <ChangePasswordForm key={formKey} onCancel={handleCancel} />
             </div>
           </div>
         </div>

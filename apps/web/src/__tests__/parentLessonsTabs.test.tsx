@@ -6,6 +6,8 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
+import type { UpcomingLesson } from "@swim-app/shared";
+
 process.env["NEXT_PUBLIC_API_URL"] = "http://localhost:3001";
 
 vi.mock("next/link", () => ({
@@ -45,8 +47,8 @@ beforeEach(() => {
 function renderPage() {
   return render(
     <ParentLessonsContent
-      initialLessons={[]}
-      initialHasMore={false}
+      lessons={[]}
+      canManage
       initialPast={[]}
       initialPastCursor={null}
       nowIso={NOW_ISO}
@@ -97,8 +99,8 @@ describe("Tabs semantics and URL sync", () => {
     mockSearchParams.set("tab", "past");
     render(
       <ParentLessonsContent
-        initialLessons={[]}
-        initialHasMore={false}
+        lessons={[]}
+        canManage
         initialPast={[]}
         initialPastCursor={null}
         nowIso={NOW_ISO}
@@ -107,5 +109,60 @@ describe("Tabs semantics and URL sync", () => {
     const past = screen.getByRole("tab", { name: /^Past$/ });
     expect(past).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/No past lessons yet/)).toBeInTheDocument();
+  });
+
+  it("labels the panel with the chosen tab", () => {
+    renderPage();
+    const tab = screen.getByRole("tab", { name: "Upcoming" });
+    const panel = screen.getByRole("tabpanel", { name: "Upcoming" });
+    expect(tab).toHaveAttribute("aria-controls", panel.id);
+  });
+});
+
+describe("Past tab", () => {
+  const lesson = (id: string, startsAt: string, status: UpcomingLesson["status"]) =>
+    ({
+      id,
+      locationId: "loc-A",
+      locationName: "Egret Park",
+      startsAt,
+      durationMinutes: 30,
+      type: "private",
+      status,
+      swimmers: [{ swimmerId: "sw-1", firstName: "Maya", lastName: "R" }],
+      expiresAt: null,
+      approvedAt: null,
+      declinedAt: null,
+      declineReason: null,
+      movedAt: null,
+      previousStartsAt: null,
+      createdAt: "2026-10-01T00:00:00.000Z",
+      batchId: null,
+      batchMode: null,
+    }) satisfies UpcomingLesson;
+
+  it("groups by month and labels each lesson with what happened to it", () => {
+    mockSearchParams.set("tab", "past");
+    render(
+      <ParentLessonsContent
+        lessons={[]}
+        canManage
+        initialPast={[
+          lesson("p-1", "2026-11-10T18:00:00.000Z", "canceled"),
+          lesson("p-2", "2026-10-20T18:00:00.000Z", "declined"),
+          lesson("p-3", "2026-10-13T18:00:00.000Z", "completed"),
+        ]}
+        initialPastCursor={null}
+        nowIso={NOW_ISO}
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(expect.arrayContaining(["November 2026", "October 2026"]));
+    expect(screen.getByText("Canceled")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /October 13, .*Maya, completed/ }),
+    ).toBeInTheDocument();
   });
 });

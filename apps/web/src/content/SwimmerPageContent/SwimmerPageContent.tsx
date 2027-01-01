@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type {
-  Club,
   ParentGolfScoreTrendsResponse,
   ParentScoreHistoryResponse,
   ParentSkillCategoryWithSkills,
   ParentSwimmer,
   ParentSwimmerProgressResponse,
+  ParentSwimmerSummarySkillsRated,
   TimesViewResponse,
-  UpcomingLesson,
 } from "@swim-app/shared";
 
 import SwimmerHeader from "./SwimmerHeader";
@@ -43,12 +42,11 @@ export interface SwimmerPageContentProps {
   categories: SectionResult<ParentSkillCategoryWithSkills[]>;
   golfScore: SectionResult<ParentGolfScoreTrendsResponse>;
   timesView: SectionResult<TimesViewResponse>;
-  clubsResult: SectionResult<Club[]>;
-  // Full upcoming / past lesson lists so the "See lessons" link's state is
-  // consistent; actual filtering to this swimmer already happened on the
-  // server for `lastLessonLabel`. Kept here for future per-tab use.
-  upcomingLessons: SectionResult<UpcomingLesson[]>;
-  pastLessons: SectionResult<UpcomingLesson[]>;
+  // "Thu, Jan 28", or null with nothing booked.
+  nextLessonLabel: string | null;
+  // Null when the lessons couldn't load.
+  hasHadLesson: boolean | null;
+  skillsRated: ParentSwimmerSummarySkillsRated | null;
 }
 
 const VALID_TABS = new Set<SwimmerTab>(["overview", "skills", "starts", "times"]);
@@ -94,6 +92,7 @@ export default function SwimmerPageContent(props: SwimmerPageContentProps) {
       <SwimmerHeader
         swimmer={props.swimmer}
         siblings={props.siblings}
+        activeTab={activeTab}
         colorIndex={props.colorIndex}
         age={props.age}
         clubName={props.clubName}
@@ -113,13 +112,17 @@ export default function SwimmerPageContent(props: SwimmerPageContentProps) {
           id={`swimmer-panel-${activeTab}`}
           aria-labelledby={`swimmer-tab-${activeTab}`}
           tabIndex={0}
-          className="flex flex-col gap-7 outline-none"
+          className="flex flex-col gap-7 rounded-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
           {activeTab === "overview" && (
             <OverviewPanel
               swimmer={props.swimmer}
               progress={props.progress}
               scoreHistory={props.scoreHistory}
+              skillsRated={props.skillsRated}
+              canBook={props.canEdit}
+              nextLessonLabel={props.nextLessonLabel}
+              hasHadLesson={props.hasHadLesson}
             />
           )}
           {activeTab === "skills" && (
@@ -129,6 +132,7 @@ export default function SwimmerPageContent(props: SwimmerPageContentProps) {
               scoreHistory={props.scoreHistory}
               categories={props.categories}
               timesView={props.timesView}
+              skillsRated={props.skillsRated}
             />
           )}
           {activeTab === "starts" && (

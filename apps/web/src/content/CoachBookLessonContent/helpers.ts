@@ -32,6 +32,8 @@ export const MAX_SWIMMERS = 4;
 export interface FamilyDetails {
   ownerFullName: string | null;
   balanceCents: number;
+  // ADR 043 §3: this family pays the 1-swimmer price for every lesson.
+  alwaysChargeOneKidRate: boolean;
 }
 
 // What the Done step needs, in one shape for every mode.
@@ -155,6 +157,12 @@ export function submitErrorCopy(message: string): string {
   if (message === "start_in_past") return "That time has already passed. Pick another one.";
   if (message === "home_pool_not_approved") {
     return "This home pool isn't approved. Pick another pool.";
+  }
+  if (message === "pool_unavailable") {
+    return "This pool isn't available anymore. Pick another pool.";
+  }
+  if (message === "swimmer_removed" || message === "swimmers_not_in_household") {
+    return "One of these swimmers isn't on this family's account anymore. Pick who's swimming again.";
   }
   return /^[a-z0-9_]+$/.test(message) ? "That didn't go through. Try again." : message;
 }

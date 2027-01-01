@@ -50,3 +50,4 @@
 | [048](048-leaderboard-rework.md) | Leaderboard rework: Everyone and club boards (updates 023) |
 | [049](049-times-and-cuts-tabs.md) | Times and Cuts tabs, read-only cut times (updates 039) |
 | [050](050-search-indexing-by-environment.md) | Only production is indexable by search engines |
+| [051](051-locking-lessons-before-changing-them.md) | Locking lessons before changing them, and what a family can change |

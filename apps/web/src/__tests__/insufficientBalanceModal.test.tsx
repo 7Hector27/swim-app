@@ -23,8 +23,22 @@ const attempt = {
   swimmerIds: ["22222222-2222-2222-2222-222222222222"],
 };
 
+const NO_CREDIT_RETURN = {
+  status: "none" as const,
+  isCreditPending: false,
+  checkAgain: vi.fn(), dismiss: vi.fn(),
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // jsdom has no modal dialogs. Like a browser, closing fires "close".
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  });
   window.sessionStorage.clear();
   // jsdom doesn't implement location.href-driven navigation; stub so
   // the "redirect" branch doesn't try to navigate for real.
@@ -83,28 +97,14 @@ describe("sessionStorage helpers", () => {
 });
 
 describe("InsufficientBalanceModal", () => {
-  it("renders nothing when open=false", () => {
-    const { container } = render(
-      <InsufficientBalanceModal
-        open={false}
-        balanceCents={1_000}
-        priceCents={6_000}
-        shortfallCents={5_000}
-        attempt={attempt}
-        onClose={() => {}}
-      />,
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
   it("shows the price, balance, and the Add-credit + Buy-a-package CTAs", () => {
     render(
       <InsufficientBalanceModal
-        open={true}
         balanceCents={1_000}
         priceCents={6_000}
-        shortfallCents={5_000}
         attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={NO_CREDIT_RETURN}
         onClose={() => {}}
       />,
     );
@@ -126,11 +126,11 @@ describe("InsufficientBalanceModal", () => {
 
     render(
       <InsufficientBalanceModal
-        open={true}
         balanceCents={1_000}
         priceCents={6_000}
-        shortfallCents={5_000}
         attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={NO_CREDIT_RETURN}
         onClose={() => {}}
       />,
     );
@@ -157,11 +157,11 @@ describe("InsufficientBalanceModal", () => {
   it("Buy a package stashes the booking AND navigates to /account/balance?resume=book so the return URL flows back to the pending lesson", () => {
     render(
       <InsufficientBalanceModal
-        open={true}
         balanceCents={1_000}
         priceCents={6_000}
-        shortfallCents={5_000}
         attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={NO_CREDIT_RETURN}
         onClose={() => {}}
       />,
     );
@@ -181,16 +181,77 @@ describe("InsufficientBalanceModal", () => {
     const onClose = vi.fn();
     render(
       <InsufficientBalanceModal
-        open={true}
         balanceCents={1_000}
         priceCents={6_000}
-        shortfallCents={5_000}
         attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={NO_CREDIT_RETURN}
         onClose={onClose}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /not now/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(readPendingBooking()).toBeNull();
+  });
+
+  it("keeps the window open and shows the reason when checkout can't start", async () => {
+    mockStartBookingShortfallTopupAction.mockResolvedValue({
+      kind: "error",
+      message: "Payments are temporarily unavailable.",
+    });
+    const onClose = vi.fn();
+    render(
+      <InsufficientBalanceModal
+        balanceCents={1_000}
+        priceCents={6_000}
+        attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={NO_CREDIT_RETURN}
+        onClose={onClose}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /of credit/i }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Payments are temporarily unavailable.");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("adds credit at the one-kid price for families on that rate", async () => {
+    mockStartBookingShortfallTopupAction.mockResolvedValue({ kind: "redirect", url: "x" });
+    render(
+      <InsufficientBalanceModal
+        balanceCents={0}
+        priceCents={12_000}
+        attempt={{ ...attempt, durationMinutes: 60, swimmerIds: ["kid-1", "kid-2"] }}
+        alwaysChargeOneKidRate
+        creditReturn={NO_CREDIT_RETURN}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /of credit/i }));
+    });
+    expect(mockStartBookingShortfallTopupAction).toHaveBeenCalledWith(
+      60,
+      1,
+      "/dashboard/book?resume=1",
+    );
+  });
+
+  it("doesn't ask for money again while a payment's credit is on its way", () => {
+    render(
+      <InsufficientBalanceModal
+        balanceCents={0}
+        priceCents={6_000}
+        attempt={attempt}
+        alwaysChargeOneKidRate={false}
+        creditReturn={{ status: "waiting", isCreditPending: true, checkAgain: vi.fn(), dismiss: vi.fn() }}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText(/your credit is on its way/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /of credit/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /buy a package/i })).toBeNull();
   });
 });

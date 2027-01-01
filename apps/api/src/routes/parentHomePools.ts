@@ -14,10 +14,8 @@
 //      unreachable → also sets the drive-time failure flag (never a 502
 //      to the parent).
 //
-// Address edits run the same Google flow. An approved pool stays approved
-// when the new address is within
-// availability_config.max_family_pool_drive_minutes of a shared pool; every
-// other edit lands as 'pending'. Address edits are rejected with 409
+// Address edits run the same Google flow and always land as 'pending', so
+// every new address gets the coach's decision. They are rejected with 409
 // home_pool_address_change_blocked when the pool still has upcoming lessons
 // (parent reschedules or cancels first).
 // Renames are always allowed. Delete soft-deletes with the same 409
@@ -25,11 +23,10 @@
 
 import { randomUUID } from "crypto";
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   CreateParentHomePoolBody,
-  HomePoolHideBlockedLesson,
   LessonLocation,
   ParentHomePoolCreateResponse,
   PatchParentHomePoolBody,
@@ -40,15 +37,12 @@ import {
 } from "@swim-app/shared";
 import { db } from "../db/client";
 import {
-  availabilityConfig,
   coachNotifications,
   householdAuditLog,
   lessonLocations,
   lessons,
-  lessonSwimmers,
   poolDriveTimes,
   profiles,
-  swimmers,
 } from "../db/schema";
 import { requireUser } from "../middleware/requireUser";
 import { requireParent } from "../middleware/requireParent";
@@ -57,6 +51,7 @@ import { requireHouseholdRole } from "../middleware/requireHouseholdRole";
 import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { canBecomeDefault } from "../lib/homePoolApproval";
+import { loadBlockingLessons, lockHomePoolsForChange } from "../lib/homePoolLessons";
 import { getDriveTimeService } from "../services/driveTimes";
 import type { MatrixCell } from "../services/driveTimes/types";
 
@@ -82,44 +77,6 @@ function toApi(row: typeof lessonLocations.$inferSelect): LessonLocation {
   };
 }
 
-// Pending/approved upcoming lessons at `poolId` grouped as the 409
-// payload shape used by both PATCH (address change) and DELETE. Empty
-// array when the pool is free to edit or hide.
-async function loadBlockingLessons(poolId: string): Promise<HomePoolHideBlockedLesson[]> {
-  const now = new Date();
-  const rows = await db
-    .select({
-      id: lessons.id,
-      startsAt: lessons.startsAt,
-      swimmerFirstName: swimmers.firstName,
-    })
-    .from(lessons)
-    .innerJoin(lessonSwimmers, eq(lessonSwimmers.lessonId, lessons.id))
-    .innerJoin(swimmers, eq(swimmers.id, lessonSwimmers.swimmerId))
-    .where(
-      and(
-        eq(lessons.locationId, poolId),
-        gte(lessons.startsAt, now),
-        inArray(lessons.status, ["pending", "approved"]),
-      ),
-    );
-  if (rows.length === 0) return [];
-  const grouped = new Map<string, HomePoolHideBlockedLesson>();
-  for (const row of rows) {
-    const current = grouped.get(row.id);
-    if (current) {
-      current.swimmerFirstNames.push(row.swimmerFirstName);
-      continue;
-    }
-    grouped.set(row.id, {
-      lessonId: row.id,
-      startsAt: row.startsAt.toISOString(),
-      swimmerFirstNames: [row.swimmerFirstName],
-    });
-  }
-  return Array.from(grouped.values());
-}
-
 // GET /households/me/home-pools — list of this family's own home pools.
 parentHomePoolsRouter.get(
   "/households/me/home-pools",
@@ -133,7 +90,12 @@ parentHomePoolsRouter.get(
       .select()
       .from(lessonLocations)
       .where(eq(lessonLocations.householdId, householdId))
-      .orderBy(desc(lessonLocations.isActive));
+      .orderBy(
+        desc(lessonLocations.isActive),
+        desc(lessonLocations.isDefaultHomePool),
+        asc(lessonLocations.createdAt),
+        asc(lessonLocations.id),
+      );
     res.json(rows.map(toApi));
   }),
 );
@@ -356,10 +318,8 @@ parentHomePoolsRouter.post(
 
 // PATCH /households/me/home-pools/:poolId — rename, flip default, or edit
 // address. Name-only / default-only edits always go through. Address
-// edits re-run the Google drive-time check: an approved pool within the
-// limit stays approved, and everything else goes pending (a pool the coach
-// hasn't approved can't become approved by editing it). Google unreachable
-// also sets the drive-time failure flag. Upcoming lessons block address
+// edits re-run the Google drive-time check and always go back to pending,
+// however close the new address is. Google unreachable also sets the drive-time failure flag. Upcoming lessons block address
 // changes with 409 home_pool_address_change_blocked so the parent
 // reschedules first.
 parentHomePoolsRouter.patch(
@@ -383,6 +343,7 @@ parentHomePoolsRouter.patch(
         and(
           eq(lessonLocations.id, poolId),
           eq(lessonLocations.householdId, householdId),
+          isNull(lessonLocations.deletedAt),
         ),
       )
       .limit(1);
@@ -463,7 +424,8 @@ parentHomePoolsRouter.patch(
 
     // Address change path. Block if upcoming lessons still reference
     // this pool — parents reschedule/cancel first (or ask Jason).
-    const blocking = await loadBlockingLessons(poolId);
+    // Checked again under the lock below, after the slow Google call.
+    const blocking = await loadBlockingLessons(db, poolId);
     if (blocking.length > 0) {
       res.status(409).json({
         error: "home_pool_address_change_blocked",
@@ -472,25 +434,17 @@ parentHomePoolsRouter.patch(
       return;
     }
 
-    const [configRow, activePools] = await Promise.all([
-      db.select().from(availabilityConfig).limit(1),
-      db
-        .select({
-          id: lessonLocations.id,
-          address: lessonLocations.address,
-          city: lessonLocations.city,
-          state: lessonLocations.state,
-          zip: lessonLocations.zip,
-          householdId: lessonLocations.householdId,
-        })
-        .from(lessonLocations)
-        .where(and(eq(lessonLocations.isActive, true), ne(lessonLocations.id, poolId))),
-    ]);
-    const config = configRow[0];
-    if (!config) {
-      res.status(503).json({ error: "Availability config not found" });
-      return;
-    }
+    const activePools = await db
+      .select({
+        id: lessonLocations.id,
+        address: lessonLocations.address,
+        city: lessonLocations.city,
+        state: lessonLocations.state,
+        zip: lessonLocations.zip,
+        householdId: lessonLocations.householdId,
+      })
+      .from(lessonLocations)
+      .where(and(eq(lessonLocations.isActive, true), ne(lessonLocations.id, poolId)));
 
     const movedWaypoint = {
       id: poolId,
@@ -539,16 +493,30 @@ parentHomePoolsRouter.patch(
           .map((cell) => cell.durationMinutes)
       : [];
     const minDrive = sharedDriveMinutes.length > 0 ? Math.min(...sharedDriveMinutes) : null;
-    const withinLimit =
-      !driveTimeComputeFailed &&
-      minDrive !== null &&
-      minDrive <= config.maxFamilyPoolDriveMinutes;
-    const nextApprovalStatus: "approved" | "pending" =
-      withinLimit && existing.approvalStatus === "approved" ? "approved" : "pending";
+    const nextApprovalStatus = "pending" as const;
     const allCells: MatrixCell[] =
       outbound.ok && inbound.ok ? [...outbound.cells, ...inbound.cells] : [];
 
-    const { updated, coachCount } = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForChange(tx, householdId);
+      const lessonsBookedMeanwhile = await loadBlockingLessons(tx, poolId);
+      if (lessonsBookedMeanwhile.length > 0) {
+        return { kind: "blocked" as const, lessons: lessonsBookedMeanwhile };
+      }
+      // The pool can also have been deleted meanwhile. Checked before the
+      // family's default is touched.
+      const liveRows = await tx
+        .select({ id: lessonLocations.id })
+        .from(lessonLocations)
+        .where(
+          and(
+            eq(lessonLocations.id, poolId),
+            eq(lessonLocations.householdId, householdId),
+            isNull(lessonLocations.deletedAt),
+          ),
+        );
+      if (liveRows.length === 0) return { kind: "not_found" as const };
+
       const keepsCurrentDefault =
         body.isDefault === true &&
         !(await canBecomeDefault(tx, {
@@ -600,9 +568,12 @@ parentHomePoolsRouter.patch(
           and(
             eq(lessonLocations.id, poolId),
             eq(lessonLocations.householdId, householdId),
+            isNull(lessonLocations.deletedAt),
           ),
         )
         .returning();
+      const updated = rows[0];
+      if (!updated) return { kind: "not_found" as const };
 
       const routableCells = allCells.filter((cell) => cell.routable);
       if (routableCells.length > 0) {
@@ -639,55 +610,51 @@ parentHomePoolsRouter.patch(
         },
       });
 
-      // Coach bell when an edit lands as pending (parallel to the POST
-      // flow). Auto-approved edits don't notify — same quiet behavior
-      // Jason gets for the no-noise add path. Fans out to every active
-      // coach so a future multi-coach world works without touching the
-      // writer again; the single-coach case ships one row as before.
-      let coachCount = 0;
-      if (nextApprovalStatus === "pending") {
-        const coachRows = await tx
-          .select({ id: profiles.id })
-          .from(profiles)
-          .where(and(eq(profiles.role, "coach"), isNull(profiles.disabledAt)))
-          .orderBy(asc(profiles.createdAt), asc(profiles.id));
-        coachCount = coachRows.length;
-        if (coachRows.length > 0) {
-          const timestamp = Date.now();
-          await tx.insert(coachNotifications).values(
-            coachRows.map((coach) => ({
-              profileId: coach.id,
-              category: "parent_pool_added" as const,
-              urgency: "standard" as const,
-              // Matches the POST path's shape (ParentPoolAddedPayload).
-              // PATCH only writes this row when the edit lands as
-              // pending, so listTitle is fixed to the "needs approval"
-              // voice.
-              payload: {
-                kind: "parent_pool_added",
-                listTitle: "Home pool needs approval",
-                householdId,
-                poolId,
-                poolName: rows[0]?.name ?? existing.name,
-                status: nextApprovalStatus,
-                driveMinutes: minDrive,
-              },
-              clickUrl: `/coach/families/${householdId}`,
-              tag: `parent-pool-added:${poolId}:${timestamp}`,
-            })),
-          );
-        }
+      // The new address needs the coach's decision, so every active coach
+      // gets a bell (same as POST).
+      const coachRows = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.role, "coach"), isNull(profiles.disabledAt)))
+        .orderBy(asc(profiles.createdAt), asc(profiles.id));
+      if (coachRows.length > 0) {
+        const timestamp = Date.now();
+        await tx.insert(coachNotifications).values(
+          coachRows.map((coach) => ({
+            profileId: coach.id,
+            category: "parent_pool_added" as const,
+            urgency: "standard" as const,
+            // Matches the POST path's shape (ParentPoolAddedPayload).
+            payload: {
+              kind: "parent_pool_added",
+              listTitle: "Home pool needs approval",
+              householdId,
+              poolId,
+              poolName: updated.name,
+              status: nextApprovalStatus,
+              driveMinutes: minDrive,
+            },
+            clickUrl: `/coach/families/${householdId}`,
+            tag: `parent-pool-added:${poolId}:${timestamp}`,
+          })),
+        );
       }
 
-      return { updated: rows[0] ?? null, coachCount };
+      return { kind: "ok" as const, updated };
     });
 
-    if (!updated) {
+    if (result.kind === "blocked") {
+      res.status(409).json({
+        error: "home_pool_address_change_blocked",
+        lessons: result.lessons,
+      });
+      return;
+    }
+    if (result.kind === "not_found") {
       res.status(404).json({ error: "Not found" });
       return;
     }
-    void coachCount;
-    res.json(toApi(updated));
+    res.json(toApi(result.updated));
   }),
 );
 
@@ -741,16 +708,11 @@ parentHomePoolsRouter.delete(
       return;
     }
 
-    const blocking = await loadBlockingLessons(poolId);
-    if (blocking.length > 0) {
-      res.status(409).json({
-        error: "home_pool_delete_blocked",
-        lessons: blocking,
-      });
-      return;
-    }
-
     const result = await db.transaction(async (tx) => {
+      await lockHomePoolsForChange(tx, householdId);
+      const blocking = await loadBlockingLessons(tx, poolId);
+      if (blocking.length > 0) return { mode: "blocked" as const, lessons: blocking };
+
       // Any lesson rows (past OR upcoming) still referencing the pool.
       // Blocking already ruled out upcoming; this count distinguishes
       // "no lessons at all" (hard delete) from "past-only" (stub).
@@ -839,6 +801,10 @@ parentHomePoolsRouter.delete(
 
     if (!result) {
       res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (result.mode === "blocked") {
+      res.status(409).json({ error: "home_pool_delete_blocked", lessons: result.lessons });
       return;
     }
     res.status(204).end();

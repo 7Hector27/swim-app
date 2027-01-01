@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { priceForLesson } from "@swim-app/shared";
 
@@ -31,6 +31,8 @@ import {
 } from "./helpers";
 import {
   availabilitySeasons,
+  bookingBatches,
+  coachNotifications,
   householdAuditLog,
   households,
   householdBalanceLedger,
@@ -142,6 +144,14 @@ async function wipeLessonsAndLedger(): Promise<void> {
     }
     await adminDb().delete(lessons).where(eq(lessons.householdId, owner.householdId));
   }
+  // The batch emails and alerts point at the batch, not at a lesson.
+  const batchIds = adminDb()
+    .select({ id: bookingBatches.id })
+    .from(bookingBatches)
+    .where(eq(bookingBatches.householdId, owner.householdId));
+  await adminDb().delete(lessonEmailOutbox).where(inArray(lessonEmailOutbox.batchId, batchIds));
+  await adminDb().delete(coachNotifications).where(inArray(coachNotifications.batchId, batchIds));
+  await adminDb().delete(bookingBatches).where(eq(bookingBatches.householdId, owner.householdId));
   await clearHouseholdBalanceForTest(owner.householdId);
   await adminDb()
     .delete(householdAuditLog)
@@ -454,6 +464,77 @@ describe("always_charge_one_kid_rate (ADR 043 §3) applies at every charge site"
   });
 });
 
+// ── Multi-date bookings follow the same rules ──────────────────────────────
+
+describe("POST /lessons/batch follows the household's billing rules", () => {
+  async function bookOne(pickSwimmerIds: string[], durationMinutes: 45 | 60) {
+    return request(app)
+      .post("/lessons/batch")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({
+        mode: "manual",
+        householdId: owner.householdId,
+        locationId,
+        picks: [
+          {
+            startsAt: await findFirstAvailableSlot(durationMinutes),
+            durationMinutes,
+            swimmerIds: pickSwimmerIds,
+          },
+        ],
+      });
+  }
+
+  it("charges the one-kid rate when it is on", async () => {
+    await withAllDaysEnabled(async () => {
+      await patchFlags({ alwaysChargeOneKidRate: true });
+      await seedHouseholdBalanceForTest({
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        amountCents: priceForLesson(60, 1),
+      });
+      const res = await bookOne(swimmerIds.slice(0, 3), 60);
+      expect(res.status).toBe(201);
+      expect(await getHouseholdBalance(owner.householdId)).toBe(0);
+    });
+  });
+
+  it("refuses four swimmers until the coach allows it", async () => {
+    await withAllDaysEnabled(async () => {
+      await seedHouseholdBalanceForTest({
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        amountCents: priceForLesson(60, 4),
+      });
+      const refused = await bookOne(swimmerIds.slice(0, 4), 60);
+      expect(refused.status).toBe(422);
+      expect(refused.body.error).toBe("four_kid_lessons_not_allowed");
+      await patchFlags({ allowFourKidLessons: true });
+      expect((await bookOne(swimmerIds.slice(0, 4), 60)).status).toBe(201);
+    });
+  });
+
+  it("keeps a 3-year-old to 30 minutes", async () => {
+    await withAllDaysEnabled(async () => {
+      const birthDate = new Date(Date.now() - 2 * 365 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      const swimmerId = swimmerIds[0]!;
+      await adminDb().update(swimmers).set({ birthDate }).where(eq(swimmers.id, swimmerId));
+      try {
+        const refused = await bookOne([swimmerId], 45);
+        expect(refused.status).toBe(422);
+        expect(refused.body.error).toBe("swimmer_needs_short_lesson");
+      } finally {
+        await adminDb()
+          .update(swimmers)
+          .set({ birthDate: "2015-06-01" })
+          .where(eq(swimmers.id, swimmerId));
+      }
+    });
+  });
+});
+
 // ── Reschedule: pro-rate from stored charge ────────────────────────────────
 
 describe("Parent reschedule pro-ration (ADR 043 §4)", () => {
@@ -507,6 +588,9 @@ describe("Parent reschedule pro-ration (ADR 043 §4)", () => {
         actorId: owner.userId,
         amountCents: 20_000,
       });
+
+      // A parent can only move a lesson Coach has approved.
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
 
       // 3. PATCH duration 60 → 45. Handler pro-rates:
       //    18000 × 45 / 60 = 13500.
@@ -742,6 +826,9 @@ describe("Revoking allow_four_kid_lessons (ADR 043)", () => {
       // the flag doesn't rewrite the row — its original shape survives.
       expect(["pending", "approved"]).toContain(row?.status);
       expect(row?.durationMinutes).toBe(60);
+
+      // A parent can only move a lesson Coach has approved.
+      await adminDb().update(lessons).set({ status: "approved" }).where(eq(lessons.id, lessonId));
 
       // Time-only parent reschedule to the next available 60-min slot
       // (two weeks out — avoids any accidental overlap with the original).

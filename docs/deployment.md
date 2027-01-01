@@ -183,18 +183,20 @@ The route is defined at `apps/api/src/routes/internal.ts` and uses `timingSafeEq
 
 ### 2e. Stripe webhook
 
-The API's only Stripe surface is `POST /webhooks/stripe` (`apps/api/src/app.ts:99`), mounted before `express.json()` with its own raw-body middleware so signatures verify against the exact payload bytes. v1 handles **`checkout.session.completed`** only; refunds are server-initiated from the cash-out drain so no refund-webhook subscription is needed yet.
+The API's only Stripe surface is `POST /webhooks/stripe` (`apps/api/src/app.ts:99`), mounted before `express.json()` with its own raw-body middleware so signatures verify against the exact payload bytes. It handles **`checkout.session.completed`** and **`checkout.session.async_payment_succeeded`** (a bank payment that cleared days later); refunds are server-initiated from the cash-out drain so no refund-webhook subscription is needed yet.
 
 **Stripe Dashboard → Developers → Webhooks → Add endpoint** per environment:
 
 | Environment | Endpoint URL                                               | Events |
 | ----------- | ---------------------------------------------------------- | ------ |
-| Dev         | `https://api-dev.axiomaquatics.io/webhooks/stripe`         | `checkout.session.completed` |
-| Prod        | `https://api.axiomaquatics.io/webhooks/stripe`             | `checkout.session.completed` |
+| Dev         | `https://api-dev.axiomaquatics.io/webhooks/stripe`         | `checkout.session.completed`, `checkout.session.async_payment_succeeded` |
+| Prod        | `https://api.axiomaquatics.io/webhooks/stripe`             | `checkout.session.completed`, `checkout.session.async_payment_succeeded` |
 
 After the endpoint is created, click **Reveal** on its **Signing secret** (`whsec_…`) and paste it into Railway as `STRIPE_WEBHOOK_SECRET` on the matching service. Dev and prod have **different** secrets — don't cross them.
 
 The secret key lives alongside: generate one under **Developers → API keys** (test-mode for dev, live-mode for prod) and set it as `STRIPE_SECRET_KEY` on Railway.
+
+**Payment methods** are chosen in the Stripe Dashboard, not in code: **Settings → Payment methods**, separately for test and live mode. Families can pay by card, Apple Pay, Google Pay and Link. Everything else (Bank, Klarna, Affirm, Cash App, Amazon Pay) should be off, to match the Payments & Refund Policy.
 
 **Local dev** uses the Stripe CLI instead of the Dashboard endpoint — `stripe listen --forward-to http://localhost:3001/webhooks/stripe` prints a `whsec_…` secret that you paste into `apps/api/.env`. The CLI rotates the secret per session, so re-paste whenever you start a fresh listen.
 

@@ -42,6 +42,7 @@ import type { CashOutBreakdown } from "@swim-app/shared";
 
 import { getActiveCoachProfile } from "../../lib/coachProfile";
 import { getEnv } from "../../lib/env";
+import { lockLessons } from "../../lib/lockLesson";
 import {
   executeCashOutInTx,
   getCashOutBreakdown,
@@ -202,7 +203,10 @@ export async function previewAccountDeletion(
   // parent knows deletion won't auto-refund. Reading without the
   // balance lock is safe: the preview is advisory, and confirm doesn't
   // gate on this value (Part B is still blocked on Jason).
-  const balanceCents = await getHouseholdBalance(householdId, tx);
+  // Viewers never see the balance (docs/accounts.md), and they only ever
+  // take the leave path, which has no cash-out.
+  const balanceCents =
+    membership.role === "viewer" ? null : await getHouseholdBalance(householdId, tx);
 
   const [householdRows, memberRows, swimmerRows, pastCount, futureCount] = await Promise.all([
     tx.select({ name: households.name }).from(households).where(eq(households.id, householdId)).limit(1),
@@ -256,7 +260,7 @@ export async function previewAccountDeletion(
   // so the parent sees the same split the confirm flow will apply.
   // Advisory read (no balance lock) — the confirm path re-reads inside
   // the deletion transaction while holding the lock.
-  const cashOutPreview = balanceCents > 0
+  const cashOutPreview = balanceCents !== null && balanceCents > 0
     ? await getCashOutBreakdown(householdId, tx)
     : null;
 
@@ -560,6 +564,10 @@ export async function cancelFutureLessons(
   // all stop showing or holding the slot. Narrowing to pending/approved
   // missed non-live future rows in dev data and left them visible as
   // normal cards after the household was anonymized.
+  //
+  // Locks the past lessons too: they are anonymized later in this transaction,
+  // after the balance lock is taken (ADR 051).
+  await lockLessons(tx, eq(lessons.householdId, householdId));
   const rows = await tx
     .update(lessons)
     .set({
@@ -856,6 +864,11 @@ export async function hardDeleteCoachNotificationsForHousehold(
           .where(eq(bookingBatches.householdId, householdId)),
       ),
     );
+  // Home pool alerts have no lesson or batch. They carry the household id and
+  // the pool name the family typed, which can be the family's own name.
+  await tx
+    .delete(coachNotifications)
+    .where(sql`${coachNotifications.payload}->>'householdId' = ${householdId}`);
 }
 
 export async function insertAccountDeletedSummary(

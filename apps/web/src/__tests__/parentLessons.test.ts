@@ -1,21 +1,20 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
 import type { UpcomingLesson } from "@swim-app/shared";
-import { UpcomingLessonsQuerySchema } from "@swim-app/shared";
 
 import { PAGE_SIZE } from "../content/ParentLessonsContent/constants";
 
-const { mockRedirect, mockRequireAuth, mockFetchUpcomingLessons } = vi.hoisted(() => ({
+const { mockRedirect, mockRequireAuth, mockFetchPastLessons } = vi.hoisted(() => ({
   mockRedirect: vi.fn(),
   mockRequireAuth: vi.fn(),
-  mockFetchUpcomingLessons: vi.fn(),
+  mockFetchPastLessons: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 vi.mock("@/lib/requireAuth", () => ({ requireAuth: mockRequireAuth }));
-vi.mock("@/lib/api/lessons", () => ({ fetchUpcomingLessons: mockFetchUpcomingLessons }));
+vi.mock("@/lib/api/lessons", () => ({ fetchPastLessons: mockFetchPastLessons }));
 
-import { loadMoreUpcomingLessons } from "../content/ParentLessonsContent/actions";
+import { loadMorePastLessons } from "../content/ParentLessonsContent/actions";
 
 const makeLesson = (id: string, startsAt: string, status: UpcomingLesson["status"] = "approved"): UpcomingLesson => ({
   id,
@@ -71,90 +70,23 @@ describe("lessons page data", () => {
   });
 });
 
-describe("loadMoreUpcomingLessons", () => {
-  it("calls fetchUpcomingLessons with offset=10 and limit=11", async () => {
-    mockFetchUpcomingLessons.mockResolvedValue({ ok: true, data: { items: [], total: 0 } });
-    await loadMoreUpcomingLessons(10);
-    expect(mockFetchUpcomingLessons).toHaveBeenCalledWith("tok", { limit: 11, offset: 10 });
+describe("loadMorePastLessons", () => {
+  it("loads the next page after the cursor", async () => {
+    const lessons = [makeLesson("l-1", "2026-01-01T00:00:00.000Z", "completed")];
+    mockFetchPastLessons.mockResolvedValue({ ok: true, data: { items: lessons, nextCursor: null } });
+    expect(await loadMorePastLessons("cursor-1")).toEqual({ items: lessons, nextCursor: null });
+    expect(mockFetchPastLessons).toHaveBeenCalledWith("tok", { limit: PAGE_SIZE, cursor: "cursor-1" });
   });
 
-  it("calls fetchUpcomingLessons with offset=20 for the third page", async () => {
-    mockFetchUpcomingLessons.mockResolvedValue({ ok: true, data: { items: [], total: 0 } });
-    await loadMoreUpcomingLessons(20);
-    expect(mockFetchUpcomingLessons).toHaveBeenCalledWith("tok", { limit: 11, offset: 20 });
-  });
-
-  it("returns the lesson array from fetchUpcomingLessons", async () => {
-    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-    const lessons = [makeLesson("l-1", future), makeLesson("l-2", future)];
-    mockFetchUpcomingLessons.mockResolvedValue({ ok: true, data: { items: lessons, total: lessons.length } });
-    const result = await loadMoreUpcomingLessons(10);
-    expect(result).toEqual(lessons);
-  });
-
-  it("returns an empty array when no lessons remain", async () => {
-    mockFetchUpcomingLessons.mockResolvedValue({ ok: true, data: { items: [], total: 0 } });
-    const result = await loadMoreUpcomingLessons(100);
-    expect(result).toEqual([]);
-  });
-
-  it("returns null when fetchUpcomingLessons returns a LoadResult error", async () => {
-    mockFetchUpcomingLessons.mockResolvedValue({ ok: false, reason: "server" });
-    const result = await loadMoreUpcomingLessons(10);
-    expect(result).toBeNull();
+  it("returns null when the lessons don't load", async () => {
+    mockFetchPastLessons.mockResolvedValue({ ok: false, reason: "server" });
+    expect(await loadMorePastLessons("cursor-1")).toBeNull();
   });
 
   it("redirects to /dashboard when called by a coach", async () => {
     mockRequireAuth.mockResolvedValue(coachAuth);
     mockRedirect.mockImplementationOnce(() => { throw new Error("NEXT_REDIRECT"); });
-    await expect(loadMoreUpcomingLessons(10)).rejects.toThrow("NEXT_REDIRECT");
-    expect(mockRedirect).toHaveBeenCalledWith("/dashboard");
-    expect(mockFetchUpcomingLessons).not.toHaveBeenCalled();
-  });
-});
-
-describe("UpcomingLessonsQuerySchema PAGE_SIZE compatibility", () => {
-  it("accepts limit: PAGE_SIZE + 1 so the sentinel fetch fits within the API cap", () => {
-    const result = UpcomingLessonsQuerySchema.safeParse({ limit: String(PAGE_SIZE + 1) });
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.limit).toBe(PAGE_SIZE + 1);
-  });
-});
-
-describe("Show more page logic", () => {
-  it("initialHasMore is false when API returns ≤10 lessons", () => {
-    const raw = Array.from({ length: 10 }, (_, index) =>
-      makeLesson(`l-${index}`, new Date(Date.now() + index * 60000).toISOString()),
-    );
-    const initialHasMore = raw.length > 10;
-    expect(initialHasMore).toBe(false);
-  });
-
-  it("initialHasMore is true when API returns 11 lessons (sentinel)", () => {
-    const raw = Array.from({ length: 11 }, (_, index) =>
-      makeLesson(`l-${index}`, new Date(Date.now() + index * 60000).toISOString()),
-    );
-    const initialHasMore = raw.length > 10;
-    const initialLessons = initialHasMore ? raw.slice(0, 10) : raw;
-    expect(initialHasMore).toBe(true);
-    expect(initialLessons).toHaveLength(10);
-  });
-
-  it("show more result with 11 items signals another page exists and shows only 10", () => {
-    const raw = Array.from({ length: 11 }, (_, index) =>
-      makeLesson(`l-${index}`, new Date(Date.now() + index * 60000).toISOString()),
-    );
-    const gotMore = raw.length > 10;
-    const newLessons = gotMore ? raw.slice(0, 10) : raw;
-    expect(gotMore).toBe(true);
-    expect(newLessons).toHaveLength(10);
-  });
-
-  it("show more result with ≤10 items means no more pages", () => {
-    const raw = Array.from({ length: 3 }, (_, index) =>
-      makeLesson(`l-${index}`, new Date(Date.now() + index * 60000).toISOString()),
-    );
-    const gotMore = raw.length > 10;
-    expect(gotMore).toBe(false);
+    await expect(loadMorePastLessons("cursor-1")).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockFetchPastLessons).not.toHaveBeenCalled();
   });
 });

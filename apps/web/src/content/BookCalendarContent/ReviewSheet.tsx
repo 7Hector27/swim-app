@@ -2,18 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { priceForLesson, type BatchPreviewPick, type BatchPickState } from "@swim-app/shared";
+import { type BatchPreviewPick, type BatchPickState } from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import PendingLabel from "@/components/PendingLabel";
 import { formatDollars } from "@/lib/formatDollars";
 
 import { formatLaTime, pickReasonCopy } from "./batchHelpers";
-import { clampSwimmerCount } from "./helpers";
+import { lessonPriceCents } from "./bookingRules";
+import CreditReturnNotice from "./CreditReturnNotice";
 import { formatSlotRangeWithDate } from "./helpers";
 import InsufficientFundsActions, {
+  NotNowButton,
   PolicyQuietLine,
 } from "./InsufficientFundsActions";
+import { RESUME_BOOKING_PATH } from "./InsufficientBalanceModal";
 import styles from "./ReviewSheet.module.css";
+import type { CreditReturn } from "./useCreditReturn";
 
 const LA_TZ = "America/Los_Angeles";
 
@@ -98,6 +103,9 @@ interface SuccessView {
 interface Props {
   open: boolean;
   mode: Mode;
+  poolName: string;
+  alwaysChargeOneKidRate: boolean;
+  creditReturn: CreditReturn;
   previewPicks: BatchPreviewPick[];
   // Household swimmer list, used to resolve per-pick swimmerIds to first
   // names in each pick row (ADR 030 phase 2 — a batch can mix swimmer sets).
@@ -204,7 +212,11 @@ export default function ReviewSheet(props: Props) {
               id="review-sheet-heading"
               className="font-heading text-xl text-heading"
             >
-              {props.success !== null ? "You're set" : "Review your lessons"}
+              {props.success !== null
+                ? "You're set"
+                : sublineCount === 1
+                  ? "Review your lesson"
+                  : "Review your lessons"}
             </h2>
             {props.success === null && sublineCount > 0 && (
               <p
@@ -218,6 +230,11 @@ export default function ReviewSheet(props: Props) {
                     {sublineNames}
                   </>
                 )}
+              </p>
+            )}
+            {props.success === null && props.poolName !== "" && (
+              <p className="text-sm text-text-secondary" data-testid="review-sheet-pool">
+                At {props.poolName}
               </p>
             )}
           </div>
@@ -251,6 +268,7 @@ export default function ReviewSheet(props: Props) {
           ) : (
             <ReviewContent
               mode={props.mode}
+              alwaysChargeOneKidRate={props.alwaysChargeOneKidRate}
               previewPicks={props.previewPicks}
               skippedIndexes={props.skippedIndexes}
               removedIndexes={props.removedIndexes}
@@ -289,12 +307,16 @@ function ReviewFooter(props: Props) {
         }
       : null;
   const shortfall = serverShort ?? derivedShort;
+  const lessonCount = props.previewPicks.filter(
+    (pick) =>
+      !props.skippedIndexes.has(pick.index) && !props.removedIndexes.has(pick.index),
+  ).length;
 
   return (
     <div className="px-5 py-3 border-t border-border bg-background">
       {props.submitError !== null && (
         <p role="alert" className="text-sm text-danger mb-2">
-          {props.submitError}
+          <SessionErrorText message={props.submitError} returnPath={RESUME_BOOKING_PATH} />
         </p>
       )}
       {shortfall !== null ? (
@@ -306,15 +328,26 @@ function ReviewFooter(props: Props) {
           {/* The Total / Your balance / "You need $X more" line is now
               shown once in the summary block above; the footer is the
               action stack plus the shared quiet policy line. */}
-          <InsufficientFundsActions
-            addCreditCents={props.addCreditCents ?? 0}
-            showAddCredit={props.addCreditCents !== null}
-            isAddingCredit={props.isAddingCredit}
-            onAddCredit={props.onAddCredit}
-            onBuyPackage={props.onBuyPackage}
-            onNotNow={props.onClose}
-            testIdPrefix="review"
-          />
+          {props.creditReturn.isCreditPending ? (
+            <div className="flex flex-col gap-3">
+              <CreditReturnNotice
+                status={props.creditReturn.status}
+                balanceCents={props.balanceCents}
+                onCheckAgain={props.creditReturn.checkAgain}
+              />
+              <NotNowButton onClick={props.onClose} testId="review-not-now" />
+            </div>
+          ) : (
+            <InsufficientFundsActions
+              addCreditCents={props.addCreditCents ?? 0}
+              showAddCredit={props.addCreditCents !== null}
+              isAddingCredit={props.isAddingCredit}
+              onAddCredit={props.onAddCredit}
+              onBuyPackage={props.onBuyPackage}
+              onNotNow={props.onClose}
+              testIdPrefix="review"
+            />
+          )}
         </div>
       ) : (
         <>
@@ -327,7 +360,7 @@ function ReviewFooter(props: Props) {
           >
             <PendingLabel
               isPending={props.isSubmitting}
-              label="Book lessons"
+              label={lessonCount === 1 ? "Book lesson" : "Book lessons"}
               pendingLabel="Booking…"
             />
           </button>
@@ -348,6 +381,7 @@ function ReviewFooter(props: Props) {
 
 interface ReviewContentProps {
   mode: Mode;
+  alwaysChargeOneKidRate: boolean;
   previewPicks: BatchPreviewPick[];
   skippedIndexes: Set<number>;
   removedIndexes: Set<number>;
@@ -365,6 +399,7 @@ interface ReviewContentProps {
 
 function ReviewContent({
   mode,
+  alwaysChargeOneKidRate,
   previewPicks,
   skippedIndexes,
   removedIndexes,
@@ -411,7 +446,9 @@ function ReviewContent({
 
       {needsApproval && hasPicks && (
         <p className="text-xs text-text-secondary">
-          Jason will confirm each lesson before it is final.
+          {visible.length === 1
+            ? "Jason will confirm this lesson before it is final."
+            : "Jason will confirm each lesson before it is final."}
         </p>
       )}
 
@@ -425,6 +462,7 @@ function ReviewContent({
               key={pick.index}
               pick={pick}
               mode={mode}
+              alwaysChargeOneKidRate={alwaysChargeOneKidRate}
               isSkipped={skippedIndexes.has(pick.index)}
               isRemoved={removedIndexes.has(pick.index)}
               bookingMinAdvanceHours={bookingMinAdvanceHours}
@@ -483,6 +521,7 @@ function ReviewContent({
 interface PickRowProps {
   pick: BatchPreviewPick;
   mode: Mode;
+  alwaysChargeOneKidRate: boolean;
   isSkipped: boolean;
   isRemoved: boolean;
   bookingMinAdvanceHours: number | null;
@@ -501,6 +540,7 @@ const PICK_ROW_EXIT_MS = 180;
 function PickRow({
   pick,
   mode,
+  alwaysChargeOneKidRate,
   isSkipped,
   isRemoved,
   bookingMinAdvanceHours,
@@ -524,9 +564,10 @@ function PickRow({
 
   const isAvailable = pick.state === "available";
   const isFlagged = FLAGGED_STATES.includes(pick.state) || pick.state === "not_open_yet";
-  const priceCents = priceForLesson(
+  const priceCents = lessonPriceCents(
     pick.durationMinutes,
-    clampSwimmerCount((pick.swimmerIds ?? []).length),
+    (pick.swimmerIds ?? []).length,
+    alwaysChargeOneKidRate,
   );
 
   // Skipped recurring picks keep the pre-existing struck-through card so
@@ -544,7 +585,7 @@ function PickRow({
         <button
           type="button"
           onClick={onUnskip}
-          className="text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
+          className="min-h-[44px] px-2 -mr-2 text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
         >
           Undo
         </button>
@@ -596,7 +637,7 @@ function PickRow({
             <button
               type="button"
               onClick={rowAction.onClick}
-              className="text-xs font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
+              className="min-h-[44px] min-w-[44px] px-2 -mr-2 text-right text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
             >
               {rowAction.label}
             </button>
@@ -615,7 +656,7 @@ function PickRow({
               key={suggestion.startsAt}
               type="button"
               onClick={() => onApplySuggestion(suggestion.startsAt)}
-              className="min-h-[36px] px-3 rounded-full border border-accent text-xs font-semibold text-accent hover:bg-accent/10 active:scale-[0.97] motion-reduce:transform-none transition-colors duration-150"
+              className="min-h-[44px] px-3 rounded-full border border-accent text-xs font-semibold text-accent hover:bg-accent/10 active:scale-[0.97] motion-reduce:transform-none transition-colors duration-150"
             >
               {formatLaTime(suggestion.startsAt)}
             </button>
@@ -697,7 +738,9 @@ function SuccessContent({
             ))}
           </ul>
           <p className="text-xs text-text-secondary mt-3">
-            Jason will approve each lesson. You will get a note for each one as it is confirmed.
+            {pending.length === 1
+              ? "Jason will approve this lesson. You will get a note once it is confirmed."
+              : "Jason will approve each lesson. You will get a note for each one as it is confirmed."}
           </p>
         </div>
       )}

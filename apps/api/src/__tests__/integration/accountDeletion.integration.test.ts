@@ -879,6 +879,57 @@ describe("POST /me/deletion/confirm — solo path", () => {
   });
 });
 
+describe("POST /me/deletion/confirm — home pool alerts", () => {
+  it("removes the coach's alerts that name this family's pools, and no one else's", async () => {
+    const coach = await createTestUser("delete-pool-alert-coach");
+    testUsers.push(coach);
+    await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
+    const owner = await createTestUser("delete-pool-alert-owner");
+    testUsers.push(owner);
+    const otherOwner = await createTestUser("delete-pool-alert-other");
+    testUsers.push(otherOwner);
+
+    const inserted = await adminDb()
+      .insert(coachNotifications)
+      .values(
+        [owner, otherOwner].map((family) => ({
+          profileId: coach.userId,
+          category: "parent_pool_added" as const,
+          urgency: "standard" as const,
+          payload: {
+            kind: "parent_pool_added",
+            listTitle: "Home pool needs approval",
+            householdId: family.householdId,
+            poolId: family.householdId,
+            poolName: "The Example family pool",
+            status: "pending",
+            driveMinutes: null,
+          },
+          clickUrl: `/coach/families/${family.householdId}`,
+          tag: `parent-pool-added:${family.householdId}`,
+        })),
+      )
+      .returning({ id: coachNotifications.id });
+    const insertedIds = inserted.map((row) => row.id);
+
+    try {
+      const confirm = await confirmDeletion(owner.accessToken);
+      expect(confirm.status).toBe(204);
+
+      const remaining = await adminDb()
+        .select({ tag: coachNotifications.tag })
+        .from(coachNotifications)
+        .where(inArray(coachNotifications.id, insertedIds));
+      expect(remaining).toEqual([{ tag: `parent-pool-added:${otherOwner.householdId}` }]);
+    } finally {
+      await adminDb().delete(coachNotifications).where(inArray(coachNotifications.id, insertedIds));
+      await adminDb()
+        .delete(accountDeletionJobs)
+        .where(eq(accountDeletionJobs.authUserId, owner.userId));
+    }
+  });
+});
+
 // ── Leave path ───────────────────────────────────────────────────────────────
 
 describe("POST /me/deletion/confirm — leave path", () => {

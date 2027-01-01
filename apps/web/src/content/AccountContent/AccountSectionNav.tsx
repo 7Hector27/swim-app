@@ -39,6 +39,7 @@ export default function AccountSectionNav({ items }: Props) {
   const suppressUntilRef = useRef<number>(0);
   const anchorRefs = useRef(new Map<string, HTMLAnchorElement>());
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const pillRowRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -102,6 +103,14 @@ export default function AccountSectionNav({ items }: Props) {
     indicator.style.transform = `translateY(${anchor.offsetTop}px)`;
   }, [activeId, items]);
 
+  // Keep the current section's pill in view when the row scrolls sideways.
+  useEffect(() => {
+    const row = pillRowRef.current;
+    const pill = row?.querySelector<HTMLElement>('[aria-current="location"]');
+    if (!row || !pill) return;
+    row.scrollLeft = pill.offsetLeft - (row.clientWidth - pill.offsetWidth) / 2;
+  }, [activeId]);
+
   function handleClick(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
     event.preventDefault();
     const target = document.getElementById(id);
@@ -126,8 +135,9 @@ export default function AccountSectionNav({ items }: Props) {
     <>
       {/* Mobile pill row (<= tablet): sticks under the header, scrolls horizontally. */}
       <nav
+        ref={pillRowRef}
         aria-label="Account sections"
-        className="desktop:hidden sticky top-[var(--header-height)] z-10 -mx-page px-page py-2 bg-background flex gap-1.5 overflow-x-auto scrollbar-none"
+        className="desktop:hidden sticky top-[var(--header-height)] z-10 -mx-[var(--page-padding)] px-page py-2 bg-background flex gap-1.5 overflow-x-auto scroll-smooth motion-reduce:scroll-auto scrollbar-none"
       >
         {items.map((item) => {
           const isActive = item.id === activeId;
@@ -139,7 +149,7 @@ export default function AccountSectionNav({ items }: Props) {
               onClick={(event) => handleClick(event, item.id)}
               className={[
                 styles.sideNavMobileItem,
-                "whitespace-nowrap inline-flex items-center min-h-10 px-3.5 rounded-button border text-sm font-semibold",
+                "whitespace-nowrap inline-flex items-center min-h-11 px-3.5 rounded-button border text-sm font-semibold",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]",
                 item.tone === "danger"
                   ? isActive

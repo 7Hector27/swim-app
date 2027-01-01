@@ -4,6 +4,5 @@ export {
   formatSignedDollars,
   formatUnsignedDollars,
   groupByLaDay,
-  matchesFilter,
 } from "./helpers";
-export type { HistoryDayGroup, HistoryFilter } from "./helpers";
+export type { HistoryDayGroup } from "./helpers";

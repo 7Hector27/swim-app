@@ -13,6 +13,8 @@ export const HOUSEHOLD_ROLE_RANK: Record<HouseholdRole, number> = {
 export const HouseholdMemberSchema = z.object({
   // Owners see profileId for all members; other roles see only role, fullName, joinedAt.
   profileId: z.string().uuid().optional(),
+  // True for the caller's own row, so every role can see which one is theirs.
+  isYou: z.boolean(),
   role: HouseholdRoleSchema,
   fullName: z.string().nullable(),
   joinedAt: z.string().datetime({ offset: true }),
@@ -30,7 +32,13 @@ export const HouseholdResponseSchema = z.object({
 
 export type HouseholdResponse = z.infer<typeof HouseholdResponseSchema>;
 
-export const RenameHouseholdBodySchema = z.object({ name: z.string().min(1).max(50) });
+export const RenameHouseholdBodySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a household name.")
+    .max(50, "Use 50 characters or fewer."),
+});
 export type RenameHouseholdBody = z.infer<typeof RenameHouseholdBodySchema>;
 
 // Only manager/viewer settable via role-change; owner is only reachable via transfer-ownership.

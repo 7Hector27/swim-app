@@ -232,6 +232,7 @@ Both layers are belt-and-braces: layer 1 is the standard pattern and handles wel
 
 - `checkout.session.completed` — the main top-up and package-purchase trigger. Metadata validated as above. If `kind === 'package'`, the handler writes both `package_purchase` and `package_bonus`.
 - `charge.refunded` / `refund.created` — informational only in v1. If Jason manually refunds from the Stripe dashboard, the webhook logs it with the session id and the amount so he can mirror the ledger adjustment via the coach UI. Automated ledger write on manual Stripe refunds is explicitly out of scope for v1 — keeps the coupling one-way.
+- `checkout.session.async_payment_succeeded` — a bank payment that cleared after checkout. Credited exactly like `checkout.session.completed`.
 - `checkout.session.expired` and `checkout.session.async_payment_failed` — log for support. No ledger row.
 
 All other event types return 200 with no action (Stripe retries non-200s up to 3 days).
@@ -294,7 +295,7 @@ Sum the per-lesson prices, compare to balance under the household lock, commit t
 - **Receipt sender identity:** same sender setup as the existing transactional emails (ADR 028). No new sender identity for balance emails.
 - **"Buy a package" available to brand-new households** before they've booked a lesson: yes.
 - **Refund cutoff:** none. Full refund any time, including immediately before the lesson, including 30 minutes before — the earlier "30-minute parent-cancel cutoff" referenced in planning does not exist.
-- **Age gate:** none at the pricing layer. Kids 3 and under book 30 minutes the same way everyone else books 30 minutes — no special rule, no server-side age gate on duration. The FAQ ages answer gets edited (see §9) so it no longer promises "20-minute bursts."
+- **Age gate (replaced 2026-12-31, see ADR 043 amendments: swimmers 3 and under can only be booked for 30 minutes by parents):** none at the pricing layer. Kids 3 and under book 30 minutes the same way everyone else books 30 minutes — no special rule, no server-side age gate on duration. The FAQ ages answer gets edited (see §9) so it no longer promises "20-minute bursts."
 - **Unused balance (Q1-from-brief):** still waiting on Jason. Options A / B / C remain in §6 with A recommended.
 
 ---

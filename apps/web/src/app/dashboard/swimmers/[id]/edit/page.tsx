@@ -6,14 +6,19 @@ import EditSwimmerContent from "@/content/EditSwimmerContent";
 import { fetchClubs } from "@/lib/api/clubs";
 import { fetchHousehold } from "@/lib/api/households";
 import { fetchSwimmer, fetchSwimmers } from "@/lib/api/swimmers";
+import { isMissing, NOT_FOUND_TITLE } from "@/lib/notFoundTitle";
 import { requireAuth } from "@/lib/requireAuth";
-
-export const metadata: Metadata = {
-  title: "Edit swimmer · Axiom Aquatics",
-};
 
 interface Props {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const [auth, { id }] = await Promise.all([requireAuth(), params]);
+  // The same request the page makes, so it's only sent once.
+  const result = auth?.profile.role === "parent" ? await fetchSwimmer(id, auth.accessToken) : null;
+  const isSwimmerMissing = result !== null && !result.ok && isMissing(result.status);
+  return { title: isSwimmerMissing ? NOT_FOUND_TITLE : "Edit swimmer · Axiom Aquatics" };
 }
 
 export default async function EditSwimmerPage({ params }: Props) {
@@ -31,8 +36,7 @@ export default async function EditSwimmerPage({ params }: Props) {
   ]);
 
   if (!swimmerResult.ok) {
-    // 422 is an ID that could never be real, such as a mistyped address.
-    if (swimmerResult.status === 404 || swimmerResult.status === 422) notFound();
+    if (isMissing(swimmerResult.status)) notFound();
     if (swimmerResult.status === 403) redirect("/dashboard");
     throw new Error(`Failed to load swimmer (status ${swimmerResult.status})`);
   }

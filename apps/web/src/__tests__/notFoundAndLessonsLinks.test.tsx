@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { mockFetchMe, mockSummary } = vi.hoisted(() => ({
+const { mockFetchMe, mockFetchHousehold, mockSummary } = vi.hoisted(() => ({
+  mockFetchHousehold: vi.fn(),
   mockFetchMe: vi.fn(),
   mockSummary: vi.fn(),
 }));
@@ -9,6 +10,7 @@ const { mockFetchMe, mockSummary } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ usePathname: () => "/lessons" }));
 vi.mock("@/lib/logout", () => ({ logout: vi.fn() }));
 vi.mock("@/lib/api/me", () => ({ fetchMe: mockFetchMe }));
+vi.mock("@/lib/api/households", () => ({ fetchHousehold: mockFetchHousehold }));
 vi.mock("@/lib/api/leaderboard", () => ({ fetchLeaderboardSummary: mockSummary }));
 vi.mock("@/components/Providers", () => ({ useSession: () => ({ isSignedIn: false }) }));
 
@@ -35,7 +37,7 @@ describe("404 page", () => {
     mockSummary.mockResolvedValue({ qualifying: ["club"] });
     const { container } = render(await NotFound());
 
-    expect(metadata.title).toBe("Page not found | Axiom Aquatics");
+    expect(metadata.title).toBe("Page not found · Axiom Aquatics");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Lost in the deep end.");
     expect(container.querySelector("svg text")?.closest("svg")).toHaveAttribute(
       "aria-hidden",
@@ -57,10 +59,28 @@ describe("404 page", () => {
     ["coach", "/coach/book"],
   ])("sends a signed-in %s to their own booking page", async (role, href) => {
     mockFetchMe.mockResolvedValue({ ok: true, profile: { role } });
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: { myRole: "owner" } });
     mockSummary.mockResolvedValue(null);
     render(await NotFound());
     expect(screen.getByRole("link", { name: "Book a lesson" })).toHaveAttribute("href", href);
     expect(screen.queryByRole("link", { name: "Leaderboards" })).toBeNull();
+  });
+});
+
+describe("404 page for a parent who can't book", () => {
+  it.each([
+    ["a viewer", { ok: true, household: { myRole: "viewer" } }],
+    ["a parent whose household didn't load", { ok: false, status: 500 }],
+  ])("offers %s their lessons instead", async (_name, household) => {
+    mockFetchMe.mockResolvedValue({ ok: true, profile: { role: "parent" } });
+    mockFetchHousehold.mockResolvedValue(household);
+    mockSummary.mockResolvedValue(null);
+    render(await NotFound());
+    expect(screen.queryByRole("link", { name: "Book a lesson" })).toBeNull();
+    expect(screen.getByRole("link", { name: "See your lessons" })).toHaveAttribute(
+      "href",
+      "/dashboard/lessons",
+    );
   });
 });
 

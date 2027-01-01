@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import type {
-  WeekAvailabilityResponse,
-  WeekDayAvailability,
+import {
+  MIN_RECURRING_WEEKS,
+  type WeekAvailabilityResponse,
+  type WeekDayAvailability,
 } from "@swim-app/shared";
 
 import BookTimeGrid from "./BookTimeGrid";
+import WeeksStepper from "./WeeksStepper";
 import { laIsoWeekday } from "./batchHelpers";
+import { SERIES_DOES_NOT_FIT_MESSAGE } from "./bookingRules";
 import { formatDayLabel } from "./helpers";
 
 // ISO weekdays (1 = Monday ... 7 = Sunday). The mock orders the pills
@@ -41,6 +44,8 @@ interface Props {
   recurringWeeks: number;
   recurringStartDate: string;
   maxWeeks: number;
+  weeksNotice: string | null;
+  lastLessonDate: string | null;
   onSelectWeekday: (weekday: number) => void;
   onSelectTime: (startsAt: string, state: string) => void;
   onChangeWeeks: (weeks: number) => void;
@@ -48,8 +53,8 @@ interface Props {
 }
 
 // Recurring v2 controls: weekday pills → time grid for the chosen
-// weekday's start date → Starts date row → 4 / 8 / 12-week length
-// pills. Lives inside its own card so it reads as one stacked form the
+// weekday's start date → Starts date row → how many weeks.
+// Lives inside its own card so it reads as one stacked form the
 // user works top-down.
 export default function BookRecurringControls({
   weekData,
@@ -62,6 +67,8 @@ export default function BookRecurringControls({
   recurringWeeks,
   recurringStartDate,
   maxWeeks,
+  weeksNotice,
+  lastLessonDate,
   onSelectWeekday,
   onSelectTime,
   onChangeWeeks,
@@ -86,10 +93,6 @@ export default function BookRecurringControls({
 
   const closedCopy = useMemo(() => buildClosedCopy(openWeekdays), [openWeekdays]);
 
-  const weekPills: Array<{ weeks: number; disabled: boolean }> = [4, 8, 12].map(
-    (weeks) => ({ weeks, disabled: weeks > maxWeeks }),
-  );
-
   return (
     <section
       aria-label="Recurring schedule"
@@ -101,9 +104,9 @@ export default function BookRecurringControls({
           Every
         </p>
         <div
-          role="radiogroup"
+          role="group"
           aria-label="Weekday"
-          className="mt-2.5 flex gap-1.5"
+          className="mt-2.5 grid grid-cols-4 tablet:grid-cols-7 gap-1.5"
         >
           {WEEKDAY_PILLS.map(({ weekday, abbr }) => {
             const isOpen = openWeekdays.has(weekday);
@@ -121,7 +124,7 @@ export default function BookRecurringControls({
                   onSelectWeekday(weekday);
                 }}
                 className={
-                  "flex-1 min-w-0 h-12 rounded-[14px] text-sm font-bold cursor-pointer" +
+                  "min-w-0 h-12 rounded-[14px] text-sm font-bold cursor-pointer" +
                   " transition-[background-color,color,border-color,transform] duration-[160ms]" +
                   " [transition-timing-function:var(--ease-out)]" +
                   " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
@@ -182,7 +185,7 @@ export default function BookRecurringControls({
             </p>
           </div>
           <label
-            className="text-sm font-bold text-link cursor-pointer"
+            className="inline-flex items-center min-h-[44px] text-sm font-bold text-link cursor-pointer"
             data-testid="recurring-start-change"
           >
             Change
@@ -199,45 +202,25 @@ export default function BookRecurringControls({
         </div>
       )}
 
-      {selectedWeekday !== null && (
+      {selectedWeekday !== null && recurringStartDate !== "" && (
         <div className="border-t border-border p-4 tablet:p-[18px]">
           <p className="text-xs font-bold tracking-[0.08em] uppercase text-text-secondary">
             For
           </p>
-          <div
-            role="radiogroup"
-            aria-label="Length of series"
-            className="mt-2.5 flex gap-2"
-          >
-            {weekPills.map(({ weeks, disabled }) => {
-              const isActive = recurringWeeks === weeks;
-              return (
-                <button
-                  key={weeks}
-                  type="button"
-                  aria-pressed={isActive}
-                  aria-disabled={disabled}
-                  disabled={disabled}
-                  onClick={() => {
-                    if (disabled) return;
-                    onChangeWeeks(weeks);
-                  }}
-                  data-weeks={weeks}
-                  className={
-                    "flex-1 h-11 rounded-button text-[15px] font-bold cursor-pointer" +
-                    " transition-[background-color,color,transform] duration-[160ms]" +
-                    " [transition-timing-function:var(--ease-out)]" +
-                    " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
-                    " disabled:cursor-not-allowed disabled:opacity-40" +
-                    (isActive
-                      ? " bg-heading text-background"
-                      : " bg-surface-soft text-heading hover:bg-border/60")
-                  }
-                >
-                  {weeks} weeks
-                </button>
-              );
-            })}
+          <div className="mt-2.5">
+            {maxWeeks < MIN_RECURRING_WEEKS ? (
+              <p role="status" className="text-sm text-text">
+                {SERIES_DOES_NOT_FIT_MESSAGE}
+              </p>
+            ) : (
+              <WeeksStepper
+                weeks={recurringWeeks}
+                maxWeeks={maxWeeks}
+                notice={weeksNotice}
+                lastLessonLabel={lastLessonDate === null ? null : formatDayLabel(lastLessonDate)}
+                onChangeWeeks={onChangeWeeks}
+              />
+            )}
           </div>
         </div>
       )}

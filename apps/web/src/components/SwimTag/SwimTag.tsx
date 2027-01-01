@@ -8,7 +8,7 @@ interface SwimTagProps {
 const TONES: Record<SwimTagProps["tone"], string> = {
   pb: "bg-pill-pending-background text-pill-pending-text",
   cut: "bg-cut-background text-cut-text",
-  dq: "bg-danger/15 text-danger",
+  dq: "border border-danger text-danger",
 };
 
 // The small tag next to a meet time.

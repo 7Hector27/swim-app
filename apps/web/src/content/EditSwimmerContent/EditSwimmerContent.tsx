@@ -1,12 +1,21 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useMemo, useRef, useState } from "react";
 
-import type { Club, HouseholdRole, ParentSwimmer, SwimmerClubInput } from "@swim-app/shared";
+import {
+  CLUB_NAME_MAX_LENGTH,
+  SWIMMER_NAME_MAX_LENGTH,
+  type Club,
+  type HouseholdRole,
+  type ParentSwimmer,
+  type SwimmerClubInput,
+} from "@swim-app/shared";
 
+import SessionErrorText from "@/components/SessionErrorText";
 import FieldError from "@/components/FieldError";
 import SegmentedControl from "@/components/SegmentedControl";
 import ClubCombobox from "@/components/SwimmerForm/ClubCombobox";
+import { useFocusFormResult } from "@/lib/useFocusFormResult";
 
 import { editSwimmer } from "./actions";
 import EditSwimmerHero from "./EditSwimmerHero";
@@ -53,6 +62,9 @@ export default function EditSwimmerContent({
     [swimmer.id],
   );
   const [state, formAction, isPending] = useActionState(boundEditSwimmer, initialState);
+  const formRef = useRef<HTMLFormElement>(null);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  useFocusFormResult(state, formRef, messageRef);
 
   const canEdit = householdRole === "owner" || householdRole === "manager";
 
@@ -88,8 +100,18 @@ export default function EditSwimmerContent({
 
   const isSubmitDisabled = !clubSelectionComplete || isPending;
 
+  // Submitted by hand because <form action> resets the form afterwards, which
+  // would wipe what the parent typed whenever something needs fixing. The form
+  // still sets action: without it, a save before the page finishes loading
+  // would put the swimmer's details in the URL.
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
+  }
+
   return (
-    <div className="flex flex-col flex-1">
+    <div className="flex flex-col flex-1 wrap-anywhere">
       <EditSwimmerHero swimmer={swimmer} colorIndex={colorIndex} age={age} />
       <main className="mx-auto max-w-content w-full px-page pb-24 tablet:pb-16 flex flex-col gap-6">
         {!canEdit && (
@@ -100,17 +122,28 @@ export default function EditSwimmerContent({
         )}
 
         {topError && (
-          <p role="alert" className="text-sm text-danger">
-            {topError}
+          <p ref={messageRef} tabIndex={-1} role="alert" className="text-sm text-danger outline-none">
+            <SessionErrorText message={topError} />
           </p>
         )}
         {noChanges && (
-          <p aria-live="polite" className="text-sm text-text-secondary">
+          <p
+            ref={messageRef}
+            tabIndex={-1}
+            aria-live="polite"
+            className="text-sm text-text-secondary outline-none"
+          >
             No changes to save.
           </p>
         )}
 
-        <form action={formAction} className="flex flex-col gap-6" noValidate>
+        <form
+          ref={formRef}
+          action={formAction}
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-6"
+          noValidate
+        >
           {/* ── About card ───────────────────────────────────────────── */}
           <fieldset
             disabled={!canEdit}
@@ -133,6 +166,8 @@ export default function EditSwimmerContent({
                     autoComplete="given-name"
                     required
                     defaultValue={initialValues.firstName}
+                    maxLength={SWIMMER_NAME_MAX_LENGTH}
+                    aria-invalid={fieldErrors["firstName"] !== undefined}
                     aria-describedby={fieldErrors["firstName"] ? "firstName-error" : undefined}
                     className={inputClass}
                   />
@@ -149,6 +184,8 @@ export default function EditSwimmerContent({
                     autoComplete="family-name"
                     required
                     defaultValue={initialValues.lastName}
+                    maxLength={SWIMMER_NAME_MAX_LENGTH}
+                    aria-invalid={fieldErrors["lastName"] !== undefined}
                     aria-describedby={fieldErrors["lastName"] ? "lastName-error" : undefined}
                     className={inputClass}
                   />
@@ -170,6 +207,7 @@ export default function EditSwimmerContent({
                   type="date"
                   required
                   defaultValue={initialValues.birthDate}
+                  aria-invalid={fieldErrors["birthDate"] !== undefined}
                   aria-describedby={fieldErrors["birthDate"] ? "birthDate-error" : undefined}
                   className={inputClass}
                 />
@@ -252,6 +290,8 @@ export default function EditSwimmerContent({
                         type="text"
                         value={otherClubName}
                         onChange={(event) => setOtherClubName(event.target.value)}
+                        maxLength={CLUB_NAME_MAX_LENGTH}
+                        {...(fieldErrors["clubs"] && { "aria-describedby": "clubs-error" })}
                         placeholder="Enter club or team name"
                         className={inputClass}
                       />
@@ -288,12 +328,7 @@ export default function EditSwimmerContent({
         </form>
 
         {/* ── Privacy card ───────────────────────────────────────── */}
-        <LeaderboardCard
-          swimmer={swimmer}
-          age={age}
-          colorIndex={colorIndex}
-          householdRole={householdRole}
-        />
+        <LeaderboardCard swimmer={swimmer} householdRole={householdRole} />
       </main>
     </div>
   );

@@ -38,10 +38,15 @@ export default function BookDayPicker({
     const card = node.querySelector<HTMLElement>(`[data-date="${selectedDate}"]`);
     const isFirst = firstMountRef.current;
     firstMountRef.current = false;
-    card?.scrollIntoView({
+    if (!card) return;
+    // Moves only the strip, sideways. scrollIntoView would also scroll the
+    // page down to the strip each time the page opens.
+    const stripBox = node.getBoundingClientRect();
+    const cardBox = card.getBoundingClientRect();
+    const fromCenter = cardBox.left + cardBox.width / 2 - (stripBox.left + stripBox.width / 2);
+    node.scrollTo?.({
+      left: node.scrollLeft + fromCenter,
       behavior: isFirst ? "auto" : "smooth",
-      inline: "center",
-      block: "nearest",
     });
   }, [selectedDate]);
 
@@ -65,7 +70,7 @@ export default function BookDayPicker({
   return (
     <div
       ref={stripRef}
-      role={mode === "multi" ? "group" : "radiogroup"}
+      role="group"
       aria-label={mode === "multi" ? "Days to book" : "Day"}
       onKeyDown={handleKeyDown}
       className={
@@ -166,13 +171,13 @@ function DayCard({ day, mode, selected, picked, isToday, onClick }: DayCardProps
         <span
           aria-hidden="true"
           className={
-            "absolute top-1.5 right-1.5 w-[18px] h-[18px] rounded-full inline-flex items-center justify-center" +
+            "absolute top-1/2 right-1 -translate-y-1/2 w-4 h-4 rounded-full inline-flex items-center justify-center" +
             (selected ? " bg-background text-heading" : " bg-heading text-background")
           }
         >
           <svg
-            width="11"
-            height="11"
+            width="10"
+            height="10"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

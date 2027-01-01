@@ -113,7 +113,7 @@ describe("MonthGrid", () => {
       />,
     );
     // The aria-label for the past day includes "Past"
-    const pastButton = screen.getByRole("button", { name: /2026-10-01.*Past/i });
+    const pastButton = screen.getByRole("button", { name: /Thursday, October 1, Past/i });
     expect(pastButton).toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe("MonthGrid", () => {
     );
     // Find the button for Oct 12 by aria-label
     const oct12Button = screen.getByRole("button", {
-      name: /2026-10-12/,
+      name: /Monday, October 12,/,
     });
     fireEvent.click(oct12Button);
     expect(handler).toHaveBeenCalledWith("2026-10-12");
@@ -151,7 +151,7 @@ describe("MonthGrid", () => {
       />,
     );
     const todayButton = screen.getByRole("button", {
-      name: /2026-10-15.*today/i,
+      name: /Thursday, October 15, today/i,
     });
     expect(todayButton.className).toContain("ring-accent");
   });

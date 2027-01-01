@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { endExpiredSession } from "@/lib/endExpiredSession";
 import { createClient } from "@/lib/supabase/server";
 
 type SimpleState = { status: "idle" } | { status: "success" } | { status: "error"; message: string };
 
 export type GenerateInviteState =
   | { status: "idle" }
-  | { status: "success"; url: string; expiresAt: string }
+  | { status: "success"; id: string; url: string; expiresAt: string }
   | { status: "error"; message: string };
 
 async function getToken(): Promise<string | null> {
@@ -31,7 +32,7 @@ export async function renameHouseholdAction(_prev: SimpleState, formData: FormDa
   if (!name) return { status: "error", message: "Name is required." };
 
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/households/mine`, {
     method: "PATCH",
@@ -54,7 +55,7 @@ export async function changeMemberRoleAction(
   if (!role) return { status: "error", message: "Role is required." };
 
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/${profileId}`,
@@ -77,7 +78,7 @@ export async function removeMemberAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/${profileId}`,
@@ -92,7 +93,7 @@ export async function removeMemberAction(
 
 export async function leaveHouseholdAction(_prev: SimpleState, _formData: FormData): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/members/me`,
@@ -110,7 +111,7 @@ export async function transferOwnershipAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/transfer-ownership`,
@@ -129,7 +130,7 @@ export async function transferOwnershipAction(
 
 export async function generateInviteAction(_prev: GenerateInviteState, _formData: FormData): Promise<GenerateInviteState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/households/mine/invites`, {
     method: "POST",
@@ -138,11 +139,11 @@ export async function generateInviteAction(_prev: GenerateInviteState, _formData
 
   if (!res?.ok) return { status: "error", message: "Could not generate invite link." };
 
-  const body = await res.json().catch(() => null) as { url?: string; expiresAt?: string } | null;
-  if (!body?.url || !body.expiresAt) return { status: "error", message: "Could not generate invite link." };
+  const body = await res.json().catch(() => null) as { id?: string; url?: string; expiresAt?: string } | null;
+  if (!body?.id || !body.url || !body.expiresAt) return { status: "error", message: "Could not generate invite link." };
 
   revalidatePath("/household");
-  return { status: "success", url: body.url, expiresAt: body.expiresAt };
+  return { status: "success", id: body.id, url: body.url, expiresAt: body.expiresAt };
 }
 
 export async function revokeInviteAction(
@@ -151,15 +152,17 @@ export async function revokeInviteAction(
   _formData: FormData,
 ): Promise<SimpleState> {
   const token = await getToken();
-  if (!token) redirect("/login");
+  if (!token) return endExpiredSession();
 
   const res = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL}/households/mine/invites/${inviteId}`,
     { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
   ).catch(() => null);
 
+  // Refresh on failure too: the link may have just been used, which adds a
+  // member and leaves nothing to revoke.
+  revalidatePath("/household");
   if (!res?.ok) return { status: "error", message: await apiError(res, "Could not revoke invite.") };
 
-  revalidatePath("/household");
   return { status: "success" };
 }

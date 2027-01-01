@@ -35,7 +35,7 @@ const SUBJECT_PREFIX: Record<LessonEmailEvent, string> = {
   request_declined: "Request not booked",
   request_expired: "Request expired",
   lesson_canceled: "Lesson canceled",
-  lesson_rescheduled: "Lesson rescheduled",
+  lesson_rescheduled: "Lesson changed",
   coach_booking_request: "New booking request",
   // Bulk-cancel rows render through a dedicated sender path, not through
   // this file. Entry present so the Record stays exhaustive.
@@ -72,7 +72,10 @@ export async function renderEmail(
   // Subject assembly varies by payload shape: parent/lesson rows carry
   // `startsAtLocalDisplay`; batch coach-backup rows carry
   // `firstStartsAtLocalDisplay`. The dispatch below picks the right one.
-  const subject = `${SUBJECT_PREFIX[event]}: ${pickSubjectWhen(payload)}`;
+  const isMovedRequest =
+    event === "lesson_rescheduled" && (payload as LessonEmailPayload).change?.isPending === true;
+  const prefix = isMovedRequest ? "Request changed" : SUBJECT_PREFIX[event];
+  const subject = `${prefix}: ${pickSubjectWhen(payload)}`;
   // SITE_URL is required by env.ts (defaulted to localhost in local, pinned
   // to a non-localhost URL in dev/prod), so getEnv() either returns a usable
   // siteUrl or throws at boot. No silent fallback here — a misconfigured

@@ -4,31 +4,37 @@ import { notFound, redirect } from "next/navigation";
 import AccountInactiveScreen from "@/components/AccountInactiveScreen";
 import SwimmerPageContent from "@/content/SwimmerPageContent";
 import {
-  filterLessonsForSwimmer,
-  formatLastLessonLabel,
+  formatLessonDayLabel,
   parentSwimmerAge,
   swimmerClubName,
 } from "@/content/SwimmerPageContent/helpers";
 import { fetchClubs } from "@/lib/api/clubs";
 import { fetchHousehold } from "@/lib/api/households";
-import { fetchUpcomingLessons, fetchPastLessons } from "@/lib/api/lessons";
 import {
   fetchParentGolfScore,
   fetchParentScoreHistory,
   fetchParentSkillCategories,
   fetchParentSwimmer,
   fetchParentSwimmerProgress,
+  fetchParentSwimmerSummaries,
   fetchParentSwimmerTimesView,
 } from "@/lib/api/parentProgress";
 import { fetchSwimmers } from "@/lib/api/swimmers";
+import { isMissing, NOT_FOUND_TITLE } from "@/lib/notFoundTitle";
 import { requireAuth } from "@/lib/requireAuth";
-
-export const metadata: Metadata = {
-  title: "Progress · Axiom Aquatics",
-};
 
 interface Props {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const fallback = { title: "Progress · Axiom Aquatics" };
+  const [auth, { id }] = await Promise.all([requireAuth(), params]);
+  if (auth?.profile.role !== "parent") return fallback;
+  // The same request the page makes, so it's only sent once.
+  const result = await fetchParentSwimmer(id, auth.accessToken);
+  if (!result.ok) return isMissing(result.status) ? { title: NOT_FOUND_TITLE } : fallback;
+  return { title: `${result.swimmer.firstName}’s progress · Axiom Aquatics` };
 }
 
 export default async function SwimmerPage({ params }: Props) {
@@ -55,8 +61,7 @@ export default async function SwimmerPage({ params }: Props) {
     categoriesResult,
     golfResult,
     timesViewResult,
-    upcomingResult,
-    pastResult,
+    summariesResult,
   ] = await Promise.all([
     fetchParentSwimmer(id, token),
     fetchParentSwimmerProgress(id, token),
@@ -67,13 +72,11 @@ export default async function SwimmerPage({ params }: Props) {
     fetchParentSkillCategories(token),
     fetchParentGolfScore(id, token),
     fetchParentSwimmerTimesView(id, token),
-    fetchUpcomingLessons(token),
-    fetchPastLessons(token),
+    fetchParentSwimmerSummaries(token),
   ]);
 
   if (!swimmerResult.ok) {
-    // 422 is an ID that could never be real, such as a mistyped address.
-    if (swimmerResult.status === 404 || swimmerResult.status === 422) notFound();
+    if (isMissing(swimmerResult.status)) notFound();
     if (swimmerResult.status === 403) redirect("/dashboard");
     throw new Error(`Failed to load swimmer (status ${swimmerResult.status})`);
   }
@@ -104,14 +107,14 @@ export default async function SwimmerPage({ params }: Props) {
   );
   const siblings = allSwimmers.filter((candidate) => candidate.id !== swimmer.id);
 
-  // "Last lesson <date>" line: filter to this swimmer, pick the most recent
-  // past lesson, format on the server for SSR/hydration parity.
-  const pastList = pastResult.ok ? pastResult.data.items : [];
-  const myPastLessons = filterLessonsForSwimmer(pastList, swimmer.id).sort((a, b) =>
-    a.startsAt < b.startsAt ? 1 : -1,
-  );
-  const lastLessonLabel =
-    myPastLessons.length > 0 ? formatLastLessonLabel(myPastLessons[0]!.startsAt) : null;
+  // Extras for this swimmer: lessons and the skill count. The page still works
+  // without them.
+  const summary = summariesResult.ok
+    ? summariesResult.data.summaries.find((entry) => entry.swimmerId === swimmer.id)
+    : undefined;
+  const lastLessonLabel = summary?.lastPastLesson
+    ? formatLessonDayLabel(summary.lastPastLesson.startsAt)
+    : null;
 
   const role = householdResult.household.myRole;
   const canEdit = role === "owner" || role === "manager";
@@ -134,11 +137,9 @@ export default async function SwimmerPage({ params }: Props) {
       }
       golfScore={golfResult.ok ? { ok: true, data: golfResult.data } : { ok: false }}
       timesView={timesViewResult.ok ? { ok: true, data: timesViewResult.data } : { ok: false }}
-      clubsResult={clubsResult.ok ? { ok: true, data: clubsResult.data } : { ok: false }}
-      upcomingLessons={
-        upcomingResult.ok ? { ok: true, data: upcomingResult.data.items } : { ok: false }
-      }
-      pastLessons={pastResult.ok ? { ok: true, data: pastResult.data.items } : { ok: false }}
+      nextLessonLabel={summary?.nextLesson ? formatLessonDayLabel(summary.nextLesson.startsAt) : null}
+      hasHadLesson={summary ? summary.lastPastLesson !== null : null}
+      skillsRated={summary?.skillsRated ?? null}
     />
   );
 }

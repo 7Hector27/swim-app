@@ -29,6 +29,9 @@ export interface BatchEmailLesson {
   startsAtUtc: string;
   durationMinutes: LessonDurationMinutes;
   status: BatchLessonStatus;
+  // This lesson's own pool: one lesson of a batch can be moved. Missing on rows
+  // written before this was stored; those fall back to the payload's location.
+  location?: LessonEmailLocation;
   // Per-lesson swimmer first names, alphabetical. Snapshotted at outbox-
   // write time (ADR 030 phase 2). Lets the summary email render which
   // kids are on each lesson when a batch mixes swimmer sets.
@@ -89,6 +92,19 @@ export interface BatchEmailPayload {
     refundAmountCents: number | null;
     newBalanceCents: number | null;
   };
+}
+
+export function batchLessonLocation(
+  payload: BatchEmailPayload,
+  lesson: Pick<BatchEmailLesson, "location">,
+): LessonEmailLocation {
+  return lesson.location ?? payload.location;
+}
+
+// " at Egret Park" when every lesson is there, nothing when they differ.
+export function atBatchPool(payload: BatchEmailPayload, lessons: BatchEmailLesson[]): string {
+  const names = new Set(lessons.map((lesson) => batchLessonLocation(payload, lesson).name));
+  return names.size === 1 ? ` at ${Array.from(names)[0]}` : "";
 }
 
 export function batchEmailKind(event: BatchEmailEvent, payload: BatchEmailPayload): BatchEmailKind {

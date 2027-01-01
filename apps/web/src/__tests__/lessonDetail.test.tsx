@@ -180,10 +180,10 @@ describe("LessonDetailContent — action card variants", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders Add to calendar and Cancel request for a pending future lesson (no Reschedule)", () => {
+  it("renders only Cancel request for a pending future lesson", () => {
     render_(futureLesson({ status: "pending" }));
     expect(screen.queryByRole("link", { name: /Reschedule/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /Add to calendar/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add to calendar/ })).toBeNull();
     expect(screen.getByRole("button", { name: /Cancel request/i })).toBeInTheDocument();
     expect(
       screen.getByText(/Coach Jason hasn’t confirmed this time yet/),
@@ -202,6 +202,23 @@ describe("LessonDetailContent — action card variants", () => {
   it("renders one Book another lesson action for a completed lesson", () => {
     render_({ ...lesson, startsAt: "2025-01-10T20:00:00.000Z", status: "completed" });
     expect(screen.getByRole("link", { name: "Book another lesson" })).toBeInTheDocument();
+  });
+
+  it.each(["declined", "expired", "canceled"] as const)(
+    "offers nothing to change on a %s lesson whose time is still ahead",
+    (status) => {
+      render_(futureLesson({ status }));
+      expect(screen.getByRole("link", { name: "Book another lesson" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Reschedule|Add to calendar/ })).toBeNull();
+      expect(screen.queryByText(/^IN \d+ DAYS$/)).toBeNull();
+      expect(screen.queryByRole("button", { name: /Cancel/i })).toBeNull();
+    },
+  );
+
+  it("shows the family why Coach declined", () => {
+    render_(futureLesson({ status: "declined", declineReason: "I'm at a meet that day." }));
+    expect(screen.getByRole("heading", { name: "Why Coach Jason declined" })).toBeInTheDocument();
+    expect(screen.getByText("I'm at a meet that day.")).toBeInTheDocument();
   });
 
   it("hides Reschedule and Cancel for viewers (shows view-only note)", () => {

@@ -138,6 +138,7 @@ function captureTx(ops: {
     let selectCallIndex = 0;
 
     const tx = {
+      execute: vi.fn().mockResolvedValue(undefined),
       select: vi.fn().mockImplementation(() => {
         // Sequence of selects in the handlers:
         //   PATCH: existingRow

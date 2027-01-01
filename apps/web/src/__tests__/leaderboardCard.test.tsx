@@ -46,17 +46,19 @@ beforeEach(() => {
 });
 
 describe("LeaderboardCard — hidden state", () => {
-  it("shows the Hidden pill, the preview marked 'Preview', and the Show trigger", () => {
+  it("shows the Hidden pill, the explanation, and the Show trigger", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
     expect(screen.getByText("Hidden")).toBeInTheDocument();
-    expect(screen.getByText("Preview")).toBeInTheDocument();
+    expect(screen.getByText(/Anyone can see \u201CLily C\.\u201D, her gender, age group/)).toBeInTheDocument();
+    expect(screen.getByText(/full name, birthday and photo stay private/)).toBeInTheDocument();
+    expect(screen.getByText(/You can turn this off anytime/)).toBeInTheDocument();
+    expect(screen.queryByText("Preview")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show on leaderboards" })).toBeInTheDocument();
     // The outer <section> is a landmark region named "Public
     // leaderboards" — not what we're asking about here. We care that
@@ -66,38 +68,10 @@ describe("LeaderboardCard — hidden state", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("uses pronouns from the swimmer's sex in the helper copy", () => {
-    render(
-      <LeaderboardCard
-        swimmer={makeSwimmer({ sex: "male", firstName: "Owen" })}
-        age={5}
-        colorIndex={1}
-        householdRole="owner"
-      />,
-    );
-    // Male pronouns in the hidden helper: "show his best meet times
-    // next to swimmers his age."
-    expect(screen.getByText(/show his best meet times next to swimmers his age/i)).toBeInTheDocument();
-  });
-
-  it("falls back to they / their when sex is null", () => {
-    render(
-      <LeaderboardCard
-        swimmer={makeSwimmer({ sex: null as unknown as "female" })}
-        age={7}
-        colorIndex={0}
-        householdRole="owner"
-      />,
-    );
-    expect(screen.getByText(/show their best meet times next to swimmers their age/i)).toBeInTheDocument();
-  });
-
   it("does not render a Show trigger when the viewer isn't the owner", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="manager"
       />,
     );
@@ -105,6 +79,7 @@ describe("LeaderboardCard — hidden state", () => {
       screen.queryByRole("button", { name: "Show on leaderboards" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/Only the household owner can show/i)).toBeInTheDocument();
+    expect(screen.getByText(/If the household owner turns this on:/)).toBeInTheDocument();
   });
 });
 
@@ -113,8 +88,6 @@ describe("LeaderboardCard — hidden → confirm → visible", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -135,8 +108,6 @@ describe("LeaderboardCard — hidden → confirm → visible", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -151,8 +122,6 @@ describe("LeaderboardCard — hidden → confirm → visible", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -170,8 +139,6 @@ describe("LeaderboardCard — hidden → confirm → visible", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -200,8 +167,6 @@ describe("LeaderboardCard — cancel", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -228,8 +193,6 @@ describe("LeaderboardCard — cancel", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: false })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
@@ -244,18 +207,40 @@ describe("LeaderboardCard — cancel", () => {
   });
 });
 
+describe("LeaderboardCard — after visibility changes", () => {
+  it("closes the confirm box and clears the consent tick, so it is asked again", async () => {
+    const card = (isPublic: boolean) => (
+      <LeaderboardCard
+        swimmer={makeSwimmer({ isPublic })}
+        householdRole="owner"
+      />
+    );
+    const { rerender } = render(card(false));
+    fireEvent.click(screen.getByRole("button", { name: "Show on leaderboards" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+
+    rerender(card(true));
+    expect(screen.getByText("Lily is now on public leaderboards.")).toHaveFocus();
+
+    rerender(card(false));
+    expect(screen.getByText("Lily is off public leaderboards.")).toHaveFocus();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show on leaderboards" }));
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+});
+
 describe("LeaderboardCard — visible state", () => {
-  it("shows the Visible pill, the preview marked 'How it shows', and the Remove button", () => {
+  it("shows the Visible pill, the explanation, and the Remove button", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: true })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );
     expect(screen.getByText("Visible")).toBeInTheDocument();
-    expect(screen.getByText("How it shows")).toBeInTheDocument();
+    expect(screen.getByText(/Anyone can see \u201CLily C\.\u201D/)).toBeInTheDocument();
+    expect(screen.queryByText("How it shows")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Remove from leaderboards/i }),
     ).toBeInTheDocument();
@@ -265,8 +250,6 @@ describe("LeaderboardCard — visible state", () => {
     render(
       <LeaderboardCard
         swimmer={makeSwimmer({ isPublic: true })}
-        age={5}
-        colorIndex={0}
         householdRole="owner"
       />,
     );

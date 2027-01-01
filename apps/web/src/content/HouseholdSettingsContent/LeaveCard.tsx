@@ -10,9 +10,10 @@ import { leaveHouseholdAction } from "./actions";
 interface Props {
   myRole: HouseholdRole;
   householdName: string;
+  isOnlyMember: boolean;
 }
 
-export default function LeaveCard({ myRole, householdName }: Props) {
+export default function LeaveCard({ myRole, householdName, isOnlyMember }: Props) {
   const isOwner = myRole === "owner";
   const leaveDialogRef = useRef<HTMLDialogElement>(null);
   const leaveFormId = "leave-household";
@@ -25,6 +26,14 @@ export default function LeaveCard({ myRole, householdName }: Props) {
 
   function handleLeaveCancel() {
     leaveDialogRef.current?.close();
+  }
+
+  if (isOwner && isOnlyMember) {
+    return (
+      <p className="text-sm text-text-secondary leading-relaxed">
+        You{"\u2019"}re the only member. To leave, invite someone first, then make them the owner.
+      </p>
+    );
   }
 
   if (isOwner) {
@@ -63,7 +72,7 @@ export default function LeaveCard({ myRole, householdName }: Props) {
       <ConfirmDialog
         dialogRef={leaveDialogRef}
         title="Leave household?"
-        description={`Leave the ${householdName} household? You\u2019ll be placed in a new household of your own.`}
+        description={`Leave ${householdName}? You\u2019ll be placed in a new household of your own.`}
         formId={leaveFormId}
         confirmLabel="Leave"
         confirmDanger

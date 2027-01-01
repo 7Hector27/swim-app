@@ -13,6 +13,7 @@ import { fetchHousehold } from "@/lib/api/households";
 import { fetchSwimmers } from "@/lib/api/swimmers";
 import { fetchBalance } from "@/lib/api/balance";
 import { fetchLeaderboardSummary } from "@/lib/api/leaderboard";
+import { sessionStateFromMe } from "@/lib/sessionState";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -67,10 +68,12 @@ export default async function RootLayout({
 }) {
   const meResult = await fetchMe();
   const isSignedIn = meResult.ok;
+  const sessionState = sessionStateFromMe(meResult);
   const userName = meResult.ok ? (meResult.profile.fullName ?? meResult.profile.email) : null;
   const role = meResult.ok ? meResult.profile.role : null;
 
-  let isViewer = false;
+  // While our server is down we can't tell, so the menu leaves out Book.
+  let isViewer = sessionState === "unavailable";
   let gateSwimmerCount = 0;
   let gateBalanceCents: number | null = null;
   if (meResult.ok && meResult.profile.role === "parent") {
@@ -99,7 +102,8 @@ export default async function RootLayout({
     }
   }
 
-  const showsTabBar = isSignedIn && (role === "parent" || role === "coach");
+  const showsTabBar =
+    sessionState === "unavailable" || (isSignedIn && (role === "parent" || role === "coach"));
   const needsBookGate = isSignedIn && role === "parent";
 
   // Leaderboards nav links hide themselves when no board qualifies — the
@@ -112,9 +116,9 @@ export default async function RootLayout({
   return (
     <html lang="en" className={`${fraunces.variable} ${figtree.variable}`} suppressHydrationWarning data-scroll-behavior="smooth">
       <body className="min-h-screen flex flex-col bg-background text-text antialiased">
-        <Providers isSignedIn={isSignedIn} userName={userName} role={role} isViewer={isViewer}>
+        <Providers isSignedIn={isSignedIn} sessionState={sessionState} userName={userName} role={role} isViewer={isViewer}>
           <SessionSync
-            isSignedIn={isSignedIn}
+            isSignedIn={sessionState !== "none"}
             supabaseUrl={publicEnv.supabaseUrl}
             supabaseKey={publicEnv.supabasePublishableKey}
           />

@@ -14,6 +14,9 @@
 import { z } from "zod";
 
 import {
+  CHECKOUT_LESSON_GROUPS_MAX,
+  CheckoutLessonGroupSchema,
+  type CheckoutLessonGroup,
   LESSON_DURATION_MINUTES,
   LESSON_TOPUP_MAX_QUANTITY,
   LESSON_TOPUP_MIN_QUANTITY,
@@ -58,6 +61,36 @@ const TopupMetadataSchema = z.object({
   quantity: QuantityStringSchema,
 });
 
+// Lesson groups travel as one string, "60x2x3,30x1x1": length, swimmers, how
+// many. Twelve groups stay far under Stripe's 500 characters per value.
+export function formatLessonGroups(groups: readonly CheckoutLessonGroup[]): string {
+  return groups
+    .map((group) => `${group.durationMinutes}x${group.swimmerCount}x${group.quantity}`)
+    .join(",");
+}
+
+function parseLessonGroups(value: string): unknown[] {
+  return value.split(",").map((group) => {
+    const [durationMinutes, swimmerCount, quantity] = group.split("x").map(Number);
+    return { durationMinutes, swimmerCount, quantity };
+  });
+}
+
+const ShortfallMetadataSchema = z.object({
+  kind: z.literal("shortfall"),
+  householdId: z.string().uuid(),
+  actorId: z.string().uuid(),
+  lessons: z.preprocess(
+    (value) => (typeof value === "string" ? parseLessonGroups(value) : value),
+    z.array(CheckoutLessonGroupSchema).min(1).max(CHECKOUT_LESSON_GROUPS_MAX),
+  ),
+  // The balance when the payment page was opened. Can be negative.
+  balanceCents: z.preprocess(
+    (value) => (typeof value === "string" ? Number(value) : value),
+    z.number().int(),
+  ),
+});
+
 const PackageMetadataSchema = z.object({
   kind: z.literal("package"),
   householdId: z.string().uuid(),
@@ -68,6 +101,7 @@ const PackageMetadataSchema = z.object({
 
 export const CheckoutMetadataSchema = z.discriminatedUnion("kind", [
   TopupMetadataSchema,
+  ShortfallMetadataSchema,
   PackageMetadataSchema,
 ]);
 

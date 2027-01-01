@@ -175,6 +175,7 @@ function renderPanel(
       scoreHistory={{ ok: true, data: scoreHistory }}
       categories={{ ok: false }}
       timesView={{ ok: false }}
+      skillsRated={{ rated: 16, total: 121 }}
     />,
   );
 }
@@ -186,12 +187,12 @@ describe("SkillsPanel pill filter", () => {
       const { progress, rollups, expectedCountBySlug } = buildFixture();
       renderPanel(progress, rollups);
 
-      // Click the group's pill. Scoping to `role="tab"` keeps us on the
-      // skills-filter pills and away from the page-level tablist.
+      // Click the group's pill. The filter pills are the only buttons named
+      // after a group.
       // React concatenates the label and the "<n>/<n>" span without
       // whitespace in the accessible name ("Fundamentals7/7"), so the
       // regex anchors on the first digit after the label.
-      const pill = screen.getByRole("tab", {
+      const pill = screen.getByRole("button", {
         name: new RegExp(`^${label.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\d`),
       });
       fireEvent.click(pill);
@@ -254,7 +255,7 @@ describe("SkillsPanel pill filter", () => {
 
     renderPanel(progress, rollups);
 
-    const pill = screen.getByRole("tab", { name: /^Racing\d/ });
+    const pill = screen.getByRole("button", { name: /^Racing\d/ });
     fireEvent.click(pill);
 
     expect(screen.getByText(/No skills in this group yet/i)).toBeTruthy();

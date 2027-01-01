@@ -55,7 +55,7 @@ describe("renderEmail — subjects", () => {
     ["request_declined", "Request not booked: Sat, Nov 1, 2026 at 10:30 AM"],
     ["request_expired", "Request expired: Sat, Nov 1, 2026 at 10:30 AM"],
     ["lesson_canceled", "Lesson canceled: Sat, Nov 1, 2026 at 10:30 AM"],
-    ["lesson_rescheduled", "Lesson rescheduled: Sat, Nov 1, 2026 at 10:30 AM"],
+    ["lesson_rescheduled", "Lesson changed: Sat, Nov 1, 2026 at 10:30 AM"],
   ];
 
   it.each(cases)("event %s uses the plan's colon-prefixed subject", async (event, expected) => {
@@ -180,12 +180,14 @@ describe("renderEmail — every template", () => {
       expect(subject).not.toContain("\u2014");
 
       // Lesson details present in both HTML and plain-text.
-      expect(html ?? "").toContain(basePayload.deepLink);
+      // A canceled lesson has nothing left to open, so that email links to booking.
+      const link = event === "lesson_canceled" ? "/dashboard/book" : basePayload.deepLink;
+      expect(html ?? "").toContain(link);
       expect(html ?? "").toContain("Northwood Pool");
       expect(html ?? "").toContain("Sat, Nov 1, 2026 at 10:30 AM");
 
       expect(text.length).toBeGreaterThan(0);
-      expect(text).toContain(basePayload.deepLink);
+      expect(text).toContain(link);
       expect(text).toContain("Sat, Nov 1, 2026 at 10:30 AM");
 
       // No em dash in any output.
@@ -207,6 +209,51 @@ describe("renderEmail — every template", () => {
     expect(html ?? "").toContain("Sat, Nov 1, 2026 at 10:30 AM");
     expect(text).toContain("Sat, Oct 25, 2026 at 10:30 AM");
     expect(text).toContain("Sat, Nov 1, 2026 at 10:30 AM");
+  });
+
+  const change = {
+    isPending: false,
+    previousStartsAtLocalDisplay: basePayload.startsAtLocalDisplay,
+    previousDurationMinutes: basePayload.durationMinutes,
+    previousLocationName: basePayload.location.name,
+    price: null,
+  };
+
+  it("lesson_rescheduled names the length and price change, and no time that stayed the same", async () => {
+    const { text } = await renderEmail("lesson_rescheduled", {
+      ...basePayload,
+      durationMinutes: 60,
+      change: {
+        ...change,
+        previousDurationMinutes: 30,
+        price: { previousCents: 6000, currentCents: 12000 },
+      },
+    });
+    expect(text).toMatch(/Was: 30 min\s+Now: 60 min/);
+    expect(text).toMatch(/Was: \$60\.00\s+Now: \$120\.00/);
+    expect(text).not.toContain(`Was: ${basePayload.startsAtLocalDisplay}`);
+  });
+
+  it("lesson_rescheduled names both pools when the pool changed", async () => {
+    const { text } = await renderEmail("lesson_rescheduled", {
+      ...basePayload,
+      change: { ...change, previousLocationName: "Egret Park" },
+    });
+    expect(text).toMatch(/Was: Egret Park\s+Now: Northwood Pool/);
+  });
+
+  it("lesson_rescheduled never calls a waiting request confirmed", async () => {
+    const { subject, text } = await renderEmail("lesson_rescheduled", {
+      ...basePayload,
+      change: { ...change, isPending: true },
+    });
+    expect(subject).toBe(`Request changed: ${basePayload.startsAtLocalDisplay}`);
+    expect(text).toContain("It is not confirmed yet.");
+  });
+
+  it("lesson_canceled links to the booking page", async () => {
+    const { html } = await renderEmail("lesson_canceled", basePayload);
+    expect(html ?? "").toMatch(/\/dashboard\/book"/);
   });
 
   it("request_declined includes the decline reason when present", async () => {

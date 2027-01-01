@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PhoneSchema } from "./phone";
+
 export const MeResponseSchema = z.object({
   email: z.string(),
   fullName: z.string().nullable(),
@@ -11,8 +13,13 @@ export type MeResponse = z.infer<typeof MeResponseSchema>;
 
 export const PatchMeBodySchema = z
   .object({
-    fullName: z.string().trim().min(1).max(100).optional(),
-    phone: z.string().max(30).nullable().optional(),
+    fullName: z
+      .string()
+      .trim()
+      .min(1, "Enter your name.")
+      .max(100, "Use 100 characters or fewer.")
+      .optional(),
+    phone: PhoneSchema.nullable().optional(),
   })
   .strict()
   .refine((body) => Object.keys(body).length > 0, {

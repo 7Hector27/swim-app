@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import {
   BATCH_LESSON_MAX,
-  clampSwimmerCount,
+  billableSwimmerCount,
   priceForLesson,
   type CoachBatchPreviewBody,
   type CoachBookingWarnings,
@@ -76,6 +76,7 @@ interface Props {
   // LA date, YYYY-MM-DD.
   today: string;
   balanceCents: number | null;
+  alwaysChargeOneKidRate: boolean;
   onBalanceChange: (balanceCents: number) => void;
   onChangeWho: () => void;
   onBooked: (result: BookedResult) => void;
@@ -102,6 +103,7 @@ export default function WhenStep({
   bookingMaxAdvanceWeeks,
   today,
   balanceCents,
+  alwaysChargeOneKidRate,
   onBalanceChange,
   onChangeWho,
   onBooked,
@@ -126,7 +128,10 @@ export default function WhenStep({
   const [refreshToken, setRefreshToken] = useState(0);
 
   const durationMinutes = effectiveLength(mode, chosenLength, swimmerIds.length);
-  const priceCents = priceForLesson(durationMinutes, clampSwimmerCount(swimmerIds.length));
+  const priceCents = priceForLesson(
+    durationMinutes,
+    billableSwimmerCount(swimmerIds.length, alwaysChargeOneKidRate),
+  );
 
   // Weekly starts from whatever the coach was already looking at.
   const weeklyAnchorPick = singlePick?.startsAt ?? severalPicks[0] ?? null;

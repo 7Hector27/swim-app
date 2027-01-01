@@ -88,6 +88,34 @@ describe("BookingConfirmDialog", () => {
     expect(screen.queryByTestId("booking-confirm-pending-calendar-note")).toBeNull();
   });
 
+  it("leaves out the From row when the old time is missing", () => {
+    render(<BookingConfirmDialog lesson={baseLesson} isRescheduled />);
+    expect(screen.getByText("Your lesson has been moved.")).toBeInTheDocument();
+    expect(screen.queryByText("From")).toBeNull();
+    expect(screen.getByText("To")).toBeInTheDocument();
+  });
+
+  it("is named by its title for screen readers", () => {
+    render(<BookingConfirmDialog lesson={baseLesson} />);
+    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute(
+      "aria-labelledby",
+      screen.getByText("You are all set!").id,
+    );
+  });
+
+  it("stays open when Enter on a button fires a click at 0,0", () => {
+    render(<BookingConfirmDialog lesson={baseLesson} />);
+    vi.spyOn(HTMLDialogElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 100, 300, 300),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View lesson", hidden: true }), {
+      clientX: 0,
+      clientY: 0,
+    });
+    expect(mockPush).toHaveBeenCalledWith("/dashboard/lessons/lesson-123");
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it("hides Add to calendar and shows the pending note for pending lessons", () => {
     const lesson = { ...baseLesson, status: "pending" as const };
     render(<BookingConfirmDialog lesson={lesson} />);
@@ -120,8 +148,8 @@ describe("BookingConfirmDialog — generic (details fetch failed)", () => {
     expect(screen.getByRole("button", { name: "Done", hidden: true })).toBeInTheDocument();
   });
 
-  it("renders 'Your reschedule request was sent' when movedFrom is set and no lesson", () => {
-    render(<BookingConfirmDialog movedFrom="2026-06-15T18:00:00-07:00" />);
+  it("renders 'Your reschedule request was sent' for a reschedule with no lesson", () => {
+    render(<BookingConfirmDialog isRescheduled movedFrom="2026-06-15T18:00:00-07:00" />);
     expect(screen.getByText("Your reschedule request was sent.")).toBeInTheDocument();
     expect(screen.getByText("Rescheduled")).toBeInTheDocument();
     // Must not render the "From/To" detail rows since we have no new startsAt.
@@ -157,6 +185,7 @@ describe("BookingConfirmDialog — dismiss clears URL params", () => {
     render(
       <BookingConfirmDialog
         lesson={baseLesson}
+        isRescheduled
         movedFrom="2026-06-15T18:00:00-07:00"
       />,
     );

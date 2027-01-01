@@ -89,15 +89,39 @@ export const HomePoolHideBlockedBodySchema = z.object({
 export type HomePoolHideBlockedBody = z.infer<typeof HomePoolHideBlockedBodySchema>;
 
 // ADR 044 — parent-added home pool routes. The parent POSTs name + address;
-// the server calls Google Routes BEFORE opening the transaction, uses the
-// min drive to any shared pool to decide approval_status, and rejects the
+// the server calls Google Routes BEFORE opening the transaction and rejects the
 // create with 422 if Google can't route to the address at all.
+const ParentPoolNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a pool name.")
+  .max(80, "Use 80 characters or fewer.");
+const ParentPoolAddressSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a street address.")
+  .max(120, "Use 120 characters or fewer.");
+const ParentPoolCitySchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a city.")
+  .max(80, "Use 80 characters or fewer.");
+const ParentPoolStateSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, "Use the two-letter state, like CA.");
+const ParentPoolZipSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{5}(-\d{4})?$/, "Enter a 5-digit zip code.");
+
 export const CreateParentHomePoolBodySchema = z.object({
-  name: z.string().min(1),
-  address: z.string().min(1),
-  city: z.string().min(1),
-  state: z.string().min(1).max(2).default("CA"),
-  zip: z.string().min(1),
+  name: ParentPoolNameSchema,
+  address: ParentPoolAddressSchema,
+  city: ParentPoolCitySchema,
+  state: ParentPoolStateSchema.default("CA"),
+  zip: ParentPoolZipSchema,
   isDefault: z.boolean().default(false),
 });
 export type CreateParentHomePoolBody = z.infer<typeof CreateParentHomePoolBodySchema>;
@@ -113,25 +137,25 @@ export const ParentHomePoolCreateResponseSchema = z.object({
 export type ParentHomePoolCreateResponse = z.infer<typeof ParentHomePoolCreateResponseSchema>;
 
 // Parents can rename, flip the default flag, and edit the address.
-// Address edits re-run the Google drive-time check + approval decision
-// just like adding a new pool. Name-only edits always go through; an
+// An address edit re-runs the Google drive-time check and goes back to the
+// coach for approval, just like adding a new pool. Name-only edits always go through; an
 // address change is rejected with 409 when upcoming lessons still
 // reference the pool.
 export const PatchParentHomePoolBodySchema = z
   .object({
-    name: z.string().min(1).optional(),
-    address: z.string().min(1).optional(),
-    city: z.string().min(1).optional(),
-    state: z.string().min(1).max(2).optional(),
-    zip: z.string().min(1).optional(),
+    name: ParentPoolNameSchema.optional(),
+    address: ParentPoolAddressSchema.optional(),
+    city: ParentPoolCitySchema.optional(),
+    state: ParentPoolStateSchema.optional(),
+    zip: ParentPoolZipSchema.optional(),
     isDefault: z.boolean().optional(),
   })
   .strict();
 export type PatchParentHomePoolBody = z.infer<typeof PatchParentHomePoolBodySchema>;
 
-// Coach approve/reject body (ADR 044). Both carry an optional note that
-// is shown to the family in the decision email when present. Approve
-// note is captured in the audit log only. Reject note is included in
+// Coach approve/reject body (ADR 044). Both carry an optional note. The
+// approve note is private to the coach: audit log only, never sent to the
+// family. The reject note is included in
 // the rejection email verbatim when supplied; the email reads fine
 // without one.
 export const ApproveParentHomePoolBodySchema = z
@@ -1460,6 +1484,12 @@ export const BATCH_LESSON_MAX = 20;
 export const BatchModeSchema = z.enum(["manual", "weekly"]);
 export type BatchMode = z.infer<typeof BatchModeSchema>;
 
+const REPEATED_SWIMMER_MESSAGE = "A swimmer can only be on a lesson once.";
+
+function hasDistinctSwimmers(swimmerIds: string[]): boolean {
+  return new Set(swimmerIds).size === swimmerIds.length;
+}
+
 export const BatchPickSchema = z
   .object({
     startsAt: z.string().datetime({ offset: true }),
@@ -1471,6 +1501,13 @@ export const BatchPickSchema = z
     swimmerIds: z.array(z.string().uuid()).min(1).max(4),
   })
   .superRefine((value, ctx) => {
+    if (!hasDistinctSwimmers(value.swimmerIds)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["swimmerIds"],
+        message: REPEATED_SWIMMER_MESSAGE,
+      });
+    }
     // ADR 043 length-for-group rule — per-pick parent-only check. Guard
     // against counts the base .min(1).max(4) rejects.
     const count = value.swimmerIds.length;
@@ -1591,16 +1628,37 @@ const batchWeeklyBase = z.object({
   // inherits its swimmer set from the entry it was expanded from.
   pattern: z.array(BatchPatternPairSchema).min(1).max(BATCH_LESSON_MAX),
   // LA calendar date of the first candidate week. Example: "2026-11-02".
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+  startDate: z.string().date("startDate must be a real date, YYYY-MM-DD"),
   weeks: z.number().int().min(1).max(BATCH_LESSON_MAX),
 });
 
-function applyBatchInvariants(
-  body:
-    | z.infer<typeof batchManualBase>
-    | (z.infer<typeof batchWeeklyBase> & { overrides?: unknown; skips?: unknown }),
+type BatchInvariantBody =
+  | z.infer<typeof batchManualBase>
+  | (z.infer<typeof batchWeeklyBase> & { overrides?: unknown; skips?: unknown });
+
+const CLOCK_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Parents only. BatchPickSchema already checks manual picks. The coach can
+// repeat any length for any group, so this stays out of applyBatchInvariants.
+function applyParentBatchInvariants(
+  body: BatchInvariantBody,
   ctx: z.RefinementCtx,
 ): void {
+  applyBatchInvariants(body, ctx);
+  if (body.mode !== "weekly") return;
+  body.pattern.forEach((pair, index) => {
+    const count = pair.swimmerIds.length as 1 | 2 | 3 | 4;
+    if (isParentBookableLength(pair.durationMinutes, count)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["pattern", index, "durationMinutes"],
+      params: { tag: "invalid_length_for_group_size" },
+      message: `A ${count}-swimmer lesson can't be ${pair.durationMinutes} minutes.`,
+    });
+  });
+}
+
+function applyBatchInvariants(body: BatchInvariantBody, ctx: z.RefinementCtx): void {
   if (body.mode === "manual") {
     if (!picksHaveDistinctStarts(body.picks)) {
       ctx.addIssue({
@@ -1612,6 +1670,22 @@ function applyBatchInvariants(
     return;
   }
   // weekly
+  body.pattern.forEach((pair, index) => {
+    if (!CLOCK_TIME_PATTERN.test(pair.timeOfDay)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pattern", index, "timeOfDay"],
+        message: "timeOfDay must be a real time, HH:MM",
+      });
+    }
+    if (!hasDistinctSwimmers(pair.swimmerIds)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pattern", index, "swimmerIds"],
+        message: REPEATED_SWIMMER_MESSAGE,
+      });
+    }
+  });
   const patternKeys = body.pattern.map((pair) => `${pair.weekday}@${pair.timeOfDay}`);
   if (new Set(patternKeys).size !== patternKeys.length) {
     ctx.addIssue({
@@ -1642,7 +1716,7 @@ function applyBatchInvariants(
 export const BatchPreviewBodySchema = z.discriminatedUnion("mode", [
   batchManualBase,
   batchWeeklyBase,
-]).superRefine(applyBatchInvariants);
+]).superRefine(applyParentBatchInvariants);
 export type BatchPreviewBody = z.infer<typeof BatchPreviewBodySchema>;
 
 export const BatchPreviewResponseSchema = z.object({
@@ -1668,7 +1742,7 @@ const batchWeeklySubmitBase = batchWeeklyBase.extend({
 export const BatchSubmitBodySchema = z.discriminatedUnion("mode", [
   batchManualBase,
   batchWeeklySubmitBase,
-]).superRefine(applyBatchInvariants);
+]).superRefine(applyParentBatchInvariants);
 export type BatchSubmitBody = z.infer<typeof BatchSubmitBodySchema>;
 
 export const BatchSubmitSuccessResponseSchema = z.object({

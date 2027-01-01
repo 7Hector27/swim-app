@@ -18,7 +18,17 @@ export type {
   LedgerTone,
 } from "./lib/balanceHistoryView";
 
-export type { PackagePriceResult, HouseholdGroupInput } from "./lib/pricing";
+export type {
+  PackagePriceResult,
+  HouseholdGroupInput,
+  PricedLessonGroup,
+} from "./lib/pricing";
+export {
+  SHORT_LESSON_MAX_AGE,
+  SHORT_LESSON_MINUTES,
+  isLengthAllowedForAges,
+  needsShortLesson,
+} from "./lib/lessonRules";
 export {
   SWIMMER_COUNTS,
   PACKAGE_TIERS,
@@ -26,6 +36,10 @@ export {
   LENGTHS_ALLOWED_BY_GROUP,
   hourlyRateCents,
   priceForLesson,
+  priceForLessonGroups,
+  billableSwimmerCount,
+  bookingShortfallCents,
+  MIN_CARD_PAYMENT_CENTS,
   packagePrice,
   approximatePrivateHours,
   effectiveUsualGroupSize,
@@ -43,7 +57,9 @@ export type {
   BalanceResponse,
   BalanceHistoryEntry,
   BalanceHistoryResponse,
+  BalanceHistoryFilter,
   BalanceHistoryQuery,
+  CheckoutLessonGroup,
   CheckoutSessionBody,
   CheckoutSessionResponse,
   CoachHouseholdBalanceSummary,
@@ -71,7 +87,11 @@ export {
   BalanceResponseSchema,
   BalanceHistoryEntrySchema,
   BalanceHistoryResponseSchema,
+  BALANCE_HISTORY_FILTER_ENTRY_TYPES,
+  BalanceHistoryFilterSchema,
   BalanceHistoryQuerySchema,
+  CHECKOUT_LESSON_GROUPS_MAX,
+  CheckoutLessonGroupSchema,
   CheckoutSessionBodySchema,
   CheckoutSessionResponseSchema,
   CoachHouseholdBalanceSummarySchema,
@@ -164,11 +184,12 @@ export {
   RetryAllFailedResponseSchema,
 } from "./schemas/googleCalendar";
 
-export type { SignUpBody, LoginBody, ForgotPasswordBody, ChangePasswordBody } from "./schemas/auth";
+export type { SignUpBody, LoginBody, ForgotPasswordBody, ResendConfirmationBody, ChangePasswordBody } from "./schemas/auth";
 export {
   SignUpBodySchema,
   LoginBodySchema,
   ForgotPasswordBodySchema,
+  ResendConfirmationBodySchema,
   ChangePasswordBodySchema,
   PasswordSchema,
   PASSWORD_MIN_LENGTH,
@@ -200,6 +221,7 @@ export type {
   SwimmerClubInput,
   CreateSwimmerBody,
   UpdateSwimmerBody,
+  RemoveSwimmerBlocked,
   ParentSwimmer,
   PublicSwimmer,
   CoachSwimmer,
@@ -238,6 +260,9 @@ export {
   SwimmerClubInputSchema,
   CreateSwimmerBodySchema,
   UpdateSwimmerBodySchema,
+  RemoveSwimmerBlockedSchema,
+  SWIMMER_NAME_MAX_LENGTH,
+  CLUB_NAME_MAX_LENGTH,
   ParentSwimmerSchema,
   PublicSwimmerSchema,
   CoachSwimmerSchema,
@@ -345,7 +370,13 @@ export {
   parseDigitsToSwimTime,
   deviationFromBest,
 } from "./lib/swimTime";
-export { bookingWindowEnd, isAfterBookingWindow, laCalendarDate } from "./lib/bookingWindow";
+export {
+  bookingWindowEnd,
+  isAfterBookingWindow,
+  laCalendarDate,
+  maxRecurringWeeksInWindow,
+  MIN_RECURRING_WEEKS,
+} from "./lib/bookingWindow";
 export { isQuarterHour, QUARTER_HOUR_MINUTES } from "./lib/quarterHour";
 export { displayUnitToMeasurementEnum, INTENTIONALLY_UNMAPPED_CATALOG_UNITS } from "./lib/measurementUnit";
 export { validateRatingAgainstSkill } from "./lib/ratingValidation";
@@ -876,6 +907,7 @@ export {
   ParentSwimmerSummaryBestEventSchema,
   ParentSwimmerSummaryLastPastLessonSchema,
   ParentSwimmerSummaryNextLessonSchema,
+  ParentSwimmerSummaryFocusSkillSchema,
   ParentSwimmerSummaryNextSkillSchema,
   ParentSwimmerSummaryRecentMasterySchema,
   ParentSwimmerSummarySkillsRatedSchema,

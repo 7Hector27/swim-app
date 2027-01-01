@@ -314,7 +314,6 @@ interface Props {
   initialPoolClosures: PoolClosure[];
   initialYearlyClosures: PoolClosureYearly[];
   today: string;
-  initialMaxFamilyPoolDriveMinutes: number;
   initialDriveTimeBufferMinutes: number;
   openAddPoolNonce?: number;
 }
@@ -354,27 +353,21 @@ export default function CoachPoolsContent({
   initialPoolClosures,
   initialYearlyClosures,
   today,
-  initialMaxFamilyPoolDriveMinutes,
   initialDriveTimeBufferMinutes,
   openAddPoolNonce = 0,
 }: Props) {
-  const [maxFamilyPoolDriveMinutes, setMaxFamilyPoolDriveMinutes] = useState(
-    initialMaxFamilyPoolDriveMinutes,
-  );
   const [driveTimeBufferMinutes, setDriveTimeBufferMinutes] = useState(
     initialDriveTimeBufferMinutes,
   );
   const [driveTimePending, setDriveTimePending] = useState(false);
 
   async function handleDriveTimeSettingsSave(next: {
-    maxFamilyPoolDriveMinutes: number;
     driveTimeBufferMinutes: number;
   }): Promise<string | null> {
     setDriveTimePending(true);
     try {
       const result = await patchAvailabilityConfigAction(next);
       if (!result.ok) return apiErrorMessage(result.code);
-      setMaxFamilyPoolDriveMinutes(result.data.maxFamilyPoolDriveMinutes);
       setDriveTimeBufferMinutes(result.data.driveTimeBufferMinutes);
       return null;
     } finally {
@@ -961,7 +954,13 @@ export default function CoachPoolsContent({
   async function handleMoveLesson(pool: LessonLocation, lessonId: string) {
     const result = await autoMoveLessonAction(lessonId);
     if (!result.ok) {
-      setToast({ message: "Could not move the lesson.", kind: "warning" });
+      setToast({
+        message:
+          result.code === "lesson_changed"
+            ? apiErrorMessage("lesson_changed")
+            : "Could not move the lesson.",
+        kind: "warning",
+      });
       return;
     }
     const body = result.data;
@@ -1348,7 +1347,6 @@ export default function CoachPoolsContent({
         </section>
 
         <DriveTimeSettingsPanel
-          maxFamilyPoolDriveMinutes={maxFamilyPoolDriveMinutes}
           driveTimeBufferMinutes={driveTimeBufferMinutes}
           onSave={handleDriveTimeSettingsSave}
           isPending={driveTimePending}

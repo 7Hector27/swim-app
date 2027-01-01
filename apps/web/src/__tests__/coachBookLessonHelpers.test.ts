@@ -83,6 +83,10 @@ describe("labels", () => {
     );
   });
 
+  it("explains a swimmer who was just removed", () => {
+    expect(submitErrorCopy("swimmer_removed")).toMatch(/isn't on this family's account anymore/);
+  });
+
   it("never shows a raw API code", () => {
     expect(submitErrorCopy("location_not_found")).toBe("That didn't go through. Try again.");
     expect(submitErrorCopy("Could not reach the server.")).toBe("Could not reach the server.");

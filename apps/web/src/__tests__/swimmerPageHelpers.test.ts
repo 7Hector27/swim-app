@@ -2,42 +2,19 @@ import { describe, it, expect } from "vitest";
 import type { ScoreHistoryScreenGroupRollup } from "@swim-app/shared";
 import {
   capitalizeFirstLetter,
-  distributionBuckets,
+  currentSkillGrade,
+  firstSkillGrade,
   formatGroupList,
   levelName,
   levelNameForAverage,
+  levelShares,
+  progressToNextCut,
+  skillGradeLabel,
+  spacedLabels,
   strongestGroup,
+  timeWithUnit,
   weakestGroups,
 } from "../content/SwimmerPageContent/helpers";
-
-describe("distributionBuckets", () => {
-  it("collapses five levels into emerging / developing / competent", () => {
-    expect(
-      distributionBuckets({
-        level1: 10,
-        level2: 20,
-        level3: 15,
-        level4: 5,
-        level5: 2,
-        notLegal: 0,
-        noConcept: 0,
-      }),
-    ).toEqual({ emerging: 30, developing: 15, competent: 7, total: 52 });
-  });
-
-  it("excludes not_legal and no_concept from the totals", () => {
-    const buckets = distributionBuckets({
-      level1: 0,
-      level2: 0,
-      level3: 0,
-      level4: 0,
-      level5: 0,
-      notLegal: 3,
-      noConcept: 4,
-    });
-    expect(buckets).toEqual({ emerging: 0, developing: 0, competent: 0, total: 0 });
-  });
-});
 
 describe("levelName", () => {
   it("maps 1..5 to the per-cell legend names", () => {
@@ -221,5 +198,115 @@ describe("capitalizeFirstLetter", () => {
     // Numbers and punctuation don't have a cased form; leave them alone
     // once the scan reaches them.
     expect(capitalizeFirstLetter("3 x 50")).toBe("3 x 50");
+  });
+});
+
+describe("weakestGroups with nothing to contrast", () => {
+  it("is empty when every rated group has the same average", () => {
+    const only = { screenSlug: "freestyle", name: "Freestyle", average: 3, assessedCount: 1, totalCount: 1 };
+    expect(weakestGroups([only])).toEqual([]);
+    expect(weakestGroups([only, { ...only, name: "Butterfly" }])).toEqual([]);
+  });
+});
+
+describe("levelShares", () => {
+  it("keeps all five levels apart and leaves out not legal and no concept", () => {
+    const shares = levelShares({
+      level1: 1,
+      level2: 2,
+      level3: 3,
+      level4: 4,
+      level5: 5,
+      notLegal: 6,
+      noConcept: 7,
+    });
+    expect(shares.map((share) => share.count)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("skill grades", () => {
+  const level = (grade: number | null, notLegal = false) => ({
+    grade,
+    notLegal,
+    noConcept: false,
+    capacityValue: null,
+    capacityUnit: null,
+    measurementValue: null,
+    measurementUnit: null,
+  });
+  const point = (grade: number, side: "left" | "right" | null) => ({
+    ...level(grade),
+    id: "id",
+    side,
+    context: "practice" as const,
+    ratedAt: "2026-12-01T00:00:00.000Z",
+    sessionDate: "2026-12-01",
+  });
+  const skill = {
+    skillId: "id",
+    slug: "slug",
+    name: "Name",
+    categoryId: "id",
+    categoryName: "Freestyle",
+    type: "rubric" as const,
+    unit: null,
+    ratedPerSide: false,
+    parentSkillId: null,
+    current: null,
+    currentLeft: null,
+    currentRight: null,
+    history: [],
+  };
+
+  it("says Not legal instead of Not rated", () => {
+    expect(skillGradeLabel(currentSkillGrade({ ...skill, current: level(null, true) }))).toBe("Not legal");
+    expect(skillGradeLabel(currentSkillGrade(skill))).toBe("Not rated");
+  });
+
+  it("uses the weaker side of a skill rated per side", () => {
+    const sided = {
+      ...skill,
+      ratedPerSide: true,
+      currentLeft: level(4),
+      currentRight: level(3),
+      // Newest first.
+      history: [point(4, "left"), point(3, "right"), point(2, "left"), point(1, "right")],
+    };
+    expect(currentSkillGrade(sided)).toBe(3);
+    expect(firstSkillGrade(sided)).toBe(1);
+  });
+});
+
+describe("progressToNextCut", () => {
+  const cut = (levelName: string, cutHundredths: number) => ({ levelName, cutHundredths, cutString: "" });
+
+  it("measures from the last cut reached", () => {
+    expect(progressToNextCut(3122, cut("B", 3279), cut("BB", 3049), 3392)).toBe(68);
+  });
+
+  it("measures from the first swim before any cut is reached", () => {
+    expect(progressToNextCut(3800, null, cut("B", 3700), 3900)).toBe(50);
+  });
+
+  it("is never full before the cut is reached", () => {
+    expect(progressToNextCut(3001, cut("B", 3500), cut("BB", 3000), 3600)).toBe(99);
+  });
+
+  it("has nothing to measure after a single swim", () => {
+    expect(progressToNextCut(3744, null, cut("B", 3709), 3744)).toBeNull();
+  });
+});
+
+describe("timeWithUnit", () => {
+  it("adds the unit only to times under a minute", () => {
+    expect(timeWithUnit("31.22", "seconds")).toBe("31.22 seconds");
+    expect(timeWithUnit("1:10.45", "seconds")).toBe("1:10.45");
+  });
+});
+
+describe("spacedLabels", () => {
+  it("drops labels that would touch and always keeps the last", () => {
+    const labels = [0, 20, 60, 110, 120].map((x) => ({ x }));
+    expect(spacedLabels(labels, 50).map((label) => label.x)).toEqual([0, 60, 120]);
   });
 });

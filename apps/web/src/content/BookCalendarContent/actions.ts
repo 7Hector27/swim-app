@@ -1,5 +1,6 @@
 "use server";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { createClient } from "@/lib/supabase/server";
 import { fetchBalance } from "@/lib/api/balance";
 import { fetchRangeAvailability, fetchAvailableSlots } from "@/lib/api/lessons";
@@ -20,7 +21,7 @@ import {
   type MonthAvailabilityResponse,
   type WeekAvailabilityResponse,
 } from "@swim-app/shared";
-import { mapBookingApiResponse, getMondayOfWeek, addDaysToDateStr, firstAvailableDayInWeek, type BookingState } from "./helpers";
+import { bookingErrorMessage, mapBookingApiResponse, getMondayOfWeek, addDaysToDateStr, firstAvailableDayInWeek, type BookingState } from "./helpers";
 
 export async function fetchSlotsDirectAction(
   date: string,
@@ -30,7 +31,7 @@ export async function fetchSlotsDirectAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { error: "Session expired. Please sign in again." };
+  if (!token) return { error: SESSION_EXPIRED_MESSAGE };
   const slots = await fetchAvailableSlots(token, { date, durationMinutes, locationId });
   if (slots === null) return { error: "Couldn't load times. Please try again." };
   return { slots };
@@ -218,7 +219,7 @@ export async function createBookingAction(
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let responseStatus: number;
   let responseBody: unknown = null;
@@ -268,7 +269,7 @@ export async function previewBatchAction(body: BatchPreviewBody): Promise<BatchP
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { kind: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/batch/preview`, {
       method: "POST",
@@ -277,7 +278,12 @@ export async function previewBatchAction(body: BatchPreviewBody): Promise<BatchP
     });
     if (response.status === 403) return { kind: "forbidden" };
     if (!response.ok) {
-      return { kind: "error", message: "Could not check availability. Please try again." };
+      const errorBody: unknown = await response.json().catch(() => null);
+      return {
+        kind: "error",
+        message:
+          bookingErrorMessage(errorBody) ?? "Could not check availability. Please try again.",
+      };
     }
     const json: unknown = await response.json();
     const parsed = BatchPreviewResponseSchema.safeParse(json);
@@ -330,7 +336,7 @@ export async function submitBatchAction(body: BatchSubmitBody): Promise<BatchSub
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { kind: "error", message: "Session expired. Please sign in again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/lessons/batch`, {
       method: "POST",
@@ -353,7 +359,10 @@ export async function submitBatchAction(body: BatchSubmitBody): Promise<BatchSub
       }
       const parsed = BatchSubmitConflictResponseSchema.safeParse(json);
       if (parsed.success) return { kind: "conflict", data: parsed.data };
-      return { kind: "error", message: "Could not book your lessons. Please try again." };
+      return {
+        kind: "error",
+        message: bookingErrorMessage(json) ?? "Could not book your lessons. Please try again.",
+      };
     }
     if (response.status === 201) {
       const json: unknown = await response.json();

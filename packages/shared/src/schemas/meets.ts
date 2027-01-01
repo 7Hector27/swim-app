@@ -358,7 +358,15 @@ export type ParentSwimmerSummaryNextSkill = z.infer<
   typeof ParentSwimmerSummaryNextSkillSchema
 >;
 
-// Count of distinct skills with any non-voided, non-superseded rating for the
+// The top skill the swimmer is working on: the first entry of the swimmer
+// page's "Working on next" list. Null when nothing is due for work.
+export const ParentSwimmerSummaryFocusSkillSchema = z
+  .object({
+    skillName: z.string().min(1),
+  })
+  .strict();
+
+// Count of distinct active skills with any non-voided, non-superseded rating for the
 // swimmer, over the total count of active catalog skills. Drives the
 // "<rated> of <total> skills rated" chip on the returning-family hero. Null
 // when the swimmer has never been evaluated so the hero can hide the line.
@@ -382,6 +390,7 @@ export const ParentSwimmerSummarySchema = z
     lastPastLesson: ParentSwimmerSummaryLastPastLessonSchema.nullable(),
     recentlyMasteredSkill: ParentSwimmerSummaryRecentMasterySchema.nullable(),
     nextSkill: ParentSwimmerSummaryNextSkillSchema.nullable(),
+    focusSkill: ParentSwimmerSummaryFocusSkillSchema.nullable(),
     skillsRated: ParentSwimmerSummarySkillsRatedSchema.nullable(),
   })
   .strict();

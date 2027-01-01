@@ -68,8 +68,7 @@ export default function TabList({ active, swimmerFirstName }: TabListProps) {
     <div
       role="tablist"
       aria-label={`${swimmerFirstName}\u2019s progress`}
-      className="inline-flex gap-1 p-1 rounded-full bg-surface-raised border border-border"
-      style={{ width: "max-content" }}
+      className="flex w-full gap-1 p-1 rounded-full bg-surface-raised border border-border tablet:w-max"
     >
       {TABS.map((tab, index) => {
         const isActive = tab.key === active;
@@ -81,14 +80,15 @@ export default function TabList({ active, swimmerFirstName }: TabListProps) {
             scroll={false}
             role="tab"
             id={`swimmer-tab-${tab.key}`}
-            aria-controls={`swimmer-panel-${tab.key}`}
+            // Only the open tab's panel is on the page.
+            {...(isActive && { "aria-controls": `swimmer-panel-${tab.key}` })}
             aria-selected={isActive}
             tabIndex={isActive ? 0 : -1}
             ref={(element) => {
               refs.current[index] = element;
             }}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`${styles.press} flex items-center justify-center h-10 px-5 rounded-full text-sm font-bold no-underline transition-colors duration-200 ${
+            className={`${styles.press} flex flex-1 items-center justify-center h-11 px-2 rounded-full tablet:flex-none tablet:px-5 text-sm font-bold no-underline transition-colors duration-200 ${
               isActive
                 ? "bg-section text-text-on-section"
                 : "text-text-secondary hover:text-text"

@@ -22,6 +22,7 @@ import InlineError from "@/components/InlineError";
 import SwimmerAvatar, {
   type SwimmerAvatarTone,
 } from "@/components/SwimmerAvatar";
+import { formatBalanceCoverage } from "@/lib/formatBalanceCoverage";
 import { formatDollars } from "@/lib/formatDollars";
 import {
   approveParentHomePoolAction,
@@ -997,7 +998,7 @@ export default function CoachFamilyDetailContent(props: Props) {
               data-testid={`family-history-filter-${filter.key}`}
               className={`flex-none inline-flex items-center h-[40px] px-4 rounded-full text-sm font-bold ${
                 historyFilter === filter.key
-                  ? "bg-ink text-text-on-section"
+                  ? "bg-ink text-background"
                   : "border border-border text-heading"
               }`}
             >
@@ -1974,8 +1975,7 @@ function BalanceHeaderCard({
         {formatDollars(balanceCents)}
       </p>
       <p className="mt-1 text-sm text-text-secondary-on-section">
-        About {approximatePrivateHours}{" "}
-        {approximatePrivateHours === 1 ? "hr" : "hrs"} of private lessons
+        {formatBalanceCoverage(balanceCents, approximatePrivateHours)}
       </p>
       <div className="mt-4 flex gap-2">
         <button

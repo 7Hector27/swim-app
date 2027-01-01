@@ -83,6 +83,43 @@ export function priceForLesson(
   return (hourlyRateCents(swimmerCount) * durationMinutes) / 60;
 }
 
+// The swimmer count a lesson is charged at (ADR 043 §3). Families on the
+// one-kid rate pay the 1-swimmer price however many kids swim.
+export function billableSwimmerCount(
+  swimmerCount: number,
+  alwaysChargeOneKidRate: boolean,
+): SwimmerCount {
+  return alwaysChargeOneKidRate ? 1 : clampSwimmerCount(swimmerCount);
+}
+
+// Lessons of one length and group size, used to price several at once.
+export interface PricedLessonGroup {
+  durationMinutes: LessonDurationMinutes;
+  swimmerCount: SwimmerCount;
+  quantity: number;
+}
+
+export function priceForLessonGroups(groups: readonly PricedLessonGroup[]): number {
+  return groups.reduce(
+    (sum, group) =>
+      sum + priceForLesson(group.durationMinutes, group.swimmerCount) * group.quantity,
+    0,
+  );
+}
+
+// Stripe refuses card payments under 50 cents.
+export const MIN_CARD_PAYMENT_CENTS = 50;
+
+// What a family has to add before these lessons are covered. Zero when the
+// balance already covers them.
+export function bookingShortfallCents(
+  groups: readonly PricedLessonGroup[],
+  balanceCents: number,
+): number {
+  const missingCents = priceForLessonGroups(groups) - balanceCents;
+  return missingCents <= 0 ? 0 : Math.max(missingCents, MIN_CARD_PAYMENT_CENTS);
+}
+
 export interface PackagePriceResult {
   creditCents: number;
   priceCents: number;
@@ -100,18 +137,12 @@ export function packagePrice(
   return { creditCents, priceCents, bonusCents };
 }
 
-// Floor the balance to the nearest half-hour of a lesson at the given hourly
-// rate (cents). Defaults to the 1-swimmer private rate ($120/hr) so existing
-// callers keep their behavior; the balance endpoint passes the household's
-// effective-group rate in so the "≈ N hours" line reflects what parents
-// actually buy.
-export function approximatePrivateHours(
-  balanceCents: number,
-  hourlyRateCentsOverride: number = HOURLY_RATE_CENTS[1],
-): number {
+// Floor the balance to the nearest half-hour of a one-on-one lesson. Always
+// the 1-swimmer rate ($120/hr), whatever the family's usual group size, so the
+// number matches the "one-on-one lessons" wording (ADR 043, amended).
+export function approximatePrivateHours(balanceCents: number): number {
   if (balanceCents <= 0) return 0;
-  const halfHourCents = hourlyRateCentsOverride / 2;
-  if (halfHourCents <= 0) return 0;
+  const halfHourCents = HOURLY_RATE_CENTS[1] / 2;
   return Math.floor(balanceCents / halfHourCents) / 2;
 }
 

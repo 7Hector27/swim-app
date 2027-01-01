@@ -28,6 +28,9 @@ function renderSheet(successOverride: Partial<typeof BASE_SUCCESS>) {
     <ReviewSheet
       open
       mode="multiple"
+      poolName="Sunset Pool"
+      alwaysChargeOneKidRate={false}
+      creditReturn={{ status: "none", isCreditPending: false, checkAgain: vi.fn(), dismiss: vi.fn() }}
       previewPicks={[]}
       swimmers={[]}
       skippedIndexes={new Set()}

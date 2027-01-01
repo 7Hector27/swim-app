@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { render, screen, act, cleanup, fireEvent, within } from "@testing-library/react";
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = vi.fn();
@@ -8,7 +8,6 @@ beforeEach(() => {
   // Default: a benign idle no-op. Specific shortfall / error tests
   // override the return value with mockResolvedValueOnce.
   rescheduleActionMock.mockResolvedValue({ status: "idle" });
-  cancelActionMock.mockResolvedValue({ status: "idle" });
 });
 
 vi.mock("next/navigation", () => ({
@@ -21,14 +20,12 @@ vi.mock("@/content/BookCalendarContent/actions", () => ({
   findFirstAvailableDayAction: vi.fn().mockResolvedValue(null),
 }));
 
-const { rescheduleActionMock, cancelActionMock } = vi.hoisted(() => ({
+const { rescheduleActionMock } = vi.hoisted(() => ({
   rescheduleActionMock: vi.fn(),
-  cancelActionMock: vi.fn(),
 }));
 
 vi.mock("../content/RescheduleContent/actions", () => ({
   rescheduleLessonAction: rescheduleActionMock,
-  cancelLessonAction: cancelActionMock,
 }));
 
 vi.mock("@/components/ConfirmDialog", () => ({
@@ -46,6 +43,7 @@ import RescheduleContent from "../content/RescheduleContent/RescheduleContent";
 import BookingConfirmDialog from "../content/ParentDashboardContent/BookingConfirmDialog";
 import type {
   LessonLocation,
+  PoolClosure,
   UpcomingLesson,
   WeekAvailabilityResponse,
 } from "@swim-app/shared";
@@ -217,7 +215,6 @@ describe("RescheduleContent — changing length", () => {
   it("refetches availability for the new length and clears a previously-picked time", async () => {
     const LESSON_DAY = "2099-06-15";
     const slotIso = "2099-06-16T00:00:00.000Z"; // the lesson's own slot
-    const findFirst = vi.mocked(bookActions.findFirstAvailableDayAction);
     const weekFirst = weekResponseWithSlots(LESSON_DAY, [
       { hhmm: "17:00", state: "available" },
       { hhmm: "17:15", state: "available" },
@@ -225,10 +222,6 @@ describe("RescheduleContent — changing length", () => {
     ]);
     const fetchRange = vi.mocked(bookActions.fetchRangeAction);
     fetchRange.mockResolvedValue(weekFirst);
-    findFirst.mockResolvedValue({
-      firstAvailableDate: LESSON_DAY,
-      weekData: weekFirst,
-    });
 
     await renderPage();
 
@@ -244,18 +237,14 @@ describe("RescheduleContent — changing length", () => {
       fireEvent.click(screen.getByTestId("reschedule-change-toggle"));
     });
     const fortyFive = screen.getByTestId("reschedule-length-45");
-    findFirst.mockClear();
-    findFirst.mockResolvedValue({
-      firstAvailableDate: LESSON_DAY,
-      weekData: weekFirst,
-    });
+    fetchRange.mockClear();
 
     await act(async () => {
       fireEvent.click(fortyFive);
     });
 
     // Refetch fires with the new durationMinutes.
-    expect(findFirst).toHaveBeenCalledWith(
+    expect(fetchRange).toHaveBeenCalledWith(
       expect.objectContaining({ durationMinutes: 45 }),
     );
 
@@ -512,26 +501,158 @@ describe("RescheduleContent — insufficient balance", () => {
 // ── Pool change refetches ────────────────────────────────────────────────────
 
 describe("RescheduleContent — changing pool", () => {
-  it("refetches availability with the new locationId", async () => {
-    vi.mocked(bookActions.findFirstAvailableDayAction).mockResolvedValue({
-      firstAvailableDate: null,
-      weekData: weekResponseWithSlots("2099-06-15", []),
-    });
+  it("loads the same week for the new pool, without jumping to another day", async () => {
+    const fetchRange = vi.mocked(bookActions.fetchRangeAction);
+    fetchRange.mockResolvedValue(weekResponseWithSlots("2099-06-15", []));
     await renderPage();
+    const firstCall = fetchRange.mock.calls[0]![0];
     await act(async () => {
       fireEvent.click(screen.getByTestId("reschedule-change-toggle"));
     });
-    const findFirst = vi.mocked(bookActions.findFirstAvailableDayAction);
-    findFirst.mockClear();
-    const secondRadio = screen.getByTestId(
-      `reschedule-pool-radio-${SECOND_POOL_ID}`,
+    fetchRange.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`reschedule-pool-radio-${SECOND_POOL_ID}`));
+    });
+    expect(fetchRange).toHaveBeenCalledWith({ ...firstCall, locationId: SECOND_POOL_ID });
+  });
+
+  it("says a closed pool is closed and keeps it chosen", async () => {
+    vi.mocked(bookActions.fetchRangeAction).mockResolvedValue(
+      weekResponseWithSlots("2099-06-15", [{ hhmm: "17:00", state: "available" }]),
     );
     await act(async () => {
-      fireEvent.click(secondRadio);
+      render(
+        <RescheduleContent
+          lesson={futureLesson}
+          locations={locations}
+          oneOffClosures={[
+            {
+              id: "dddddddd-0000-0000-0000-000000000001",
+              locationId: LOCATION_ID,
+              startDate: "2099-06-15",
+              endDate: "2099-06-15",
+              reason: null,
+            } as unknown as PoolClosure,
+          ]}
+        />,
+      );
     });
-    expect(findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ locationId: SECOND_POOL_ID }),
+    expect(screen.getByTestId("reschedule-pool-closed")).toHaveTextContent(
+      "Egret Park is closed on Monday, Jun 15. Pick another day or pool.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Change pool" }));
+    expect(screen.getByTestId(`reschedule-pool-radio-${LOCATION_ID}`)).toBeChecked();
+  });
+});
+
+// ── Same time, new length or pool ────────────────────────────────────────────
+
+describe("RescheduleContent — keeping the current time", () => {
+  // The lesson's own start, 5:00 PM in Los Angeles.
+  function weekWithCurrentTime(state: "available" | "unavailable"): WeekAvailabilityResponse {
+    const week = weekResponseWithSlots("2099-06-15", []);
+    const day = week.days.find((candidate) => candidate.date === "2099-06-15")!;
+    day.slots = [
+      { startsAt: futureLesson.startsAt, state },
+      { startsAt: "2099-06-16T01:00:00.000Z", state: "available" },
+    ];
+    return week;
+  }
+
+  async function changeLengthTo45() {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("reschedule-change-toggle"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("reschedule-length-45"));
+    });
+  }
+
+  it("lets the parent confirm a new length without picking a time", async () => {
+    vi.mocked(bookActions.fetchRangeAction).mockResolvedValue(weekWithCurrentTime("available"));
+    await renderPage();
+    expect(screen.getByTestId("reschedule-slot-current")).toBeDisabled();
+    await changeLengthTo45();
+
+    const confirm = screen.getByTestId("reschedule-confirm-sidebar");
+    expect(confirm).toBeEnabled();
+    expect(confirm).toHaveTextContent("Confirm change");
+    const form = document.getElementById("reschedule-confirm-form") as HTMLFormElement;
+    expect(new FormData(form).get("newStartsAt")).toBe(futureLesson.startsAt);
+    expect(new FormData(form).get("durationMinutes")).toBe("45");
+  });
+
+  it("asks for a new time when the current one doesn't fit", async () => {
+    vi.mocked(bookActions.fetchRangeAction).mockResolvedValue(weekWithCurrentTime("unavailable"));
+    await renderPage();
+    await changeLengthTo45();
+    expect(screen.getByTestId("reschedule-confirm-sidebar")).toBeDisabled();
+    expect(screen.getByTestId("reschedule-change-card")).toHaveTextContent(
+      "Your current time isn't open for this. Pick a new time.",
+    );
+  });
+
+  it("checks the lesson's own day when the calendar is on another week", async () => {
+    const fetchRange = vi.mocked(bookActions.fetchRangeAction);
+    fetchRange.mockResolvedValue({ ...weekWithCurrentTime("available"), needsApproval: true });
+    await renderPage();
+    const lessonWeek = fetchRange.mock.calls[0]![0].date;
+    const otherWeek = weekResponseWithSlots("2099-06-22", []);
+    fetchRange.mockImplementation(async (input) =>
+      input.date === lessonWeek
+        ? { ...weekWithCurrentTime("available"), needsApproval: true }
+        : otherWeek,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+    });
+    await changeLengthTo45();
+    expect(screen.getByTestId("reschedule-confirm-sidebar")).toBeEnabled();
+    expect(screen.getByTestId("reschedule-change-card")).toHaveTextContent(/Jason will confirm/);
+  });
+
+  it("doesn't preselect a paid change when the lesson's length isn't bookable", async () => {
+    vi.mocked(bookActions.fetchRangeAction).mockResolvedValue(weekWithCurrentTime("available"));
+    await renderPage({
+      ...futureLesson,
+      durationMinutes: 30,
+      swimmers: [
+        { swimmerId: "aaaaaaaa-0000-0000-0000-000000000001", firstName: "Alex", lastName: "S" },
+        { swimmerId: "aaaaaaaa-0000-0000-0000-000000000002", firstName: "Sam", lastName: "S" },
+        { swimmerId: "aaaaaaaa-0000-0000-0000-000000000003", firstName: "Kit", lastName: "S" },
+      ],
+    });
+    expect(screen.getByTestId("reschedule-confirm-sidebar")).toBeDisabled();
+  });
+
+  it("prices each length from what the lesson was charged, and hides prices on a free one", async () => {
+    await renderPage({ ...futureLesson, chargeAmountCents: 4000 });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("reschedule-change-toggle"));
+    });
+    expect(screen.getByTestId("reschedule-length-60")).toHaveTextContent("$80");
+    cleanup();
+    await renderPage({ ...futureLesson, chargeAmountCents: null });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("reschedule-change-toggle"));
+    });
+    expect(screen.getByTestId("reschedule-length-60").textContent).toBe("60 min");
+  });
+
+  it("moves between open times with the arrow keys", async () => {
+    const week = weekWithCurrentTime("unavailable");
+    week.days
+      .find((day) => day.date === "2099-06-15")!
+      .slots.push({ startsAt: "2099-06-16T02:00:00.000Z", state: "available" });
+    vi.mocked(bookActions.fetchRangeAction).mockResolvedValue(week);
+    await renderPage();
+    const [first, second] = screen.getAllByTestId("reschedule-slot-open");
+    expect(first).toHaveAttribute("tabindex", "0");
+    expect(second).toHaveAttribute("tabindex", "-1");
+    fireEvent.click(first!);
+    fireEvent.keyDown(first!, { key: "ArrowRight" });
+    expect(second).toHaveAttribute("aria-checked", "true");
+    expect(second).toHaveFocus();
   });
 });
 
@@ -559,7 +680,7 @@ describe("from/to modal after reschedule", () => {
     };
 
     render(
-      <BookingConfirmDialog lesson={rescheduledLesson} movedFrom={OLD_STARTS_AT} />,
+      <BookingConfirmDialog lesson={rescheduledLesson} isRescheduled movedFrom={OLD_STARTS_AT} />,
     );
 
     expect(screen.getByText("Rescheduled")).toBeInTheDocument();

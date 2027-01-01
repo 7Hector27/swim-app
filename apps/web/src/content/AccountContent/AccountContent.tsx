@@ -11,6 +11,7 @@ import BalanceSection from "./BalanceSection";
 import DeleteAccountSection from "./DeleteAccountSection";
 import EditProfileForm from "./EditProfileForm";
 import GoogleCalendarCard from "./GoogleCalendarCard";
+import { formatShortDollars } from "./helpers";
 import HomePoolsSection from "./HomePoolsSection";
 import NotificationsSection from "./NotificationsSection";
 import SecuritySection from "./SecuritySection";
@@ -26,6 +27,8 @@ interface AccountContentProps {
   // when the role isn't parent or when the backing fetch failed; the
   // relevant card renders its own empty state.
   balanceCents: number | null;
+  // Viewers don't see the family's money, so every balance surface is hidden.
+  isViewer: boolean;
   swimmerCount: number | null;
   nextLesson: { startsAtUtc: string; label: string } | null;
   homePools: LessonLocation[] | null;
@@ -39,6 +42,7 @@ export default function AccountContent({
   vapidPublicKey,
   deletionPreview,
   balanceCents,
+  isViewer,
   swimmerCount,
   nextLesson,
   homePools,
@@ -50,7 +54,7 @@ export default function AccountContent({
 
   const showNotifications = profile.role === "coach";
   const showDeleteAccount = profile.role === "parent";
-  const showBalance = profile.role === "parent";
+  const showBalance = profile.role === "parent" && !isViewer;
   const showPools = profile.role === "parent";
   const isParent = profile.role === "parent";
 
@@ -72,6 +76,7 @@ export default function AccountContent({
 
   const heroStats: AccountHeroStat[] = isParent
     ? buildHeroStats({
+        showBalance,
         balanceCents,
         swimmerCount,
         nextLesson,
@@ -152,20 +157,24 @@ export default function AccountContent({
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function buildHeroStats({
+  showBalance,
   balanceCents,
   swimmerCount,
   nextLesson,
 }: {
+  showBalance: boolean;
   balanceCents: number | null;
   swimmerCount: number | null;
   nextLesson: { startsAtUtc: string; label: string } | null;
 }): AccountHeroStat[] {
   const stats: AccountHeroStat[] = [];
-  stats.push({
-    label: "Balance",
-    value: balanceCents === null ? "..." : formatWholeDollars(balanceCents),
-    href: "/account/balance",
-  });
+  if (showBalance) {
+    stats.push({
+      label: "Balance",
+      value: balanceCents === null ? "..." : formatShortDollars(balanceCents),
+      href: "/account/balance",
+    });
+  }
   stats.push({
     label: "Swimmers",
     value: swimmerCount === null ? "..." : String(swimmerCount),
@@ -180,10 +189,6 @@ function buildHeroStats({
     });
   }
   return stats;
-}
-
-function formatWholeDollars(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
 // ── Shared section card wrapper ────────────────────────────────────────────

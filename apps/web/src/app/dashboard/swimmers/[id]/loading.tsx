@@ -24,13 +24,12 @@ export default function Loading() {
       <main className="mx-auto max-w-content w-full px-page flex flex-col gap-7 pt-6 pb-24 tablet:pb-16">
         {/* Tab list shape */}
         <div
-          className="inline-flex gap-1 p-1 rounded-full bg-surface-raised border border-border"
-          style={{ width: "max-content" }}
+          className="flex w-full gap-1 p-1 rounded-full bg-surface-raised border border-border tablet:w-max"
         >
           {(["overview", "skills", "starts", "times"] as const).map((tab, index) => (
             <div
               key={tab}
-              className={`h-10 ${index === 0 ? "w-24" : "w-20"} rounded-full bg-surface-soft`}
+              className={`h-11 flex-1 tablet:flex-none ${index === 0 ? "tablet:w-24" : "tablet:w-20"} rounded-full bg-surface-soft`}
             />
           ))}
         </div>

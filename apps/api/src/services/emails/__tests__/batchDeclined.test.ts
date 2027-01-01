@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render as renderReactEmail } from "@react-email/render";
 
+import { buildBatchIcs } from "../batchIcs";
 import { batchEmailKind, type BatchEmailPayload } from "../batchTypes";
 import { applySendTimeFilter, buildBatchSubject, evaluateBatchSupersede } from "../sender";
 import Batch from "../templates/Batch";
@@ -75,6 +76,22 @@ describe("batch declined email", () => {
     expect(buildBatchSubject(batchEmailKind("batch_canceled", payload), payload, 0)).toBe(
       "2 lesson requests at Egret Park not booked",
     );
+  });
+
+  it("names each lesson's own pool when one of them was moved", async () => {
+    const payload = declinedPayload();
+    payload.lessons[1]!.location = { ...payload.location, name: "Heritage Park" };
+    const text = await renderText(payload);
+    expect(text).toContain("30 min · Egret Park");
+    expect(text).toContain("30 min · Heritage Park");
+    expect(buildBatchSubject("batch_declined", payload, 0)).toBe("2 lesson requests not booked");
+
+    const calendar = buildBatchIcs({
+      method: "CANCEL",
+      payload,
+      lessons: payload.lessons.map((lesson) => ({ ...lesson })),
+    });
+    expect(calendar?.body).toContain("Heritage Park");
   });
 
   it("leaves out the reason and refund when there are none", async () => {

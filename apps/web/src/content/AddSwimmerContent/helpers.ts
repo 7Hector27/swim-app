@@ -17,6 +17,10 @@ export function mapApiResponse(
     };
   }
 
+  if (status === 403) {
+    return { status: "error", message: "You don't have permission to add this swimmer." };
+  }
+
   if (status === 422 && isApiBody(body) && Array.isArray(body.issues)) {
     return { status: "field_errors", errors: mapZodErrors(body.issues) };
   }

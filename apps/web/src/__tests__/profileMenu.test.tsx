@@ -75,6 +75,14 @@ describe("ProfileMenu — parent", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("closes on Escape while focus is still on the trigger", () => {
+    render(<ProfileMenu />);
+    const trigger = screen.getByRole("button", { name: /my account/i });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
   it("opens menu and focuses first item on ArrowDown from trigger", () => {
     render(<ProfileMenu />);
     const trigger = screen.getByRole("button", { name: /my account/i });

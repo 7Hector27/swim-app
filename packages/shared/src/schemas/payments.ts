@@ -132,8 +132,30 @@ const CheckoutSessionPackageBodySchema = z.object({
   successReturnTo: SuccessReturnToSchema,
 }).strict();
 
+// "Add credit" for several lessons at once. The browser says which lessons it
+// wants to book; the server prices them and charges only what the balance is
+// missing. One group per length and swimmer count, so 12 is the most there are.
+export const CheckoutLessonGroupSchema = z.object({
+  durationMinutes: LessonDurationMinutesSchema,
+  swimmerCount: SwimmerCountSchema,
+  quantity: z
+    .number()
+    .int()
+    .min(LESSON_TOPUP_MIN_QUANTITY)
+    .max(LESSON_TOPUP_MAX_QUANTITY),
+}).strict();
+export type CheckoutLessonGroup = z.infer<typeof CheckoutLessonGroupSchema>;
+export const CHECKOUT_LESSON_GROUPS_MAX = 12;
+
+const CheckoutSessionShortfallBodySchema = z.object({
+  kind: z.literal("shortfall"),
+  lessons: z.array(CheckoutLessonGroupSchema).min(1).max(CHECKOUT_LESSON_GROUPS_MAX),
+  successReturnTo: SuccessReturnToSchema,
+}).strict();
+
 export const CheckoutSessionBodySchema = z.discriminatedUnion("kind", [
   CheckoutSessionTopupBodySchema,
+  CheckoutSessionShortfallBodySchema,
   CheckoutSessionPackageBodySchema,
 ]);
 export type CheckoutSessionBody = z.infer<typeof CheckoutSessionBodySchema>;
@@ -150,9 +172,8 @@ export type CheckoutSessionResponse = z.infer<typeof CheckoutSessionResponseSche
 // GET /me/balance/history — reverse-chronological ledger entries for the
 // caller's household, with plain-language `displayType` and the running
 // balance after each entry so the client renders a one-row-one-number
-// table without re-summing. Paginated at 50 rows via `nextCursor`
-// (opaque — the server reads it back to pick up where the last page left
-// off; the client treats it as a forward token).
+// table without re-summing. Paginated via `nextCursor`, the id of the last
+// row on the page; the client just hands it back.
 export const BalanceHistoryEntrySchema = z.object({
   id: z.string().uuid(),
   entryType: BalanceEntryTypeSchema,
@@ -196,6 +217,10 @@ export const BalanceHistoryEntrySchema = z.object({
   // any Stripe-paid row whose payment method resolved as a card.
   packageTier: z.enum(["cannonball", "deep_end"]).nullable(),
   cardLast4: z.string().regex(/^\d{4}$/).nullable(),
+  // True when the family paid through Link, which doesn't pass card digits on.
+  // Absent on every other row, and on Link payments made before this was
+  // recorded.
+  paidWithLink: z.boolean().optional(),
   // Required on coach_adjustment rows (the DB check constraint enforces
   // that), null everywhere else. Surfaced so the UI can show the reason
   // as a row detail instead of baking it into displayType.
@@ -209,8 +234,35 @@ export const BalanceHistoryResponseSchema = z.object({
 });
 export type BalanceHistoryResponse = z.infer<typeof BalanceHistoryResponseSchema>;
 
+export const BalanceHistoryFilterSchema = z.enum([
+  "all",
+  "lessons",
+  "refunds",
+  "adjustments",
+]);
+export type BalanceHistoryFilter = z.infer<typeof BalanceHistoryFilterSchema>;
+
+// Which ledger rows sit under each filter chip. Money added sits under
+// Adjustments with the coach's own changes.
+export const BALANCE_HISTORY_FILTER_ENTRY_TYPES: Record<
+  Exclude<BalanceHistoryFilter, "all">,
+  readonly BalanceEntryType[]
+> = {
+  lessons: ["lesson_charge", "free_lesson"],
+  refunds: ["refund_to_balance", "cash_refund"],
+  adjustments: [
+    "card_topup",
+    "package_purchase",
+    "package_bonus",
+    "coach_adjustment",
+    "balance_writeoff",
+    "legacy_hours_import",
+  ],
+};
+
 export const BalanceHistoryQuerySchema = z.object({
-  cursor: z.string().optional(),
+  cursor: z.string().uuid().optional(),
+  filter: BalanceHistoryFilterSchema.optional(),
 });
 export type BalanceHistoryQuery = z.infer<typeof BalanceHistoryQuerySchema>;
 
@@ -312,6 +364,8 @@ export const CoachHouseholdBalanceSummaryResponseSchema =
   CoachHouseholdBalanceSummarySchema.extend({
     ownerEmail: z.string().email().nullable(),
     ownerPhone: z.string().nullable(),
+    // Coach's booking page prices lessons with this (ADR 043 §3).
+    alwaysChargeOneKidRate: z.boolean(),
   });
 export type CoachHouseholdBalanceSummaryResponse = z.infer<
   typeof CoachHouseholdBalanceSummaryResponseSchema

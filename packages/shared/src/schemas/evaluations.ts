@@ -1068,8 +1068,14 @@ export const GetEvaluationsQuerySchema = z.object({
 });
 export type GetEvaluationsQuery = z.infer<typeof GetEvaluationsQuerySchema>;
 
-// Parent-facing progress schemas — no fault tags
-export const ParentProgressRatingPointSchema = ProgressRatingPointSchema.omit({ faultTags: true });
+// Parent-facing progress schemas: no fault tags, no session id, and no trace of
+// a correction. A parent gets the current grade, never the one Coach replaced.
+export const ParentProgressRatingPointSchema = ProgressRatingPointSchema.omit({
+  faultTags: true,
+  sessionId: true,
+  edited: true,
+  previousValue: true,
+});
 export type ParentProgressRatingPoint = z.infer<typeof ParentProgressRatingPointSchema>;
 
 export const ParentSkillProgressSchema = SkillProgressSchema.extend({

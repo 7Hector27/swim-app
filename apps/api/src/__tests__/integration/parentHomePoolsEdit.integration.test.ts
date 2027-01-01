@@ -2,8 +2,8 @@
 //
 // Covers the rules the parent /account/pools page relies on:
 //   - Rename-only PATCH is always allowed, no Google call.
-//   - Address change inside the coach-set max → stays approved; beyond
-//     → pending + coach bell; Google unreachable → pending + flag.
+//   - Address change → always pending + coach bell, however close the new
+//     address is; Google unreachable → pending + flag.
 //   - Address change blocked by upcoming lessons returns 409
 //     home_pool_address_change_blocked with a lessons payload.
 //   - PATCH + DELETE for a pool that belongs to a different household
@@ -43,6 +43,7 @@ import {
   profiles,
   swimmers,
 } from "../../db/schema";
+import { lockHomePoolsForBooking } from "../../lib/homePoolLessons";
 import {
   __resetFakeDriveTimeService,
   __setFakeDriveTimeMatrixFailure,
@@ -223,48 +224,93 @@ describe("Parent PATCH /households/me/home-pools/:poolId — rename only", () =>
 });
 
 describe("Parent PATCH /households/me/home-pools/:poolId — address change", () => {
-  it.each([
-    ["approved", "approved"],
-    ["pending", "pending"],
-    ["rejected", "pending"],
-  ] as const)("turns an %s pool %s when the new address is nearby", async (before, expected) => {
-    const poolId = await seedPool(familyA, "Moving pool");
-    await adminDb()
-      .update(lessonLocations)
-      .set({ approvalStatus: before })
-      .where(eq(lessonLocations.id, poolId));
+  it.each(["approved", "pending", "rejected"] as const)(
+    "sends an %s pool back to the coach even when the new address is nearby",
+    async (before) => {
+      const poolId = await seedPool(familyA, "Moving pool");
+      await adminDb()
+        .update(lessonLocations)
+        .set({ approvalStatus: before })
+        .where(eq(lessonLocations.id, poolId));
+      __setDriveTimeServiceForTests({
+        async computeMatrix(origins, destinations) {
+          return {
+            ok: true,
+            cells: origins.flatMap((origin) =>
+              destinations
+                .filter((destination) => destination.id !== origin.id)
+                .map((destination) => ({
+                  fromId: origin.id,
+                  toId: destination.id,
+                  durationMinutes: 10,
+                  routable: true,
+                })),
+            ),
+          };
+        },
+      });
+      const res = await request(app)
+        .patch(`/households/me/home-pools/${poolId}`)
+        .set("Authorization", `Bearer ${familyA.accessToken}`)
+        .send({ address: "99 New St", city: "Irvine", state: "CA", zip: "92618" });
+      expect(res.status).toBe(200);
+      expect(res.body.address).toBe("99 New St");
+      expect(res.body.approvalStatus).toBe("pending");
+      expect(res.body.driveTimeFailedAt).toBeNull();
+
+      const rows = await adminDb()
+        .select()
+        .from(lessonLocations)
+        .where(eq(lessonLocations.id, poolId));
+      expect(rows[0]!.approvalReason).toBeNull();
+      expect(rows[0]!.driveTimeFailedAt).toBeNull();
+
+      const bells = await adminDb()
+        .select({ payload: coachNotifications.payload })
+        .from(coachNotifications)
+        .where(eq(coachNotifications.category, "parent_pool_added"));
+      expect(bells.map((bell) => (bell.payload as { poolId: string }).poolId)).toContain(poolId);
+    },
+  );
+
+  it("blocks the change when a lesson is booked during the drive-time check", async () => {
+    const poolId = await seedPool(familyA, "Booked meanwhile");
+    const swimmerId = await seedSwimmer(familyA);
+    let hasBooked = false;
     __setDriveTimeServiceForTests({
       async computeMatrix(origins, destinations) {
+        if (!hasBooked) {
+          hasBooked = true;
+          await seedUpcomingLesson(familyA, swimmerId, poolId);
+        }
         return {
           ok: true,
           cells: origins.flatMap((origin) =>
-            destinations
-              .filter((destination) => destination.id !== origin.id)
-              .map((destination) => ({
-                fromId: origin.id,
-                toId: destination.id,
-                durationMinutes: 10,
-                routable: true,
-              })),
+            destinations.map((destination) => ({
+              fromId: origin.id,
+              toId: destination.id,
+              durationMinutes: 10,
+              routable: true,
+            })),
           ),
         };
       },
     });
+
     const res = await request(app)
       .patch(`/households/me/home-pools/${poolId}`)
       .set("Authorization", `Bearer ${familyA.accessToken}`)
-      .send({ address: "99 New St", city: "Irvine", state: "CA", zip: "92618" });
-    expect(res.status).toBe(200);
-    expect(res.body.address).toBe("99 New St");
-    expect(res.body.approvalStatus).toBe(expected);
-    expect(res.body.driveTimeFailedAt).toBeNull();
+      .send({ address: "99 New St" });
+    expect(hasBooked).toBe(true);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("home_pool_address_change_blocked");
+    expect(res.body.lessons).toHaveLength(1);
 
     const rows = await adminDb()
-      .select()
+      .select({ address: lessonLocations.address })
       .from(lessonLocations)
       .where(eq(lessonLocations.id, poolId));
-    expect(rows[0]!.approvalReason).toBeNull();
-    expect(rows[0]!.driveTimeFailedAt).toBeNull();
+    expect(rows[0]!.address).toBe("1 Seed Ave");
   });
 
   it("goes pending with the drive-time failure flag when Google is unreachable", async () => {
@@ -408,6 +454,51 @@ describe("Parent PATCH /households/me/home-pools/:poolId — address change", ()
     const serialized = JSON.stringify(payload);
     expect(serialized).not.toContain("1 Seed Ave");
     expect(serialized).not.toContain("Irvine");
+  });
+});
+
+describe("Deleting a pool while a lesson is being booked there", () => {
+  it("lets the booking finish and blocks the delete", async () => {
+    const poolId = await seedPool(familyA, "Busy pool");
+    const swimmerId = await seedSwimmer(familyA);
+    let deleteRequest: Promise<request.Response> | undefined;
+
+    // Stands in for a booking that has started but not committed yet.
+    await adminDb().transaction(async (tx) => {
+      await lockHomePoolsForBooking(tx, familyA.householdId);
+      deleteRequest = request(app)
+        .delete(`/households/me/home-pools/${poolId}`)
+        .set("Authorization", `Bearer ${familyA.accessToken}`)
+        .then((response) => response);
+      const settledEarly = await Promise.race([
+        deleteRequest.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000)),
+      ]);
+      expect(settledEarly).toBe(false);
+      const [lesson] = await tx
+        .insert(lessons)
+        .values({
+          householdId: familyA.householdId,
+          locationId: poolId,
+          startsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+          durationMinutes: 30,
+          type: "private",
+          status: "pending",
+          requestedBy: familyA.userId,
+        })
+        .returning({ id: lessons.id });
+      await tx.insert(lessonSwimmers).values({ lessonId: lesson!.id, swimmerId });
+    });
+
+    const res = await deleteRequest!;
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("home_pool_delete_blocked");
+    expect(res.body.lessons).toHaveLength(1);
+    const rows = await adminDb()
+      .select({ isActive: lessonLocations.isActive })
+      .from(lessonLocations)
+      .where(eq(lessonLocations.id, poolId));
+    expect(rows[0]!.isActive).toBe(true);
   });
 });
 

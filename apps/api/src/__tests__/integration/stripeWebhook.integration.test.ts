@@ -37,9 +37,11 @@ import {
   type TestUser,
 } from "./helpers";
 import {
+  coachNotifications,
   householdAuditLog,
   householdBalanceLedger,
   lessonEmailOutbox,
+  profiles,
   stripeEvents,
 } from "../../db/schema";
 import { priceForLesson, packagePrice } from "@swim-app/shared";
@@ -69,7 +71,7 @@ interface SeededSession {
   id: string;
   amount_total: number;
   metadata: Record<string, string>;
-  payment_intent: string | null;
+  payment_intent: string | { id: string; payment_method: { type: string } } | null;
   // "paid" is the only value that credits; the webhook skips crediting
   // on anything else. Default to "paid" at seed time so the many
   // happy-path tests don't repeat it.
@@ -150,7 +152,7 @@ function makeStubStripe(): StripeAdapter {
   }) as StripeAdapter["refunds"]["create"]);
 
   return {
-    checkout: { sessions: { create: createStub, retrieve: retrieveStub } },
+    checkout: { sessions: { create: createStub, retrieve: retrieveStub, list: vi.fn(), expire: vi.fn() } },
     webhooks: { constructEvent: constructEventStub },
     refunds: { create: refundsCreateStub },
   };
@@ -172,10 +174,11 @@ async function makeSessionId(prefix: string): Promise<string> {
 function completedEvent(args: {
   eventId: string;
   session: SeededSession;
+  type?: "checkout.session.completed" | "checkout.session.async_payment_succeeded";
 }): Stripe.Event {
   return {
     id: args.eventId,
-    type: "checkout.session.completed",
+    type: args.type ?? "checkout.session.completed",
     api_version: "2024-06-20",
     created: Math.floor(Date.now() / 1000),
     data: {
@@ -359,6 +362,57 @@ describe("POST /webhooks/stripe", () => {
     expect(ledgerRows[0]?.amountCents).toBe(expected);
   });
 
+  it("credits exactly what a booking was short by, once, with its audit row", async () => {
+    const sessionId = await makeSessionId("shortfall");
+    const eventId = await makeEventId("shortfall");
+    // A $5.00 debt plus one 60-minute lesson for two.
+    const expected = priceForLesson(60, 2) + 500;
+    const session: SeededSession = {
+      id: sessionId,
+      amount_total: expected,
+      metadata: {
+        kind: "shortfall",
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        lessons: "60x2x1",
+        balanceCents: "-500",
+      },
+      payment_intent: "pi_test_shortfall",
+    };
+    seedSession(session);
+    const event = completedEvent({ eventId, session });
+    const deliver = () =>
+      request(app)
+        .post("/webhooks/stripe")
+        .set("Stripe-Signature", `sig:${eventId}`)
+        .set("Content-Type", "application/json")
+        .send(jsonBody(event));
+
+    expect((await deliver()).body).toEqual({ reason: "processed" });
+    expect((await deliver()).body).toEqual({ reason: "replay" });
+
+    const ledgerRows = await adminDb()
+      .select({
+        amountCents: householdBalanceLedger.amountCents,
+        entryType: householdBalanceLedger.entryType,
+      })
+      .from(householdBalanceLedger)
+      .where(eq(householdBalanceLedger.householdId, owner.householdId));
+    expect(ledgerRows).toEqual([{ amountCents: expected, entryType: "card_topup" }]);
+
+    const auditRows = await adminDb()
+      .select({ payload: householdAuditLog.payload })
+      .from(householdAuditLog)
+      .where(
+        and(
+          eq(householdAuditLog.householdId, owner.householdId),
+          eq(householdAuditLog.action, "balance_card_topup"),
+        ),
+      );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]?.payload).toMatchObject({ amountCents: expected, stripeSessionId: sessionId });
+  });
+
   it("credits balance exactly once when a second, different event arrives for the same checkout session id (Layer 2 DB UNIQUE)", async () => {
     const sessionId = await makeSessionId("same-session-diff-event");
     const expected = priceForLesson(45, 1);
@@ -463,6 +517,10 @@ describe("POST /webhooks/stripe", () => {
   });
 
   it("refuses to credit when metadata.householdId does not match an existing household", async () => {
+    // The alert goes to the active coach, so there has to be one.
+    const coach = await createTestUser("stripe-uncredited-coach");
+    await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
+
     const sessionId = await makeSessionId("bad-household");
     const eventId = await makeEventId("bad-household");
     const expected = priceForLesson(30, 1);
@@ -490,6 +548,19 @@ describe("POST /webhooks/stripe", () => {
       .send(jsonBody(event));
     expect(res.status).toBe(200);
     expect(res.body.reason).toBe("household_missing");
+
+    // The card was charged, so the coach is told to refund it.
+    const alerts = await adminDb()
+      .select({ category: coachNotifications.category, payload: coachNotifications.payload })
+      .from(coachNotifications)
+      .where(eq(coachNotifications.tag, `uncredited-payment:${sessionId}`));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.category).toBe("cash_refund_needs_manual_handling");
+    expect(alerts[0]?.payload).toMatchObject({ jobId: null, amountCents: expected });
+    await adminDb()
+      .delete(coachNotifications)
+      .where(eq(coachNotifications.tag, `uncredited-payment:${sessionId}`));
+    await coach.cleanup();
 
     // Scope to a session-id check — no card_topup or package_purchase
     // row should exist for the bad household. Global ledger emptiness
@@ -547,6 +618,53 @@ describe("POST /webhooks/stripe", () => {
       .where(eq(stripeEvents.stripeEventId, eventId));
     expect(eventRows).toHaveLength(1);
     expect(eventRows[0]?.processedAt).not.toBeNull();
+  });
+
+  it("credits a bank payment once when it clears later, and shows a Link payment as Link", async () => {
+    const sessionId = await makeSessionId("bank");
+    const expected = priceForLesson(30, 1);
+    const session: SeededSession = {
+      id: sessionId,
+      amount_total: expected,
+      metadata: {
+        kind: "topup",
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        durationMinutes: "30",
+        swimmerCount: "1",
+        quantity: "1",
+      },
+      payment_intent: { id: "pi_bank", payment_method: { type: "link" } },
+      payment_status: "unpaid",
+    };
+    const send = async (type: "checkout.session.completed" | "checkout.session.async_payment_succeeded") => {
+      const eventId = await makeEventId("bank");
+      return request(app)
+        .post("/webhooks/stripe")
+        .set("Stripe-Signature", `sig:${eventId}`)
+        .set("Content-Type", "application/json")
+        .send(jsonBody(completedEvent({ eventId, session, type })));
+    };
+
+    seedSession(session);
+    expect((await send("checkout.session.completed")).body.reason).toBe("payment_not_paid");
+
+    seedSession({ ...session, payment_status: "paid" });
+    expect((await send("checkout.session.async_payment_succeeded")).body.reason).toBe("processed");
+    expect((await send("checkout.session.async_payment_succeeded")).body.reason).toBe(
+      "already_credited",
+    );
+
+    const history = await request(app)
+      .get("/me/balance/history")
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    expect(history.body.entries).toHaveLength(1);
+    expect(history.body.entries[0]).toMatchObject({
+      entryType: "card_topup",
+      amountCents: expected,
+      runningBalanceCents: expected,
+      paidWithLink: true,
+    });
   });
 
   it("refuses to credit when metadata is missing the discriminator", async () => {

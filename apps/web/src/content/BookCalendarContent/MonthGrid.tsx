@@ -1,5 +1,6 @@
 "use client";
 
+import { addDaysToDateStr } from "./helpers";
 import MonthDayCell from "./MonthDayCell";
 import type { MonthDayCellData, MonthDayCellState } from "./MonthDayCell";
 
@@ -44,17 +45,11 @@ function buildGridCells(monthStr: string, days: MonthDayRaw[]): MonthDayCellData
     daysByDate.set(day.date, day);
   }
 
-  function toDateStr(d: Date): string {
-    return d.toISOString().slice(0, 10);
-  }
-
   const cells: MonthDayCellData[] = [];
 
   for (let cellIndex = 0; cellIndex < totalCells; cellIndex++) {
-    const offset = cellIndex - leadingCount;
-    const cellDate = new Date(year, month, 1 + offset);
-    const dateStr = toDateStr(cellDate);
-    const isCurrentMonth = cellDate.getMonth() === month;
+    const dateStr = addDaysToDateStr(`${monthStr}-01`, cellIndex - leadingCount);
+    const isCurrentMonth = dateStr.startsWith(monthStr);
     const raw = daysByDate.get(dateStr);
 
     const state: MonthDayCellState = raw?.dayState ?? "past";
@@ -86,7 +81,7 @@ export default function MonthGrid({ monthStr, days, todayStr, onDayClick }: Prop
         {DOW_HEADERS.map((dow) => (
           <div
             key={dow}
-            className="py-2 text-center text-xs font-semibold uppercase tracking-wider text-text-secondary"
+            className="py-2 text-center text-[11px] tablet:text-xs font-semibold uppercase tablet:tracking-wider text-text-secondary"
           >
             {dow}
           </div>

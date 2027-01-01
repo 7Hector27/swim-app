@@ -125,7 +125,7 @@ export async function coachCancelLessonAction(
   if (responseStatus >= 200 && responseStatus < 300) redirect("/coach/schedule");
 
   const code = (responseBody as { error?: string } | null)?.error;
-  if (code === "lesson_not_active")
-    return { status: "error", message: apiErrorMessage("lesson_not_active") };
+  if (code === "lesson_not_active" || code === "lesson_changed")
+    return { status: "error", message: apiErrorMessage(code) };
   return { status: "error", message: "Could not cancel this lesson. Please try again." };
 }

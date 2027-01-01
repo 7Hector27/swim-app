@@ -134,9 +134,12 @@ export interface AccountDeletedPayload extends BasePayload {
 // carries the Stripe payment intent id so Jason can copy-paste it into
 // the Stripe dashboard — we never snapshot a family name because a
 // household may be anonymized when this notification fires.
+//
+// Also written when a card payment arrives for a household that no longer
+// exists. There is no refund job then, so `jobId` is null.
 export interface CashRefundNeedsManualHandlingPayload extends BasePayload {
   kind: "cash_refund_needs_manual_handling";
-  jobId: string;
+  jobId: string | null;
   amountCents: number;
   // Human-safe label produced by `reasonForBanner` in services/balance/
   // notifications.ts. Short enough to render on the bell row and the

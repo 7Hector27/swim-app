@@ -24,11 +24,13 @@ import { getEnv } from "../../lib/env";
 import { logger as rootLogger } from "../../logger";
 import { createCalendarToken } from "../../lib/calendarToken";
 import { buildDeepLink, formatLessonTimeDisplay } from "./format";
+import { loadEmailLocations } from "./lessonLocations";
 
 const log = rootLogger.child({ component: "lesson-email-outbox" });
 import type {
   EmailActorRole,
   IcsMethod,
+  LessonEmailChange,
   LessonEmailEvent,
   LessonEmailPayload,
 } from "./types";
@@ -49,6 +51,14 @@ export interface EnqueueLessonEmailInput {
   // update, used to render the "Was: … / Now: …" block. The ics_sequence
   // bump happens here just like any other REQUEST.
   previousStartsAt?: Date | null;
+  // For a reschedule by the coach or the family: the lesson BEFORE this update,
+  // and the price on each side when it changed.
+  changedFrom?: {
+    startsAt: Date;
+    durationMinutes: number;
+    locationId: string;
+    price: { previousCents: number; currentCents: number } | null;
+  };
   // ADR 036 Phase 7: when the state change also triggered a balance
   // refund, pass the refund amount (positive cents) and the household's
   // balance AFTER the refund. Both omitted / null → no refund line in
@@ -77,7 +87,7 @@ interface IcsDecision {
   shouldMarkInviteSent: boolean;
 }
 
-// Events that always ship a METHOD:REQUEST invite.
+// Events that ship a METHOD:REQUEST invite for a confirmed lesson.
 const REQUEST_EVENTS = new Set<LessonEmailEvent>(["lesson_confirmed", "lesson_rescheduled"]);
 // Events that ship METHOD:CANCEL iff a prior invite was issued (lessons.
 // calendar_invite_sent_at IS NOT NULL). Pending-only variants send no .ics.
@@ -123,7 +133,7 @@ export async function enqueueLessonEmail(
   const describeExpiresAt =
     input.describe?.expiresAt !== undefined ? input.describe.expiresAt : lessonRow.expiresAt;
 
-  const icsDecision = decideIcs(input.event, lessonRow.calendarInviteSentAt);
+  const icsDecision = decideIcs(input.event, lessonRow);
 
   // Snapshot calendar_sequence into ics_sequence and (if ics_method is
   // non-null) increment the lesson's counter in the same statement, so
@@ -194,6 +204,20 @@ export async function enqueueLessonEmail(
   // When multi-coach lands, the fix lives in lib/coachProfile.ts alone.
   const coachFirstName = (await getActiveCoachProfile())?.firstName ?? null;
 
+  let change: LessonEmailChange | null = null;
+  if (input.changedFrom) {
+    const previousLocation = (await loadEmailLocations(tx, [input.changedFrom.locationId]))(
+      input.changedFrom.locationId,
+    );
+    change = {
+      isPending: lessonRow.status === "pending",
+      previousStartsAtLocalDisplay: formatLessonTimeDisplay(input.changedFrom.startsAt),
+      previousDurationMinutes: input.changedFrom.durationMinutes,
+      previousLocationName: previousLocation.name,
+      price: input.changedFrom.price,
+    };
+  }
+
   const endsAt = new Date(describeStartsAt.getTime() + describeDurationMinutes * 60_000);
   const siteUrl = getEnv().siteUrl;
   const payload: LessonEmailPayload = {
@@ -245,6 +269,7 @@ export async function enqueueLessonEmail(
     initiatedBy: input.initiatedBy ?? null,
     refundAmountCents: input.refundAmountCents ?? null,
     newBalanceCents: input.newBalanceCents ?? null,
+    ...(change && { change }),
     movedForClosure: input.movedForClosure ? true : null,
     // Signed-token link for the "Add to calendar" button in the
     // confirmation email. Scoped to just this lesson, valid until 24 h
@@ -297,12 +322,19 @@ export async function enqueueLessonEmail(
   return insertedId;
 }
 
-function decideIcs(event: LessonEmailEvent, calendarInviteSentAt: Date | null): IcsDecision {
+function decideIcs(
+  event: LessonEmailEvent,
+  lesson: Pick<typeof lessons.$inferSelect, "status" | "calendarInviteSentAt">,
+): IcsDecision {
+  // A request that moves is still a request: no invite until it's approved.
+  if (event === "lesson_rescheduled" && lesson.status === "pending") {
+    return { method: null, shouldMarkInviteSent: false };
+  }
   if (REQUEST_EVENTS.has(event)) {
     return { method: "REQUEST", shouldMarkInviteSent: true };
   }
   if (CANCEL_IF_PRIOR_INVITE_EVENTS.has(event)) {
-    if (calendarInviteSentAt) {
+    if (lesson.calendarInviteSentAt) {
       return { method: "CANCEL", shouldMarkInviteSent: false };
     }
     return { method: null, shouldMarkInviteSent: false };

@@ -132,7 +132,7 @@ export default function MemberRow({
           <ConfirmDialog
             dialogRef={removeDialogRef}
             title={`Remove ${displayName}?`}
-            description={`Remove ${displayName} from the ${householdName} household? They\u2019ll be placed in a new household of their own.`}
+            description={`Remove ${displayName} from ${householdName}? They\u2019ll be placed in a new household of their own.`}
             formId={removeFormId}
             confirmLabel="Remove"
             confirmDanger

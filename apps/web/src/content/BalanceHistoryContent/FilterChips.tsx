@@ -2,14 +2,14 @@
 
 import { useRef } from "react";
 
-import type { HistoryFilter } from "@/components/BalanceHistory";
+import type { BalanceHistoryFilter } from "@swim-app/shared";
 
 interface Props {
-  value: HistoryFilter;
-  onChange: (next: HistoryFilter) => void;
+  value: BalanceHistoryFilter;
+  onChange: (next: BalanceHistoryFilter) => void;
 }
 
-const OPTIONS: ReadonlyArray<{ value: HistoryFilter; label: string }> = [
+const OPTIONS: ReadonlyArray<{ value: BalanceHistoryFilter; label: string }> = [
   { value: "all", label: "All" },
   { value: "lessons", label: "Lessons" },
   { value: "refunds", label: "Refunds" },
@@ -64,7 +64,7 @@ export default function FilterChips({ value, onChange }: Props) {
             className={
               "flex-none h-11 px-4 rounded-button text-sm font-bold border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background " +
               (isSelected
-                ? "bg-ink text-text-on-section border-ink"
+                ? "bg-ink text-background border-ink"
                 : "bg-surface-raised text-text border-border hover:bg-surface-soft")
             }
           >

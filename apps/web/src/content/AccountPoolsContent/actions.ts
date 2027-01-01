@@ -6,6 +6,7 @@ import type {
   PatchParentHomePoolBody,
 } from "@swim-app/shared";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import {
   createParentHomePool,
   deleteParentHomePool,
@@ -36,7 +37,7 @@ export async function createParentHomePoolAction(
   body: CreateParentHomePoolBody,
 ): Promise<CreateParentHomePoolResult> {
   const token = await getToken();
-  if (!token) return { kind: "error", message: "Please sign in and try again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   return createParentHomePool(token, body);
 }
 
@@ -45,7 +46,7 @@ export async function patchParentHomePoolAction(
   body: PatchParentHomePoolBody,
 ): Promise<PatchParentHomePoolResult> {
   const token = await getToken();
-  if (!token) return { kind: "error", message: "Please sign in and try again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   return patchParentHomePool(token, poolId, body);
 }
 
@@ -53,6 +54,6 @@ export async function deleteParentHomePoolAction(
   poolId: string,
 ): Promise<DeleteParentHomePoolResult> {
   const token = await getToken();
-  if (!token) return { kind: "error", message: "Please sign in and try again." };
+  if (!token) return { kind: "error", message: SESSION_EXPIRED_MESSAGE };
   return deleteParentHomePool(token, poolId);
 }

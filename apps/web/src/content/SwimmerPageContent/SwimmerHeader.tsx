@@ -3,11 +3,14 @@ import type { ParentSwimmer } from "@swim-app/shared";
 import { paletteFor } from "@/lib/avatarPalette";
 import WaveDivider from "@/components/WaveDivider";
 import SwimmerSwitcher from "./SwimmerSwitcher";
+import type { SwimmerTab } from "./TabList";
 import styles from "./SwimmerPageContent.module.css";
 
 interface SwimmerHeaderProps {
   swimmer: ParentSwimmer;
   siblings: ParentSwimmer[];
+  // Switching swimmer keeps this tab open.
+  activeTab: SwimmerTab;
   // The index of the swimmer in the household's full roster, used to pick
   // the shared avatar palette so the color stays consistent with the
   // dashboard card and the progress picker.
@@ -24,6 +27,7 @@ interface SwimmerHeaderProps {
 export default function SwimmerHeader({
   swimmer,
   siblings,
+  activeTab,
   colorIndex,
   age,
   clubName,
@@ -40,7 +44,7 @@ export default function SwimmerHeader({
         <div className="mx-auto max-w-content px-page pt-6 pb-8 tablet:pt-10 tablet:pb-10">
         <Link
           href="/dashboard"
-          className={`inline-flex items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section ${styles.press}`}
+          className={`inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section ${styles.press}`}
         >
           <svg
             aria-hidden="true"
@@ -68,7 +72,7 @@ export default function SwimmerHeader({
             </div>
             <div className="min-w-0">
               {siblings.length > 0 ? (
-                <SwimmerSwitcher current={swimmer} siblings={siblings} />
+                <SwimmerSwitcher current={swimmer} siblings={siblings} activeTab={activeTab} />
               ) : (
                 <h1 className="m-0 font-heading text-4xl tablet:text-5xl leading-[1.1]">
                   {swimmer.firstName} {swimmer.lastName}
@@ -107,8 +111,8 @@ export default function SwimmerHeader({
           <div className="mt-3 text-sm text-text-secondary-on-section">
             Last lesson {lastLessonLabel} ·{" "}
             <Link
-              href="/dashboard/lessons?filter=past"
-              className="text-text-on-section font-bold no-underline"
+              href="/dashboard/lessons?tab=past"
+              className="inline-flex min-h-11 items-center text-text-on-section font-bold no-underline"
             >
               See lessons
             </Link>

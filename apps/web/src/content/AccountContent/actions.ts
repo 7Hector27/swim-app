@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { PatchMeBodySchema } from "@swim-app/shared";
 
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/sessionExpired";
 import { isApiBody, mapZodErrors } from "@/lib/mapZodErrors";
 import { logout } from "@/lib/logout";
 import { createClient } from "@/lib/supabase/server";
@@ -82,7 +83,7 @@ export async function updateProfile(
   // the API. The API's requireUser middleware verifies the token independently.
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) return { status: "error", message: "Session expired." };
+  if (!token) return { status: "error", message: SESSION_EXPIRED_MESSAGE };
 
   let status: number;
   let body: unknown = null;
@@ -108,7 +109,11 @@ export async function updateProfile(
     return { status: "error", message: "Could not save changes." };
   }
 
-  if (status === 200) return { status: "success" };
+  if (status === 200) {
+    // The name also shows in the page header and on the dashboard greeting.
+    revalidatePath("/account");
+    return { status: "success" };
+  }
 
   if (status === 422 && isApiBody(body) && Array.isArray(body.issues)) {
     return { status: "field_errors", errors: mapZodErrors(body.issues) };

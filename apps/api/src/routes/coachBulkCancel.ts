@@ -39,6 +39,7 @@ import { validate } from "../middleware/validate";
 import { getActiveCoachProfile } from "../lib/coachProfile";
 import { getDateInLA, laToUtc } from "../lib/slots";
 import { getEnv } from "../lib/env";
+import { lockLessons } from "../lib/lockLesson";
 import {
   formatLessonTimeDisplay,
   LESSON_TIME_ZONE,
@@ -275,11 +276,7 @@ coachBulkCancelRouter.post(
       // Lock the broader LA-date range under the advisory per-day lock, then
       // filter by LA-wall-clock window overlap in memory. Rows outside the
       // window stay locked for the transaction but are not updated.
-      const lockedRange = await tx
-        .select()
-        .from(lessons)
-        .where(and(...whereClauses))
-        .for("update");
+      const lockedRange = await lockLessons(tx, and(...whereClauses));
       // SELECT ... FOR UPDATE on status IN ('approved','pending') lessons —
       // these are live by definition; narrow the schema-level widening so
       // household/location/actor fields read as non-null. ADR 034.

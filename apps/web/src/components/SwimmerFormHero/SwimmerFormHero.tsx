@@ -49,7 +49,7 @@ export default function SwimmerFormHero({
         <div className={`mx-auto ${widthClass} px-page pt-6 pb-8 tablet:pt-10 tablet:pb-10`}>
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section"
+            className="-my-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-text-secondary-on-section no-underline hover:text-text-on-section"
           >
             <svg
               aria-hidden="true"
@@ -76,7 +76,7 @@ export default function SwimmerFormHero({
           >
             <div className="flex items-center gap-4 min-w-0">
               {tile}
-              <div className="min-w-0">
+              <div className="min-w-0 break-words">
                 {eyebrow && (
                   <div className="text-xs font-extrabold tracking-[0.08em] text-accent-on-section">
                     {eyebrow}

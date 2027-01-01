@@ -3,10 +3,10 @@ import Link from "next/link";
 import type { ParentSwimmer, ParentSwimmerSummary } from "@swim-app/shared";
 
 import { paletteFor, type AvatarPaletteEntry } from "@/lib/avatarPalette";
+import { formatShortMonthDay } from "@/lib/shortDate";
 
 import styles from "./ParentProgressContent.module.css";
 
-const LA = "America/Los_Angeles";
 const ROPE_SEGMENTS = 16;
 
 interface Props {
@@ -153,9 +153,9 @@ function SwimmerPickerCard({
   const palette = paletteFor(colorIndex);
   const initial = swimmer.firstName[0]?.toUpperCase() ?? "";
   const lastRated = summary?.lastEvaluatedOn
-    ? `Last rated ${formatShortDate(summary.lastEvaluatedOn)}`
+    ? `Last rated ${formatShortMonthDay(summary.lastEvaluatedOn)}`
     : "Not rated yet";
-  const nextSkillName = summary?.nextSkill?.skillName ?? null;
+  const focusSkillName = summary?.focusSkill?.skillName ?? null;
   const skillsRated = summary?.skillsRated ?? null;
 
   return (
@@ -172,9 +172,9 @@ function SwimmerPickerCard({
             {initial}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="font-heading font-bold text-xl leading-[1.15] text-text truncate">
+            <h2 className="m-0 font-heading font-bold text-xl leading-[1.15] text-text truncate">
               {swimmer.firstName} {swimmer.lastName}
-            </p>
+            </h2>
             <p className="mt-0.5 text-sm text-text-secondary truncate">{lastRated}</p>
           </div>
           <span
@@ -185,12 +185,12 @@ function SwimmerPickerCard({
           </span>
         </div>
 
-        {nextSkillName && (
+        {focusSkillName && (
           <div
             className={`mt-3.5 inline-flex items-center gap-1.5 h-[30px] px-3 rounded-full text-xs font-bold ${palette.light} ${palette.dark}`}
           >
             <SwimmerIcon />
-            Working on {nextSkillName}
+            Working on {focusSkillName}
           </div>
         )}
 
@@ -249,22 +249,6 @@ function RopeProgress({ palette, rated, total }: RopeProgressProps) {
       </div>
     </>
   );
-}
-
-function formatShortDate(ymd: string): string {
-  const [year, month, day] = ymd.split("-").map(Number);
-  if (year === undefined || month === undefined || day === undefined) return ymd;
-  // Noon UTC avoids the DST / timezone edge where parsing a bare YYYY-MM-DD
-  // can roll the day back in Pacific time.
-  const date = new Date(Date.UTC(year, month - 1, day, 12));
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: LA,
-    month: "short",
-    day: "numeric",
-  }).formatToParts(date);
-  const m = parts.find((part) => part.type === "month")?.value ?? "";
-  const d = parts.find((part) => part.type === "day")?.value ?? "";
-  return `${m} ${d}`;
 }
 
 function ChevronIcon() {

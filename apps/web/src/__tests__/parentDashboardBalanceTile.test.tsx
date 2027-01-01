@@ -120,7 +120,7 @@ describe("Parent dashboard balance tile", () => {
     expect(tiles.length).toBeGreaterThan(0);
     const dollars = queryAllByTestId("dashboard-balance-dollars");
     expect(dollars[0]?.textContent).toBe("$240.00");
-    expect(getAllByText(/About 2 hours of private lessons/i).length).toBeGreaterThan(0);
+    expect(getAllByText(/About 2 hours of one-on-one lessons/i).length).toBeGreaterThan(0);
     const addFunds = getAllByText("Add funds")[0]!;
     expect(addFunds.getAttribute("href")).toBe("/account/balance");
   });
@@ -136,6 +136,32 @@ describe("Parent dashboard balance tile", () => {
     });
     const { getAllByText } = await renderDashboard();
     expect(getAllByText(/Enough for 1 more 30-minute lesson/i).length).toBeGreaterThan(0);
+  });
+
+  it("bases the line on one swimmer even when the family usually books three", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 68_400,
+      approximatePrivateHours: 5.5,
+      effectiveUsualGroupSize: 3,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { getByText } = await renderDashboard();
+    expect(getByText("About 5.5 hours of one-on-one lessons")).toBeInTheDocument();
+  });
+
+  it("does not claim one more lesson when the balance is below one", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: OWNER_HOUSEHOLD });
+    mockFetchBalance.mockResolvedValue({
+      balanceCents: 500,
+      approximatePrivateHours: 0,
+      effectiveUsualGroupSize: 1,
+      alwaysChargeOneKidRate: false,
+      allowFourKidLessons: false,
+    });
+    const { getByText } = await renderDashboard();
+    expect(getByText("Not quite enough for a 30-minute lesson")).toBeInTheDocument();
   });
 
   it("renders an empty-state coverage line when balance is zero or below", async () => {
@@ -161,6 +187,12 @@ describe("Parent dashboard balance tile", () => {
     mockFetchHousehold.mockResolvedValue({ ok: true, household: VIEWER_HOUSEHOLD });
     const { queryAllByTestId } = await renderDashboard();
     expect(queryAllByTestId("dashboard-balance-tile")).toHaveLength(0);
+  });
+
+  it("offers a viewer nothing they cannot do", async () => {
+    mockFetchHousehold.mockResolvedValue({ ok: true, household: VIEWER_HOUSEHOLD });
+    const { queryByRole } = await renderDashboard();
+    expect(queryByRole("link", { name: "Add a swimmer" })).toBeNull();
   });
 
   it("hides the tile when the balance fetch fails (fetchBalance → null)", async () => {

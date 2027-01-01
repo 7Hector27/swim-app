@@ -1,16 +1,18 @@
-// Entrypoint for `pnpm test:integration`. Three steps, in order:
+// Entrypoint for `pnpm test:integration`. Four steps, in order:
 //   1. Preflight: TCP-connect to the test DB. If it's not reachable, print
 //      the exact start command and exit non-zero. No Vitest or Drizzle noise.
 //   2. Apply pending migrations to the test stack (idempotent).
-//   3. Run Vitest with the integration config.
+//   3. Load the time standards (idempotent), so a new or CI stack has them.
+//   4. Run Vitest with the integration config.
 //
 // A new migration never surfaces as a cryptic test failure, and a missing
 // stack gives a clear message. See docs/decisions/035-test-database-isolation.md.
 
-import { spawn } from "node:child_process";
 import { createConnection } from "node:net";
 import { resolve } from "node:path";
 import { applyTestEnv } from "./applyTestEnv";
+import { loadTestStandards } from "./loadTestStandards";
+import { runCommand } from "./runCommand";
 
 const START_COMMAND = "pnpm db:test:up";
 
@@ -42,25 +44,6 @@ async function assertReachable(host: string, port: number): Promise<void> {
   });
 }
 
-function run(command: string, args: string[]): Promise<void> {
-  return new Promise((resolveFn, rejectFn) => {
-    const child = spawn(command, args, {
-      stdio: "inherit",
-      shell: process.platform === "win32",
-    });
-    child.on("exit", (code) => {
-      if (code === 0) {
-        resolveFn();
-      } else {
-        rejectFn(new Error(`${command} ${args.join(" ")} exited with code ${code ?? "null"}`));
-      }
-    });
-    child.on("error", (error) => {
-      rejectFn(error);
-    });
-  });
-}
-
 async function main(): Promise<void> {
   applyTestEnv();
 
@@ -77,8 +60,9 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  await run("pnpm", ["exec", "tsx", resolve(__dirname, "..", "src/db/migrate.ts")]);
-  await run("pnpm", ["exec", "vitest", "run", "--config", resolve(__dirname, "..", "vitest.integration.config.ts")]);
+  await runCommand("pnpm", ["exec", "tsx", resolve(__dirname, "..", "src/db/migrate.ts")]);
+  await loadTestStandards();
+  await runCommand("pnpm", ["exec", "vitest", "run", "--config", resolve(__dirname, "..", "vitest.integration.config.ts")]);
 }
 
 main().catch((error: unknown) => {
