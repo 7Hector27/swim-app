@@ -3,6 +3,7 @@ import {
   bookingWindowEnd,
   isAfterBookingWindow,
   laCalendarDate,
+  maxRecurringWeeksInWindow,
 } from "../lib/bookingWindow";
 
 describe("bookingWindowEnd", () => {
@@ -67,5 +68,37 @@ describe("isAfterBookingWindow", () => {
     const slot = new Date("2027-01-04T22:00:00Z");
     expect(laCalendarDate(slot)).toBe("2027-01-04");
     expect(isAfterBookingWindow(slot, now, 10)).toBe(true);
+  });
+});
+
+describe("maxRecurringWeeksInWindow", () => {
+  const base = { weekdays: [1], startDate: "2026-11-02", maxLessons: 20 };
+
+  it("counts every week whose lesson is on or before the last bookable day", () => {
+    expect(maxRecurringWeeksInWindow({ ...base, windowEndDate: "2026-11-15" })).toBe(2);
+    expect(maxRecurringWeeksInWindow({ ...base, windowEndDate: "2026-11-16" })).toBe(3);
+  });
+
+  it("is the whole window when starting in the first week", () => {
+    const windowEndDate = bookingWindowEnd(new Date("2026-11-02T18:00:00Z"), 10);
+    expect(maxRecurringWeeksInWindow({ ...base, windowEndDate })).toBe(10);
+  });
+
+  it("is capped by the lesson limit", () => {
+    const windowEndDate = "2027-12-31";
+    expect(maxRecurringWeeksInWindow({ ...base, windowEndDate })).toBe(20);
+    expect(
+      maxRecurringWeeksInWindow({ ...base, weekdays: [1, 2, 3, 4, 5], windowEndDate }),
+    ).toBe(4);
+  });
+
+  it("counts from the weekday's first lesson, not the start date", () => {
+    expect(
+      maxRecurringWeeksInWindow({ ...base, weekdays: [4], windowEndDate: "2026-11-11" }),
+    ).toBe(1);
+  });
+
+  it("is 0 when the start date is past the window", () => {
+    expect(maxRecurringWeeksInWindow({ ...base, windowEndDate: "2026-11-01" })).toBe(0);
   });
 });

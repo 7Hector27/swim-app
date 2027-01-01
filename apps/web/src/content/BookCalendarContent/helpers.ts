@@ -329,6 +329,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
   pool_unavailable: "This pool isn't available anymore. Pick another pool.",
   swimmer_removed: "One of these swimmers isn't on your account anymore. Refresh the page and pick who's swimming again.",
+  recurring_weeks_out_of_range:
+    "Weekly lessons need at least 2 weeks and have to end inside the booking window. Change the number of weeks and try again.",
   four_kid_lessons_not_allowed: "Contact Coach Jason to book 4 swimmers together.",
   swimmer_needs_short_lesson:
     "Swimmers 3 and under have 30 minute lessons on their own. Contact Coach Jason if you need something else.",

@@ -531,10 +531,7 @@ describe("Recurring mode — resume restores the full state and opens the review
     });
     const sheet = await screen.findByTestId("review-sheet");
     expect(sheet).toHaveAttribute("open");
-    // v2 renders 4 / 8 / 12-week pills; the 4-week pill is pressed when the
-    // stash restores weeks=4.
-    const fourPill = document.querySelector<HTMLButtonElement>('[data-weeks="4"]');
-    expect(fourPill?.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("spinbutton", { name: "Number of weeks" })).toHaveValue("4");
     // The week left out before paying is still left out.
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
     // Not auto-booked.

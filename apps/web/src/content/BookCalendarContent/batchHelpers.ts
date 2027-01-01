@@ -207,47 +207,6 @@ function isoWeekdayForLaDate(dateStr: string): number {
   return jsDow === 0 ? 7 : jsDow;
 }
 
-function daysBetweenLaDates(from: string, to: string): number {
-  const [fy, fm, fd] = from.split("-").map(Number);
-  const [ty, tm, td] = to.split("-").map(Number);
-  if (
-    fy === undefined || fm === undefined || fd === undefined ||
-    ty === undefined || tm === undefined || td === undefined
-  ) {
-    return 0;
-  }
-  const fromMs = Date.UTC(fy, fm - 1, fd);
-  const toMs = Date.UTC(ty, tm - 1, td);
-  return Math.round((toMs - fromMs) / (24 * 60 * 60 * 1000));
-}
-
-// Largest number of weeks whose pattern slots stay inside the booking window.
-// Mirrors the server rule: a slot at `startDate + firstWeekOffset + w*7 days`
-// is bookable iff that LA date ≤ `maxAdvanceDateLA`. Also capped by
-// `maxLessons / pattern.length` to avoid building a batch over the lesson cap.
-// Returns at least 1 so the stepper always has a usable value — the planned
-// list is filtered to drop any slot that still ends up outside the window.
-export function maxRecurringWeeksInWindow(input: {
-  pattern: BatchPatternPair[];
-  startDate: string;
-  maxAdvanceDateLA: string;
-  maxLessons: number;
-}): number {
-  const { pattern, startDate, maxAdvanceDateLA, maxLessons } = input;
-  if (pattern.length === 0) return maxLessons;
-  const startIsoWeekday = isoWeekdayForLaDate(startDate);
-  let maxFirstWeekOffset = 0;
-  for (const pair of pattern) {
-    const offset = (pair.weekday - startIsoWeekday + 7) % 7;
-    if (offset > maxFirstWeekOffset) maxFirstWeekOffset = offset;
-  }
-  const daysDiff = daysBetweenLaDates(startDate, maxAdvanceDateLA);
-  const weeksFromCap = Math.max(1, Math.floor(maxLessons / pattern.length));
-  if (daysDiff < maxFirstWeekOffset) return 1;
-  const weeksFromWindow = Math.floor((daysDiff - maxFirstWeekOffset) / 7) + 1;
-  return Math.max(1, Math.min(weeksFromCap, weeksFromWindow));
-}
-
 function addDaysToLaDate(dateStr: string, days: number): string {
   const [year, month, day] = dateStr.split("-").map(Number);
   if (year === undefined || month === undefined || day === undefined) return dateStr;

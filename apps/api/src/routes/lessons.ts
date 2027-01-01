@@ -29,6 +29,7 @@ import type {
 } from "@swim-app/shared";
 import {
   AvailableSlotsQuerySchema,
+  BATCH_LESSON_MAX,
   BatchPreviewBodySchema,
   BatchSubmitBodySchema,
   CreateLessonBodySchema,
@@ -40,6 +41,8 @@ import {
   bookingWindowEnd,
   isAfterBookingWindow,
   isParentBookableLength,
+  maxRecurringWeeksInWindow,
+  MIN_RECURRING_WEEKS,
   priceForLesson,
   yearlyClosureCoversDate,
   type LessonDurationMinutes,
@@ -1124,15 +1127,50 @@ lessonsRouter.post(
 // route-layer wrapper: parent-only auth guards, body/household guard, then
 // previewBatch / submitBatch, HTTP status mapping and post-commit queues.
 
+interface RecurringWeeksLimits {
+  minWeeks: number;
+  maxWeeks: number;
+}
+
+// The allowed range when a parent's weekly booking is too short, or runs past
+// the booking window. Null when the length is fine.
+async function findRecurringWeeksViolation(
+  body: BatchPreviewBody | BatchSubmitBody,
+  nowUtc: Date,
+): Promise<RecurringWeeksLimits | null> {
+  if (body.mode !== "weekly") return null;
+  const configRows = await db
+    .select({ bookingMaxAdvanceWeeks: availabilityConfig.bookingMaxAdvanceWeeks })
+    .from(availabilityConfig)
+    .limit(1);
+  const config = configRows[0];
+  // previewBatch and submitBatch answer 503 when there is no config.
+  if (config === undefined) return null;
+  const maxWeeks = maxRecurringWeeksInWindow({
+    weekdays: body.pattern.map((pair) => pair.weekday),
+    startDate: body.startDate,
+    windowEndDate: bookingWindowEnd(nowUtc, config.bookingMaxAdvanceWeeks),
+    maxLessons: BATCH_LESSON_MAX,
+  });
+  if (body.weeks >= MIN_RECURRING_WEEKS && body.weeks <= maxWeeks) return null;
+  return { minWeeks: MIN_RECURRING_WEEKS, maxWeeks };
+}
+
 async function parentBatchGuard(
   body: BatchPreviewBody | BatchSubmitBody,
   callerHouseholdId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+): Promise<
+  { ok: true } | { ok: false; status: number; error: string; limits?: RecurringWeeksLimits }
+> {
   if (body.householdId !== callerHouseholdId) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
   const guard = await assertBatchHouseholdAndSwimmers(body, callerHouseholdId);
   if (!guard.ok) return guard;
+  const limits = await findRecurringWeeksViolation(body, getNowUtc());
+  if (limits !== null) {
+    return { ok: false, status: 422, error: "recurring_weeks_out_of_range", limits };
+  }
   const violation = await findParentLessonRuleViolation(
     resolveFinalCandidates(body),
     guard.birthDateById,
@@ -1155,7 +1193,7 @@ lessonsRouter.post(
 
     const guard = await parentBatchGuard(body, householdId);
     if (!guard.ok) {
-      res.status(guard.status).json({ error: guard.error });
+      res.status(guard.status).json({ error: guard.error, ...guard.limits });
       return;
     }
 
@@ -1195,7 +1233,7 @@ lessonsRouter.post(
 
     const guard = await parentBatchGuard(body, householdId);
     if (!guard.ok) {
-      res.status(guard.status).json({ error: guard.error });
+      res.status(guard.status).json({ error: guard.error, ...guard.limits });
       return;
     }
 

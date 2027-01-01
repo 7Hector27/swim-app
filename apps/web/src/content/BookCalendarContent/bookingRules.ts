@@ -1,6 +1,7 @@
 import {
   ageOnDate,
   billableSwimmerCount,
+  MIN_RECURRING_WEEKS,
   needsShortLesson,
   priceForLesson,
   SHORT_LESSON_MAX_AGE,
@@ -154,4 +155,37 @@ export function buildScheduleRows(input: {
 
 export function isSameInstant(first: string, second: string): boolean {
   return new Date(first).getTime() === new Date(second).getTime();
+}
+
+export const SERIES_DOES_NOT_FIT_MESSAGE = `Weekly lessons need at least ${MIN_RECURRING_WEEKS} weeks, and that doesn't fit from this start date. Pick an earlier start date, or book a single lesson.`;
+
+// The length to use for what the parent asked for, and what to tell them when
+// it had to change.
+export function resolveRecurringWeeks(
+  requestedWeeks: number,
+  maxWeeks: number,
+): { weeks: number; notice: string | null } {
+  if (requestedWeeks > maxWeeks) {
+    return {
+      weeks: maxWeeks,
+      notice: `Up to ${maxWeeks} weeks can be booked from this start date.`,
+    };
+  }
+  if (requestedWeeks < MIN_RECURRING_WEEKS) {
+    return {
+      weeks: MIN_RECURRING_WEEKS,
+      notice: `Weekly lessons need at least ${MIN_RECURRING_WEEKS} weeks.`,
+    };
+  }
+  return { weeks: requestedWeeks, notice: null };
+}
+
+// When the last lesson that will be booked starts. Skipped weeks don't count,
+// and a week moved to another time counts at its new time.
+export function lastLessonStart(rows: readonly ScheduleRow[]): string | null {
+  const starts = rows
+    .filter((row) => row.status !== "skipped")
+    .map((row) => row.startsAt)
+    .sort((first, second) => Date.parse(first) - Date.parse(second));
+  return starts.at(-1) ?? null;
 }

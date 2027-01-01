@@ -117,3 +117,10 @@ Nothing in phases 1–3 requires a backfill or a destructive migration.
 The coach batch page can cancel every upcoming lesson (`DELETE /coach/batches/:id/remaining`) or decline every request (`PATCH /coach/batches/:id/decline-pending`). Each writes its refunds, one audit row, and one outbox row in a single transaction.
 
 Decline-all reuses the `batch_canceled` outbox event with a `declined` object in the payload. The sender and template use it to word the email as a decline. A separate `batch_declined` event would be cleaner but needs a migration to widen the CHECK on `event`. Decline rows are left out of the "newer row already sent" supersede check in both directions, because they cover only the declined requests. Any query that counts `batch_canceled` rows must check `payload.declined` to tell the two apart.
+
+## Amendment (2027-01-01): weekly length is 2 weeks to the end of the window
+
+A parent's weekly booking runs for at least 2 weeks and at most the number of weeks that fit inside the booking window from the start date (still at most 20 lessons). `maxRecurringWeeksInWindow` in `packages/shared` works out the limit from `bookingMaxAdvanceWeeks`, so the page and the API agree.
+
+- Preview and submit answer 422 `recurring_weeks_out_of_range` with `minWeeks` and `maxWeeks`. This replaces flagging the extra weeks as `not_open_yet` in a weekly preview. Nothing is shortened silently: the page shows the limit and says when it lowered the length.
+- Coach batches (`/coach/batches`) are not affected.

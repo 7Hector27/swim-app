@@ -370,7 +370,13 @@ export {
   parseDigitsToSwimTime,
   deviationFromBest,
 } from "./lib/swimTime";
-export { bookingWindowEnd, isAfterBookingWindow, laCalendarDate } from "./lib/bookingWindow";
+export {
+  bookingWindowEnd,
+  isAfterBookingWindow,
+  laCalendarDate,
+  maxRecurringWeeksInWindow,
+  MIN_RECURRING_WEEKS,
+} from "./lib/bookingWindow";
 export { isQuarterHour, QUARTER_HOUR_MINUTES } from "./lib/quarterHour";
 export { displayUnitToMeasurementEnum, INTENTIONALLY_UNMAPPED_CATALOG_UNITS } from "./lib/measurementUnit";
 export { validateRatingAgainstSkill } from "./lib/ratingValidation";

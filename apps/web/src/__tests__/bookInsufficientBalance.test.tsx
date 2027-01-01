@@ -358,8 +358,9 @@ function selectWeekday(weekday: number) {
 }
 
 function selectWeeks(weeks: number) {
-  const pill = document.querySelector<HTMLElement>(`[data-weeks="${weeks}"]`);
-  if (pill !== null) fireEvent.click(pill);
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Number of weeks" }), {
+    target: { value: String(weeks) },
+  });
 }
 
 describe("Recurring mode balance + insufficient-funds", () => {

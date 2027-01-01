@@ -527,7 +527,7 @@ describe("POST /lessons/batch — Phase 1", () => {
     expect(res.status).toBe(422);
   });
 
-  it("T5b: weekly past bookingMaxAdvanceWeeks is flagged in preview and rejected on submit", async () => {
+  it("T5b: weekly starting past bookingMaxAdvanceWeeks is refused on preview and submit", async () => {
     await withAllDaysEnabled(async () => {
       const config = await getConfig();
       // Start right after the booking window ends; every expanded lesson
@@ -553,26 +553,70 @@ describe("POST /lessons/batch — Phase 1", () => {
         .post("/lessons/batch/preview")
         .set("Authorization", `Bearer ${owner.accessToken}`)
         .send(previewBody);
-      expect(preview.status).toBe(200);
-      const picks = preview.body.picks as Array<{ state: string }>;
-      expect(picks).toHaveLength(2);
-      expect(picks.every((p) => p.state === "not_open_yet")).toBe(true);
+      const refusal = { error: "recurring_weeks_out_of_range", minWeeks: 2, maxWeeks: 0 };
+      expect(preview.status).toBe(422);
+      expect(preview.body).toEqual(refusal);
 
       const submit = await request(app)
         .post("/lessons/batch")
         .set("Authorization", `Bearer ${owner.accessToken}`)
         .send({ ...previewBody });
       expect(submit.status).toBe(422);
-      expect(submit.body.error).toBe("picks_conflict");
-      const conflicts = submit.body.conflicts as Array<{ state: string }>;
-      expect(conflicts.length).toBeGreaterThanOrEqual(1);
-      expect(conflicts[0]!.state).toBe("not_open_yet");
+      expect(submit.body).toEqual(refusal);
 
       const rows = await adminDb()
         .select({ id: bookingBatches.id })
         .from(bookingBatches)
         .where(eq(bookingBatches.householdId, owner.householdId));
       expect(rows).toHaveLength(0);
+    });
+  });
+
+  it("T5c: weekly must run from 2 weeks to the last week inside the window", async () => {
+    await withAllDaysEnabled(async () => {
+      const config = await getConfig();
+      await adminDb()
+        .update(availabilityConfig)
+        .set({ bookingMaxAdvanceWeeks: 10 })
+        .where(eq(availabilityConfig.id, config.id));
+      try {
+        const startDate = futureLaDate(21);
+        const weekday = new Date(`${startDate}T12:00:00Z`).getUTCDay() || 7;
+        const send = (path: string, weeks: number) =>
+          request(app)
+            .post(path)
+            .set("Authorization", `Bearer ${owner.accessToken}`)
+            .send({
+              mode: "weekly",
+              householdId: owner.householdId,
+              locationId,
+              pattern: [
+                { weekday, timeOfDay: "16:30", durationMinutes: 30, swimmerIds: [swimmerId] },
+              ],
+              startDate,
+              weeks,
+            });
+
+        // Three weeks of the ten are already used up before the start date.
+        const refusal = { error: "recurring_weeks_out_of_range", minWeeks: 2, maxWeeks: 7 };
+        for (const weeks of [1, 8]) {
+          for (const path of ["/lessons/batch/preview", "/lessons/batch"]) {
+            const refused = await send(path, weeks);
+            expect(refused.status).toBe(422);
+            expect(refused.body).toEqual(refusal);
+          }
+        }
+        for (const weeks of [2, 7]) {
+          const allowed = await send("/lessons/batch/preview", weeks);
+          expect(allowed.status).toBe(200);
+          expect(allowed.body.picks).toHaveLength(weeks);
+        }
+      } finally {
+        await adminDb()
+          .update(availabilityConfig)
+          .set({ bookingMaxAdvanceWeeks: config.bookingMaxAdvanceWeeks })
+          .where(eq(availabilityConfig.id, config.id));
+      }
     });
   });
 

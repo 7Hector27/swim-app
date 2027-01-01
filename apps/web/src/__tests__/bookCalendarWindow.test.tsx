@@ -4,7 +4,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ParentSwimmer, WeekAvailabilityResponse } from "@swim-app/shared";
 
 import { maxBookableDateLA } from "../content/BookCalendarContent/helpers";
-import { maxRecurringWeeksInWindow } from "../content/BookCalendarContent/batchHelpers";
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
@@ -63,63 +62,6 @@ describe("maxBookableDateLA", () => {
     // Week 1 = Mon 2026-10-26 → Sun 2026-11-01. Week 2 Sun = 2026-11-08.
     const nowMs = Date.parse("2026-10-26T17:00:00Z");
     expect(maxBookableDateLA(2, nowMs)).toBe("2026-11-08");
-  });
-});
-
-describe("maxRecurringWeeksInWindow", () => {
-  it("caps weeks by the window when the pattern fits", () => {
-    // start Mon 2026-11-02, max Sun 2026-11-15 (two full weeks).
-    // Pattern [Mon] → firstOffset=0; weeks that fit = 2 (Nov 2, Nov 9).
-    expect(
-      maxRecurringWeeksInWindow({
-        pattern: [{ weekday: 1, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] }],
-        startDate: "2026-11-02",
-        maxAdvanceDateLA: "2026-11-15",
-        maxLessons: 20,
-      }),
-    ).toBe(2);
-  });
-
-  it("caps weeks by the 20-lesson limit when the pattern has many pairs", () => {
-    // 5-pair pattern = 5 lessons per week → cap at floor(20/5) = 4 weeks.
-    expect(
-      maxRecurringWeeksInWindow({
-        pattern: [
-          { weekday: 1, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] },
-          { weekday: 2, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] },
-          { weekday: 3, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] },
-          { weekday: 4, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] },
-          { weekday: 5, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] },
-        ],
-        startDate: "2026-11-02",
-        maxAdvanceDateLA: "2027-02-01",
-        maxLessons: 20,
-      }),
-    ).toBe(4);
-  });
-
-  it("accounts for first-week offset when the pattern starts later than the start date", () => {
-    // startDate = Mon 2026-11-02, pattern Thu → firstOffset=3 days.
-    // maxAdvance = 2026-11-05 (Thu). Week 1 Thu is Nov 5 → fits. Week 2 is Nov 12 → doesn't.
-    expect(
-      maxRecurringWeeksInWindow({
-        pattern: [{ weekday: 4, timeOfDay: "15:00", durationMinutes: 30, swimmerIds: ["00000000-0000-4000-8000-000000000001"] }],
-        startDate: "2026-11-02",
-        maxAdvanceDateLA: "2026-11-05",
-        maxLessons: 20,
-      }),
-    ).toBe(1);
-  });
-
-  it("returns the lesson cap when the pattern is empty", () => {
-    expect(
-      maxRecurringWeeksInWindow({
-        pattern: [],
-        startDate: "2026-11-02",
-        maxAdvanceDateLA: "2027-02-01",
-        maxLessons: 20,
-      }),
-    ).toBe(20);
   });
 });
 
@@ -354,36 +296,61 @@ describe("Booking window — slot past window", () => {
   });
 });
 
-describe("Booking window — recurring length pills", () => {
-  it("disables 4 / 8 / 12-week pills that exceed the in-window cap from the picked week's start", async () => {
+describe("Booking window — recurring length", () => {
+  // The fixture's window is 3 weeks. Today is Mon Oct 26 2026, so it ends Sun
+  // Nov 15: a series from Nov 2 can run 2 weeks, and one from Nov 9 only 1.
+  async function pickMonday() {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-26T17:00:00Z"));
-
     await renderCalendar(WEEK_NOV_02);
-
     fireEvent.click(screen.getByTestId("mode-recurring"));
-    // Tap the Monday pill, then the only Mon 3:00 PM slot the fixture
-    // exposes on Nov 2.
-    const mondayPill = document.querySelector<HTMLElement>('[data-weekday="1"]');
-    if (mondayPill !== null) fireEvent.click(mondayPill);
-    const slots = await screen.findAllByRole("button", { name: /3:00 PM/i });
-    fireEvent.click(slots[0]!);
+    fireEvent.click(document.querySelector<HTMLElement>('[data-weekday="1"]')!);
+    await screen.findAllByRole("button", { name: /3:00 PM/i });
+  }
 
-    // bookingMaxAdvanceWeeks=3 and today 2026-10-26 (Mon) → window ends
-    // Sun 2026-11-15. Series anchors to the picked slot (Mon Nov 2), so
-    // Mondays Nov 2 and Nov 9 fit; Nov 16 is past the window. maxWeeks
-    // clamps to 2, so every v2 pill (4 / 8 / 12) renders disabled.
-    await waitFor(() => {
-      const fourPill = document.querySelector<HTMLButtonElement>('[data-weeks="4"]');
-      expect(fourPill).not.toBeNull();
-      expect(fourPill?.disabled).toBe(true);
+  it("lowers the length to what fits from the start date, and says so", async () => {
+    await pickMonday();
+    const field = await screen.findByRole("spinbutton", { name: "Number of weeks" });
+    await waitFor(() => expect(field).toHaveValue("2"));
+    expect(field).toHaveAttribute("aria-valuemax", "2");
+    expect(
+      screen.getAllByText("Shortened to 2 weeks, the most that fit from this start date."),
+    ).not.toHaveLength(0);
+    expect(screen.getByText("Last lesson Mon, Nov 9")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "One week more" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("refuses a start date that leaves room for only one week", async () => {
+    await pickMonday();
+    fireEvent.click(screen.getAllByRole("button", { name: /3:00 PM/i })[0]!);
+    await waitFor(() => expect(mockPreview).toHaveBeenCalled());
+
+    mockFetchRange.mockResolvedValue({
+      ...WEEK_NOV_02,
+      days: WEEK_NOV_02.days.map((day) => ({
+        ...day,
+        date: day.date.replace(/-(\d\d)$/, (_match, dayOfMonth: string) =>
+          `-${String(Number(dayOfMonth) + 7).padStart(2, "0")}`,
+        ),
+        slots: day.slots.map((slot) => ({
+          ...slot,
+          startsAt: new Date(Date.parse(slot.startsAt) + 7 * 86_400_000).toISOString(),
+        })),
+      })),
     });
+    const dateInput = screen
+      .getByTestId("recurring-start-change")
+      .querySelector<HTMLInputElement>("input")!;
+    fireEvent.change(dateInput, { target: { value: "2026-11-09" } });
+
     expect(
-      (document.querySelector('[data-weeks="8"]') as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      (document.querySelector('[data-weeks="12"]') as HTMLButtonElement).disabled,
-    ).toBe(true);
+      (await screen.findAllByText(/that doesn't fit from this start date/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    for (const button of screen.getAllByTestId("confirm-single")) expect(button).toBeDisabled();
   });
 });
 

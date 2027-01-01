@@ -17,6 +17,8 @@ import {
   SHORT_LESSON_MINUTES,
   shortestAllowedLength,
   todayLA,
+  maxRecurringWeeksInWindow,
+  MIN_RECURRING_WEEKS,
   yearlyClosureCoversDate,
   type BatchPatternPair,
   type BatchPickState,
@@ -60,7 +62,6 @@ import {
   laDateFromIso,
   laIsoWeekday,
   laTimeOfDay,
-  maxRecurringWeeksInWindow,
   patternTimeAvailableOnDay,
   wouldExceedDailyCap,
   type BookingMode,
@@ -72,7 +73,10 @@ import {
   buildScheduleRows,
   groupLessons,
   isSameInstant,
+  lastLessonStart,
   lessonPriceCents,
+  resolveRecurringWeeks,
+  SERIES_DOES_NOT_FIT_MESSAGE,
   shortLessonSwimmerNames,
   swimmerDisplayNames,
 } from "./bookingRules";
@@ -390,6 +394,8 @@ export default function BookCalendarContent({
   const [multiplePicks, setMultiplePicks] = useState<MultiplePick[]>([]);
   const [pattern, setPattern] = useState<BatchPatternPair[]>([]);
   const [recurringWeeks, setRecurringWeeks] = useState<number>(DEFAULT_RECURRING_WEEKS);
+  // Shown under the week count when it had to be changed for the parent.
+  const [weeksNotice, setWeeksNotice] = useState<string | null>(null);
   // Empty string = no pick yet. Once the parent taps a slot in recurring
   // mode, this becomes the LA date of the earliest tapped slot. The
   // expander keys off this, so initializing to today anchored the series
@@ -719,26 +725,37 @@ export default function BookCalendarContent({
 
   // ── Derived values ─────────────────────────────────────────────────────────
 
-  // Largest number of weeks whose pattern slots land inside the booking
-  // window, capped by the 20-lesson batch limit. Drives the stepper's "+" and
-  // keeps the state value from drifting past the window if the pattern or
-  // start date changes.
-  const maxRecurringWeeks = useMemo(
-    () =>
-      maxRecurringWeeksInWindow({
-        pattern,
-        startDate: recurringStartDate,
-        maxAdvanceDateLA,
-        maxLessons: BATCH_LESSON_MAX,
-      }),
-    [pattern, recurringStartDate, maxAdvanceDateLA],
-  );
+  // The most weeks that fit inside the booking window from the start date, also
+  // capped by the 20-lesson batch limit. Before a time is picked there is no
+  // pattern yet, and the start date itself falls on the picked weekday.
+  const maxRecurringWeeks = useMemo(() => {
+    if (recurringStartDate === "") return BATCH_LESSON_MAX;
+    const weekdays =
+      pattern.length > 0
+        ? pattern.map((pair) => pair.weekday)
+        : [laIsoWeekday(`${recurringStartDate}T12:00:00Z`)];
+    return maxRecurringWeeksInWindow({
+      weekdays,
+      startDate: recurringStartDate,
+      windowEndDate: maxAdvanceDateLA,
+      maxLessons: BATCH_LESSON_MAX,
+    });
+  }, [pattern, recurringStartDate, maxAdvanceDateLA]);
+  // Coach's real booking window isn't known until the calendar loads.
+  const isSeriesTooShort =
+    bookingMode === "recurring" && isWindowKnown && maxRecurringWeeks < MIN_RECURRING_WEEKS;
 
+  // A new start date, or a booking put back after Stripe, can leave a length
+  // that no longer fits.
   useEffect(() => {
-    // Coach's real booking window isn't known until the calendar loads.
-    if (!isWindowKnown) return;
+    if (!isWindowKnown || maxRecurringWeeks < MIN_RECURRING_WEEKS) return;
     if (recurringWeeks > maxRecurringWeeks) {
       setRecurringWeeks(maxRecurringWeeks);
+      setWeeksNotice(
+        `Shortened to ${maxRecurringWeeks} weeks, the most that fit from this start date.`,
+      );
+    } else if (recurringWeeks < MIN_RECURRING_WEEKS) {
+      setRecurringWeeks(MIN_RECURRING_WEEKS);
     }
   }, [isWindowKnown, maxRecurringWeeks, recurringWeeks]);
 
@@ -868,7 +885,7 @@ export default function BookCalendarContent({
       };
     }
     if (bookingMode === "recurring") {
-      if (pattern.length === 0 || recurringWeeks < 1) return null;
+      if (pattern.length === 0 || isSeriesTooShort) return null;
       if (pattern.some((pair) => pair.swimmerIds.length === 0)) return null;
       return {
         mode: "weekly",
@@ -882,6 +899,7 @@ export default function BookCalendarContent({
     return null;
   }, [
     isBookingBlocked,
+    isSeriesTooShort,
     householdId,
     locationId,
     bookingMode,
@@ -1034,6 +1052,7 @@ export default function BookCalendarContent({
     setOverridesMap(new Map());
     setPreviewPicks([]);
     setRecurringStartDate("");
+    setWeeksNotice(null);
     setRecurringStartDayWeek(null);
     setRecurringLookupStatus("idle");
     setExplicitRecurringWeekday(null);
@@ -1278,8 +1297,9 @@ export default function BookCalendarContent({
   }
 
   function changeRecurringWeeks(next: number) {
-    const clamped = Math.max(1, Math.min(maxRecurringWeeks, Math.floor(next)));
-    setRecurringWeeks(clamped);
+    const { weeks, notice } = resolveRecurringWeeks(next, maxRecurringWeeks);
+    setRecurringWeeks(weeks);
+    setWeeksNotice(notice);
   }
 
   const unresolvedCount = useMemo(() => {
@@ -1918,6 +1938,15 @@ export default function BookCalendarContent({
     [plannedStartsAt, overridesMap, skippedIndexes, previewPicks],
   );
 
+  const lastLessonDate = useMemo(() => {
+    if (recurringStartDate === "") return null;
+    if (recurringScheduleRows.length === 0) {
+      return addDaysToDateStr(recurringStartDate, (recurringWeeks - 1) * 7);
+    }
+    const lastStart = lastLessonStart(recurringScheduleRows);
+    return lastStart === null ? null : laDateFromIso(lastStart);
+  }, [recurringStartDate, recurringScheduleRows, recurringWeeks]);
+
   const flaggedStateByStart = useMemo(() => {
     const flagged = new Map<string, BatchPickState>();
     for (const pick of multiplePicks) {
@@ -2005,6 +2034,7 @@ export default function BookCalendarContent({
     if (startWeek === null) return;
     setExplicitRecurringWeekday(effectiveRecurringWeekday);
     setRecurringStartDate(date);
+    setWeeksNotice(null);
     const newDay = startWeek.days.find((day) => day.date === date) ?? null;
     const timeOfDay = pattern[0]?.timeOfDay;
     if (newDay !== null && timeOfDay !== undefined) {
@@ -2063,6 +2093,9 @@ export default function BookCalendarContent({
     [swimmerIds, nameBySwimmerId],
   );
   const swimmerNamesText = formatSwimmerListShort(swimmerNames);
+
+  const blockedReason =
+    bookingBlock?.message ?? (isSeriesTooShort ? SERIES_DOES_NOT_FIT_MESSAGE : null);
 
   const bookSummary = useMemo(() => {
     const hasSwimmers = swimmerIds.length > 0;
@@ -2192,7 +2225,8 @@ export default function BookCalendarContent({
       blockLabel: `${total} lesson${total === 1 ? "" : "s"}`,
       blockDetail: recurringStartDate !== "" ? `Starts ${formatDayLabel(recurringStartDate)}` : "",
       hasAnyPick: true,
-      canConfirm: total >= BATCH_LESSON_MIN && hasSwimmers && !isBookingBlocked,
+      canConfirm:
+        total >= BATCH_LESSON_MIN && hasSwimmers && !isBookingBlocked && !isSeriesTooShort,
       lessonCount: total,
       isConfirming: isSubmitting,
       onConfirm: openReview,
@@ -2222,6 +2256,7 @@ export default function BookCalendarContent({
     poolName,
     recurringStartDate,
     isBookingBlocked,
+    isSeriesTooShort,
     alwaysChargeOneKidRate,
   ]);
 
@@ -2537,6 +2572,8 @@ export default function BookCalendarContent({
               recurringWeeks={recurringWeeks}
               recurringStartDate={recurringStartDate}
               maxWeeks={maxRecurringWeeks}
+              weeksNotice={weeksNotice}
+              lastLessonDate={lastLessonDate}
               onSelectWeekday={selectRecurringWeekday}
               onSelectTime={pickRecurringTime}
               onChangeWeeks={changeRecurringWeeks}
@@ -2558,7 +2595,7 @@ export default function BookCalendarContent({
       {bookingMode === "recurring" && recurringScheduleRows.length > 0 && (
         <BookRecurringSchedule
           rows={recurringScheduleRows}
-          hasCheckFailed={previewError !== null || isBookingBlocked || swimmerIds.length === 0}
+          hasCheckFailed={previewError !== null || blockedReason !== null || swimmerIds.length === 0}
           bookingMinAdvanceHours={bookingMinAdvanceHours}
         />
       )}
@@ -2578,7 +2615,7 @@ export default function BookCalendarContent({
           buttonLabel={bookSummary.buttonLabel}
           needsApproval={bookSummary.needsApproval}
           lessonCount={bookSummary.lessonCount}
-          blockedReason={bookingBlock?.message ?? null}
+          blockedReason={blockedReason}
           hasAnyPick={bookSummary.hasAnyPick}
           balanceCents={balanceCents}
           totalPriceCents={totalPriceCents}
@@ -2595,7 +2632,7 @@ export default function BookCalendarContent({
           buttonLabel={bookSummary.buttonLabel}
           needsApproval={bookSummary.needsApproval}
           lessonCount={bookSummary.lessonCount}
-          blockedReason={bookingBlock?.message ?? null}
+          blockedReason={blockedReason}
           hasAnyPick={bookSummary.hasAnyPick}
           balanceCents={balanceCents}
           totalPriceCents={totalPriceCents}

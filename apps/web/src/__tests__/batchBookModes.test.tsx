@@ -198,10 +198,11 @@ function selectWeekday(weekday: number) {
   if (pill !== null) fireEvent.click(pill);
 }
 
-// Tap one of the 4 / 8 / 12-week pills in the Recurring controls.
+// Type a length into the Recurring controls.
 function selectWeeks(weeks: number) {
-  const pill = document.querySelector<HTMLElement>(`[data-weeks="${weeks}"]`);
-  if (pill !== null) fireEvent.click(pill);
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Number of weeks" }), {
+    target: { value: String(weeks) },
+  });
 }
 
 // Recurring v2 resolves the start date asynchronously (findFirst-
@@ -353,7 +354,7 @@ describe("Recurring mode — pattern and schedule", () => {
     expect(screen.queryByTestId("recurring-schedule")).toBeNull();
   });
 
-  it("4 / 8 / 12 weeks pills change the expanded lesson total", async () => {
+  it("changing the number of weeks changes the lesson total and last lesson", async () => {
     await renderCalendar();
     fireEvent.click(screen.getByTestId("mode-recurring"));
     selectWeekday(1);
@@ -366,6 +367,7 @@ describe("Recurring mode — pattern and schedule", () => {
     await waitFor(() => {
       expect(screen.getByTestId("confirm-bar-title").textContent).toMatch(/8 lessons/i);
     });
+    expect(screen.getByText("Last lesson Mon, Dec 21")).toBeInTheDocument();
   });
 
   it("start date anchors to the picked week, not the system now", async () => {
