@@ -1,14 +1,14 @@
 import { pronounsFor } from "@/lib/pronouns";
 
 interface LeaderboardFactsProps {
-  // Names can be empty while the parent is still typing them.
+  // Empty while the parent is still typing, or on a claim link.
   firstName: string;
   lastName: string;
   sex: "female" | "male" | null | undefined;
 }
 
 // What being on public leaderboards means. Always shown next to the question on
-// the add and edit pages, so parents read it before they choose. Keep it in step
+// the add, edit and claim pages, so parents read it before they choose. Keep it in step
 // with what the public boards return (toPublicList in the API).
 export default function LeaderboardFacts({ firstName, lastName, sex }: LeaderboardFactsProps) {
   const { possessive } = pronounsFor({ sex });

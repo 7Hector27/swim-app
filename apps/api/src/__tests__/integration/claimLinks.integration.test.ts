@@ -424,7 +424,7 @@ describe("POST /claim/:token/accept", () => {
     const res = await request(app)
       .post(`/claim/${token}/accept`)
       .set("Authorization", `Bearer ${parentOwner.accessToken}`)
-      .send({ guardianConfirmed: true, makePublic: true });
+      .send({ guardianConfirmed: true, makePublic: true, consentAcknowledged: true });
     expect(res.status).toBe(200);
 
     const [row] = await adminDb()
@@ -436,6 +436,36 @@ describe("POST /claim/:token/accept", () => {
       .where(eq(swimmers.id, swimmerId));
     expect(row?.isPublic).toBe(true);
     expect(row?.publicConsentBy).toBe(parentOwner.userId);
+  });
+
+  it("refuses makePublic without the consent tick, and leaves the link usable", async () => {
+    const swimmerId = await createUnlinkedSwimmer(coach.accessToken);
+    const gen = await request(app)
+      .post(`/coach/swimmers/${swimmerId}/claim-link`)
+      .set("Authorization", `Bearer ${coach.accessToken}`);
+    const token = tokenFromUrl(gen.body.url as string);
+    const accept = (body: object) =>
+      request(app)
+        .post(`/claim/${token}/accept`)
+        .set("Authorization", `Bearer ${parentOwner.accessToken}`)
+        .send(body);
+
+    const refused = await accept({ guardianConfirmed: true, makePublic: true });
+    expect(refused.status).toBe(422);
+    const readSwimmer = async () => {
+      const [row] = await adminDb()
+        .select({ isPublic: swimmers.isPublic, householdId: swimmers.householdId })
+        .from(swimmers)
+        .where(eq(swimmers.id, swimmerId));
+      return row;
+    };
+    expect(await readSwimmer()).toEqual({ isPublic: false, householdId: null });
+
+    expect((await accept({ guardianConfirmed: true })).status).toBe(200);
+    expect(await readSwimmer()).toEqual({
+      isPublic: false,
+      householdId: parentOwner.householdId,
+    });
   });
 
   it("ignores makePublic for a manager (owner-only flag)", async () => {
@@ -454,7 +484,7 @@ describe("POST /claim/:token/accept", () => {
       const res = await request(app)
         .post(`/claim/${token}/accept`)
         .set("Authorization", `Bearer ${manager.accessToken}`)
-        .send({ guardianConfirmed: true, makePublic: true });
+        .send({ guardianConfirmed: true, makePublic: true, consentAcknowledged: true });
       expect(res.status).toBe(200);
       const [row] = await adminDb()
         .select({ isPublic: swimmers.isPublic })

@@ -455,13 +455,22 @@ export type ClaimPreviewResponse = z.infer<typeof ClaimPreviewResponseSchema>;
 // Request body for POST /claim/:token/accept. `guardianConfirmed: true` is
 // the explicit guardian-consent checkbox from section 3.2. `makePublic` is
 // owner-only — the handler ignores it for managers and rejects viewers up
-// front (no makePublic choice reaches them).
+// front (no makePublic choice reaches them). It needs the same
+// acknowledgement as creating or editing a public swimmer.
 export const AcceptClaimBodySchema = z
   .object({
     guardianConfirmed: z.literal(true),
     makePublic: z.boolean().default(false),
+    consentAcknowledged: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (body) => body.makePublic !== true || body.consentAcknowledged === true,
+    {
+      message: "Consent acknowledgement is required to make a swimmer public",
+      path: ["consentAcknowledged"],
+    },
+  );
 
 export type AcceptClaimBody = z.infer<typeof AcceptClaimBodySchema>;
 

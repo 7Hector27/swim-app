@@ -5,8 +5,9 @@ import { useId } from "react";
 import { pronounsFor } from "@/lib/pronouns";
 
 // The parent or guardian checkbox for public leaderboards. Used by the add page
-// after "Yes" and by the edit page after "Show on leaderboards". What they agree
-// to is explained by LeaderboardFacts, which is always on screen.
+// after "Yes", by the edit page after "Show on leaderboards" and by the claim page
+// after its switch is turned on. What they agree to is explained by
+// LeaderboardFacts, which is always on screen.
 
 export interface LeaderboardConsentProps {
   // Pass "" before the parent has typed a name; it reads "your swimmer" then.

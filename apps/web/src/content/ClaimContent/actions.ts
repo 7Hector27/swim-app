@@ -30,6 +30,8 @@ export async function acceptClaimAction(
     };
   }
   const makePublic = formData.get("makePublic") === "on";
+  // Sent only when the box was ticked. The API refuses makePublic without it.
+  const consentAcknowledged = formData.get("consentAcknowledged") === "true";
 
   let body: { error?: string; code?: string } = {};
   let ok = false;
@@ -42,7 +44,11 @@ export async function acceptClaimAction(
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ guardianConfirmed: true, makePublic }),
+        body: JSON.stringify({
+          guardianConfirmed: true,
+          makePublic,
+          ...(consentAcknowledged && { consentAcknowledged }),
+        }),
       },
     );
     ok = response.ok;

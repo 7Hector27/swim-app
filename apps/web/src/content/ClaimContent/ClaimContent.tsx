@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useState } from "react";
 import type { ClaimLinkStatus, ClaimPreviewResponse } from "@swim-app/shared";
 
 import AuthShell from "@/components/AuthShell";
 import Button from "@/components/Button";
+import LeaderboardConsent from "@/components/LeaderboardConsent";
+import LeaderboardFacts from "@/components/LeaderboardFacts";
 
 import { acceptClaimAction, type AcceptState } from "./actions";
 
@@ -118,8 +120,22 @@ export default function ClaimContent(props: Props) {
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
   const [guardianChecked, setGuardianChecked] = useState(false);
   const [makePublic, setMakePublic] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
   const guardianId = useId();
   const switchDescId = useId();
+
+  function toggleMakePublic() {
+    setMakePublic((previous) => !previous);
+    setConsentChecked(false);
+  }
+
+  // Submitted by hand because <form action> resets the form after an error,
+  // which would untick the boxes on screen while their answers stay set.
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
+  }
 
   if (props.status !== "pending") {
     // Deliberately generic across every unavailable status: an "Ask Coach X"
@@ -194,6 +210,13 @@ export default function ClaimContent(props: Props) {
     );
   }
 
+  let switchDescription = "Off. You can turn this on later.";
+  if (makePublic) {
+    switchDescription = consentChecked
+      ? `On. ${first} can show up.`
+      : "On. Tick the box below to agree.";
+  }
+
   const title = hasFirstName
     ? `Add ${first} to your family.`
     : "Add this swimmer to your family.";
@@ -247,7 +270,7 @@ export default function ClaimContent(props: Props) {
         </ul>
       </div>
 
-      <form action={formAction} className="flex flex-col gap-[18px]">
+      <form action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-[18px]">
         <label
           htmlFor={guardianId}
           className="flex items-start gap-2.5 min-h-11 py-1 text-sm leading-relaxed text-text cursor-pointer"
@@ -281,7 +304,7 @@ export default function ClaimContent(props: Props) {
               role="switch"
               aria-checked={makePublic}
               aria-describedby={switchDescId}
-              onClick={() => setMakePublic((prev) => !prev)}
+              onClick={toggleMakePublic}
               className="w-full flex items-center gap-3 min-h-11 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md"
             >
               <span className="flex-1">
@@ -292,9 +315,7 @@ export default function ClaimContent(props: Props) {
                   id={switchDescId}
                   className="block text-[13px] text-text-secondary"
                 >
-                  {makePublic
-                    ? `On. ${first} will show up.`
-                    : "Off. You can turn this on later."}
+                  {switchDescription}
                 </span>
               </span>
               <span
@@ -306,19 +327,22 @@ export default function ClaimContent(props: Props) {
                 <span className="block w-[22px] h-[22px] rounded-full bg-text-on-section" />
               </span>
             </button>
-            {makePublic && (
-              <div className="mt-3 pt-3 border-t border-border flex flex-col gap-1.5 text-[13px] leading-[1.5] text-text">
-                <div>
-                  Anyone can see their first name and last initial, their age
-                  group and meet times.
-                </div>
-                <div className="text-text-secondary">
-                  Full name, birthday, photo and club details stay private. You
-                  can turn this off anytime.
-                </div>
-              </div>
-            )}
+            <div className="mt-3 pt-3 border-t border-border flex flex-col gap-4">
+              {/* The link only gives a first name and birth month. */}
+              <LeaderboardFacts firstName={preview.swimmerFirstName ?? ""} lastName="" sex={null} />
+              {makePublic && (
+                <LeaderboardConsent
+                  firstName={preview.swimmerFirstName ?? ""}
+                  sex={null}
+                  checked={consentChecked}
+                  onChange={setConsentChecked}
+                />
+              )}
+            </div>
             {makePublic && <input type="hidden" name="makePublic" value="on" />}
+            {makePublic && consentChecked && (
+              <input type="hidden" name="consentAcknowledged" value="true" />
+            )}
           </div>
         )}
 
@@ -337,7 +361,7 @@ export default function ClaimContent(props: Props) {
 
         <Button
           type="submit"
-          disabled={!guardianChecked || isPending}
+          disabled={!guardianChecked || (makePublic && !consentChecked) || isPending}
           className="w-full"
         >
           {isPending
