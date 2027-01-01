@@ -32,6 +32,8 @@ interface CommonProps<T extends string> {
   legend: string;
   visuallyHiddenLegend?: boolean;
   helper?: string;
+  // Longer explanation, such as a list, between the helper and the choices.
+  details?: React.ReactNode;
   options: SegmentedControlOption<T>[];
   required?: boolean;
   disabled?: boolean;
@@ -64,6 +66,7 @@ export default function SegmentedControl<T extends string>(props: SegmentedContr
     legend,
     visuallyHiddenLegend,
     helper,
+    details,
     options,
     required,
     disabled,
@@ -77,7 +80,9 @@ export default function SegmentedControl<T extends string>(props: SegmentedContr
     "onChange" in props ? props.onChange : undefined;
   const generatedHelperId = useId();
   const helperId = helper ? generatedHelperId : undefined;
-  const describedBy = [helperId, errorMessage ? errorId : null, describedById]
+  const generatedDetailsId = useId();
+  const detailsId = details ? generatedDetailsId : undefined;
+  const describedBy = [helperId, detailsId, errorMessage ? errorId : null, describedById]
     .filter(Boolean)
     .join(" ")
     .trim();
@@ -97,6 +102,11 @@ export default function SegmentedControl<T extends string>(props: SegmentedContr
         <p id={helperId} className="text-xs text-text-secondary">
           {helper}
         </p>
+      )}
+      {details && (
+        <div id={detailsId} className="mb-2">
+          {details}
+        </div>
       )}
       <div
         className="inline-flex p-1 rounded-full bg-surface-soft border border-border self-start"

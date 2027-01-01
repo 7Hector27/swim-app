@@ -12,10 +12,10 @@ import {
 import SessionErrorText from "@/components/SessionErrorText";
 import FieldError from "@/components/FieldError";
 import LeaderboardConsent from "@/components/LeaderboardConsent";
+import LeaderboardFacts from "@/components/LeaderboardFacts";
 import SegmentedControl from "@/components/SegmentedControl";
 import SwimmerFormHero from "@/components/SwimmerFormHero";
 import ClubCombobox from "@/components/SwimmerForm/ClubCombobox";
-import { leaderboardAgeGroupLabel } from "@/lib/ageGroup";
 import { useFocusFormResult } from "@/lib/useFocusFormResult";
 
 import { addSwimmer } from "./actions";
@@ -49,9 +49,9 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
   const [onTeam, setOnTeam] = useState<YesNo | null>(null);
   const [clubSelection, setClubSelection] = useState<string>("");
   const [otherClubName, setOtherClubName] = useState<string>("");
-  const [isPublicValue, setIsPublicValue] = useState<YesNo | null>(
-    canShowPublicly ? null : "no",
-  );
+  // Starts at No, so a swimmer is only public if the parent picks Yes and ticks
+  // the consent box.
+  const [isPublicValue, setIsPublicValue] = useState<YesNo>("no");
   const [consentChecked, setConsentChecked] = useState(false);
 
   const fieldErrors = state.status === "field_errors" ? state.errors : {};
@@ -77,7 +77,6 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
     sex !== null &&
     onTeam !== null &&
     clubFieldsComplete &&
-    isPublicValue !== null &&
     (isPublicValue === "no" || consentChecked);
 
   const isSubmitDisabled = !requiredFieldsFilled || isPending;
@@ -297,7 +296,10 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
                 <SegmentedControl<YesNo>
                   name="isPublic"
                   legend="Show on public leaderboards?"
-                  helper="Leaderboards are on this website and anyone can see them, no account needed. Progress is tracked either way."
+                  helper="Progress is tracked either way."
+                  details={
+                    <LeaderboardFacts firstName={firstName} lastName={lastName} sex={sex} />
+                  }
                   options={[
                     { value: "yes", label: "Yes" },
                     { value: "no", label: "No" },
@@ -323,20 +325,12 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
               )}
 
               {isPublicValue === "yes" && (
-                <>
-                  <PreviewRow
-                    firstName={firstName}
-                    lastName={lastName}
-                    age={age}
-                  />
-                  <LeaderboardConsent
-                    firstName={firstName}
-                    lastName={lastName}
-                    sex={sex}
-                    checked={consentChecked}
-                    onChange={setConsentChecked}
-                  />
-                </>
+                <LeaderboardConsent
+                  firstName={firstName}
+                  sex={sex}
+                  checked={consentChecked}
+                  onChange={setConsentChecked}
+                />
               )}
             </div>
           </fieldset>
@@ -372,42 +366,6 @@ export default function AddSwimmerContent({ clubs, canShowPublicly }: AddSwimmer
           </div>
         </form>
       </main>
-    </div>
-  );
-}
-
-// ── Preview row ───────────────────────────────────────────────────────────
-
-function PreviewRow({
-  firstName,
-  lastName,
-  age,
-}: {
-  firstName: string;
-  lastName: string;
-  age: number | null;
-}) {
-  const trimmedFirst = firstName.trim();
-  const initial = trimmedFirst[0]?.toUpperCase() ?? "?";
-  const lastInitial = lastName[0]?.toUpperCase() ?? "";
-  const displayName = trimmedFirst || "Your swimmer";
-  const nameLine = trimmedFirst && lastInitial
-    ? `${trimmedFirst} ${lastInitial}.`
-    : displayName;
-  const ageLine = `${leaderboardAgeGroupLabel(age)} \u00B7 meet times`;
-  return (
-    <div className="rounded-card p-4 bg-surface-soft flex items-center gap-3">
-      <div
-        aria-hidden="true"
-        className="flex-shrink-0 flex items-center justify-center w-9 h-9 rounded-[10px] font-heading font-bold bg-accent text-on-accent"
-      >
-        {initial}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-heading truncate">{nameLine}</div>
-        <div className="text-xs text-text-secondary">{ageLine}</div>
-      </div>
-      <span className="text-xs text-text-secondary">Preview</span>
     </div>
   );
 }

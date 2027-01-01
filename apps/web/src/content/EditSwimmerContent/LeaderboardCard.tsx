@@ -5,8 +5,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { HouseholdRole, ParentSwimmer } from "@swim-app/shared";
 
 import LeaderboardConsent from "@/components/LeaderboardConsent";
-import { leaderboardAgeGroupLabel } from "@/lib/ageGroup";
-import { paletteFor } from "@/lib/avatarPalette";
+import LeaderboardFacts from "@/components/LeaderboardFacts";
 import { pronounsFor } from "@/lib/pronouns";
 
 import { toggleSwimmerPublic } from "./actions";
@@ -14,8 +13,6 @@ import type { PublicToggleState } from "./helpers";
 
 interface LeaderboardCardProps {
   swimmer: ParentSwimmer;
-  age: number;
-  colorIndex: number;
   householdRole: HouseholdRole;
 }
 
@@ -23,8 +20,6 @@ const initialState: PublicToggleState = { status: "idle" };
 
 export default function LeaderboardCard({
   swimmer,
-  age,
-  colorIndex,
   householdRole,
 }: LeaderboardCardProps) {
   const [confirming, setConfirming] = useState(false);
@@ -88,7 +83,6 @@ export default function LeaderboardCard({
   const canEnable = householdRole === "owner";
   const pronouns = pronounsFor({ sex: swimmer.sex });
   const nameSubject = swimmer.firstName || pronouns.subject;
-  const pronounPossessive = pronouns.possessive;
 
   return (
     <section
@@ -111,19 +105,20 @@ export default function LeaderboardCard({
         </p>
       )}
 
-      <PreviewRow
-        swimmer={swimmer}
-        age={age}
-        colorIndex={colorIndex}
-        faded={!swimmer.isPublic}
+      {!swimmer.isPublic && (
+        <p className="text-sm text-text-secondary">
+          {nameSubject} isn&rsquo;t on any public leaderboard. If{" "}
+          {canEnable ? "you turn" : "the household owner turns"} this on:
+        </p>
+      )}
+      <LeaderboardFacts
+        firstName={swimmer.firstName}
+        lastName={swimmer.lastName}
+        sex={swimmer.sex}
       />
 
       {swimmer.isPublic ? (
         <>
-          <p className="text-sm text-text-secondary">
-            Only first name, last initial, age group and meet times are shown. Changes take
-            up to a minute.
-          </p>
           {disableState.status === "error" && (
             <p role="alert" className="text-sm text-danger">
               {disableState.message}
@@ -141,12 +136,6 @@ export default function LeaderboardCard({
         </>
       ) : (
         <>
-          <p className="text-sm text-text-secondary">
-            {nameSubject} isn&rsquo;t on any public leaderboard. Turn it on to show{" "}
-            {pronounPossessive} best meet times next to swimmers {pronounPossessive} age.
-            Only first name, last initial, age group and meet times are ever shown.
-          </p>
-
           {canEnable ? (
             !confirming ? (
               <button
@@ -174,7 +163,6 @@ export default function LeaderboardCard({
                 </h3>
                 <LeaderboardConsent
                   firstName={swimmer.firstName}
-                  lastName={swimmer.lastName}
                   sex={swimmer.sex}
                   checked={consentChecked}
                   onChange={setConsentChecked}
@@ -277,45 +265,3 @@ function EyeOffIcon() {
     </svg>
   );
 }
-
-// ── Preview row ────────────────────────────────────────────────────────────
-
-function PreviewRow({
-  swimmer,
-  age,
-  colorIndex,
-  faded,
-}: {
-  swimmer: ParentSwimmer;
-  age: number;
-  colorIndex: number;
-  faded: boolean;
-}) {
-  const palette = paletteFor(colorIndex);
-  const initial = swimmer.firstName[0]?.toUpperCase() ?? "";
-  const lastInitial = swimmer.lastName[0]?.toUpperCase() ?? "";
-  return (
-    <div
-      className={`rounded-card p-4 bg-surface-soft flex items-center gap-3 ${faded ? "border border-dashed border-placeholder-border" : ""}`}
-    >
-      <div
-        aria-hidden="true"
-        className={`flex-shrink-0 flex items-center justify-center w-9 h-9 rounded-[10px] font-heading font-bold ${palette.light} ${palette.dark}`}
-      >
-        {initial}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-heading truncate">
-          {swimmer.firstName} {lastInitial}.
-        </div>
-        <div className="text-xs text-text-secondary">
-          {leaderboardAgeGroupLabel(age)} · meet times
-        </div>
-      </div>
-      <span className="text-xs text-text-secondary">
-        {faded ? "Preview" : "How it shows"}
-      </span>
-    </div>
-  );
-}
-

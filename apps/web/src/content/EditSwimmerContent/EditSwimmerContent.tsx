@@ -328,12 +328,7 @@ export default function EditSwimmerContent({
         </form>
 
         {/* ── Privacy card ───────────────────────────────────────── */}
-        <LeaderboardCard
-          swimmer={swimmer}
-          age={age}
-          colorIndex={colorIndex}
-          householdRole={householdRole}
-        />
+        <LeaderboardCard swimmer={swimmer} householdRole={householdRole} />
       </main>
     </div>
   );

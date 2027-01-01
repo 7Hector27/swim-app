@@ -5,14 +5,14 @@
 //   * every required field must be filled before the submit enables,
 //     and the helper line "Fill in the required fields to continue."
 //     shows while it's disabled,
-//   * picking "Yes" on the Privacy card reveals the preview row + the
-//     shared LeaderboardConsent box,
+//   * the leaderboard explanation is always shown and the answer starts at
+//     No; picking "Yes" reveals the consent checkbox,
 //   * the consent checkbox gates submit when "Yes" is picked,
 //   * picking "No" submits without touching the consent box,
 //   * Cancel is a link back to /dashboard.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Club } from "@swim-app/shared";
 
 const { mockAddSwimmer } = vi.hoisted(() => ({ mockAddSwimmer: vi.fn() }));
@@ -69,7 +69,6 @@ describe("AddSwimmerContent — disabled gate", () => {
 
     fillAbout();
     pickClubNo();
-    pickPublic("No");
 
     expect((submit as HTMLButtonElement).disabled).toBe(false);
     expect(
@@ -103,35 +102,29 @@ describe("AddSwimmerContent — disabled gate", () => {
 });
 
 describe("AddSwimmerContent — Privacy toggle", () => {
-  it("shows the preview row and the consent box when Privacy = Yes", () => {
+  it("starts at No, with the explanation shown and no checkbox", () => {
     render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
-    fillAbout();
-    pickClubNo();
-
-    // Nothing visible yet.
+    const group = screen.getByRole("group", { name: "Show on public leaderboards?" });
+    expect(within(group).getByRole("radio", { name: "No" })).toBeChecked();
+    expect(within(group).getByText(/Anyone can see a first name and last initial/)).toBeVisible();
+    expect(within(group).getByText(/stay private/)).toBeVisible();
+    expect(within(group).getByText(/You can turn this off anytime/)).toBeVisible();
     expect(screen.queryByText("Preview")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-
-    pickPublic("Yes");
-
-    expect(screen.getByText("Preview")).toBeInTheDocument();
-    expect(
-      screen.getByRole("checkbox", {
-        name: /parent or guardian and I agree to show her on public leaderboards/i,
-      }),
-    ).toBeInTheDocument();
   });
 
-  it("hides the preview and consent when Privacy flips back to No", () => {
+  it("shows the checkbox only while Yes is picked, and clears it on No", () => {
     render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
-    fillAbout();
-    pickClubNo();
     pickPublic("Yes");
-    expect(screen.getByText("Preview")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByText(/Anyone can see/)).toBeVisible();
 
     pickPublic("No");
-    expect(screen.queryByText("Preview")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByText(/Anyone can see/)).toBeVisible();
+
+    pickPublic("Yes");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
   });
 
   it("falls back to 'your swimmer' in the consent sentence before a name is typed", () => {
@@ -146,11 +139,10 @@ describe("AddSwimmerContent — Privacy toggle", () => {
 });
 
 describe("AddSwimmerContent — submit", () => {
-  it("submits with Privacy = No without a consent field", async () => {
+  it("submits No without a consent field when the question is left alone", async () => {
     render(<AddSwimmerContent clubs={CLUBS} canShowPublicly />);
     fillAbout();
     pickClubNo();
-    pickPublic("No");
     fireEvent.click(screen.getByRole("button", { name: "Add swimmer" }));
     await waitFor(() => expect(mockAddSwimmer).toHaveBeenCalled());
     const lastCall = mockAddSwimmer.mock.calls[mockAddSwimmer.mock.calls.length - 1]!;
