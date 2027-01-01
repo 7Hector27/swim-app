@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
 import { RemoveSwimmerBlockedSchema } from "@swim-app/shared";
 
@@ -10,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type RemoveSwimmerState =
   | { status: "idle" }
+  | { status: "removed" }
   | { status: "error"; message: string }
   | { status: "has_upcoming_lessons"; upcomingLessonCount: number };
 
@@ -48,7 +48,7 @@ export async function removeSwimmer(
 
   if (status === 204 || status === 404) {
     revalidatePath("/dashboard", "page");
-    redirect("/dashboard");
+    return { status: "removed" };
   }
 
   return { status: "error", message: "Something went wrong. Please try again." };

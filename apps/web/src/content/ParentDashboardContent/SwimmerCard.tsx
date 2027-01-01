@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BookLink } from "@/components/BookGate";
-import ConfirmDialog from "@/components/ConfirmDialog";
 import { paletteFor } from "@/lib/avatarPalette";
-import type { RemoveSwimmerState } from "./actions";
+import { useRemoveSwimmer } from "./removeSwimmerContext";
 import styles from "./SwimmerCard.module.css";
 
 interface SwimmerCardProps {
@@ -23,7 +21,6 @@ interface SwimmerCardProps {
   colorIndex: number;
   canBook: boolean;
   canRemove: boolean;
-  removeAction: (_prevState: RemoveSwimmerState, _formData: FormData) => Promise<RemoveSwimmerState>;
 }
 
 export default function SwimmerCard({
@@ -40,19 +37,13 @@ export default function SwimmerCard({
   colorIndex,
   canBook,
   canRemove,
-  removeAction,
 }: SwimmerCardProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const [removeState, removeFormAction, isRemoving] = useActionState<RemoveSwimmerState, FormData>(
-    removeAction,
-    { status: "idle" },
-  );
+  const openRemoveSwimmer = useRemoveSwimmer();
 
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const formId = `remove-swimmer-${id}`;
   const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
   const subheader = isNewSwimmer
     ? "New swimmer"
@@ -77,16 +68,6 @@ export default function SwimmerCard({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [overflowOpen]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    function handleClose() {
-      overflowTriggerRef.current?.focus();
-    }
-    dialog.addEventListener("close", handleClose);
-    return () => dialog.removeEventListener("close", handleClose);
-  }, []);
-
   function handleOverflowKeyDown(event: React.KeyboardEvent) {
     if (event.key === "Escape" && overflowOpen) {
       setOverflowOpen(false);
@@ -96,19 +77,13 @@ export default function SwimmerCard({
 
   function handleRemoveClick() {
     setOverflowOpen(false);
-    dialogRef.current?.showModal();
-  }
-
-  function handleDialogCancel() {
-    dialogRef.current?.close();
+    openRemoveSwimmer({ id, firstName, trigger: overflowTriggerRef.current });
   }
 
   const showBookFirstLesson = canBook && isNewSwimmer && !hasUpcomingLesson;
 
   return (
     <div className="rounded-card border border-border bg-surface-raised p-4 flex flex-col gap-3 break-words">
-      {canRemove && <form id={formId} action={removeFormAction} className="hidden" />}
-
       <div className="flex items-center gap-3">
         <div
           className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center font-heading font-bold text-base ${palette.light} ${palette.dark}`}
@@ -200,42 +175,8 @@ export default function SwimmerCard({
           </a>
         )}
       </div>
-
-      {canRemove && (
-        <ConfirmDialog
-          dialogRef={dialogRef}
-          title={`Remove ${firstName}?`}
-          description={`This removes ${firstName} from your account. Past lesson records are kept.`}
-          formId={formId}
-          confirmLabel="Remove"
-          confirmDanger
-          isPending={isRemoving}
-          {...(removeState.status === "error" && { errorMessage: removeState.message })}
-          onCancel={handleDialogCancel}
-        >
-          {removeState.status === "has_upcoming_lessons" && (
-            <div className="flex flex-col items-start gap-1 text-sm">
-              <p role="alert" className="text-danger">
-                {upcomingLessonsMessage(firstName, removeState.upcomingLessonCount)}
-              </p>
-              <Link
-                href="/dashboard/lessons"
-                className="inline-flex items-center min-h-11 font-bold text-link hover:text-link-hover"
-              >
-                See upcoming lessons
-              </Link>
-            </div>
-          )}
-        </ConfirmDialog>
-      )}
     </div>
   );
-}
-
-function upcomingLessonsMessage(firstName: string, lessonCount: number): string {
-  return lessonCount === 1
-    ? `${firstName} still has an upcoming lesson. Cancel it before removing ${firstName}.`
-    : `${firstName} still has ${lessonCount} upcoming lessons. Cancel them before removing ${firstName}.`;
 }
 
 function NewSwimmerBody({ firstName }: { firstName: string }) {

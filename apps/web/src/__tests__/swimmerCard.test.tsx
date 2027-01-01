@@ -1,25 +1,16 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
-
-import type { RemoveSwimmerState } from "../content/ParentDashboardContent/actions";
+import { render, screen, fireEvent } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
 }));
 
-// jsdom doesn't implement HTMLDialogElement methods
-beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = vi.fn();
-  HTMLDialogElement.prototype.close = vi.fn();
-  vi.clearAllMocks();
-});
+beforeEach(() => vi.clearAllMocks());
 
+import { RemoveSwimmerContext } from "../content/ParentDashboardContent/removeSwimmerContext";
 import SwimmerCard from "../content/ParentDashboardContent/SwimmerCard";
 
-const mockRemoveAction = vi.fn() as unknown as (
-  _prevState: RemoveSwimmerState,
-  _formData: FormData,
-) => Promise<RemoveSwimmerState>;
+const openRemoveSwimmer = vi.fn();
 
 const baseProps = {
   id: "swimmer-abc",
@@ -35,7 +26,6 @@ const baseProps = {
   colorIndex: 0,
   canBook: true,
   canRemove: true,
-  removeAction: mockRemoveAction,
 };
 
 describe("SwimmerCard", () => {
@@ -154,12 +144,21 @@ describe("SwimmerCard", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("clicking Remove calls showModal and closes overflow", () => {
-    render(<SwimmerCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /more options for morgan/i }));
+  it("clicking Remove asks for the pop-up and closes overflow", () => {
+    render(
+      <RemoveSwimmerContext.Provider value={openRemoveSwimmer}>
+        <SwimmerCard {...baseProps} />
+      </RemoveSwimmerContext.Provider>,
+    );
+    const trigger = screen.getByRole("button", { name: /more options for morgan/i });
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("menuitem", { name: /remove morgan/i }));
 
-    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledOnce();
+    expect(openRemoveSwimmer).toHaveBeenCalledExactlyOnceWith({
+      id: "swimmer-abc",
+      firstName: "Morgan",
+      trigger,
+    });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
@@ -190,52 +189,10 @@ describe("SwimmerCard", () => {
     );
   });
 
-  it("the remove dialog says records are kept and is named by its title", () => {
-    render(<SwimmerCard {...baseProps} />);
-    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute(
-      "aria-labelledby",
-      screen.getByText("Remove Morgan?").id,
-    );
-    expect(
-      screen.getByText("This removes Morgan from your account. Past lesson records are kept."),
-    ).toBeInTheDocument();
-  });
-
-  it("links to the lessons when removal is blocked", async () => {
-    const blocked = vi.fn().mockResolvedValue({
-      status: "has_upcoming_lessons",
-      upcomingLessonCount: 2,
-    });
-    render(<SwimmerCard {...baseProps} removeAction={blocked} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Remove", hidden: true }));
-    });
-    expect(
-      screen.getByText(
-        "Morgan still has 2 upcoming lessons. Cancel them before removing Morgan.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "See upcoming lessons", hidden: true }),
-    ).toHaveAttribute("href", "/dashboard/lessons");
-  });
-
   it("does not render any parent or guardian name on the card", () => {
     render(<SwimmerCard {...baseProps} />);
     expect(screen.getByText("Morgan Lee")).toBeInTheDocument();
     expect(screen.queryByText(/parent/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/guardian/i)).not.toBeInTheDocument();
-  });
-
-  it("persistent remove form is always in the DOM", () => {
-    render(<SwimmerCard {...baseProps} />);
-    expect(document.getElementById("remove-swimmer-swimmer-abc")).toBeInTheDocument();
-  });
-
-  it("confirm button always references the remove form", () => {
-    render(<SwimmerCard {...baseProps} />);
-    const confirmButton = screen.getByRole("button", { name: "Remove", hidden: true });
-    expect(confirmButton).toHaveAttribute("type", "submit");
-    expect(confirmButton).toHaveAttribute("form", "remove-swimmer-swimmer-abc");
   });
 });
