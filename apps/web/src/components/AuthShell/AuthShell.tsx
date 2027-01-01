@@ -73,7 +73,8 @@ export default function AuthShell({
         </svg>
       </section>
 
-      <div className="px-page pb-16">
+      {/* The splash ring grows wider than a phone, so clip it at the page edge. */}
+      <div className="px-page pb-16 overflow-x-clip">
         <div className={`relative z-[2] w-full ${CARD_MAX_WIDTH[cardSize]} mx-auto`}>
           <span aria-hidden="true" className={styles["cardRing"]} />
         </div>
