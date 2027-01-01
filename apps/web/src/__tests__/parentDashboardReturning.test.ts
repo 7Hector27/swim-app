@@ -41,6 +41,7 @@ function makeSummary(
     lastPastLesson: null,
     recentlyMasteredSkill: null,
     nextSkill: null,
+    focusSkill: null,
     skillsRated: null,
     ...overrides,
   };

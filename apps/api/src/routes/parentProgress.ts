@@ -23,6 +23,7 @@ import { requireHouseholdMember } from "../middleware/requireHouseholdMember";
 import { requireHouseholdSwimmer } from "../middleware/requireHouseholdSwimmer";
 import { computeGolfScoreTrends } from "../lib/golfScoreTrends";
 import { firstNameOf } from "../lib/firstName";
+import { loadFocusSkillNames } from "../lib/focusSkills";
 import { computeSwimmerProgress } from "../lib/progressCalculation";
 import { computeScoreHistory } from "../lib/scoreHistory";
 import { computeTimesView } from "../lib/timesView";
@@ -418,6 +419,7 @@ parentProgressRouter.get(
       nextSkillRows,
       ratedCountRows,
       totalSkillsRows,
+      focusSkillNames,
     ] = await Promise.all([
       // (2) DISTINCT ON (ls.swimmer_id): one row per swimmer, the earliest
       // upcoming lesson they're on. Upcoming = status in (pending, approved)
@@ -611,17 +613,20 @@ parentProgressRouter.get(
         ORDER BY sw.swimmer_id, ${skillCategories.sortOrder} ASC, ${skills.sortOrder} ASC
       `),
       // (8) Per-swimmer count of distinct catalog skills with any non-voided,
-      // non-superseded rating. Powers the returning-family hero's
-      // "<rated> of <total> skills rated" line.
+      // non-superseded rating. Powers every "<rated> of <total> skills rated"
+      // line, so it counts the same active, ratable skills as the total (9).
       db
         .select({
           swimmerId: skillRatings.swimmerId,
           rated: sql<number>`COUNT(DISTINCT ${skillRatings.skillId})`.as("rated"),
         })
         .from(skillRatings)
+        .innerJoin(skills, eq(skills.id, skillRatings.skillId))
         .where(
           and(
             inArray(skillRatings.swimmerId, swimmerIds),
+            isNull(skills.archivedAt),
+            inArray(skills.type, ["rubric", "measured", "score"]),
             isNull(skillRatings.voidedAt),
             isNull(skillRatings.supersededAt),
           ),
@@ -643,6 +648,8 @@ parentProgressRouter.get(
             inArray(skills.type, ["rubric", "measured", "score"]),
           ),
         ),
+      // (10) The top skill each swimmer is working on.
+      loadFocusSkillNames(swimmerIds),
     ]);
 
     // db.execute returns a RowList that still exposes array semantics; iterate
@@ -724,6 +731,7 @@ parentProgressRouter.get(
       const pbs = pbsBySwimmer.get(swimmer.id) ?? [];
       const bestEvent = pickBestEvent(pbs);
       const rated = ratedBySwimmer.get(swimmer.id) ?? 0;
+      const focusName = focusSkillNames.get(swimmer.id);
       // Hide the "X of Y skills rated" chip for swimmers who've never been
       // evaluated. The hero's fallback copy already covers this branch.
       const skillsRated: ParentSwimmerSummarySkillsRated | null =
@@ -737,6 +745,7 @@ parentProgressRouter.get(
         lastPastLesson: lastPastBySwimmer.get(swimmer.id) ?? null,
         recentlyMasteredSkill: recentMasteryBySwimmer.get(swimmer.id) ?? null,
         nextSkill: nextSkillBySwimmer.get(swimmer.id) ?? null,
+        focusSkill: focusName === undefined ? null : { skillName: focusName },
         skillsRated,
       };
     });

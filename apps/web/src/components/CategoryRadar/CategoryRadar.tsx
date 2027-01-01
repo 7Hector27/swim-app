@@ -60,13 +60,14 @@ const LABEL_MAX_HEIGHT = 30;
 // Base font-size (viewBox units). Media queries scale this up one step at
 // tablet and desktop; see the <style> block below. The LINE_HEIGHT ratio
 // keeps two-line wraps from colliding at any font size.
-const FONT_SIZE_PHONE = 14;
-// The coach Overview shows the radar at half size on a phone, so its labels
-// start bigger to stay readable.
+// A phone shows the radar at half size, so its labels start bigger to stay
+// readable.
+const FONT_SIZE_PHONE = 21;
 const FONT_SIZE_PHONE_DETAILED = 19;
-const FONT_SIZE_TABLET = 15;
+const FONT_SIZE_TABLET = 16;
 const FONT_SIZE_DESKTOP = 16;
 const LINE_HEIGHT = 17;
+const LINE_HEIGHT_RATIO = 1.1;
 
 // Split a category name onto two lines on an ampersand ("Breathing &" /
 // "Coordination") or on the space nearest the middle when the name is long
@@ -276,7 +277,6 @@ export default function CategoryRadar({
         // block's horizontal center always sits on the axis.
         const baseY = labelY - ((lines.length - 1) / 2) * LINE_HEIGHT;
         const fill = category.assessedCount === 0 ? "var(--color-text-secondary)" : "var(--color-text)";
-        const opacity = category.assessedCount === 0 ? 0.65 : 1;
         return (
           <text
             key={`label-${index}`}
@@ -285,12 +285,11 @@ export default function CategoryRadar({
             textAnchor="middle"
             fontWeight={detailed && category.assessedCount > 0 ? 700 : 500}
             fill={fill}
-            opacity={opacity}
             className="category-radar-label"
             data-testid="category-radar-label"
           >
             {lines.map((line, lineIndex) => (
-              <tspan key={lineIndex} x={labelX} dy={lineIndex === 0 ? 0 : LINE_HEIGHT}>
+              <tspan key={lineIndex} x={labelX} dy={lineIndex === 0 ? 0 : `${LINE_HEIGHT_RATIO}em`}>
                 {line}
               </tspan>
             ))}

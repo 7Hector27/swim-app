@@ -7,17 +7,22 @@ import type {
   ParentSkillProgress,
   ParentSwimmer,
   ParentSwimmerProgressResponse,
+  ParentSwimmerSummarySkillsRated,
   ScreenSlug,
   TimesViewResponse,
 } from "@swim-app/shared";
 import { buildScreenGroups, initialVisibleGroup } from "@/lib/screenGroups";
 
 import {
+  currentSkillGrade,
+  firstSkillGrade,
   formatGroupList,
-  levelNameForAverage,
+  groupTotals,
+  skillGradeLabel,
   strongestGroup,
   weakestGroups,
 } from "../helpers";
+import LoadFailedCard from "../LoadFailedCard";
 import StrokesCard from "../StrokesCard";
 import styles from "../SwimmerPageContent.module.css";
 import type { SectionResult } from "../SwimmerPageContent";
@@ -29,26 +34,8 @@ interface SkillsPanelProps {
   scoreHistory: SectionResult<ParentScoreHistoryResponse>;
   categories: SectionResult<ParentSkillCategoryWithSkills[]>;
   timesView: SectionResult<TimesViewResponse>;
-}
-
-// ── Helpers scoped to this panel ────────────────────────────────────────────
-
-// First-rated grade for a skill, side-collapsed via "weaker side wins" so
-// sided skills (e.g. breath-every-3-left/right) use their lower side at
-// baseline. Returns 0 when the skill has no numeric history entries.
-function firstNumericGrade(skill: ParentSkillProgress): number {
-  // History is newest-first; walk from the end to find the first point.
-  for (let index = skill.history.length - 1; index >= 0; index -= 1) {
-    const point = skill.history[index]!;
-    if (typeof point.grade === "number") return point.grade;
-  }
-  return 0;
-}
-
-function currentNumericGrade(skill: ParentSkillProgress): number {
-  const grade = skill.current?.grade;
-  if (typeof grade === "number") return grade;
-  return 0;
+  // The same count the picker and Overview show. Null when it isn't known.
+  skillsRated: ParentSwimmerSummarySkillsRated | null;
 }
 
 interface GroupBar {
@@ -58,18 +45,22 @@ interface GroupBar {
   totalCount: number;
 }
 
+// On a phone the bar drops under its group's name so it keeps the full width.
+const GROUP_ROW =
+  "grid grid-cols-[1fr_auto_64px] items-center gap-x-4 gap-y-2 tablet:grid-cols-[140px_1fr_44px_64px]";
+
 export default function SkillsPanel({
   swimmer,
   progress,
   scoreHistory,
   categories,
   timesView,
+  skillsRated,
 }: SkillsPanelProps) {
   const history = scoreHistory.ok ? scoreHistory.data : null;
   const latestPoint = history?.points[history.points.length - 1] ?? null;
   const rollups = latestPoint?.screenGroupRollups ?? [];
   const totalRated = rollups.reduce((sum, rollup) => sum + rollup.assessedCount, 0);
-  const totalSkills = rollups.reduce((sum, rollup) => sum + rollup.totalCount, 0);
   const strongest = strongestGroup(rollups);
   const weakest = weakestGroups(rollups, 2);
 
@@ -98,15 +89,12 @@ export default function SkillsPanel({
   // hook order is stable across renders.
   const [activeSlug, setActiveSlug] = useState<ScreenSlug>(defaultSlug);
 
+  if (!scoreHistory.ok) return <LoadFailedCard what={`${swimmer.firstName}’s skills`} />;
+
   // Determine what to show: if nothing is rated yet, render the empty state
-  // + the category catalog (if available) as "0 of N rated" placeholders.
+  // + the nine groups (if available) as "0 of N rated" placeholders.
   if (totalRated === 0) {
-    const groups = categories.ok
-      ? categories.data.map((category) => ({
-          name: category.name,
-          totalCount: category.skills.length,
-        }))
-      : null;
+    const groups = categories.ok ? groupTotals(categories.data) : null;
     return <SkillsEmpty swimmerFirstName={swimmer.firstName} groups={groups} />;
   }
 
@@ -122,13 +110,17 @@ export default function SkillsPanel({
     <>
       {/* ── Navy lead block ─────────────────────────────────────────── */}
       <div className={`${styles.rise} bg-section text-text-on-section rounded-media p-5 tablet:p-7`}>
-        <h2 className="m-0">
-          <div className="text-xs font-bold tracking-wider text-text-secondary-on-section uppercase">
-            Where {swimmer.firstName} stands
-          </div>
+        <h2 className="m-0 font-body text-xs font-bold tracking-wider text-text-secondary-on-section uppercase">
+          Where {swimmer.firstName} stands
         </h2>
         <div className="mt-3 flex gap-3 flex-wrap">
-          <StatCard label="Skills rated" value={`${totalRated} / ${totalSkills}`} sub={`${totalSkills - totalRated} not rated yet`} />
+          {skillsRated && (
+            <StatCard
+              label="Skills rated"
+              value={`${skillsRated.rated} of ${skillsRated.total}`}
+              sub={`${Math.max(0, skillsRated.total - skillsRated.rated)} not rated yet`}
+            />
+          )}
           {strongest && (
             <StatCard
               label="Strongest"
@@ -150,27 +142,25 @@ export default function SkillsPanel({
           <div className="mt-5">
             <div
               aria-hidden="true"
-              className="grid gap-4 text-[11px] font-bold tracking-wide uppercase text-text-secondary-on-section pb-2"
-              style={{ gridTemplateColumns: "140px 1fr 44px 64px" }}
+              className={`${GROUP_ROW} text-xs font-bold tracking-wide uppercase text-text-secondary-on-section pb-2`}
             >
-              <span>Group</span>
-              <span className="flex justify-between">
+              <span className="hidden tablet:block">Group</span>
+              <span className="col-span-3 flex justify-between tablet:col-span-1">
                 <span>1 Emerging</span>
                 <span>3 Competent</span>
                 <span>5 Mastery</span>
               </span>
-              <span className="text-right">Avg</span>
-              <span className="text-right">Rated</span>
+              <span className="hidden text-right tablet:block">Avg</span>
+              <span className="hidden text-right tablet:block">Rated</span>
             </div>
             <ul className="m-0 p-0 list-none">
               {groupBars.map((bar, index) => (
                 <li
                   key={bar.name}
-                  className="grid gap-4 items-center py-3 border-t border-divider-section text-sm"
-                  style={{ gridTemplateColumns: "140px 1fr 44px 64px" }}
+                  className={`${GROUP_ROW} py-3 border-t border-divider-section text-sm`}
                 >
                   <span className="font-bold">{bar.name}</span>
-                  <div className="relative h-2 rounded-full bg-divider-section">
+                  <div className="relative order-last col-span-3 h-2 rounded-full bg-divider-section tablet:order-none tablet:col-span-1">
                     {bar.average !== null && (
                       <span
                         className={styles.grow}
@@ -217,7 +207,7 @@ export default function SkillsPanel({
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter by skill group"
           className="flex gap-1.5 flex-wrap"
         >
@@ -227,8 +217,7 @@ export default function SkillsPanel({
               <button
                 key={bar.screenSlug}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
+                aria-pressed={isActive}
                 onClick={() => setActiveSlug(bar.screenSlug)}
                 className={`${styles.press} inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full text-sm font-bold whitespace-nowrap border ${
                   isActive
@@ -264,7 +253,7 @@ export default function SkillsPanel({
             <div className="bg-surface-raised border border-border rounded-card">
               <div className="px-5 py-5 tablet:px-6">
                 <div className="flex justify-between items-baseline pb-2">
-                  <div className="font-heading text-lg text-heading">{headingLabel}</div>
+                  <h3 className="m-0 font-heading text-lg text-heading">{headingLabel}</h3>
                   {activeBar && activeBar.average !== null && (
                     <div className="text-sm text-text-secondary">
                       Avg {activeBar.average.toFixed(1)} · {activeBar.assessedCount} of{" "}
@@ -291,10 +280,13 @@ export default function SkillsPanel({
 }
 
 function SkillRow({ skill, isFirst }: { skill: ParentSkillProgress; isFirst: boolean }) {
-  const current = currentNumericGrade(skill);
-  const first = firstNumericGrade(skill);
-  const delta = Math.max(0, current - first);
-  const levelLabel = current > 0 ? levelNameForAverage(current) : "Not rated";
+  const grade = currentSkillGrade(skill);
+  const firstGrade = firstSkillGrade(skill);
+  const current = typeof grade === "number" ? grade : 0;
+  const delta =
+    typeof grade === "number" && typeof firstGrade === "number"
+      ? Math.max(0, grade - firstGrade)
+      : 0;
   return (
     <div
       className={`flex items-center justify-between gap-3 py-3 ${isFirst ? "" : "border-t border-border"}`}
@@ -302,12 +294,8 @@ function SkillRow({ skill, isFirst }: { skill: ParentSkillProgress; isFirst: boo
       <div className="min-w-0">
         <div className="text-base font-bold text-heading">{skill.name}</div>
         <div className="mt-0.5 text-sm text-text-secondary">
-          {levelLabel}
-          {current > 0 && (
-            <>
-              <span className="opacity-70"> · {current} of 5</span>
-            </>
-          )}
+          {skillGradeLabel(grade)}
+          {current > 0 && ` · ${current} of 5`}
         </div>
       </div>
       <div className="flex-none flex items-center gap-3">
@@ -354,7 +342,7 @@ function StatCard({
       <div className="bg-card text-text-on-section border border-divider-section rounded-card px-4 py-3.5">
         <div className="text-xs text-text-secondary-on-section">{label}</div>
         <div
-          className="mt-1 font-heading text-2xl leading-tight"
+          className="mt-1 font-heading text-xl tablet:text-2xl leading-tight whitespace-nowrap"
           style={{ color: accent ? "var(--color-accent-on-section)" : "var(--color-text-on-section)" }}
         >
           {value}

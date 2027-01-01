@@ -1,10 +1,21 @@
-import type {
-  Club,
-  ParentSwimmer,
-  ScoreHistoryLevelCounts,
-  ScoreHistoryScreenGroupRollup,
-  UpcomingLesson,
+import {
+  PROGRESS_GROUP_LABELS,
+  SCREEN_SLUGS,
+  todayLA,
+  uniqueScreenSkillSlugs,
+  weakerSideGrade,
+  type Club,
+  type ParentSkillCategoryWithSkills,
+  type ParentSkillProgress,
+  type ParentSwimmer,
+  type ScoreHistoryLevelCounts,
+  type ScoreHistoryScreenGroupRollup,
+  type SkillCurrentLevel,
+  type SkillGrade,
+  type TimesViewCutLine,
 } from "@swim-app/shared";
+
+export { formatShortMonthDay } from "@/lib/shortDate";
 
 const LA = "America/Los_Angeles";
 
@@ -13,11 +24,13 @@ const LA = "America/Los_Angeles";
 export function parentSwimmerAge(birthDate: string): number {
   const [year, month, day] = birthDate.split("-").map(Number);
   if (year === undefined || month === undefined || day === undefined) return 0;
-  const now = new Date();
-  let age = now.getFullYear() - year;
-  const beforeBirthday =
-    now.getMonth() + 1 < month ||
-    (now.getMonth() + 1 === month && now.getDate() < day);
+  const [todayYear, todayMonth, todayDay] = todayLA().split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  let age = todayYear - year;
+  const beforeBirthday = todayMonth < month || (todayMonth === month && todayDay < day);
   if (beforeBirthday) age -= 1;
   return age;
 }
@@ -33,35 +46,37 @@ export function swimmerClubName(swimmer: ParentSwimmer, clubs: Club[]): string |
   return null;
 }
 
-export function filterLessonsForSwimmer(
-  lessons: UpcomingLesson[],
-  swimmerId: string,
-): UpcomingLesson[] {
-  return lessons.filter((lesson) =>
-    lesson.swimmers.some((swimmer) => swimmer.swimmerId === swimmerId),
-  );
-}
-
-// "Thu, Dec 24" — the short header line next to "Last lesson". LA calendar.
-export function formatLastLessonLabel(startsAt: string): string {
+// "Thu, Dec 24", or "Thu, Dec 24, 2025" for another year. LA calendar.
+export function formatLessonDayLabel(startsAt: string): string {
+  const date = new Date(startsAt);
+  const year = new Intl.DateTimeFormat("en-US", { timeZone: LA, year: "numeric" }).format(date);
   return new Intl.DateTimeFormat("en-US", {
     timeZone: LA,
     weekday: "short",
     month: "short",
     day: "numeric",
-  }).format(new Date(startsAt));
+    ...(year !== todayLA().slice(0, 4) && { year: "numeric" }),
+  }).format(date);
 }
 
-// "Dec 17" — a short month-day label for cards (coach note, recent wins).
-export function formatShortMonthDay(sessionDate: string): string {
-  const [year, month, day] = sessionDate.split("-").map(Number);
-  if (year === undefined || month === undefined || day === undefined) return sessionDate;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-  }).format(date);
+// "31.22 s", but "1:10.45" on its own: minutes and seconds aren't seconds.
+export function timeWithUnit(timeString: string, unit: string): string {
+  return timeString.includes(":") ? timeString : `${timeString} ${unit}`;
+}
+
+// How far the best time has come toward the next cut, 0 to 100. Measured from
+// the last cut reached, or from the first time swum when there isn't one yet.
+// Null when there is nothing to measure from.
+export function progressToNextCut(
+  bestHundredths: number,
+  current: TimesViewCutLine | null,
+  next: TimesViewCutLine,
+  firstHundredths: number | null,
+): number | null {
+  const start = current?.cutHundredths ?? firstHundredths;
+  if (start === null || (current === null && start <= bestHundredths)) return null;
+  const percent = ((start - bestHundredths) / (start - next.cutHundredths)) * 100;
+  return Math.max(0, Math.min(100, Math.floor(percent)));
 }
 
 const STROKE_LABEL: Record<string, string> = {
@@ -109,23 +124,21 @@ export function capitalizeFirstLetter(input: string): string {
 
 // ── Distribution bar ─────────────────────────────────────────────────────────
 
-// Three-bucket collapse of the five-level rubric, matching the mock's legend
-// on the Overview lead block ("Emerging 55 · Developing 29 · Competent 12").
-// The per-cell legend on the Starts tab keeps the finer-grained names
-// (1 Emerging / 2 Developing / 3 Competent / 4 Advanced / 5 Mastery) — this
-// collapse is Overview-specific.
-export interface DistributionBuckets {
-  emerging: number;
-  developing: number;
-  competent: number;
-  total: number;
+export interface LevelShare {
+  grade: 1 | 2 | 3 | 4 | 5;
+  count: number;
 }
 
-export function distributionBuckets(counts: ScoreHistoryLevelCounts): DistributionBuckets {
-  const emerging = counts.level1 + counts.level2;
-  const developing = counts.level3;
-  const competent = counts.level4 + counts.level5;
-  return { emerging, developing, competent, total: emerging + developing + competent };
+// How many skills sit at each of the five levels, lowest first. Not legal and
+// No concept aren't on the 1 to 5 scale, so they're left out.
+export function levelShares(counts: ScoreHistoryLevelCounts): LevelShare[] {
+  return [
+    { grade: 1, count: counts.level1 },
+    { grade: 2, count: counts.level2 },
+    { grade: 3, count: counts.level3 },
+    { grade: 4, count: counts.level4 },
+    { grade: 5, count: counts.level5 },
+  ];
 }
 
 // ── Level names ──────────────────────────────────────────────────────────────
@@ -197,7 +210,8 @@ export function strongestGroup(
 // Multiple groups tied at the lowest average all appear (so the mock's
 // "Freestyle and butterfly" reads naturally); strictly-higher groups don't
 // bleed in even if `max` is larger than the tie count — the floor is the
-// actual lowest average, not "lowest N groups."
+// actual lowest average, not "lowest N groups." Empty when every assessed
+// group shares one average: the strongest group can't also be the weakest.
 export function weakestGroups(
   rollups: ScoreHistoryScreenGroupRollup[],
   max = 2,
@@ -208,6 +222,7 @@ export function weakestGroups(
     (min, group) => (group.average < min ? group.average : min),
     assessed[0]!.average,
   );
+  if (assessed.every((group) => group.average === lowest)) return [];
   const tied = assessed.filter((group) => group.average === lowest);
   if (tied.length === 1) return [{ name: tied[0]!.name, average: tied[0]!.average }];
   return tied.slice(0, max).map((group) => ({ name: group.name, average: group.average }));
@@ -227,4 +242,71 @@ export function formatGroupList(names: string[]): string {
   if (tail.length === 1) return `${head} and ${tail[0]}`;
   const last = tail.pop()!;
   return `${head}, ${tail.join(", ")}, and ${last}`;
+}
+
+// ── Skill grades ─────────────────────────────────────────────────────────────
+
+export function toSkillGrade(
+  level: Pick<SkillCurrentLevel, "grade" | "notLegal" | "noConcept"> | null | undefined,
+): SkillGrade {
+  if (!level) return null;
+  if (level.notLegal) return "not_legal";
+  if (level.noConcept) return "no_concept";
+  return level.grade as SkillGrade;
+}
+
+// The grade to show for a skill. A skill rated per side shows its weaker side.
+export function currentSkillGrade(skill: ParentSkillProgress): SkillGrade {
+  if (!skill.ratedPerSide) return toSkillGrade(skill.current);
+  return weakerSideGrade(toSkillGrade(skill.currentLeft), toSkillGrade(skill.currentRight));
+}
+
+// The first grade in the skill's history, worked out the same way.
+export function firstSkillGrade(skill: ParentSkillProgress): SkillGrade {
+  // History is newest-first.
+  const oldestFirst = [...skill.history].reverse();
+  if (!skill.ratedPerSide) return toSkillGrade(oldestFirst[0]);
+  return weakerSideGrade(
+    toSkillGrade(oldestFirst.find((point) => point.side === "left")),
+    toSkillGrade(oldestFirst.find((point) => point.side === "right")),
+  );
+}
+
+// "Competent", "Not legal", "No concept" or "Not rated".
+export function skillGradeLabel(grade: SkillGrade): string {
+  if (grade === null) return "Not rated";
+  if (grade === "not_legal") return "Not legal";
+  if (grade === "no_concept") return "No concept";
+  return levelName(grade);
+}
+
+// The nine skill groups with how many skills each has, for a swimmer with no
+// ratings yet. Rollup skills are worked out from others, so they don't count.
+export function groupTotals(
+  categories: ParentSkillCategoryWithSkills[],
+): Array<{ name: string; totalCount: number }> {
+  const countedSlugs = new Set(
+    categories.flatMap((category) =>
+      category.skills.filter((skill) => skill.type !== "rollup").map((skill) => skill.slug),
+    ),
+  );
+  return SCREEN_SLUGS.map((screenSlug) => ({
+    name: PROGRESS_GROUP_LABELS[screenSlug],
+    totalCount: uniqueScreenSkillSlugs(screenSlug).filter((slug) => countedSlugs.has(slug)).length,
+  }));
+}
+
+// ── Chart labels ─────────────────────────────────────────────────────────────
+
+// Picks which x-axis labels to draw so none touch. The last one always shows.
+export function spacedLabels<Label extends { x: number }>(labels: Label[], minGap: number): Label[] {
+  const last = labels[labels.length - 1];
+  if (!last) return [];
+  const kept: Label[] = [];
+  for (const label of labels.slice(0, -1)) {
+    const previous = kept[kept.length - 1];
+    const clearsPrevious = previous === undefined || label.x - previous.x >= minGap;
+    if (clearsPrevious && last.x - label.x >= minGap) kept.push(label);
+  }
+  return [...kept, last];
 }

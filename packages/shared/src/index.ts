@@ -900,6 +900,7 @@ export {
   ParentSwimmerSummaryBestEventSchema,
   ParentSwimmerSummaryLastPastLessonSchema,
   ParentSwimmerSummaryNextLessonSchema,
+  ParentSwimmerSummaryFocusSkillSchema,
   ParentSwimmerSummaryNextSkillSchema,
   ParentSwimmerSummaryRecentMasterySchema,
   ParentSwimmerSummarySkillsRatedSchema,

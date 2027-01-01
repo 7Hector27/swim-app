@@ -214,9 +214,14 @@ export async function computeSwimmerProgress(
   // predecessors even if they are themselves voided/superseded — the point
   // of previousValue is to show the pre-correction value, not to filter
   // again. SkillGrade covers 1..5 plus "not_legal" / "no_concept".
-  const predecessorIds = displayRatingRows
-    .map((row) => row.supersedesRatingId)
-    .filter((id): id is string => id !== null);
+  // Parents only ever get the current grade, so for them the old one is never
+  // read and a corrected point looks like any other.
+  const predecessorIds =
+    audience === "coach"
+      ? displayRatingRows
+          .map((row) => row.supersedesRatingId)
+          .filter((id): id is string => id !== null)
+      : [];
   const previousGradeById = new Map<string, SkillGrade>();
   if (predecessorIds.length > 0) {
     const predecessorRows = await db
@@ -313,7 +318,7 @@ export async function computeSwimmerProgress(
       faultTags: faultTagsMap.get(row.ratingId) ?? [],
       ratedAt: row.ratedAt.toISOString(),
       sessionDate: row.sessionDate,
-      edited: row.supersedesRatingId !== null,
+      edited: audience === "coach" && row.supersedesRatingId !== null,
       previousValue:
         row.supersedesRatingId !== null
           ? previousGradeById.get(row.supersedesRatingId) ?? null

@@ -20,7 +20,7 @@ export default function CoachingPriorityField({ value, onChange, suggestion, slu
         <legend className="font-bold text-sm" style={{ color: "var(--color-text)" }}>
           Coaching priority
         </legend>
-        <span className="text-xs text-text-secondary">Optional. Parents can see this.</span>
+        <span className="text-xs text-text-secondary">Optional. The family will see this.</span>
       </div>
       {suggestion.status === "loading" && (
         <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>Loading suggestion...</p>

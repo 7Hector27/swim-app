@@ -7,15 +7,25 @@ import type {
   ParentSwimmer,
   TimesViewCourseBlock,
   TimesViewEventCard,
-  TimesViewEventSetChip,
+  TimesViewCutLine,
   TimesViewHistoryRow,
   TimesViewResponse,
 } from "@swim-app/shared";
 
 import SwimTag from "@/components/SwimTag";
 import TimeStandardsSheet from "@/components/TimeStandardsSheet";
+import { eventCuts } from "@/lib/eventCuts";
 import { swimTime } from "@/lib/swimLabels";
-import { formatCourseLabel, formatEventName, formatShortMonthDay } from "../helpers";
+import {
+  formatCourseLabel,
+  formatEventName,
+  formatShortMonthDay,
+  progressToNextCut,
+  spacedLabels,
+  timeWithUnit,
+} from "../helpers";
+import LoadFailedCard from "../LoadFailedCard";
+import { useElementWidth } from "../useElementWidth";
 import styles from "../SwimmerPageContent.module.css";
 import type { SectionResult } from "../SwimmerPageContent";
 import TimesEmpty from "../empty/TimesEmpty";
@@ -29,24 +39,42 @@ interface TimesPanelProps {
 const MEET_PAGE_SIZE = 5;
 const COURSE_ORDER: Course[] = ["scy", "scm", "lcm"];
 
-export default function TimesPanel({ swimmer, timesView, golfScore }: TimesPanelProps) {
+export default function TimesPanel({
+  swimmer,
+  timesView,
+  golfScore,
+}: TimesPanelProps) {
   const view = timesView.ok ? timesView.data : null;
   const golfVisible =
     golfScore.ok &&
     golfScore.data.trends.some((trend) =>
       trend.byCategory.some((category) =>
         category.points.some(
-          (point) => point.timeSeconds !== null && point.strokeCountValue !== null,
+          (point) =>
+            point.timeSeconds !== null && point.strokeCountValue !== null,
         ),
       ),
     );
 
-  if (!view || view.courses.length === 0) {
+  if (!view) {
+    return (
+      <>
+        <LoadFailedCard what={`${swimmer.firstName}’s times`} />
+        {golfVisible && golfScore.ok && (
+          <GolfSummaryCard trends={golfScore.data.trends} />
+        )}
+      </>
+    );
+  }
+
+  if (view.courses.length === 0) {
     // Golf keeps showing even when meet history is empty, per README.
     return (
       <>
         <TimesEmpty swimmerFirstName={swimmer.firstName} />
-        {golfVisible && golfScore.ok && <GolfSummaryCard trends={golfScore.data.trends} />}
+        {golfVisible && golfScore.ok && (
+          <GolfSummaryCard trends={golfScore.data.trends} />
+        )}
       </>
     );
   }
@@ -70,9 +98,17 @@ interface TimesBodyProps {
   golfTrends: ParentGolfScoreTrendsResponse["trends"];
 }
 
-function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBodyProps) {
+function TimesBody({
+  view,
+  swimmerFirstName,
+  golfVisible,
+  golfTrends,
+}: TimesBodyProps) {
   const availableCourses = useMemo(
-    () => COURSE_ORDER.filter((course) => view.courses.some((block) => block.course === course)),
+    () =>
+      COURSE_ORDER.filter((course) =>
+        view.courses.some((block) => block.course === course),
+      ),
     [view.courses],
   );
   const [course, setCourse] = useState<Course>(() =>
@@ -88,7 +124,9 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
     firstEvent ? `${firstEvent.eventDistance}|${firstEvent.eventStroke}` : "",
   );
   const activeEvent =
-    events.find((event) => `${event.eventDistance}|${event.eventStroke}` === eventKey) ??
+    events.find(
+      (event) => `${event.eventDistance}|${event.eventStroke}` === eventKey,
+    ) ??
     firstEvent ??
     null;
 
@@ -98,19 +136,9 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
     return <TimesEmpty swimmerFirstName={swimmerFirstName} />;
   }
 
-  const focus = activeBlock.focusEvents.find(
-    (entry) =>
-      entry.eventDistance === activeEvent.eventDistance &&
-      entry.eventStroke === activeEvent.eventStroke,
-  );
-  // Next-cut card label: the "To <nextLevelName> cut" line uses the chip's
-  // `nextLevelName` ("BB") rather than the focus event's `setName`
-  // ("USA Swimming Motivational") — the level name is what the swimmer is
-  // chasing, the set name is the catalogue it lives in.
-  const focusChip = focus
-    ? activeEvent.perSet.find((chip) => chip.setId === focus.setId)
-    : undefined;
-  const nextCutLabel = focusChip?.nextLevelName ?? focus?.setName ?? null;
+  const cuts = eventCuts(activeEvent, activeBlock.sets);
+  const nextCut = cuts?.next ?? null;
+  const secondsToNext = cuts?.secondsToNext ?? null;
 
   const chartHistory = activeEvent.history
     .filter((row) => !row.isDq && row.timeHundredths !== null)
@@ -119,9 +147,21 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
 
   const firstTimePoint = chartHistory[0];
   const lastTimePoint = chartHistory[chartHistory.length - 1];
+  const cutPercent =
+    nextCut && activeEvent.bestTimeHundredths !== null
+      ? progressToNextCut(
+          activeEvent.bestTimeHundredths,
+          cuts?.current ?? null,
+          nextCut,
+          firstTimePoint?.timeHundredths ?? null,
+        )
+      : null;
   const fasterSinceFirst =
     firstTimePoint && lastTimePoint && firstTimePoint !== lastTimePoint
-      ? ((firstTimePoint.timeHundredths! - lastTimePoint.timeHundredths!) / 100).toFixed(2)
+      ? (
+          (firstTimePoint.timeHundredths! - lastTimePoint.timeHundredths!) /
+          100
+        ).toFixed(2)
       : null;
 
   return (
@@ -174,10 +214,13 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
       >
         <div className="grid grid-cols-1 tablet:grid-cols-[300px_1fr] gap-7 tablet:gap-8 items-start">
           <div>
-            <div className="text-xs font-bold tracking-wider uppercase text-text-secondary-on-section">
-              {formatEventName(activeEvent.eventDistance, activeEvent.eventStroke)} ·{" "}
-              {formatCourseLabel(course)}
-            </div>
+            <h2 className="m-0 font-body text-xs font-bold tracking-wider uppercase text-text-secondary-on-section">
+              {formatEventName(
+                activeEvent.eventDistance,
+                activeEvent.eventStroke,
+              )}{" "}
+              · {formatCourseLabel(course)}
+            </h2>
             <div className="mt-2 flex items-center gap-2 text-sm font-bold text-accent-on-section">
               <span aria-hidden="true">
                 <svg
@@ -198,55 +241,67 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
             </div>
             <div
               className="mt-1 font-heading"
-              style={{ fontSize: "56px", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}
+              style={{
+                fontSize: "56px",
+                lineHeight: 1.1,
+                fontVariantNumeric: "tabular-nums",
+              }}
             >
               {activeEvent.bestTimeString ?? "No times yet"}
-              <span className="sr-only"> seconds</span>
+              {activeEvent.bestTimeString &&
+                !activeEvent.bestTimeString.includes(":") && (
+                  <span className="sr-only"> seconds</span>
+                )}
             </div>
             {activeEvent.bestMeetName && activeEvent.bestSwumOn && (
               <div className="mt-1 text-sm text-text-secondary-on-section">
-                {activeEvent.bestMeetName} · {formatShortMonthDay(activeEvent.bestSwumOn)}
+                {activeEvent.bestMeetName} ·{" "}
+                {formatShortMonthDay(activeEvent.bestSwumOn)}
               </div>
             )}
 
             <div className="mt-5 flex flex-col gap-2.5">
-              {fasterSinceFirst !== null && Number(fasterSinceFirst) > 0 && firstTimePoint && (
-                <SideStat
-                  label={`Faster since ${formatShortMonthDay(firstTimePoint.swumOn)}`}
-                  value={`${fasterSinceFirst} s`}
-                  positive
-                />
-              )}
-              {focus && nextCutLabel && (
+              {fasterSinceFirst !== null &&
+                Number(fasterSinceFirst) > 0 &&
+                firstTimePoint && (
+                  <SideStat
+                    label={`Faster since ${formatShortMonthDay(firstTimePoint.swumOn)}`}
+                    value={`${fasterSinceFirst} s`}
+                    positive
+                  />
+                )}
+              {nextCut && secondsToNext !== null && (
                 <div className="bg-card text-text-on-section border border-divider-section rounded-card p-3 px-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <span
-                      id={`cut-${focus.setId}`}
+                      id="next-cut-label"
                       className="text-sm text-text-secondary-on-section"
                     >
-                      To {nextCutLabel} cut
+                      To {nextCut.levelName} cut
                     </span>
-                    <b className="text-base">{focus.secondsAway.toFixed(2)} s</b>
+                    <b className="text-base">{secondsToNext.toFixed(2)} s</b>
                   </div>
-                  <div
-                    role="progressbar"
-                    aria-labelledby={`cut-${focus.setId}`}
-                    aria-valuenow={Math.max(0, Math.min(100, 100 - focus.percentAway))}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    className="mt-2 h-1.5 rounded-full bg-divider-section"
-                  >
-                    <span
-                      className={styles.grow}
-                      style={{
-                        display: "block",
-                        width: `${Math.max(0, Math.min(100, 100 - focus.percentAway))}%`,
-                        height: 6,
-                        borderRadius: 999,
-                        background: "var(--color-accent-on-section)",
-                      }}
-                    />
-                  </div>
+                  {cutPercent !== null && (
+                    <div
+                      role="progressbar"
+                      aria-labelledby="next-cut-label"
+                      aria-valuenow={cutPercent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="mt-2 h-1.5 rounded-full bg-divider-section"
+                    >
+                      <span
+                        className={styles.grow}
+                        style={{
+                          display: "block",
+                          width: `${cutPercent}%`,
+                          height: 6,
+                          borderRadius: 999,
+                          background: "var(--color-accent-on-section)",
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -257,7 +312,7 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
               history={chartHistory}
               swimmerFirstName={swimmerFirstName}
               event={activeEvent}
-              focusChip={focusChip}
+              nextCut={nextCut}
               course={course}
             />
           </div>
@@ -282,7 +337,13 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
       />
 
       {/* ── Meet history pager ─────────────────────────────────── */}
-      {activeEvent.history.length > 0 && <MeetHistoryCard history={activeEvent.history} />}
+      {activeEvent.history.length > 0 && (
+        <MeetHistoryCard
+          // A new event starts back on its first page.
+          key={`${course}|${activeEvent.eventDistance}|${activeEvent.eventStroke}`}
+          history={activeEvent.history}
+        />
+      )}
 
       {/* ── Golf score summary ─────────────────────────────────── */}
       {golfVisible && <GolfSummaryCard trends={golfTrends} />}
@@ -291,12 +352,25 @@ function TimesBody({ view, swimmerFirstName, golfVisible, golfTrends }: TimesBod
 }
 
 // Sub-stat chip used inside the navy block.
-function SideStat({ label, value, positive }: { label: string; value: string; positive?: boolean }) {
+function SideStat({
+  label,
+  value,
+  positive,
+}: {
+  label: string;
+  value: string;
+  positive?: boolean;
+}) {
   return (
     <div className="bg-card text-text-on-section border border-divider-section rounded-card px-3.5 py-3">
       <div className="flex justify-between items-baseline gap-2">
         <span className="text-sm text-text-secondary-on-section">{label}</span>
-        <b className="text-base" style={{ color: positive ? "var(--color-success)" : undefined }}>
+        <b
+          className="text-base"
+          style={{
+            color: positive ? "var(--color-success-on-section)" : undefined,
+          }}
+        >
           {value}
         </b>
       </div>
@@ -306,12 +380,13 @@ function SideStat({ label, value, positive }: { label: string; value: string; po
 
 // ── Chart ───────────────────────────────────────────────────────────────────
 
-// SVG viewBox dims chosen to match the desktop v4 mock — same aspect gives
-// the navy lead block a tall enough chart area that it doesn't leave empty
-// space below the PB numerals on desktop. On phone the SVG scales down via
-// `width: 100%` and the chart remains proportionate.
-const VBW = 660;
-const VBH = 300;
+// The chart is drawn at its real width, so one SVG unit is one pixel and the
+// labels stay readable on a phone. The fallback covers the first render.
+const FALLBACK_CHART_WIDTH = 660;
+const CHART_HEIGHT = 300;
+const LABEL_SIZE = 12;
+// Rough width of one character at LABEL_SIZE, for spacing the date labels.
+const LABEL_CHARACTER_WIDTH = 6.5;
 const LEFT_PAD = 44;
 const RIGHT_PAD = 14;
 const TOP_PAD = 14;
@@ -346,31 +421,27 @@ function uniqueDateFirstIndices(dates: string[]): number[] {
   return indices;
 }
 
-// Thin a list down to at most `maxCount`, keeping the first and last
-// entries and distributing the remaining choices evenly across the middle.
-function thinIndices(indices: number[], maxCount: number): number[] {
-  if (indices.length <= maxCount) return indices;
-  const result: number[] = [];
-  for (let position = 0; position < maxCount; position += 1) {
-    const target = Math.round((position / (maxCount - 1)) * (indices.length - 1));
-    result.push(indices[target]!);
-  }
-  // Dedupe in the (rare) case rounding lands on the same index twice.
-  return Array.from(new Set(result));
-}
-
 interface TimesChartProps {
   history: TimesViewHistoryRow[];
   swimmerFirstName: string;
   event: TimesViewEventCard;
-  focusChip: TimesViewEventSetChip | undefined;
+  // The next cut not reached yet. Only this one is drawn.
+  nextCut: TimesViewCutLine | null;
   course: Course;
 }
 
-function TimesChart({ history, swimmerFirstName, event, focusChip, course }: TimesChartProps) {
+function TimesChart({
+  history,
+  swimmerFirstName,
+  event,
+  nextCut,
+  course,
+}: TimesChartProps) {
   const [fromZero, setFromZero] = useState(false);
   const [showTable, setShowTable] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const { ref: chartRef, width: chartWidth } =
+    useElementWidth<HTMLDivElement>(FALLBACK_CHART_WIDTH);
 
   if (history.length < 2) {
     return (
@@ -384,23 +455,16 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
   const minTime = Math.min(...timesSec);
   const maxTime = Math.max(...timesSec);
 
-  // Only one cut line gets drawn: the next one she hasn't made yet. The
-  // full list still renders in the Cuts card below. Chart cuts arrive
-  // slowest-first, so the next unmade cut is the first one her PB is still
-  // slower than. When she has no PB yet, the slowest listed cut is the
-  // next target. When every cut is already made, draw nothing.
-  const allCuts = focusChip?.chartCutLines ?? [];
-  const pbHundredths = event.bestTimeHundredths;
-  const nextCut =
-    allCuts.find((cut) =>
-      pbHundredths === null ? true : pbHundredths > cut.cutHundredths,
-    ) ?? null;
   const nextCutSec = nextCut ? nextCut.cutHundredths / 100 : null;
 
   // Scale. Whole-second ticks via niceStep; aim for ~5 ticks so even wide
   // ranges stay readable. Close-up includes the next cut so the dashed
   // line sits inside the plot, not clipped off the top.
-  const effMin = fromZero ? 0 : nextCutSec !== null ? Math.min(minTime, nextCutSec) : minTime;
+  const effMin = fromZero
+    ? 0
+    : nextCutSec !== null
+      ? Math.min(minTime, nextCutSec)
+      : minTime;
   const effMax = nextCutSec !== null ? Math.max(maxTime, nextCutSec) : maxTime;
   const span = Math.max(effMax - effMin, 1);
   const step = niceStep(span / 5);
@@ -409,9 +473,9 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
   const yRange = yMax - yMin;
 
   const plotLeft = LEFT_PAD;
-  const plotRight = VBW - RIGHT_PAD;
+  const plotRight = chartWidth - RIGHT_PAD;
   const plotTop = TOP_PAD;
-  const plotBottom = VBH - BOTTOM_PAD;
+  const plotBottom = CHART_HEIGHT - BOTTOM_PAD;
   const plotW = plotRight - plotLeft;
   const plotH = plotBottom - plotTop;
 
@@ -440,15 +504,30 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
     y: yFor((row.timeHundredths as number) / 100),
   }));
 
-  const linePath = points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+  const linePath = points
+    .map(
+      (point, index) =>
+        `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`,
+    )
+    .join(" ");
   const areaPath = `${linePath} L${points[points.length - 1]!.x.toFixed(1)},${plotBottom} L${points[0]!.x.toFixed(1)},${plotBottom} Z`;
 
-  // X-axis: one label per unique swim date, thinned to at most 5 labels so
-  // meets held on the same day share a single tick. Ordering preserves the
-  // position of each date's first occurrence in the data.
-  const dateLabelIndices = thinIndices(
-    uniqueDateFirstIndices(history.map((row) => row.swumOn)),
-    5,
+  // X-axis: one label per swim date, at the first swim of that day, kept inside
+  // the chart and leaving out any that would touch.
+  const labelWidth =
+    Math.max(...history.map((row) => formatShortMonthDay(row.swumOn).length)) *
+    LABEL_CHARACTER_WIDTH;
+  const dateLabels = spacedLabels(
+    uniqueDateFirstIndices(history.map((row) => row.swumOn)).map(
+      (index) => ({
+        row: history[index]!,
+        x: Math.min(
+          Math.max(xFor(index), plotLeft + labelWidth / 2),
+          plotRight - labelWidth / 2,
+        ),
+      }),
+    ),
+    labelWidth + 12,
   );
 
   const firstRow = history[0]!;
@@ -462,7 +541,10 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
   const TOOLTIP_H = 54;
   const TOOLTIP_GAP = 14;
 
-  function tooltipRect(pointX: number, pointY: number): { x: number; y: number } {
+  function tooltipRect(
+    pointX: number,
+    pointY: number,
+  ): { x: number; y: number } {
     const halfWidth = TOOLTIP_W / 2;
     let x = pointX - halfWidth;
     const maxX = plotRight - TOOLTIP_W;
@@ -474,7 +556,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
   }
 
   return (
-    <div>
+    <div ref={chartRef}>
       <div className="flex justify-between items-center gap-2 flex-wrap">
         <span className="inline-flex items-center gap-3 text-sm text-text-secondary-on-section">
           <span>Faster is higher</span>
@@ -500,8 +582,12 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
             onClick={() => setFromZero(false)}
             className="min-h-11 px-3 rounded-full"
             style={{
-              background: !fromZero ? "var(--color-text-on-section)" : "transparent",
-              color: !fromZero ? "var(--color-section)" : "var(--color-text-secondary-on-section)",
+              background: !fromZero
+                ? "var(--color-text-on-section)"
+                : "transparent",
+              color: !fromZero
+                ? "var(--color-section)"
+                : "var(--color-text-secondary-on-section)",
             }}
           >
             Close up
@@ -514,8 +600,12 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
             onClick={() => setFromZero(true)}
             className="min-h-11 px-3 rounded-full"
             style={{
-              background: fromZero ? "var(--color-text-on-section)" : "transparent",
-              color: fromZero ? "var(--color-section)" : "var(--color-text-secondary-on-section)",
+              background: fromZero
+                ? "var(--color-text-on-section)"
+                : "transparent",
+              color: fromZero
+                ? "var(--color-section)"
+                : "var(--color-text-secondary-on-section)",
             }}
           >
             From 0
@@ -525,29 +615,45 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
 
       {showTable ? (
         <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">Meet times for this event, oldest first</caption>
+          <caption className="sr-only">
+            Meet times for this event, oldest first
+          </caption>
           <thead>
             <tr>
-              <th scope="col" className="text-left text-text-secondary-on-section font-bold py-1">
+              <th
+                scope="col"
+                className="text-left text-text-secondary-on-section font-bold py-1"
+              >
                 Meet
               </th>
-              <th scope="col" className="text-left text-text-secondary-on-section font-bold py-1">
+              <th
+                scope="col"
+                className="text-left text-text-secondary-on-section font-bold py-1"
+              >
                 Date
               </th>
-              <th scope="col" className="text-right text-text-secondary-on-section font-bold py-1">
+              <th
+                scope="col"
+                className="text-right text-text-secondary-on-section font-bold py-1"
+              >
                 Time
               </th>
             </tr>
           </thead>
           <tbody>
-            {history.map((row) => (
+            {history.map((row, index) => (
               <tr key={row.swimId}>
                 <td className="py-1">{row.meetName ?? "Meet"}</td>
                 <td className="py-1">{formatShortMonthDay(row.swumOn)}</td>
-                <td className="py-1 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
+                <td
+                  className="py-1 text-right"
+                  style={{ fontVariantNumeric: "tabular-nums" }}
+                >
                   {row.timeString}
-                  {row.isPb && (
-                    <span className="ml-2 text-xs font-bold text-accent-on-section">PB</span>
+                  {index === pbIndex && (
+                    <span className="ml-2 text-xs font-bold text-accent-on-section">
+                      PB
+                    </span>
                   )}
                 </td>
               </tr>
@@ -556,7 +662,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
         </table>
       ) : (
         <svg
-          viewBox={`0 0 ${VBW} ${VBH}`}
+          viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
           role="img"
           aria-label={`${formatEventName(event.eventDistance, event.eventStroke)} meet times chart. ${history.length} swims from ${formatShortMonthDay(firstRow.swumOn)} to ${formatShortMonthDay(lastRow.swumOn)}, ${minTime.toFixed(2)} to ${maxTime.toFixed(2)} seconds. Higher points on the chart mean faster times; the gold point is the personal best. Use Tab to move between swims.`}
           className="mt-3 block w-full"
@@ -578,7 +684,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                   x={plotLeft - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fontSize="11"
+                  fontSize={LABEL_SIZE}
                   fill="var(--color-text-secondary-on-section)"
                   fontFamily="Figtree, system-ui"
                 >
@@ -597,7 +703,10 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
           />
 
           {/* Next unmade cut (single line, right-anchored label just above). */}
-          {nextCut && nextCutSec !== null && nextCutSec >= yMin && nextCutSec <= yMax && (
+          {nextCut &&
+            nextCutSec !== null &&
+            nextCutSec >= yMin &&
+            nextCutSec <= yMax &&
             (() => {
               const cutY = yFor(nextCutSec);
               return (
@@ -615,7 +724,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                     x={plotRight - 4}
                     y={cutY - 7}
                     textAnchor="end"
-                    fontSize="11"
+                    fontSize={LABEL_SIZE}
                     fontWeight="700"
                     fill="var(--color-success-on-section)"
                     fontFamily="Figtree, system-ui"
@@ -624,8 +733,7 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                   </text>
                 </g>
               );
-            })()
-          )}
+            })()}
 
           {/* Line */}
           <path
@@ -651,46 +759,48 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                 cy={point.y}
                 r={5.5}
                 fill={isPb ? "var(--color-pb)" : "var(--color-section)"}
-                stroke={isPb ? "var(--color-pb)" : "var(--color-accent-on-section)"}
+                stroke={
+                  isPb ? "var(--color-pb)" : "var(--color-accent-on-section)"
+                }
                 strokeWidth={2.5}
                 tabIndex={0}
                 role="img"
-                aria-label={`${point.row.meetName ?? "Meet"}, ${formatShortMonthDay(point.row.swumOn)}: ${point.row.timeString} seconds${isPb ? ", personal best" : ""}`}
+                aria-label={`${point.row.meetName ?? "Meet"}, ${formatShortMonthDay(point.row.swumOn)}: ${timeWithUnit(point.row.timeString, "seconds")}${isPb ? ", personal best" : ""}`}
                 className={styles.pop}
-                style={{ animationDelay: `${300 + point.index * 60}ms`, cursor: "pointer" }}
+                style={{
+                  animationDelay: `${300 + point.index * 60}ms`,
+                  cursor: "pointer",
+                }}
                 onFocus={() => setFocusedIndex(point.index)}
-                onBlur={() => setFocusedIndex((current) => (current === point.index ? null : current))}
+                onBlur={() =>
+                  setFocusedIndex((current) =>
+                    current === point.index ? null : current,
+                  )
+                }
                 onMouseEnter={() => setFocusedIndex(point.index)}
                 onMouseLeave={() =>
-                  setFocusedIndex((current) => (current === point.index ? null : current))
+                  setFocusedIndex((current) =>
+                    current === point.index ? null : current,
+                  )
                 }
               />
             );
           })}
 
           {/* X-axis date labels */}
-          {dateLabelIndices.map((dateIndex) => {
-            const point = points[dateIndex]!;
-            const anchor =
-              dateIndex === 0
-                ? "start"
-                : dateIndex === points.length - 1
-                  ? "end"
-                  : "middle";
-            return (
-              <text
-                key={`xlabel-${dateIndex}`}
-                x={point.x}
-                y={VBH - 8}
-                textAnchor={anchor}
-                fontSize="11"
-                fill="var(--color-text-secondary-on-section)"
-                fontFamily="Figtree, system-ui"
-              >
-                {formatShortMonthDay(point.row.swumOn)}
-              </text>
-            );
-          })}
+          {dateLabels.map((label) => (
+            <text
+              key={`xlabel-${label.row.swimId}`}
+              x={label.x}
+              y={CHART_HEIGHT - 8}
+              textAnchor="middle"
+              fontSize={LABEL_SIZE}
+              fill="var(--color-text-secondary-on-section)"
+              fontFamily="Figtree, system-ui"
+            >
+              {formatShortMonthDay(label.row.swumOn)}
+            </text>
+          ))}
 
           {/* Focus ring + tooltip */}
           {focusedIndex !== null &&
@@ -735,7 +845,9 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
                   >
                     {formatShortMonthDay(point.row.swumOn)}
                     {" · "}
-                    <tspan fontWeight="800">{point.row.timeString} s</tspan>
+                    <tspan fontWeight="800">
+                      {timeWithUnit(point.row.timeString, "s")}
+                    </tspan>
                     {focusedIndex === pbIndex && (
                       <tspan fontWeight="800">{" · PB"}</tspan>
                     )}
@@ -756,7 +868,12 @@ function TimesChart({ history, swimmerFirstName, event, focusChip, course }: Tim
           onClick={() => setShowTable((prev) => !prev)}
           aria-pressed={showTable}
           className="min-h-11 text-sm font-bold text-accent-on-section"
-          style={{ background: "transparent", border: 0, padding: 0, cursor: "pointer" }}
+          style={{
+            background: "transparent",
+            border: 0,
+            padding: 0,
+            cursor: "pointer",
+          }}
         >
           {showTable ? "Show as chart" : "Show as table"}
         </button>
@@ -780,7 +897,9 @@ function CutsCard({
   // motivational · Girls 10 & under" once.
   const groups = activeBlock.sets
     .map((summary) => {
-      const chip = activeEvent.perSet.find((entry) => entry.setId === summary.id);
+      const chip = activeEvent.perSet.find(
+        (entry) => entry.setId === summary.id,
+      );
       const cuts = chip?.chartCutLines ?? [];
       return { summary, cuts };
     })
@@ -795,7 +914,7 @@ function CutsCard({
       className={`${styles.rise} ${styles.riseD2} bg-surface-raised border border-border rounded-card`}
     >
       <div className="p-5 tablet:p-6 flex flex-col gap-5">
-        <div className="font-heading text-lg text-heading">Cuts</div>
+        <h2 className="m-0 font-heading text-lg text-heading">Cuts</h2>
         {groups.map((group) => {
           const header = group.summary.ageGroupLabel
             ? `${group.summary.name} · ${group.summary.ageGroupLabel}`
@@ -808,7 +927,8 @@ function CutsCard({
               <ul className="mt-2 list-none m-0 p-0">
                 {group.cuts.map((cut, index) => {
                   const done = pb !== null && pb <= cut.cutHundredths;
-                  const toGoSeconds = pb === null ? null : (cut.cutHundredths - pb) / 100;
+                  const toGoSeconds =
+                    pb === null ? null : (pb - cut.cutHundredths) / 100;
                   return (
                     <li
                       key={cut.levelName}
@@ -817,8 +937,12 @@ function CutsCard({
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-heading">{cut.levelName}</div>
-                        <div className="text-xs text-text-secondary">Cut {cut.cutString}</div>
+                        <div className="text-sm font-bold text-heading">
+                          {cut.levelName}
+                        </div>
+                        <div className="text-xs text-text-secondary">
+                          Cut {cut.cutString}
+                        </div>
                       </div>
                       <div className="flex-none">
                         {done ? (
@@ -874,7 +998,7 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
       className={`${styles.rise} ${styles.riseD3} bg-surface-raised border border-border rounded-card`}
     >
       <div className="p-5 tablet:p-6">
-        <div className="font-heading text-lg text-heading">Meet history</div>
+        <h2 className="m-0 font-heading text-lg text-heading">Meet history</h2>
         <div className="mt-2 flex flex-col">
           {rows.map((row, index) => (
             <div
@@ -890,14 +1014,12 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
                 </span>
               </span>
               <span className="ml-auto inline-flex items-center gap-2">
-                {row.isPb && (
-                  <span className="text-[11px] font-extrabold text-[color:var(--color-lane-amber)] uppercase">
-                    PB
-                  </span>
-                )}
+                {row.isPb && <SwimTag tone="pb">PB</SwimTag>}
                 {row.isDq && (
                   <>
-                    <span className="text-xs text-text-secondary whitespace-nowrap">not counted</span>
+                    <span className="text-xs text-text-secondary whitespace-nowrap">
+                      not counted
+                    </span>
                     <SwimTag tone="dq">DQ</SwimTag>
                   </>
                 )}
@@ -941,7 +1063,9 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
                 type="button"
                 aria-label="Next page"
                 disabled={page >= pageCount - 1}
-                onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
+                onClick={() =>
+                  setPage((current) => Math.min(pageCount - 1, current + 1))
+                }
                 className="w-11 h-11 rounded-full border border-border flex items-center justify-center disabled:text-placeholder-border disabled:cursor-not-allowed"
               >
                 <svg
@@ -968,14 +1092,19 @@ function MeetHistoryCard({ history }: { history: TimesViewHistoryRow[] }) {
 
 // ── Golf summary card ──────────────────────────────────────────────────────
 
-function GolfSummaryCard({ trends }: { trends: ParentGolfScoreTrendsResponse["trends"] }) {
+function GolfSummaryCard({
+  trends,
+}: {
+  trends: ParentGolfScoreTrendsResponse["trends"];
+}) {
   // Pick the latest category point (newest sessionDate, lowest golf score)
   // across every trend/category pair.
   let best: { score: number; label: string } | null = null;
   for (const trend of trends) {
     for (const category of trend.byCategory) {
       for (const point of category.points) {
-        if (point.timeSeconds === null || point.strokeCountValue === null) continue;
+        if (point.timeSeconds === null || point.strokeCountValue === null)
+          continue;
         const score = point.timeSeconds + point.strokeCountValue;
         if (best === null || score < best.score) {
           best = { score, label: trend.skillName };
@@ -992,13 +1121,18 @@ function GolfSummaryCard({ trends }: { trends: ParentGolfScoreTrendsResponse["tr
     >
       <div className="px-5 py-4 tablet:px-6 flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <div className="text-base font-bold text-heading">Golf score</div>
+          <h2 className="m-0 font-body text-base font-bold text-heading">
+            Golf score
+          </h2>
           <div className="text-sm text-text-secondary">
             Seconds plus strokes for one length. Lower is better.
           </div>
         </div>
         <div className="text-right">
-          <div className="font-heading text-2xl text-heading" style={{ lineHeight: 1.1 }}>
+          <div
+            className="font-heading text-2xl text-heading"
+            style={{ lineHeight: 1.1 }}
+          >
             {best.score.toFixed(1)}
           </div>
           <div className="text-xs text-text-secondary">{best.label}</div>

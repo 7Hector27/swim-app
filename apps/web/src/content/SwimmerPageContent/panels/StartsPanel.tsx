@@ -8,7 +8,8 @@ import type {
   StartProgress,
 } from "@swim-app/shared";
 
-import { formatShortMonthDay, levelNameForAverage } from "../helpers";
+import { formatShortMonthDay, levelName, levelNameForAverage } from "../helpers";
+import StartDrawing from "../StartDrawing";
 import styles from "../SwimmerPageContent.module.css";
 import StartsEmpty from "../empty/StartsEmpty";
 
@@ -19,12 +20,18 @@ interface StartsPanelProps {
 
 // ── Grade / status helpers ─────────────────────────────────────────────────
 
+function ratedPartCount(start: StartProgress): number {
+  return start.components.filter((component) => component.current !== null).length;
+}
+
 function statusLabel(start: StartProgress): string {
   switch (start.grade.status) {
     case "graded":
       return levelNameForAverage(start.grade.grade);
     case "in_progress":
-      return "Not started";
+      return ratedPartCount(start) === 0
+        ? "Not started"
+        : `${ratedPartCount(start)} of ${start.components.length} parts graded`;
     case "not_legal":
       return "Not legal";
     case "no_concept":
@@ -101,14 +108,18 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
     return map;
   }, [progress.skills]);
 
-  // Default to the first graded start, else the first in the list. Allows
+  // Default to the first graded start, then one with some parts graded, then
+  // the first in the list. Allows
   // the pill click to update state without URL churn (per-panel).
   const defaultSlug =
-    starts.find((start) => start.grade.status === "graded")?.slug ?? starts[0]?.slug ?? null;
+    (
+      starts.find((start) => start.grade.status === "graded") ??
+      starts.find((start) => ratedPartCount(start) > 0) ??
+      starts[0]
+    )?.slug ?? null;
   const [activeSlug, setActiveSlug] = useState<string | null>(defaultSlug);
 
-  const noGraded = !starts.some((start) => start.grade.status === "graded");
-  if (noGraded) {
+  if (starts.every((start) => ratedPartCount(start) === 0)) {
     return (
       <StartsEmpty
         swimmerFirstName={swimmer.firstName}
@@ -138,7 +149,7 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
   return (
     <>
       {/* ── Pill filter ───────────────────────────────────────────── */}
-      <div role="tablist" aria-label="Starts" className="flex gap-1.5 flex-wrap">
+      <div role="group" aria-label="Starts" className="flex gap-1.5 flex-wrap">
         {starts.map((start) => {
           const isActive = start.slug === active.slug;
           const label = statusLabel(start);
@@ -146,8 +157,7 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
             <button
               key={start.slug}
               type="button"
-              role="tab"
-              aria-selected={isActive}
+              aria-pressed={isActive}
               onClick={() => setActiveSlug(start.slug)}
               className={`${styles.press} inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-full text-sm font-bold whitespace-nowrap border ${
                 isActive
@@ -167,24 +177,22 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
       {/* ── Navy lead block ───────────────────────────────────────── */}
       <div className={`${styles.rise} bg-section text-text-on-section rounded-media p-5 tablet:p-7`}>
         <div className="flex justify-between items-baseline gap-3 flex-wrap">
-          <div className="text-xs font-bold tracking-wider text-text-secondary-on-section uppercase">
+          <h2 className="m-0 font-body text-xs font-bold tracking-wider text-text-secondary-on-section uppercase">
             {active.name}
-          </div>
+          </h2>
           <span className="text-sm text-text-secondary-on-section">
             Each part graded 1 to 5
             {lastSessionDate ? ` · ${formatShortMonthDay(lastSessionDate)}` : ""}
           </span>
         </div>
-        {activeNumber !== null && (
-          <div className="mt-2 font-heading text-2xl leading-tight">
-            Overall: {activeLabel}
-            {activeNumber < 5 && (
-              <>, moving toward {levelNameForAverage(activeNumber + 1)}</>
-            )}
-          </div>
-        )}
+        <div className="mt-2 font-heading text-2xl leading-tight">
+          {active.grade.status === "in_progress" ? activeLabel : `Overall: ${activeLabel}`}
+          {activeNumber !== null && activeNumber < 5 && (
+            <>, moving toward {levelNameForAverage(activeNumber + 1)}</>
+          )}
+        </div>
         <div className="mt-5">
-          <DiveArc components={active.components} />
+          <StartDrawing components={active.components} />
         </div>
       </div>
 
@@ -193,7 +201,7 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
         <div className="bg-surface-raised border border-border rounded-card">
           <div className="p-5 tablet:p-6">
             <div className="flex justify-between items-baseline gap-2 flex-wrap">
-              <h3 className="m-0 font-heading text-lg text-heading">Session by session</h3>
+              <h2 className="m-0 font-heading text-lg text-heading">Session by session</h2>
               <div className="text-sm text-text-secondary">Last {grid.sessionDates.length} evaluations</div>
             </div>
             <div className="mt-4 overflow-x-auto">
@@ -226,7 +234,7 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
                     <tr key={componentName}>
                       <th
                         scope="row"
-                        className="text-sm font-bold text-heading text-left pr-2 whitespace-nowrap"
+                        className="text-sm font-bold text-heading text-left pr-2"
                       >
                         {componentName}
                       </th>
@@ -245,7 +253,7 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
         </div>
       ) : (
         <div className="bg-surface-raised border border-border rounded-card p-5 tablet:p-6 text-sm text-text-secondary">
-          Shows up after {swimmer.firstName}&rsquo;s second graded start.
+          A session by session table shows up here after this start is graded twice.
         </div>
       )}
 
@@ -264,96 +272,6 @@ export default function StartsPanel({ swimmer, progress }: StartsPanelProps) {
   );
 }
 
-// ── Dive arc ────────────────────────────────────────────────────────────────
-
-interface DiveArcProps {
-  components: StartProgress["components"];
-}
-
-function DiveArc({ components }: DiveArcProps) {
-  // Lay out component circles along a dashed arc from the block (left) to
-  // the water exit (right). Positions are an approximation of the v4 mock's
-  // geometry; keep the same y-arc so the dive narrative reads clearly.
-  const positions = [
-    { x: 60, y: 58 },
-    { x: 180, y: 26 },
-    { x: 300, y: 28 },
-    { x: 440, y: 84 },
-    { x: 560, y: 128 },
-  ];
-  return (
-    <svg
-      viewBox="0 -34 620 222"
-      width="100%"
-      style={{ display: "block", maxWidth: 760, margin: "0 auto" }}
-      role="img"
-      aria-label="Start parts, each graded out of 5"
-    >
-      <rect x="14" y="70" width="48" height="96" rx="6" fill="var(--color-card)" />
-      <line x1="62" y1="146" x2="610" y2="146" stroke="var(--color-divider-section)" strokeWidth="2" />
-      <path
-        d="M60 58 C 140 4, 250 4, 330 34 S 500 110, 560 128"
-        fill="none"
-        stroke="var(--color-text-secondary-on-section)"
-        strokeWidth="2"
-        strokeDasharray="5 7"
-      />
-      {components.slice(0, 5).map((component, index) => {
-        const position = positions[index];
-        if (!position) return null;
-        const grade = component.current?.grade;
-        const number = typeof grade === "number" ? grade : null;
-        const labelY = position.y - 28;
-        const subLabelY = position.y + 38;
-        return (
-          <g key={component.slug}>
-            <circle
-              cx={position.x}
-              cy={position.y}
-              r={17}
-              fill="var(--color-card)"
-              stroke="var(--color-accent-on-section)"
-              strokeWidth="2.5"
-            />
-            <text
-              x={position.x}
-              y={position.y + 6}
-              textAnchor="middle"
-              fontSize="16"
-              fontWeight="700"
-              fill="var(--color-text-on-section)"
-              fontFamily="Figtree, system-ui"
-            >
-              {number ?? "–"}
-            </text>
-            <text
-              x={position.x}
-              y={labelY}
-              textAnchor="middle"
-              fontSize="13"
-              fontWeight="700"
-              fill="var(--color-text-on-section)"
-              fontFamily="Figtree, system-ui"
-            >
-              {component.name}
-            </text>
-            <text
-              x={position.x}
-              y={subLabelY}
-              textAnchor="middle"
-              fontSize="11"
-              fill="var(--color-text-secondary-on-section)"
-              fontFamily="Figtree, system-ui"
-            >
-              {number !== null ? levelNameForAverage(number) : "Not rated"}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 function GridCellView({ cell, delay }: { cell: GridCell; delay: number }) {
   if (cell.grade === null && !cell.notLegal && !cell.noConcept) {
     return (
@@ -369,7 +287,8 @@ function GridCellView({ cell, delay }: { cell: GridCell; delay: number }) {
   if (cell.grade === null) {
     return (
       <span className="flex items-center justify-center h-[34px] rounded-md bg-surface-soft text-text-secondary text-sm font-bold">
-        {cell.notLegal ? "NL" : "NC"}
+        <span aria-hidden="true">{cell.notLegal ? "NL" : "NC"}</span>
+        <span className="sr-only">{cell.notLegal ? "Not legal" : "No concept"}</span>
       </span>
     );
   }
@@ -409,7 +328,7 @@ function GradeLegend() {
           background={`var(--color-grade-${grade})`}
           color={`var(--color-grade-${grade}-fg)`}
           symbol={String(grade)}
-          label={levelNameForAverage(grade as 1 | 2 | 3 | 4 | 5)}
+          label={levelName(grade as 1 | 2 | 3 | 4 | 5)}
         />
       ))}
     </ul>
