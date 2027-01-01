@@ -41,6 +41,7 @@ import {
   householdAuditLog,
   householdBalanceLedger,
   lessonEmailOutbox,
+  profiles,
   stripeEvents,
 } from "../../db/schema";
 import { priceForLesson, packagePrice } from "@swim-app/shared";
@@ -465,6 +466,10 @@ describe("POST /webhooks/stripe", () => {
   });
 
   it("refuses to credit when metadata.householdId does not match an existing household", async () => {
+    // The alert goes to the active coach, so there has to be one.
+    const coach = await createTestUser("stripe-uncredited-coach");
+    await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, coach.userId));
+
     const sessionId = await makeSessionId("bad-household");
     const eventId = await makeEventId("bad-household");
     const expected = priceForLesson(30, 1);
@@ -504,6 +509,7 @@ describe("POST /webhooks/stripe", () => {
     await adminDb()
       .delete(coachNotifications)
       .where(eq(coachNotifications.tag, `uncredited-payment:${sessionId}`));
+    await coach.cleanup();
 
     // Scope to a session-id check — no card_topup or package_purchase
     // row should exist for the bad household. Global ledger emptiness

@@ -36,7 +36,8 @@ pnpm db:test:up       # start test Supabase stack (DB 54422, API 54421; Studio/S
 pnpm db:test:down     # stop test stack
 pnpm db:test:status   # test-stack services and connection strings
 pnpm db:test:migrate  # apply pending migrations to the test stack
-pnpm db:test:reset    # wipe + reseed the test stack (manual only — never automatic)
+pnpm db:test:reset    # wipe the test stack, then run db:test:setup (manual only — never automatic)
+pnpm db:test:setup    # migrations + skills catalog + time standards for the test stack
 pnpm db:test:sync-catalog  # upsert skills catalog into the test stack
 # Rough Windows Docker cost: ~700 MB – 1 GB on top of the manual stack.
 ```

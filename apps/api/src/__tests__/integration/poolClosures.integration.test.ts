@@ -20,13 +20,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { createApp } from "../../app";
 import {
   adminDb,
   closeAdminDb,
+  createSharedPoolForTest,
   createTestUser,
+  deleteSharedPoolForTest,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -35,7 +37,6 @@ import {
   availabilitySeasons,
   coachAuditLog,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   poolClosures,
@@ -133,22 +134,7 @@ beforeAll(async () => {
 
   parent = await createTestUser("pool-closure-parent");
 
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(and(eq(lessonLocations.isActive, true), eq(lessonLocations.name, "Egret Park")))
-    .limit(1);
-  const found = locs[0]?.id;
-  if (!found) {
-    const anyLoc = await adminDb()
-      .select({ id: lessonLocations.id })
-      .from(lessonLocations)
-      .where(eq(lessonLocations.isActive, true))
-      .limit(1);
-    locationId = anyLoc[0]!.id;
-  } else {
-    locationId = found;
-  }
+  locationId = await createSharedPoolForTest("Pool Closures Test Pool");
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
@@ -182,6 +168,7 @@ afterAll(async () => {
   await adminDb().delete(swimmers).where(eq(swimmers.id, swimmerId));
   await parent.cleanup();
   await coach.cleanup();
+  if (locationId) await deleteSharedPoolForTest(locationId);
   await closeAdminDb();
 });
 

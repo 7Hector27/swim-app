@@ -51,6 +51,9 @@ let swimmerId: string;
 let egretId: string;
 let swallowsId: string;
 let commonsId: string;
+// The seeded yearly closures this file clears, put back in afterAll so later
+// files and runs still see Egret closed for the winter.
+let seededYearlyClosures: Array<typeof poolClosuresYearly.$inferSelect> = [];
 
 async function makeCoach(userId: string): Promise<void> {
   await adminDb().update(profiles).set({ role: "coach" }).where(eq(profiles.id, userId));
@@ -157,6 +160,10 @@ beforeAll(async () => {
   if (!egretId || !swallowsId || !commonsId) {
     throw new Error("auto-move integration test expects the three seeded shared pools");
   }
+  seededYearlyClosures = await adminDb()
+    .select()
+    .from(poolClosuresYearly)
+    .where(inArray(poolClosuresYearly.locationId, [egretId, swallowsId, commonsId]));
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
@@ -180,6 +187,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await wipeFixtures();
+  if (seededYearlyClosures.length > 0) {
+    await adminDb().insert(poolClosuresYearly).values(seededYearlyClosures);
+  }
   await adminDb()
     .update(lessonLocations)
     .set({ isActive: true })

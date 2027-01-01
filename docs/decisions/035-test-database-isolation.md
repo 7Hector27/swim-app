@@ -71,3 +71,9 @@ Alternatives considered:
 - Migrations and catalog sync run twice when the developer wants both stacks current: once via `pnpm db:migrate`, once via `pnpm db:test:migrate`. Scripted so the invocation is symmetric.
 - `pnpm db:test:reset` is the standing fix when the test DB accumulates clock-pinned residue. It is not automatic; it runs only when invoked.
 - CLAUDE.md gains a one-line rule naming the test stack as the only legal target for `pnpm test:integration`, plus the `pnpm db:test:up` / `pnpm db:test:down` pair and the ~700 MB – 1 GB memory note. Future contributors (human or agent) cannot run integration tests against the manual stack without reading, and then overriding, that rule and the guard behind it.
+
+## Amendment (2026-12-31): a reset also refills reference data
+
+`pnpm db:test:reset` used to leave an empty database: no tables, no skills catalog and no time standards. The standards come from a CSV import, not a migration, so suites that read them failed after every reset. The reset now runs `pnpm db:test:setup` (migrations, skills catalog, time standards) right after the wipe. `pnpm test:integration` also loads the standards after migrating, so CI's fresh stack has them too.
+
+Suites that book real dates create their own pool with `createSharedPoolForTest` instead of borrowing a seeded one, because Egret Park closes every winter. A suite that clears seeded rows puts them back when it finishes.

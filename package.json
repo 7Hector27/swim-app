@@ -20,7 +20,8 @@
     "db:test:up": "supabase start --workdir supabase-test",
     "db:test:down": "supabase stop --workdir supabase-test",
     "db:test:status": "supabase status --workdir supabase-test",
-    "db:test:reset": "supabase db reset --workdir supabase-test",
+    "db:test:reset": "supabase db reset --workdir supabase-test && pnpm db:test:setup",
+    "db:test:setup": "pnpm --filter api exec tsx scripts/dbTestSetup.ts",
     "db:test:migrate": "pnpm --filter api exec tsx scripts/dbTestMigrate.ts",
     "db:test:sync-catalog": "pnpm --filter api exec tsx scripts/dbTestSyncCatalog.ts"
   },

@@ -25,7 +25,9 @@ import { createApp } from "../../app";
 import {
   adminDb,
   closeAdminDb,
+  createSharedPoolForTest,
   createTestUser,
+  deleteSharedPoolForTest,
   seedHouseholdBalanceForTest,
   settleAndCleanupCoachNotificationsForHousehold,
   type TestUser,
@@ -189,38 +191,11 @@ beforeAll(async () => {
     amountCents: 10_000_000,
   });
 
-  // Shared pools (household_id IS NULL). The test stack already has one
-  // active shared pool; we insert a second one so the resolver has a
-  // fallback target when the primary is closed. Insert with a priority
-  // that reliably sorts just AFTER the existing primary so the resolver
-  // picks our inserted pool (not some other seed pool in the test stack).
-  const sharedLocs = await adminDb()
-    .select({ id: lessonLocations.id, priority: lessonLocations.priority })
-    .from(lessonLocations)
-    .where(and(eq(lessonLocations.isActive, true), isNull(lessonLocations.householdId)))
-    .orderBy(lessonLocations.priority);
-  sharedLocationId = sharedLocs[0]?.id ?? "";
-  if (!sharedLocationId) throw new Error("no shared pool in test stack");
-
-  const primaryPriority = sharedLocs[0]!.priority;
-  const secondary = await adminDb()
-    .insert(lessonLocations)
-    .values({
-      name: "Fallback Pool",
-      address: "123 Deep End Ln",
-      city: "Los Angeles",
-      state: "CA",
-      zip: "90001",
-      householdId: null,
-      isActive: true,
-      // priority ties with the primary → next-oldest wins by createdAt;
-      // the primary already exists, so our insert sorts strictly after
-      // it. With no other shared pools at that priority this reliably
-      // becomes the resolver's first fallback.
-      priority: primaryPriority,
-    })
-    .returning({ id: lessonLocations.id });
-  secondarySharedLocationId = secondary[0]!.id;
+  // Two shared pools of our own, ahead of every seeded one (those start at
+  // priority 1). They tie on priority, so the older one is the primary and the
+  // resolver falls back to the second when the primary is closed.
+  sharedLocationId = await createSharedPoolForTest("Primary Pool", { priority: 0 });
+  secondarySharedLocationId = await createSharedPoolForTest("Fallback Pool", { priority: 0 });
 
   // Sanity check: if the test stack has an unexpected extra shared pool
   // at a priority between the primary and our insert, the resolver
@@ -280,8 +255,9 @@ afterAll(async () => {
       await adminDb().delete(swimmers).where(eq(swimmers.id, swimmerId));
     }
     if (secondarySharedLocationId) {
-      await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, secondarySharedLocationId));
+      await deleteSharedPoolForTest(secondarySharedLocationId);
     }
+    if (sharedLocationId) await deleteSharedPoolForTest(sharedLocationId);
     if (homeLocationId) {
       await adminDb().delete(lessonLocations).where(eq(lessonLocations.id, homeLocationId));
     }

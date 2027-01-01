@@ -17,13 +17,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import pino from "pino";
-import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { createApp } from "../../app";
 import {
   adminDb,
   closeAdminDb,
+  createSharedPoolForTest,
   createTestUser,
   createTestUserInHousehold,
+  deleteSharedPoolForTest,
   seedHouseholdBalanceForTest,
   type TestUser,
 } from "./helpers";
@@ -34,7 +36,6 @@ import {
   bookingBatches,
   householdAuditLog,
   lessonEmailOutbox,
-  lessonLocations,
   lessonSwimmers,
   lessons,
   swimmers,
@@ -316,16 +317,7 @@ beforeAll(async () => {
   });
   viewer = await createTestUserInHousehold("batch-viewer", owner.householdId, "viewer");
 
-  // Filter to shared pools (household_id IS NULL). Post-ADR 040 the test DB
-  // can contain home pools left over from other integration tests; without
-  // this filter the "first active location" query may return a home pool
-  // for a different household and every batch call fails the location guard.
-  const locs = await adminDb()
-    .select({ id: lessonLocations.id })
-    .from(lessonLocations)
-    .where(and(eq(lessonLocations.isActive, true), isNull(lessonLocations.householdId)))
-    .limit(1);
-  locationId = locs[0]?.id ?? "";
+  locationId = await createSharedPoolForTest("Batch Booking Test Pool");
 
   const swimmerRows = await adminDb()
     .insert(swimmers)
@@ -364,6 +356,7 @@ afterAll(async () => {
     }
   }
   __setClockForTests(null);
+  if (locationId) await deleteSharedPoolForTest(locationId);
   await closeAdminDb();
 });
 
