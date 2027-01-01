@@ -142,6 +142,46 @@ async function createSwim(
 // AAA / AAAA) with an arithmetic ladder so the test can reason about gaps
 // without baking in real motivational values (and so the test stays
 // independent of whether the full standardsImport CSVs are loaded locally).
+// Takes the boys' USA 50 free cuts for 10 and under away for one test. They go
+// back on teardown with the other saved rows.
+async function removeUsaCuts50FreeBoys10Under(usaSetId: string): Promise<void> {
+  const ageGroups = await adminDb()
+    .select({ id: standardSetAgeGroups.id })
+    .from(standardSetAgeGroups)
+    .where(
+      and(
+        eq(standardSetAgeGroups.standardSetId, usaSetId),
+        eq(standardSetAgeGroups.key, "10-under"),
+      ),
+    );
+  const removed = await adminDb()
+    .delete(standardCuts)
+    .where(
+      and(
+        eq(standardCuts.standardSetId, usaSetId),
+        inArray(
+          standardCuts.ageGroupId,
+          ageGroups.map((ageGroup) => ageGroup.id),
+        ),
+        eq(standardCuts.eventDistance, 50),
+        eq(standardCuts.eventStroke, "free"),
+        eq(standardCuts.course, "scy"),
+        eq(standardCuts.sex, "male"),
+      ),
+    )
+    .returning({
+      standardSetId: standardCuts.standardSetId,
+      standardLevelId: standardCuts.standardLevelId,
+      ageGroupId: standardCuts.ageGroupId,
+      eventDistance: standardCuts.eventDistance,
+      eventStroke: standardCuts.eventStroke,
+      course: standardCuts.course,
+      sex: standardCuts.sex,
+      cutTimeHundredths: standardCuts.cutTimeHundredths,
+    });
+  removedCuts.push(...removed);
+}
+
 async function seedUsaCuts50FreeGirls10Under(): Promise<{ bHundredths: number; bbHundredths: number; aHundredths: number }> {
   const usaSetId = await usaStandardSetIdForTests();
   const [levels, groups] = await Promise.all([
@@ -414,13 +454,15 @@ describe("GET /coach/swimmers/:id/times-view", () => {
       const swimmerId = await createParentSwimmer(parent.accessToken, {
         firstName: "Riley",
         lastName: "Cole",
-        birthDate: "2018-01-01", // age 8 today → 10-under
+        birthDate: "2018-01-01", // 10-under until 2029
         sex: "male",
       });
       // Seed USA 50 Free girls 10-under cuts only, not boys. The male
       // swimmer will match the 10-under age group but get hasCut=false
       // because no cuts exist for his sex at these events in the set.
+      const usaSetId = await usaStandardSetIdForTests();
       await seedUsaCuts50FreeGirls10Under();
+      await removeUsaCuts50FreeBoys10Under(usaSetId);
       const meetId = await createMeet(coach.accessToken, "Winter Meet", "2026-12-06");
       await createSwim(coach.accessToken, swimmerId, meetId, 50, "free", "40.00", "2026-12-06");
 
@@ -434,7 +476,7 @@ describe("GET /coach/swimmers/:id/times-view", () => {
           events: Array<{
             eventDistance: number;
             eventStroke: string;
-            perSet: Array<{ hasCut: boolean; reachedLevelName: string | null }>;
+            perSet: Array<{ setId: string; hasCut: boolean; reachedLevelName: string | null }>;
           }>;
         }>;
       };
@@ -444,7 +486,7 @@ describe("GET /coach/swimmers/:id/times-view", () => {
         (event) => event.eventDistance === 50 && event.eventStroke === "free",
       );
       expect(fiftyFree).toBeDefined();
-      const usaChip = fiftyFree!.perSet[0];
+      const usaChip = fiftyFree!.perSet.find((chip) => chip.setId === usaSetId);
       expect(usaChip).toBeDefined();
       expect(usaChip!.hasCut).toBe(false);
       expect(usaChip!.reachedLevelName).toBeNull();

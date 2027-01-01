@@ -3,6 +3,7 @@ import request from "supertest";
 import pino from "pino";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { calculateAge, currentSeasonStartYear, todayLA } from "@swim-app/shared";
 import { createApp } from "../../app";
 import { leagueRegistrations, meetSwims, meets, profiles, swimmers } from "../../db/schema";
 import { adminDb, closeAdminDb, createTestUser, hardDeleteSwimmer, usaStandardSetIdForTests } from "./helpers";
@@ -77,11 +78,19 @@ async function insertSwimmer(opts: InsertSwimmerOpts): Promise<void> {
   });
 }
 
+// A date some days before today, and optionally some years before that.
+function daysBeforeToday(days: number, years = 0): string {
+  const date = new Date(`${todayLA()}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  date.setUTCFullYear(date.getUTCFullYear() - years);
+  return date.toISOString().slice(0, 10);
+}
+
 async function insertClubRegistration(swimmerId: string): Promise<void> {
   await adminDb().insert(leagueRegistrations).values({
     swimmerId,
     league: "club",
-    seasonStartYear: 2026,
+    seasonStartYear: currentSeasonStartYear("club", todayLA()),
     registeredOn: "2026-09-01",
   });
 }
@@ -90,7 +99,7 @@ async function insertIslRegistration(swimmerId: string, registeredOn: string): P
   await adminDb().insert(leagueRegistrations).values({
     swimmerId,
     league: "summer_league",
-    seasonStartYear: 2026,
+    seasonStartYear: currentSeasonStartYear("summer_league", todayLA()),
     registeredOn,
   });
 }
@@ -395,10 +404,12 @@ describe("GET /leaderboard/club — ties share a rank", () => {
 
 describe("GET /leaderboard/isl — age computed from registered_on", () => {
   it("groups swimmer by age on registered_on date, not today", async () => {
-    // Born 2013-07-01.
-    // calculateAge("2013-07-01", "2026-06-01") = 12 → "11-12"  (registered_on)
-    // calculateAge("2013-07-01", "2026-10-15") = 13 → "13-14"  (today)
-    // The ISL board must use registered_on, so ageGroup should be "11-12".
+    // Registered a month ago at 12, turned 13 ten days ago. The ISL board must
+    // use the registration date, so ageGroup should be "11-12".
+    const registeredOn = daysBeforeToday(30);
+    const birthDate = daysBeforeToday(10, 13);
+    expect(calculateAge(birthDate, registeredOn)).toBe(12);
+    expect(calculateAge(birthDate, todayLA())).toBe(13);
     const user = await createTestUser("lb-isl-age");
     const meetId = randomUUID();
     const swimmerId = randomUUID();
@@ -408,28 +419,27 @@ describe("GET /leaderboard/isl — age computed from registered_on", () => {
         id: swimmerId,
         firstName: "IslAgeTest",
         lastName: "Swimmer",
-        birthDate: "2013-07-01",
+        birthDate,
         sex: "female",
         isPublic: true,
         householdId: user.householdId,
         consentBy: user.userId,
       });
-      // registered_on is before the swimmer's July birthday — they are still 12
-      await insertIslRegistration(swimmerId, "2026-06-01");
-      await insertMeet({ id: meetId, name: "LB ISL Age Meet", meetDate: "2026-06-15", course: "lcm", createdBy: user.userId });
+      await insertIslRegistration(swimmerId, registeredOn);
+      await insertMeet({ id: meetId, name: "LB ISL Age Meet", meetDate: registeredOn, course: "lcm", createdBy: user.userId });
       await insertSwim({
         swimmerId, meetId, swimType: "meet",
         eventDistance: 200, eventStroke: "im", course: "lcm",
-        swumOn: "2026-06-15", timeHundredths: 15000, createdBy: user.userId,
+        swumOn: registeredOn, timeHundredths: 15000, createdBy: user.userId,
       });
       await padPartitionToThree({
-        partition: { birthDate: "2013-07-01", sex: "female", eventDistance: 200, eventStroke: "im", course: "lcm", maxExistingTimeHundredths: 15000 },
+        partition: { birthDate, sex: "female", eventDistance: 200, eventStroke: "im", course: "lcm", maxExistingTimeHundredths: 15000 },
         meetId,
-        swumOn: "2026-06-15",
+        swumOn: registeredOn,
         createdBy: user.userId,
         consentBy: user.userId,
         householdId: user.householdId,
-        registration: { league: "summer_league", registeredOn: "2026-06-01" },
+        registration: { league: "summer_league", registeredOn },
       });
 
       const res = await request(app).get(
