@@ -454,6 +454,77 @@ describe("always_charge_one_kid_rate (ADR 043 §3) applies at every charge site"
   });
 });
 
+// ── Multi-date bookings follow the same rules ──────────────────────────────
+
+describe("POST /lessons/batch follows the household's billing rules", () => {
+  async function bookOne(pickSwimmerIds: string[], durationMinutes: 45 | 60) {
+    return request(app)
+      .post("/lessons/batch")
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({
+        mode: "manual",
+        householdId: owner.householdId,
+        locationId,
+        picks: [
+          {
+            startsAt: await findFirstAvailableSlot(durationMinutes),
+            durationMinutes,
+            swimmerIds: pickSwimmerIds,
+          },
+        ],
+      });
+  }
+
+  it("charges the one-kid rate when it is on", async () => {
+    await withAllDaysEnabled(async () => {
+      await patchFlags({ alwaysChargeOneKidRate: true });
+      await seedHouseholdBalanceForTest({
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        amountCents: priceForLesson(60, 1),
+      });
+      const res = await bookOne(swimmerIds.slice(0, 3), 60);
+      expect(res.status).toBe(201);
+      expect(await getHouseholdBalance(owner.householdId)).toBe(0);
+    });
+  });
+
+  it("refuses four swimmers until the coach allows it", async () => {
+    await withAllDaysEnabled(async () => {
+      await seedHouseholdBalanceForTest({
+        householdId: owner.householdId,
+        actorId: owner.userId,
+        amountCents: priceForLesson(60, 4),
+      });
+      const refused = await bookOne(swimmerIds.slice(0, 4), 60);
+      expect(refused.status).toBe(422);
+      expect(refused.body.error).toBe("four_kid_lessons_not_allowed");
+      await patchFlags({ allowFourKidLessons: true });
+      expect((await bookOne(swimmerIds.slice(0, 4), 60)).status).toBe(201);
+    });
+  });
+
+  it("keeps a 3-year-old to 30 minutes", async () => {
+    await withAllDaysEnabled(async () => {
+      const birthDate = new Date(Date.now() - 2 * 365 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      const swimmerId = swimmerIds[0]!;
+      await adminDb().update(swimmers).set({ birthDate }).where(eq(swimmers.id, swimmerId));
+      try {
+        const refused = await bookOne([swimmerId], 45);
+        expect(refused.status).toBe(422);
+        expect(refused.body.error).toBe("swimmer_needs_short_lesson");
+      } finally {
+        await adminDb()
+          .update(swimmers)
+          .set({ birthDate: "2015-06-01" })
+          .where(eq(swimmers.id, swimmerId));
+      }
+    });
+  });
+});
+
 // ── Reschedule: pro-rate from stored charge ────────────────────────────────
 
 describe("Parent reschedule pro-ration (ADR 043 §4)", () => {

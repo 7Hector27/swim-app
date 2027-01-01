@@ -65,20 +65,27 @@ export default function InsufficientFundsActions({
         >
           Buy a package · save up to 20%
         </button>
-        <button
-          type="button"
+        <NotNowButton
           onClick={onNotNow}
-          {...(scoped("not-now") !== undefined && {
-            "data-testid": scoped("not-now"),
-          })}
-          className="w-full min-h-[44px] font-body text-sm text-text-secondary cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:text-heading"
-        >
-          Not now
-        </button>
+          {...(testIdPrefix !== undefined && { testId: `${testIdPrefix}-not-now` })}
+        />
       </div>
 
       <PolicyQuietLine />
     </>
+  );
+}
+
+export function NotNowButton({ onClick, testId }: { onClick: () => void; testId?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      {...(testId !== undefined && { "data-testid": testId })}
+      className="w-full min-h-[44px] font-body text-sm text-text-secondary cursor-pointer transition-colors duration-150 motion-reduce:transition-none hover:text-heading"
+    >
+      Not now
+    </button>
   );
 }
 
@@ -87,9 +94,9 @@ export default function InsufficientFundsActions({
 // same bottom-line text so the design doesn't drift between states.
 export function PolicyQuietLine() {
   return (
-    <p className="font-body text-xs text-text-secondary mt-4 text-center">
+    <p className="font-body text-xs text-text-secondary mt-1 text-center">
       Credit never expires ·{" "}
-      <a href="/refund-policy" className="text-link underline hover:text-link-hover">
+      <a href="/refund-policy" className="inline-block py-3.5 text-link underline hover:text-link-hover">
         Payments &amp; Refund Policy
       </a>
     </p>

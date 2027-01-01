@@ -25,7 +25,7 @@ import type Stripe from "stripe";
 import type { Logger } from "pino";
 import { eq, sql } from "drizzle-orm";
 
-import { packagePrice, priceForLesson } from "@swim-app/shared";
+import { bookingShortfallCents, packagePrice, priceForLesson } from "@swim-app/shared";
 
 import { db } from "../../db/client";
 import {
@@ -305,7 +305,7 @@ async function handleCheckoutCompleted(
     // their account showed when the ledger committed.
     const fundedOutboxId = await enqueueBalanceFundedEmail(tx, {
       householdId: metadata.householdId,
-      type: metadata.kind === "topup" ? "topup" : "package",
+      type: metadata.kind === "package" ? "package" : "topup",
       amountPaidCents: creditResult.amountPaidCents,
       bonusCents: creditResult.bonusCents,
       newBalanceCents: creditResult.newBalanceCents,
@@ -353,6 +353,9 @@ function expectedAmountCents(metadata: CheckoutMetadata): number {
     // was tampered with in flight, this mismatch trips the
     // amount-mismatch branch in processWebhook and we skip crediting.
     return priceForLesson(metadata.durationMinutes, metadata.swimmerCount) * metadata.quantity;
+  }
+  if (metadata.kind === "shortfall") {
+    return bookingShortfallCents(metadata.lessons, metadata.balanceCents);
   }
   return packagePrice(metadata.packageTier, metadata.swimmerCount).priceCents;
 }
@@ -420,7 +423,7 @@ async function writeCredit(
   // the stripe_events dedup — misconfigured clone endpoint, DB restore,
   // operational mistake. ON CONFLICT DO NOTHING keeps the tx healthy
   // (a raw 23505 would abort it and roll back the stripe_events marker).
-  if (input.metadata.kind === "topup") {
+  if (input.metadata.kind !== "package") {
     const insertedLedger = await tx
       .insert(householdBalanceLedger)
       .values({

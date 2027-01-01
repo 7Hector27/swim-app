@@ -84,12 +84,14 @@ import { closureCoversDate } from "@swim-app/shared";
 import {
   assertBatchHouseholdAndSwimmers,
   previewBatch,
+  resolveFinalCandidates,
   submitBatch,
 } from "../lib/batchBooking";
 import { isUnapprovedHomePool } from "../lib/homePoolApproval";
 import { arePoolsStillBookable, lockHomePoolsForBooking } from "../lib/homePoolLessons";
 import { checkCoachRescheduleOverride } from "../lib/coachRescheduleOverride";
 import { effectiveHours } from "../lib/effectiveHours";
+import { breaksShortLessonRule, findParentLessonRuleViolation } from "../lib/parentLessonRules";
 import { nowUtc as getNowUtc } from "../lib/clock";
 import { mapConfigRow, mapSeasonRow, mapOverrideRow } from "../lib/availabilityMappers";
 import {
@@ -718,7 +720,7 @@ lessonsRouter.post(
 
     const location = locationRows[0];
     if (!location) {
-      res.status(422).json({ error: "Location not found or inactive" });
+      res.status(422).json({ error: "pool_unavailable" });
       return;
     }
 
@@ -734,17 +736,34 @@ lessonsRouter.post(
 
     // ── Validate swimmers ─────────────────────────────────────────────────────
     const swimmerRows = await db
-      .select({ id: swimmers.id, householdId: swimmers.householdId })
+      .select({
+        id: swimmers.id,
+        householdId: swimmers.householdId,
+        birthDate: swimmers.birthDate,
+      })
       .from(swimmers)
       .where(and(isActiveSwimmer, inArray(swimmers.id, body.swimmerIds)));
 
     if (swimmerRows.length !== body.swimmerIds.length) {
-      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      res.status(422).json({ error: "swimmer_removed" });
       return;
     }
 
     if (swimmerRows.some((swimmer) => swimmer.householdId !== householdId)) {
       res.status(422).json({ error: "All swimmers must belong to your household" });
+      return;
+    }
+
+    const birthDateById = new Map(
+      swimmerRows.map((swimmer) => [swimmer.id, swimmer.birthDate]),
+    );
+    if (
+      breaksShortLessonRule(
+        { startsAt, durationMinutes: body.durationMinutes, swimmerIds: body.swimmerIds },
+        birthDateById,
+      )
+    ) {
+      res.status(422).json({ error: "swimmer_needs_short_lesson" });
       return;
     }
 
@@ -1023,7 +1042,7 @@ lessonsRouter.post(
       return;
     }
     if (newLesson.kind === "swimmer_removed") {
-      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      res.status(422).json({ error: "swimmer_removed" });
       return;
     }
     if (newLesson.kind === "household_missing") {
@@ -1097,7 +1116,15 @@ async function parentBatchGuard(
   if (body.householdId !== callerHouseholdId) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
-  return assertBatchHouseholdAndSwimmers(body, callerHouseholdId);
+  const guard = await assertBatchHouseholdAndSwimmers(body, callerHouseholdId);
+  if (!guard.ok) return guard;
+  const violation = await findParentLessonRuleViolation(
+    resolveFinalCandidates(body),
+    guard.birthDateById,
+    callerHouseholdId,
+  );
+  if (violation !== null) return { ok: false, status: 422, error: violation };
+  return { ok: true };
 }
 
 lessonsRouter.post(
@@ -1181,7 +1208,7 @@ lessonsRouter.post(
       return;
     }
     if (result.kind === "swimmer_removed") {
-      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      res.status(422).json({ error: "swimmer_removed" });
       return;
     }
     if (result.kind === "picks_conflict") {
@@ -2070,13 +2097,28 @@ lessonsRouter.patch(
     // (e.g. a pre-cutover 2-kid 30 min) is grandfathered. Coach reschedules
     // bypass the check — Jason can reshape any lesson.
     if (!isCoach && durationChanged) {
-      const swimmerCountRowsForGate = await db
-        .select({ swimmerId: lessonSwimmers.swimmerId })
+      // No archived filter: everyone on the lesson counts toward its group
+      // size, and a swimmer with an upcoming lesson can't be archived.
+      const gateSwimmerRows = await db
+        .select({ swimmerId: lessonSwimmers.swimmerId, birthDate: swimmers.birthDate })
         .from(lessonSwimmers)
+        .innerJoin(swimmers, eq(lessonSwimmers.swimmerId, swimmers.id))
         .where(eq(lessonSwimmers.lessonId, id));
-      const parentSwimmerCount = swimmerCountRowsForGate.length as 1 | 2 | 3 | 4;
+      const parentSwimmerCount = gateSwimmerRows.length as 1 | 2 | 3 | 4;
       if (!isParentBookableLength(newDurationMinutes, parentSwimmerCount)) {
         res.status(422).json({ error: "invalid_length_for_group_size" });
+        return;
+      }
+      const breaksAgeRule = breaksShortLessonRule(
+        {
+          startsAt: newStartsAt,
+          durationMinutes: newDurationMinutes,
+          swimmerIds: gateSwimmerRows.map((swimmer) => swimmer.swimmerId),
+        },
+        new Map(gateSwimmerRows.map((swimmer) => [swimmer.swimmerId, swimmer.birthDate])),
+      );
+      if (breaksAgeRule) {
+        res.status(422).json({ error: "swimmer_needs_short_lesson" });
         return;
       }
     }

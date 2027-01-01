@@ -1,20 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition, useActionState, startTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useActionState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
 import {
   BATCH_LESSON_MAX,
   BATCH_LESSON_MIN,
+  bookingShortfallCents,
   closureCoversDate,
   isParentBookableLength,
-  priceForLesson,
+  priceForLessonGroups,
   resolveDefaultPool,
+  SHORT_LESSON_MINUTES,
   shortestAllowedLength,
   todayLA,
   yearlyClosureCoversDate,
   type BatchPatternPair,
+  type BatchPickState,
   type BatchPreviewBody,
   type BatchPreviewPick,
   type BatchSubmitBody,
@@ -24,7 +27,6 @@ import {
   type ParentSwimmer,
   type PoolClosure,
   type PoolClosureYearly,
-  type SwimmerCount,
   type WeekAvailabilityResponse,
   type WeekDayAvailability,
 } from "@swim-app/shared";
@@ -41,7 +43,6 @@ import {
 } from "./actions";
 import {
   addDaysToDateStr,
-  clampSwimmerCount,
   formatDayLabel,
   formatSlotRangeWithDate,
   formatSwimmerListShort,
@@ -64,6 +65,15 @@ import {
   type MultiplePick,
   type PickWithDuration,
 } from "./batchHelpers";
+import {
+  bookingBlock as findBookingBlock,
+  buildScheduleRows,
+  groupLessons,
+  isSameInstant,
+  lessonPriceCents,
+  shortLessonSwimmerNames,
+  swimmerDisplayNames,
+} from "./bookingRules";
 import BookHero from "./BookHero";
 import BookModeSwitch from "./BookModeSwitch";
 import WaveDivider from "@/components/WaveDivider";
@@ -76,18 +86,23 @@ import BookSummaryCard from "./BookSummaryCard";
 import BookDatesList from "./BookDatesList";
 import BookRecurringControls from "./BookRecurringControls";
 import BookRecurringSchedule from "./BookRecurringSchedule";
+import CalendarViewToggle, { type CalendarView } from "./CalendarViewToggle";
+import CreditReturnNotice from "./CreditReturnNotice";
 import WeekNav from "./WeekNav";
+import { useCreditReturn } from "./useCreditReturn";
 import { useWeekPrefetch } from "./useWeekPrefetch";
 import MonthGrid from "./MonthGrid";
 import ReviewSheet from "./ReviewSheet";
 import ConfirmDiscardDialog from "./ConfirmDiscardDialog";
 import InsufficientBalanceModal, {
   stashPendingBooking,
-  readPendingBooking,
+  readPendingBookingForFamily,
   clearPendingBooking,
+  RESUME_BOOKING_PATH,
 } from "./InsufficientBalanceModal";
 import BookResumeBanner from "./BookResumeBanner";
-import { startBookingShortfallTopupAction } from "@/content/AccountBalanceContent/actions";
+import { startBatchShortfallCheckoutAction } from "@/content/AccountBalanceContent/actions";
+import { formatDollars } from "@/lib/formatDollars";
 
 interface Location {
   id: string;
@@ -132,14 +147,14 @@ interface Props {
   // 4 swimmers sees a hint pointing them to Coach Jason; the
   // length-for-group chips still apply.
   allowFourKidLessons?: boolean;
+  // ADR 043: families on this rate pay the 1-swimmer price for any group.
+  alwaysChargeOneKidRate?: boolean;
   // True when the household has at least one home pool approved or
   // pending; drives the "Add your home pool" nudge under the Pool row.
   // Defaults to true so test callers that don't thread this prop don't
   // flash the nudge.
   hasHomePool?: boolean;
 }
-
-type CalendarView = "week" | "month";
 
 const PREVIEW_DEBOUNCE_MS = 350;
 const DEFAULT_RECURRING_WEEKS = 4;
@@ -235,7 +250,7 @@ function NavChevron({ direction, disabled, onClick, label }: NavChevronProps) {
       disabled={disabled}
       onClick={onClick}
       className={
-        "w-9 h-9 rounded-full border border-border inline-flex items-center justify-center cursor-pointer" +
+        "w-11 h-11 rounded-full border border-border inline-flex items-center justify-center cursor-pointer" +
         " text-heading transition-colors duration-[160ms] [transition-timing-function:var(--ease-out)]" +
         " motion-reduce:transition-none hover:bg-surface-soft" +
         " disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
@@ -260,6 +275,12 @@ function NavChevron({ direction, disabled, onClick, label }: NavChevronProps) {
       </svg>
     </button>
   );
+}
+
+// Identifies a recurring series by what decides its dates and times.
+function seriesKeyOf(pattern: readonly BatchPatternPair[], startDate: string): string {
+  const pairs = pattern.map((pair) => `${pair.weekday}@${pair.timeOfDay}`).join(",");
+  return `${startDate}|${pairs}`;
 }
 
 function getMonthStr(dateStr: string): string {
@@ -291,6 +312,7 @@ export default function BookCalendarContent({
   oneOffClosures = [],
   yearlyClosures = [],
   allowFourKidLessons = true,
+  alwaysChargeOneKidRate = false,
   hasHomePool = true,
 }: Props) {
   const router = useRouter();
@@ -362,6 +384,7 @@ export default function BookCalendarContent({
   // ── Booking mode state ─────────────────────────────────────────────────────
   const [bookingMode, setBookingMode] = useState<BookingMode>("single");
   const [pendingMode, setPendingMode] = useState<BookingMode | null>(null);
+  const [pendingLocationId, setPendingLocationId] = useState<string | null>(null);
   const [multiplePicks, setMultiplePicks] = useState<MultiplePick[]>([]);
   const [pattern, setPattern] = useState<BatchPatternPair[]>([]);
   const [recurringWeeks, setRecurringWeeks] = useState<number>(DEFAULT_RECURRING_WEEKS);
@@ -409,8 +432,48 @@ export default function BookCalendarContent({
 
   const mondayStr = getMondayOfWeek(currentDate);
   const monthStr = getMonthStr(currentDate);
+  // ── Who's swimming: names and group rules ──────────────────────────────────
+
+  const nameBySwimmerId = useMemo(
+    () => swimmerDisplayNames(swimmers, today),
+    [swimmers, today],
+  );
+  const namedSwimmers = useMemo(
+    () =>
+      swimmers.map((swimmer) => ({
+        ...swimmer,
+        displayName: nameBySwimmerId.get(swimmer.id) ?? swimmer.firstName,
+      })),
+    [swimmers, nameBySwimmerId],
+  );
+  // Age is taken on the lesson's date: the earliest one picked, or the day
+  // being looked at when nothing is picked yet.
+  const ageCheckDate = ((): string => {
+    if (bookingMode === "multiple" && multiplePicks[0] !== undefined) {
+      return laDateFromIso(multiplePicks[0].startsAt);
+    }
+    if (bookingMode === "recurring" && recurringStartDate !== "") return recurringStartDate;
+    const isPhoneDayInView =
+      selectedPhoneDay !== null && getMondayOfWeek(selectedPhoneDay) === mondayStr;
+    return isPhoneDayInView ? selectedPhoneDay : currentDate;
+  })();
+  const shortLessonNames = shortLessonSwimmerNames(
+    namedSwimmers
+      .filter((swimmer) => swimmerIds.includes(swimmer.id))
+      .map((swimmer) => ({ name: swimmer.displayName, birthDate: swimmer.birthDate })),
+    ageCheckDate,
+  );
+  const bookingBlock = findBookingBlock({
+    swimmerCount: swimmerIds.length,
+    allowFourKidLessons,
+    shortLessonNames,
+  });
+  const isBookingBlocked = bookingBlock !== null;
+  const needsShortLength = swimmerIds.length === 1 && shortLessonNames.length > 0;
+
   const todayMondayStr = useMemo(() => getMondayOfWeek(today), [today]);
 
+  const isWindowKnown = weekData !== null || monthData !== null;
   const bookingMaxAdvanceWeeks =
     weekData?.bookingMaxAdvanceWeeks ?? monthData?.bookingMaxAdvanceWeeks ?? 10;
   // The Zod schema on both responses marks bookingMinAdvanceHours as
@@ -467,6 +530,9 @@ export default function BookCalendarContent({
       if (cached !== null) setWeekData(cached);
     }
 
+    // The pool, length or dates changed while this was loading, so a newer
+    // load follows and this answer would show the wrong open times.
+    let isStale = false;
     const fetchEpoch = weekPrefetch.beginFetch();
     startFetching(async () => {
       if (calendarView === "month") {
@@ -475,6 +541,7 @@ export default function BookCalendarContent({
           durationMinutes,
           locationId,
         });
+        if (isStale) return;
         if (result !== null) setMonthData(result);
         else setFetchError("Could not load availability. Try again.");
         return;
@@ -486,6 +553,7 @@ export default function BookCalendarContent({
           durationMinutes,
           locationId,
         });
+        if (isStale) return;
         if (result === null) {
           setFetchError("Could not load availability. Try again.");
           return;
@@ -510,12 +578,16 @@ export default function BookCalendarContent({
           durationMinutes,
           locationId,
         });
+        if (isStale) return;
         if (result !== null) {
           setWeekData(result);
           weekPrefetch.onWeekFetched(fetchSpec.monday, result, fetchEpoch);
         } else setFetchError("Could not load availability. Try again.");
       }
     });
+    return () => {
+      isStale = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchSpec, locationId, durationMinutes, calendarView]);
 
@@ -534,7 +606,12 @@ export default function BookCalendarContent({
   // the `?next=` round-trip.
   useEffect(() => {
     if (bookingState.status !== "policy_acceptance_required") return;
-    redirectToPolicyUpdated();
+    if (selectedStartsAt !== null && locationId !== null) {
+      stashPendingBooking({ startsAt: selectedStartsAt, durationMinutes, locationId, swimmerIds });
+    }
+    redirectToPolicyUpdated(RESUME_BOOKING_PATH);
+    // Only a new answer from the server should redirect, not a later pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookingState]);
 
   // Imperative state for the Phase-5 insufficient-balance modal — either
@@ -566,6 +643,23 @@ export default function BookCalendarContent({
     setBatchShortfall(null);
   }, [multiplePicks, pattern, recurringWeeks]);
 
+  const creditReturn = useCreditReturn({
+    balanceCents,
+    onBalance: setBalanceCents,
+    onLanded: (freshBalanceCents) => {
+      // The "not enough" numbers were from before the payment.
+      setBatchShortfall(null);
+      setShortfall((current) => {
+        if (current === null || freshBalanceCents >= current.priceCents) return null;
+        return {
+          ...current,
+          balanceCents: freshBalanceCents,
+          shortfallCents: current.priceCents - freshBalanceCents,
+        };
+      });
+    },
+  });
+
   // ADR 036 Phase 5 — resume. Tracks the "Add credit" top-up button so
   // the review sheet can show "Starting checkout…" while we wait for
   // the server to open the Stripe session.
@@ -581,23 +675,36 @@ export default function BookCalendarContent({
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("resume") !== "1") return;
-    const stored = readPendingBooking();
+    const stored = readPendingBookingForFamily(
+      new Set(swimmers.map((swimmer) => swimmer.id)),
+    );
     if (stored === null) return;
     if (stored.mode === "single") return; // Handled by BookResumeBanner.
-    if (stored.locationId !== locationId) {
-      setLocationId(stored.locationId);
-    }
+    setLocationId(stored.locationId);
+    // These picks were made for this pool, so browsing dates can't change it.
+    setPickedByUser(true);
     if (stored.mode === "multiple") {
+      const [firstPick] = stored.picks;
+      if (firstPick === undefined) return;
       setBookingMode("multiple");
       setMultiplePicks(stored.picks);
-      setReviewOpen(true);
-    } else if (stored.mode === "recurring") {
+      setDurationMinutes(firstPick.durationMinutes);
+      setSwimmerIds(firstPick.swimmerIds);
+    } else {
+      const [firstPair] = stored.pattern;
+      if (firstPair === undefined) return;
+      restoredSeriesKeyRef.current = seriesKeyOf(stored.pattern, stored.startDate);
       setBookingMode("recurring");
       setPattern(stored.pattern);
       setRecurringStartDate(stored.startDate);
       setRecurringWeeks(stored.weeks);
-      setReviewOpen(true);
+      setSkippedIndexes(new Set(stored.skips));
+      setOverridesMap(new Map(stored.overrides.map(({ index, startsAt }) => [index, startsAt])));
+      setDurationMinutes(firstPair.durationMinutes);
+      setSwimmerIds(firstPair.swimmerIds);
+      void loadRecurringStartWeek(stored.startDate, firstPair.durationMinutes, stored.locationId);
     }
+    setReviewOpen(true);
     // Keep the stash until the parent books or starts over — a dropped
     // network on the preview could otherwise lose their picks if the
     // user refreshes the page mid-resume.
@@ -622,10 +729,12 @@ export default function BookCalendarContent({
   );
 
   useEffect(() => {
+    // Coach's real booking window isn't known until the calendar loads.
+    if (!isWindowKnown) return;
     if (recurringWeeks > maxRecurringWeeks) {
       setRecurringWeeks(maxRecurringWeeks);
     }
-  }, [maxRecurringWeeks, recurringWeeks]);
+  }, [isWindowKnown, maxRecurringWeeks, recurringWeeks]);
 
   // Expand recurring pattern into { startsAt, durationMinutes } entries. Any
   // slot whose LA date falls past the booking window is dropped so planned
@@ -651,38 +760,33 @@ export default function BookCalendarContent({
     () => plannedStartsAt.filter((_pick, index) => !skippedIndexes.has(index)),
     [plannedStartsAt, skippedIndexes],
   );
-  // Total price in cents across every pick that would actually submit.
-  // Server-side pricing is authoritative (packages/shared/lib/pricing); the
-  // browser never overrides it — this value is display-only and must match
-  // what the API would charge so the guard doesn't lie to the parent. In
-  // recurring mode, skipped picks are excluded here so the bottom bar's
-  // "Short by $X" check matches the API's balance check against the
-  // post-skip finalPicks total.
-  const totalPriceCents = useMemo(() => {
-    if (bookingMode === "single") {
-      if (selectedStartsAt === null || swimmerIds.length === 0) return 0;
-      return priceForLesson(durationMinutes, clampSwimmerCount(swimmerIds.length));
-    }
+  // Every lesson that would actually be booked, grouped by length and group
+  // size. Skipped weeks are left out. The server prices the booking itself;
+  // this is what the page shows, and it has to match.
+  const lessonGroups = useMemo(() => {
     if (bookingMode === "multiple") {
-      return multiplePicks.reduce(
-        (sum, pick) =>
-          sum + priceForLesson(pick.durationMinutes, clampSwimmerCount(pick.swimmerIds.length)),
-        0,
+      return groupLessons(
+        multiplePicks.map((pick) => ({
+          durationMinutes: pick.durationMinutes,
+          swimmerCount: pick.swimmerIds.length,
+        })),
+        alwaysChargeOneKidRate,
       );
     }
     if (bookingMode === "recurring") {
-      return effectiveRecurringPicks.reduce((sum, pick) => {
-        const pair = pattern.find(
-          (candidate) =>
-            candidate.weekday === laIsoWeekday(pick.startsAt) &&
-            candidate.timeOfDay === laTimeOfDay(pick.startsAt),
-        );
-        const count = pair ? pair.swimmerIds.length : 0;
-        if (count === 0) return sum;
-        return sum + priceForLesson(pick.durationMinutes, clampSwimmerCount(count));
-      }, 0);
+      return groupLessons(
+        effectiveRecurringPicks.map((pick) => ({
+          durationMinutes: pick.durationMinutes,
+          swimmerCount: pattern[0]?.swimmerIds.length ?? 0,
+        })),
+        alwaysChargeOneKidRate,
+      );
     }
-    return 0;
+    if (selectedStartsAt === null) return [];
+    return groupLessons(
+      [{ durationMinutes, swimmerCount: swimmerIds.length }],
+      alwaysChargeOneKidRate,
+    );
   }, [
     bookingMode,
     selectedStartsAt,
@@ -691,7 +795,9 @@ export default function BookCalendarContent({
     multiplePicks,
     effectiveRecurringPicks,
     pattern,
+    alwaysChargeOneKidRate,
   ]);
+  const totalPriceCents = priceForLessonGroups(lessonGroups);
 
   const batchShortBy =
     balanceCents !== null && totalPriceCents > balanceCents
@@ -738,7 +844,7 @@ export default function BookCalendarContent({
   // pair carries its own durationMinutes so the server validates lengths
   // independently.
   const buildBatchBody = useCallback((): BatchPreviewBody | null => {
-    if (!locationId || householdId === null) return null;
+    if (!locationId || householdId === null || isBookingBlocked) return null;
     if (bookingMode === "multiple") {
       if (multiplePicks.length < BATCH_LESSON_MIN) return null;
       // Every pick carries its own swimmerIds — the server validates each
@@ -769,6 +875,7 @@ export default function BookCalendarContent({
     }
     return null;
   }, [
+    isBookingBlocked,
     householdId,
     locationId,
     bookingMode,
@@ -778,6 +885,26 @@ export default function BookCalendarContent({
     recurringWeeks,
   ]);
 
+  // The preview has no way to say "this week at a different time", so once a
+  // week's time was swapped it asks about the exact dates instead. Positions
+  // stay the same either way.
+  const buildPreviewBody = useCallback((): BatchPreviewBody | null => {
+    const body = buildBatchBody();
+    const firstPair = pattern[0];
+    if (body === null || body.mode === "manual" || overridesMap.size === 0) return body;
+    if (firstPair === undefined) return body;
+    return {
+      mode: "manual",
+      householdId: body.householdId,
+      locationId: body.locationId,
+      picks: plannedStartsAt.map((pick, index) => ({
+        startsAt: overridesMap.get(index) ?? pick.startsAt,
+        durationMinutes: pick.durationMinutes,
+        swimmerIds: firstPair.swimmerIds,
+      })),
+    };
+  }, [buildBatchBody, overridesMap, pattern, plannedStartsAt]);
+
   // Debounced preview that runs on every batch-input change (picks, pattern,
   // weeks, duration, pool, swimmers). The flagged picks it returns feed the
   // live red cells on the calendar, so the parent sees conflicts without
@@ -785,17 +912,20 @@ export default function BookCalendarContent({
   // open.
   useEffect(() => {
     if (bookingMode === "single") return;
-    const body = buildBatchBody();
+    const body = buildPreviewBody();
     if (body === null) {
       // Not enough picks to preview yet; clear any stale flags.
       setPreviewPicks([]);
       setPreviewError(null);
       return;
     }
+    let isStale = false;
     const handle = setTimeout(() => {
       setPreviewError(null);
       startPreviewLoading(async () => {
         const result = await previewBatchAction(body);
+        // The picks changed while this was checking; a newer check follows.
+        if (isStale) return;
         if (result.kind === "ok") {
           setPreviewPicks(result.data.picks);
           setPreviewNeedsApproval(result.data.needsApproval);
@@ -808,12 +938,18 @@ export default function BookCalendarContent({
         }
       });
     }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(handle);
-  }, [bookingMode, buildBatchBody]);
+    return () => {
+      isStale = true;
+      clearTimeout(handle);
+    };
+  }, [bookingMode, buildPreviewBody]);
 
   // Keep overrides/skips bounded to the current expansion. Recurring: trim
   // indexes beyond the newly-expanded list length.
   useEffect(() => {
+    // Single has no list. Without this, the first render would also clear the
+    // skips just put back after Stripe.
+    if (bookingMode === "single" || !isWindowKnown) return;
     const total =
       bookingMode === "recurring" ? plannedStartsAt.length : multiplePicks.length;
     setSkippedIndexes((current) => {
@@ -833,21 +969,18 @@ export default function BookCalendarContent({
       }
       return next;
     });
-  }, [bookingMode, plannedStartsAt.length, multiplePicks.length]);
+  }, [bookingMode, isWindowKnown, plannedStartsAt.length, multiplePicks.length]);
 
-  // When the recurring pattern itself changes (pair added/removed, length
-  // changed), the stable indexes from the previous pattern no longer refer to
-  // the same lessons. Drop skips, overrides, removed, and stale preview
-  // results so the new pattern starts from a clean slate.
-  const patternKey = useMemo(
-    () =>
-      bookingMode === "recurring"
-        ? pattern.map((pair) => `${pair.weekday}@${pair.timeOfDay}@${pair.durationMinutes}`).join(",")
-        : "",
-    [bookingMode, pattern],
-  );
+  // Skips and swapped times are stored by position in the series. When the
+  // weekday, time or start date changes, those positions are different lessons,
+  // so they're dropped. A change of swimmers or length keeps the same weeks.
+  // A series put back after Stripe keeps its saved skips.
+  const seriesKey = bookingMode === "recurring" ? seriesKeyOf(pattern, recurringStartDate) : "";
+  const restoredSeriesKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (bookingMode !== "recurring") return;
+    if (restoredSeriesKeyRef.current === seriesKey) return;
+    restoredSeriesKeyRef.current = null;
     setSkippedIndexes(new Set());
     setRemovedIndexes(new Set());
     setOverridesMap(new Map());
@@ -855,7 +988,7 @@ export default function BookCalendarContent({
     setPreviewNeedsApproval(false);
     setPreviewError(null);
     setSubmitError(null);
-  }, [bookingMode, patternKey]);
+  }, [bookingMode, seriesKey]);
 
   // ── Mode-switch handling ───────────────────────────────────────────────────
 
@@ -874,22 +1007,30 @@ export default function BookCalendarContent({
 
   function applyModeChange(next: BookingMode) {
     setBookingMode(next);
-    setMultiplePicks([]);
-    setPattern([]);
-    setSkippedIndexes(new Set());
-    setRemovedIndexes(new Set());
-    setOverridesMap(new Map());
-    setPreviewPicks([]);
+    clearPicks();
     setSelectedStartsAt(null);
     setShowPickList(false);
     setPendingMode(null);
     // Switching modes is a "start over" gesture — the resume stash
     // belonged to the picks the parent is now discarding.
     clearPendingBooking();
-    // The start date is derived from the first slot the parent taps in
-    // recurring mode — clear it on every mode switch so a fresh pattern
-    // never inherits the previous session's anchor.
-    if (next === "recurring") setRecurringStartDate("");
+  }
+
+  // Drops every picked date, in both Multiple and Recurring. The weekday and
+  // start date go too, so a fresh pick never inherits the last one's.
+  function clearPicks() {
+    // A start date still being looked up was for the old pool or mode.
+    recurringLookupRef.current += 1;
+    setMultiplePicks([]);
+    setPattern([]);
+    setSkippedIndexes(new Set());
+    setRemovedIndexes(new Set());
+    setOverridesMap(new Map());
+    setPreviewPicks([]);
+    setRecurringStartDate("");
+    setRecurringStartDayWeek(null);
+    setRecurringLookupStatus("idle");
+    setExplicitRecurringWeekday(null);
   }
 
   function cancelModeChange() {
@@ -914,11 +1055,9 @@ export default function BookCalendarContent({
       // Block clicks on slots already blocked by our own picks (overlap or
       // daily-cap). The visual is already non-interactive but keep the guard.
       if (takenByPicksSet.has(slot.startsAt)) return;
-      // The current chips (length AND swimmers) only apply to new / replaced
-      // picks. Existing picks for other days keep their own lengths and
-      // swimmer sets, so one batch can mix 30 / 45 / 60-min lessons and
-      // different kids across picks. Removing a day's pick happens via the
-      // X in "Your dates", not by re-clicking a slot here.
+      // Every date shares the length and swimmers chosen at the top.
+      // Removing a day's pick happens via the X in "Your dates", not by
+      // re-clicking a slot here.
       if (swimmerIds.length === 0) {
         flagMissingSwimmer();
         return;
@@ -1027,6 +1166,7 @@ export default function BookCalendarContent({
       flagMissingSwimmer();
       return;
     }
+    if (isBookingBlocked) return;
     const hasPicks = multiplePicks.length > 0 || pattern.length > 0;
     if (!hasPicks) {
       // Don't open the sheet, but bump the nonce so the "Add at least one
@@ -1204,15 +1344,11 @@ export default function BookCalendarContent({
         // picks + preview so the calendar underneath does not keep stale
         // highlights once the sheet is dismissed.
         refetchVisibleRange();
-        setMultiplePicks([]);
-        setPattern([]);
-        setPreviewPicks([]);
-        setSkippedIndexes(new Set());
-        setRemovedIndexes(new Set());
-        setOverridesMap(new Map());
+        clearPicks();
         // The resume stash is one-shot — a successful batch means the
         // parent won't be coming back to this snapshot.
         clearPendingBooking();
+        creditReturn.dismiss();
         buildSuccessView(result.data);
         // Pull the live balance so an immediate second booking off this
         // same page reads the current value (the server page's prop was
@@ -1252,7 +1388,8 @@ export default function BookCalendarContent({
           "You do not have permission to book lessons. Ask the household owner for access.",
         );
       } else if (result.kind === "policy_acceptance_required") {
-        redirectToPolicyUpdated();
+        stashBatch();
+        redirectToPolicyUpdated(RESUME_BOOKING_PATH);
       } else {
         setSubmitError(result.message);
       }
@@ -1266,7 +1403,7 @@ export default function BookCalendarContent({
   // stashes a single-lesson attempt separately).
   function buildBatchStashSnapshot():
     | Extract<
-        ReturnType<typeof readPendingBooking>,
+        ReturnType<typeof readPendingBookingForFamily>,
         { mode: "multiple" | "recurring" }
       >
     | null {
@@ -1276,6 +1413,7 @@ export default function BookCalendarContent({
       return {
         mode: "multiple",
         stashedAt: new Date().toISOString(),
+        ...(balanceCents !== null && { balanceBeforeCents: balanceCents }),
         locationId,
         picks: multiplePicks.map((pick) => ({
           startsAt: pick.startsAt,
@@ -1289,6 +1427,7 @@ export default function BookCalendarContent({
       return {
         mode: "recurring",
         stashedAt: new Date().toISOString(),
+        ...(balanceCents !== null && { balanceBeforeCents: balanceCents }),
         locationId,
         pattern: pattern.map((pair) => ({
           weekday: pair.weekday,
@@ -1298,76 +1437,46 @@ export default function BookCalendarContent({
         })),
         startDate: recurringStartDate,
         weeks: recurringWeeks,
+        skips: [...skippedIndexes],
+        overrides: [...overridesMap.entries()].map(([index, startsAt]) => ({ index, startsAt })),
       };
     }
     return null;
   }
 
-  // "Add $N of credit" button on the batch review sheet. The top-up API
-  // takes a single (duration, swimmerCount) pair, so we pick the most
-  // expensive configuration in the batch — this guarantees one top-up
-  // click covers at least one of the batch's lessons.
-  const addCreditUnit = useMemo<
-    { durationMinutes: LessonDurationMinutes; swimmerCount: SwimmerCount } | null
-  >(() => {
-    const candidates: Array<{
-      durationMinutes: LessonDurationMinutes;
-      swimmerCount: SwimmerCount;
-    }> = [];
-    if (bookingMode === "multiple") {
-      for (const pick of multiplePicks) {
-        if (pick.swimmerIds.length === 0) continue;
-        candidates.push({
-          durationMinutes: pick.durationMinutes,
-          swimmerCount: clampSwimmerCount(pick.swimmerIds.length),
-        });
-      }
-    } else if (bookingMode === "recurring") {
-      for (const pair of pattern) {
-        if (pair.swimmerIds.length === 0) continue;
-        candidates.push({
-          durationMinutes: pair.durationMinutes,
-          swimmerCount: clampSwimmerCount(pair.swimmerIds.length),
-        });
-      }
-    }
-    if (candidates.length === 0) return null;
-    return candidates.reduce((best, candidate) =>
-      priceForLesson(candidate.durationMinutes, candidate.swimmerCount) >
-      priceForLesson(best.durationMinutes, best.swimmerCount)
-        ? candidate
-        : best,
-    );
-  }, [bookingMode, multiplePicks, pattern]);
-  const addCreditCents =
-    addCreditUnit !== null
-      ? priceForLesson(addCreditUnit.durationMinutes, addCreditUnit.swimmerCount)
-      : null;
-
-  function handleBatchBuyPackage() {
+  function stashBatch() {
     const snapshot = buildBatchStashSnapshot();
     if (snapshot !== null) stashPendingBooking(snapshot);
+  }
+
+  // "Add $N of credit" on the review sheet: exactly what's missing for these
+  // lessons. The server works it out again from the live balance.
+  const addCreditCents = ((): number | null => {
+    if (lessonGroups.length === 0) return null;
+    const knownBalanceCents = batchShortfall?.balanceCents ?? balanceCents ?? 0;
+    const missingCents = bookingShortfallCents(lessonGroups, knownBalanceCents);
+    return missingCents > 0 ? missingCents : null;
+  })();
+
+  function handleBatchBuyPackage() {
+    stashBatch();
     window.location.href = "/account/balance?resume=book";
   }
 
   function handleBatchAddCredit() {
-    if (addCreditUnit === null) return;
-    const snapshot = buildBatchStashSnapshot();
-    if (snapshot !== null) stashPendingBooking(snapshot);
+    if (addCreditCents === null) return;
+    stashBatch();
+    setSubmitError(null);
     setIsAddingCredit(true);
     void (async () => {
-      const result = await startBookingShortfallTopupAction(
-        addCreditUnit.durationMinutes,
-        addCreditUnit.swimmerCount,
-        "/dashboard/book?resume=1",
-      );
+      const result = await startBatchShortfallCheckoutAction(lessonGroups, RESUME_BOOKING_PATH);
       setIsAddingCredit(false);
       if (result.kind === "redirect") {
         window.location.href = result.url;
         return;
       }
       if (result.kind === "policy_acceptance_required") {
-        redirectToPolicyUpdated();
+        redirectToPolicyUpdated(RESUME_BOOKING_PATH);
         return;
       }
       setSubmitError(result.message);
@@ -1421,7 +1530,20 @@ export default function BookCalendarContent({
   }
 
   function handleLocationChange(id: string) {
+    if (id === locationId) return;
+    // Open times differ by pool, so picked dates can't move with it.
+    if (hasInProgressWork) {
+      setPendingLocationId(id);
+      return;
+    }
+    applyLocationChange(id);
+  }
+
+  function applyLocationChange(id: string) {
     weekPrefetch.reset();
+    clearPicks();
+    clearPendingBooking();
+    setPendingLocationId(null);
     setLocationId(id);
     // Any manual pool pick is sticky — subsequent date navigation won't
     // bounce the choice back to the resolver.
@@ -1479,6 +1601,8 @@ export default function BookCalendarContent({
   // still catch anything invalid at submit.
   useEffect(() => {
     if (pickedByUser) return;
+    // Never move dates that are already picked to a different pool.
+    if (hasInProgressWork || effectiveRecurringWeekday !== null) return;
     if (defaultForDate === null) return;
     if (defaultForDate === locationId) return;
     weekPrefetch.reset();
@@ -1492,13 +1616,38 @@ export default function BookCalendarContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultForDate, pickedByUser]);
 
-  function handleDurationChange(d: 30 | 45 | 60) {
+  // The length is shared by every picked date. Dates keep their start times;
+  // the next preview flags any that don't fit the new length.
+  function handleDurationChange(nextMinutes: LessonDurationMinutes) {
+    if (nextMinutes === durationMinutes) return;
     weekPrefetch.reset();
-    setDurationMinutes(d);
+    setDurationMinutes(nextMinutes);
+    setMultiplePicks((current) =>
+      current.map((pick) => ({ ...pick, durationMinutes: nextMinutes })),
+    );
+    setPattern((current) => current.map((pair) => ({ ...pair, durationMinutes: nextMinutes })));
+    // Swapped times were suggested for the old length.
+    setOverridesMap(new Map());
+    setPreviewPicks([]);
     setSelectedStartsAt(null);
     setTooSoon(false);
     refetchVisibleRange();
+    if (bookingMode !== "recurring" || locationId === null) return;
+    if (recurringStartDate !== "") {
+      void loadRecurringStartWeek(recurringStartDate, nextMinutes, locationId);
+    } else if (effectiveRecurringWeekday !== null) {
+      void findRecurringStart(effectiveRecurringWeekday, nextMinutes, locationId);
+    }
   }
+
+  // A swimmer aged 3 or under only takes 30-minute lessons. Runs when they're
+  // picked and when the date moves to one where they're still that young.
+  useEffect(() => {
+    if (needsShortLength) handleDurationChange(SHORT_LESSON_MINUTES);
+    // handleDurationChange changes every render and does nothing once the
+    // length already matches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsShortLength, durationMinutes]);
 
   function prevWeek() {
     const newMonday = addDaysToDateStr(mondayStr, -7);
@@ -1516,36 +1665,21 @@ export default function BookCalendarContent({
     setFetchSpec((prev) => ({ mode: "week", monday: newMonday, key: prev.key + 1 }));
   }
 
-  function prevMonth() {
-    const [yearStr, monthIndexStr] = monthStr.split("-").map(Number);
-    const year = yearStr ?? 2026;
-    const monthIndex = monthIndexStr ?? 10;
-    const prevDate = new Date(year, monthIndex - 2, 1);
-    const newDate = prevDate.toISOString().slice(0, 10);
+  function showMonth(nextMonthStr: string) {
+    // The current month opens on today, so the page never sits on a past date.
+    const newDate = nextMonthStr === todayMonthStr ? today : `${nextMonthStr}-01`;
     setCurrentDate(newDate);
     setSelectedStartsAt(null);
     setTooSoon(false);
-    setFetchSpec((prev) => ({
-      mode: "month",
-      monthStr: getMonthStr(newDate),
-      key: prev.key + 1,
-    }));
+    setFetchSpec((prev) => ({ mode: "month", monthStr: nextMonthStr, key: prev.key + 1 }));
+  }
+
+  function prevMonth() {
+    showMonth(addMonthsToMonthStr(monthStr, -1));
   }
 
   function nextMonth() {
-    const [yearStr, monthIndexStr] = monthStr.split("-").map(Number);
-    const year = yearStr ?? 2026;
-    const monthIndex = monthIndexStr ?? 10;
-    const nextDate = new Date(year, monthIndex, 1);
-    const newDate = nextDate.toISOString().slice(0, 10);
-    setCurrentDate(newDate);
-    setSelectedStartsAt(null);
-    setTooSoon(false);
-    setFetchSpec((prev) => ({
-      mode: "month",
-      monthStr: getMonthStr(newDate),
-      key: prev.key + 1,
-    }));
+    showMonth(addMonthsToMonthStr(monthStr, 1));
   }
 
   function goToday() {
@@ -1564,26 +1698,18 @@ export default function BookCalendarContent({
   }
 
   function handleSwimmersChange(ids: string[]) {
-    // ADR 043 auto-switch: when the swimmer count moves to a group that
-    // doesn't allow the current duration, snap to the shortest valid
-    // length and refresh the slot grid so the calendar never shows
-    // slots the server would reject. For 0 or >4 swimmers the chip
-    // gating takes over; no shape to switch to. Apply the swimmer and
-    // duration state updates together so React batches them into one
-    // commit, which also means refetchVisibleRange and the slot-fetch
-    // effect see the new duration on the next render instead of racing
-    // the old one.
-    const count = ids.length;
-    const typed = count >= 1 && count <= 4 ? (count as 1 | 2 | 3 | 4) : null;
-    const needsSwitch =
-      typed !== null && !isParentBookableLength(durationMinutes, typed);
+    // The swimmers are shared by every picked date, like the length.
     setSwimmerIds(ids);
-    if (needsSwitch) {
-      weekPrefetch.reset();
-      setDurationMinutes(shortestAllowedLength(typed));
-      setSelectedStartsAt(null);
-      setTooSoon(false);
-      refetchVisibleRange();
+    setMultiplePicks((current) => current.map((pick) => ({ ...pick, swimmerIds: [...ids] })));
+    setPattern((current) => current.map((pair) => ({ ...pair, swimmerIds: [...ids] })));
+    setPreviewPicks([]);
+    // ADR 043 auto-switch: when this group can't take the current length, move
+    // to the shortest one it can. Outside 1 to 4 swimmers nothing is bookable,
+    // so there's no length to move to.
+    const count = ids.length;
+    if (count !== 1 && count !== 2 && count !== 3 && count !== 4) return;
+    if (!isParentBookableLength(durationMinutes, count)) {
+      handleDurationChange(shortestAllowedLength(count));
     }
   }
 
@@ -1593,14 +1719,16 @@ export default function BookCalendarContent({
       flagMissingSwimmer();
       return;
     }
+    if (isBookingBlocked) return;
     // Pre-submit shortfall guard — surface the insufficient-funds modal
     // without the round-trip when the balance is already known to be
     // short. The server still has the final word; a race there lands on
     // the same modal via the existing 422 insufficient_balance handler.
     if (balanceCents !== null) {
-      const priceCents = priceForLesson(
+      const priceCents = lessonPriceCents(
         durationMinutes,
-        clampSwimmerCount(swimmerIds.length),
+        swimmerIds.length,
+        alwaysChargeOneKidRate,
       );
       if (priceCents > balanceCents) {
         setShortfall({
@@ -1772,32 +1900,56 @@ export default function BookCalendarContent({
     return slot?.startsAt ?? null;
   }, [recurringStartDay, pattern]);
 
-  const recurringScheduleRows = useMemo(() => {
-    if (bookingMode !== "recurring" || pattern.length === 0) return [];
-    // Expanded pattern already accounts for skips (effectiveRecurringPicks
-    // = plannedStartsAt minus skippedIndexes). We want all planned entries
-    // with a skipped flag so the preview shows both kept + skipped rows.
-    return plannedStartsAt.map((pick, index) => ({
-      startsAt: pick.startsAt,
-      skipped: skippedIndexes.has(index),
-    }));
-  }, [bookingMode, pattern.length, plannedStartsAt, skippedIndexes]);
+  const recurringScheduleRows = useMemo(
+    () =>
+      buildScheduleRows({
+        plannedStartsAt: plannedStartsAt.map((pick) => pick.startsAt),
+        overrides: overridesMap,
+        skippedIndexes,
+        previewPicks,
+      }),
+    [plannedStartsAt, overridesMap, skippedIndexes, previewPicks],
+  );
+
+  const flaggedStateByStart = useMemo(() => {
+    const flagged = new Map<string, BatchPickState>();
+    for (const pick of multiplePicks) {
+      const checked = previewPicks.find((preview) => isSameInstant(preview.startsAt, pick.startsAt));
+      if (checked !== undefined && checked.state !== "available") {
+        flagged.set(pick.startsAt, checked.state);
+      }
+    }
+    return flagged;
+  }, [multiplePicks, previewPicks]);
+
+  // Each lookup for the recurring start week gets a number, so a slow answer
+  // for an earlier weekday, length or pool can't overwrite a newer one.
+  const recurringLookupRef = useRef(0);
 
   async function selectRecurringWeekday(weekday: number) {
     if (weekday === effectiveRecurringWeekday) return;
     // Switching weekday clears the pattern (one pair per booking in v2).
-    setPattern([]);
-    setRecurringStartDate("");
-    setRecurringStartDayWeek(null);
+    clearPicks();
     setExplicitRecurringWeekday(weekday);
     if (locationId === null) return;
+    await findRecurringStart(weekday, durationMinutes, locationId);
+  }
+
+  // Finds the first date with an opening on this weekday and starts there.
+  async function findRecurringStart(
+    weekday: number,
+    lessonMinutes: LessonDurationMinutes,
+    poolId: string,
+  ) {
+    const lookup = ++recurringLookupRef.current;
     setRecurringLookupStatus("searching");
     const result = await findFirstOpenWeekdayAction({
       weekday,
       fromDate: today,
-      durationMinutes,
-      locationId,
+      durationMinutes: lessonMinutes,
+      locationId: poolId,
     });
+    if (lookup !== recurringLookupRef.current) return;
     if (result === null) {
       setRecurringLookupStatus("empty");
       return;
@@ -1807,6 +1959,26 @@ export default function BookCalendarContent({
     setRecurringStartDayWeek(result.weekData);
   }
 
+  // Loads the week holding the start date. Returns it, or null when it
+  // couldn't load or a newer lookup replaced this one.
+  async function loadRecurringStartWeek(
+    date: string,
+    lessonMinutes: LessonDurationMinutes,
+    poolId: string,
+  ): Promise<WeekAvailabilityResponse | null> {
+    const lookup = ++recurringLookupRef.current;
+    const startWeek = await fetchRangeAction({
+      view: "week",
+      date: getMondayOfWeek(date),
+      durationMinutes: lessonMinutes,
+      locationId: poolId,
+    });
+    if (startWeek === null || lookup !== recurringLookupRef.current) return null;
+    setRecurringLookupStatus("idle");
+    setRecurringStartDayWeek(startWeek);
+    return startWeek;
+  }
+
   const [explicitRecurringWeekday, setExplicitRecurringWeekday] = useState<number | null>(null);
   const effectiveRecurringWeekday =
     selectedRecurringWeekday ?? explicitRecurringWeekday;
@@ -1814,19 +1986,19 @@ export default function BookCalendarContent({
   // Change link on the Starts row: fetch the week holding the picked date,
   // update the cache, and clear the pattern's time if the new day no longer
   // offers it as available.
-  async function handleRecurringStartDateChange(date: string) {
-    if (locationId === null) return;
-    const monday = getMondayOfWeek(date);
-    const weekData = await fetchRangeAction({
-      view: "week",
-      date: monday,
-      durationMinutes,
-      locationId,
-    });
-    if (weekData === null) return;
+  async function handleRecurringStartDateChange(pickedDate: string) {
+    if (locationId === null || effectiveRecurringWeekday === null) return;
+    // A date on another weekday means "start from the next one after it".
+    const pickedWeekday = laIsoWeekday(`${pickedDate}T12:00:00Z`);
+    const date = addDaysToDateStr(
+      pickedDate,
+      (effectiveRecurringWeekday - pickedWeekday + 7) % 7,
+    );
+    const startWeek = await loadRecurringStartWeek(date, durationMinutes, locationId);
+    if (startWeek === null) return;
+    setExplicitRecurringWeekday(effectiveRecurringWeekday);
     setRecurringStartDate(date);
-    setRecurringStartDayWeek(weekData);
-    const newDay = weekData.days.find((day) => day.date === date) ?? null;
+    const newDay = startWeek.days.find((day) => day.date === date) ?? null;
     const timeOfDay = pattern[0]?.timeOfDay;
     if (newDay !== null && timeOfDay !== undefined) {
       if (!patternTimeAvailableOnDay(newDay, timeOfDay)) {
@@ -1871,14 +2043,17 @@ export default function BookCalendarContent({
 
   // ── Display strings for the bar + desktop summary ──────────────────────────
 
-  const poolName =
-    locations.find((location) => location.id === locationId)?.name ?? "";
+  const poolNameById = useMemo(
+    () => new Map(locations.map((location) => [location.id, location.name])),
+    [locations],
+  );
+  const poolName = locationId === null ? "" : (poolNameById.get(locationId) ?? "");
   const swimmerNames = useMemo(
     () =>
       swimmerIds
-        .map((id) => swimmers.find((s) => s.id === id)?.firstName ?? "")
+        .map((id) => nameBySwimmerId.get(id) ?? "")
         .filter((name) => name.length > 0),
-    [swimmerIds, swimmers],
+    [swimmerIds, nameBySwimmerId],
   );
   const swimmerNamesText = formatSwimmerListShort(swimmerNames);
 
@@ -1886,7 +2061,10 @@ export default function BookCalendarContent({
     const hasSwimmers = swimmerIds.length > 0;
     const pluralSwimmers = `${swimmerIds.length} swimmer${swimmerIds.length === 1 ? "" : "s"}`;
     const swimmerPrefix = swimmerNamesText.length > 0 ? swimmerNamesText : hasSwimmers ? pluralSwimmers : "";
-    const priceLabel = `$${Math.floor(totalPriceCents / 100)}`;
+    const priceLabel = formatDollars(totalPriceCents);
+    const pricePerLesson = formatDollars(
+      lessonPriceCents(durationMinutes, swimmerIds.length, alwaysChargeOneKidRate),
+    );
 
     // Pre-submit balance guard shared by all three modes. Keep the
     // existing onConfirm (opens the shortfall modal for Single, the
@@ -1914,7 +2092,7 @@ export default function BookCalendarContent({
       const subtitleParts: string[] = [];
       if (swimmerPrefix.length > 0) subtitleParts.push(swimmerPrefix);
       subtitleParts.push(`${durationMinutes} min`);
-      if (hasSwimmers) subtitleParts.push(priceLabel);
+      if (hasSwimmers && !isBookingBlocked) subtitleParts.push(pricePerLesson);
       const subtitle = subtitleParts.join(" \u00b7 ");
       const blockLabel = hasSelection ? formatDateOnly(selectedStartsAt) : "";
       const blockDetail = hasSelection
@@ -1931,7 +2109,8 @@ export default function BookCalendarContent({
         blockLabel,
         blockDetail,
         hasAnyPick: hasSelection,
-        canConfirm: hasSelection && hasSwimmers,
+        canConfirm: hasSelection && hasSwimmers && !isBookingBlocked,
+        lessonCount: 1,
         isConfirming: isBooking,
         onConfirm: handleConfirmSingle,
         needsApproval: weekData?.needsApproval ?? false,
@@ -1957,9 +2136,10 @@ export default function BookCalendarContent({
         heading: count > 0 ? `${count} lesson${count === 1 ? "" : "s"} \u00b7 ${durationMinutes} min` : "No dates yet",
         subheading: swimmerPrefix.length > 0 ? swimmerPrefix : "",
         blockLabel: count > 0 ? dateList : "",
-        blockDetail: count > 0 ? `${count} \u00d7 ${priceLabel}` : "",
+        blockDetail: count > 0 ? `${count} \u00d7 ${pricePerLesson}` : "",
         hasAnyPick: count > 0,
-        canConfirm: count >= BATCH_LESSON_MIN && hasSwimmers,
+        canConfirm: count >= BATCH_LESSON_MIN && hasSwimmers && !isBookingBlocked,
+        lessonCount: count,
         isConfirming: isSubmitting,
         onConfirm: openReview,
         needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
@@ -1980,6 +2160,7 @@ export default function BookCalendarContent({
         blockDetail: "",
         hasAnyPick: false,
         canConfirm: false,
+        lessonCount: 0,
         isConfirming: isSubmitting,
         onConfirm: openReview,
         needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
@@ -2004,7 +2185,8 @@ export default function BookCalendarContent({
       blockLabel: `${total} lesson${total === 1 ? "" : "s"}`,
       blockDetail: recurringStartDate !== "" ? `Starts ${formatDayLabel(recurringStartDate)}` : "",
       hasAnyPick: true,
-      canConfirm: total >= BATCH_LESSON_MIN && hasSwimmers,
+      canConfirm: total >= BATCH_LESSON_MIN && hasSwimmers && !isBookingBlocked,
+      lessonCount: total,
       isConfirming: isSubmitting,
       onConfirm: openReview,
       needsApproval: previewNeedsApproval || (weekData?.needsApproval ?? false),
@@ -2032,59 +2214,20 @@ export default function BookCalendarContent({
     bookingMinAdvanceHours,
     poolName,
     recurringStartDate,
+    isBookingBlocked,
+    alwaysChargeOneKidRate,
   ]);
 
-  // Compact Week/Month toggle. Lives inside the calendar's navigation
-  // row (right next to the Prev/Next arrows) so the page title has its
-  // own full-width line and never wraps on narrow phones. Smaller padding
-  // and a segmented-pill look keep the control narrow enough to sit next
-  // to the chevron buttons on a 320px iPhone SE.
-  const viewToggle = (
-    <div
-      role="radiogroup"
-      aria-label="Calendar view"
-      className="inline-flex rounded-full border border-border overflow-hidden"
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={calendarView === "week"}
-        onClick={() => {
-          setCalendarView("week");
-          setFetchSpec((prev) => ({ mode: "search", key: prev.key + 1 }));
-        }}
-        className={[
-          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
-          calendarView === "week"
-            ? "bg-heading text-background"
-            : "text-text hover:bg-surface-soft",
-        ].join(" ")}
-      >
-        Week
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={calendarView === "month"}
-        onClick={() => {
-          setCalendarView("month");
-          setFetchSpec((prev) => ({
-            mode: "month",
-            monthStr: getMonthStr(currentDate),
-            key: prev.key + 1,
-          }));
-        }}
-        className={[
-          "min-h-[36px] px-3 text-xs font-bold uppercase tracking-wider border-l border-border cursor-pointer transition-colors duration-150 motion-reduce:transition-none",
-          calendarView === "month"
-            ? "bg-heading text-background"
-            : "text-text hover:bg-surface-soft",
-        ].join(" ")}
-      >
-        Month
-      </button>
-    </div>
-  );
+  function changeCalendarView(view: CalendarView) {
+    setCalendarView(view);
+    setFetchSpec((prev) =>
+      view === "week"
+        ? { mode: "search", key: prev.key + 1 }
+        : { mode: "month", monthStr: getMonthStr(currentDate), key: prev.key + 1 },
+    );
+  }
+
+  const viewToggle = <CalendarViewToggle view={calendarView} onChange={changeCalendarView} />;
 
   // ── Early returns ──────────────────────────────────────────────────────────
 
@@ -2124,7 +2267,16 @@ export default function BookCalendarContent({
             that was started mid-booking (ADR 036 Phase 5). Reads its
             state from sessionStorage + the URL; renders nothing when
             not resuming. */}
+        <CreditReturnNotice
+          status={creditReturn.status}
+          balanceCents={balanceCents}
+          onCheckAgain={creditReturn.checkAgain}
+        />
         <BookResumeBanner
+          swimmerNames={nameBySwimmerId}
+          poolNames={poolNameById}
+          alwaysChargeOneKidRate={alwaysChargeOneKidRate}
+          isCreditPending={creditReturn.status === "waiting"}
           onBooked={(state) => {
             router.push(`/dashboard?booked=${state.lessonId}`);
           }}
@@ -2150,15 +2302,16 @@ export default function BookCalendarContent({
       <BookModeSwitch mode={bookingMode} onChange={requestModeChange} />
       <BookSetupCard
         locations={locations}
-        swimmers={swimmers}
+        swimmers={namedSwimmers}
         locationId={locationId}
         defaultLocationId={defaultForDate}
         closedLocationIds={closedLocationIds}
         durationMinutes={durationMinutes}
         swimmerIds={swimmerIds}
-        allowFourKidLessons={allowFourKidLessons}
+        bookingBlock={bookingBlock}
+        shortLessonName={needsShortLength ? (shortLessonNames[0] ?? null) : null}
+        alwaysChargeOneKidRate={alwaysChargeOneKidRate}
         hasHomePool={hasHomePool}
-        isLoading={isFetching}
         swimmerErrorNonce={swimmerErrorNonce}
         onLocationChange={handleLocationChange}
         onDurationChange={handleDurationChange}
@@ -2175,16 +2328,17 @@ export default function BookCalendarContent({
         className="rounded-card border border-border bg-background p-4 tablet:p-5 flex flex-col gap-4"
       >
         {bookingMode === "single" ? (
-          <div className="flex items-center justify-between gap-3">
+          // Phones: month name on its own line, toggle and arrows below it.
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {viewToggle}
-            <div className="flex items-center gap-3">
+            <div className="contents tablet:flex tablet:items-center tablet:gap-3">
               <span
-                className="font-heading text-[20px] text-heading"
+                className="order-first w-full tablet:order-none tablet:w-auto font-heading text-[20px] text-heading"
                 data-testid="calendar-month-label"
               >
                 {formatMonthLabel(currentDate)}
               </span>
-              <div className="hidden tablet:flex gap-2">
+              <div className="flex gap-2">
                 <NavChevron
                   direction="prev"
                   disabled={calendarView === "week" ? disablePrevWeek : disablePrevMonth}
@@ -2207,7 +2361,7 @@ export default function BookCalendarContent({
           <button
             type="button"
             onClick={goToday}
-            className="min-h-[36px] px-2 text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
+            className="min-h-[44px] px-2 text-sm font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
             data-testid="calendar-today-link"
           >
             Today
@@ -2386,11 +2540,20 @@ export default function BookCalendarContent({
       </section>
 
       {bookingMode === "multiple" && (
-        <BookDatesList picks={multiplePicks} onRemove={removeMultiplePick} />
+        <BookDatesList
+          picks={multiplePicks}
+          flaggedStates={flaggedStateByStart}
+          bookingMinAdvanceHours={bookingMinAdvanceHours}
+          onRemove={removeMultiplePick}
+        />
       )}
 
       {bookingMode === "recurring" && recurringScheduleRows.length > 0 && (
-        <BookRecurringSchedule rows={recurringScheduleRows} />
+        <BookRecurringSchedule
+          rows={recurringScheduleRows}
+          hasCheckFailed={previewError !== null || isBookingBlocked || swimmerIds.length === 0}
+          bookingMinAdvanceHours={bookingMinAdvanceHours}
+        />
       )}
 
       {calendarView === "week" && errorMessage !== null && (
@@ -2407,6 +2570,8 @@ export default function BookCalendarContent({
           blockDetail={bookSummary.blockDetail}
           buttonLabel={bookSummary.buttonLabel}
           needsApproval={bookSummary.needsApproval}
+          lessonCount={bookSummary.lessonCount}
+          blockedReason={bookingBlock?.message ?? null}
           hasAnyPick={bookSummary.hasAnyPick}
           balanceCents={balanceCents}
           totalPriceCents={totalPriceCents}
@@ -2422,6 +2587,8 @@ export default function BookCalendarContent({
           subtitle={bookSummary.subtitle}
           buttonLabel={bookSummary.buttonLabel}
           needsApproval={bookSummary.needsApproval}
+          lessonCount={bookSummary.lessonCount}
+          blockedReason={bookingBlock?.message ?? null}
           hasAnyPick={bookSummary.hasAnyPick}
           balanceCents={balanceCents}
           totalPriceCents={totalPriceCents}
@@ -2452,8 +2619,11 @@ export default function BookCalendarContent({
       <ReviewSheet
         open={reviewOpen}
         mode={bookingMode === "recurring" ? "recurring" : "multiple"}
+        poolName={poolName}
+        alwaysChargeOneKidRate={alwaysChargeOneKidRate}
+        creditReturn={creditReturn}
         previewPicks={previewPicks}
-        swimmers={swimmers}
+        swimmers={namedSwimmers.map(({ id, displayName }) => ({ id, firstName: displayName }))}
         skippedIndexes={skippedIndexes}
         removedIndexes={removedIndexes}
         isLoading={isPreviewLoading}
@@ -2484,6 +2654,7 @@ export default function BookCalendarContent({
 
       <ConfirmDiscardDialog
         open={pendingMode !== null}
+        title="Switch booking mode?"
         message="Your current picks will be cleared when you switch modes."
         confirmLabel="Switch and clear"
         cancelLabel="Keep editing"
@@ -2491,13 +2662,25 @@ export default function BookCalendarContent({
         onCancel={cancelModeChange}
       />
 
+      <ConfirmDiscardDialog
+        open={pendingLocationId !== null}
+        title="Switch pools?"
+        message={`Open times are different at ${
+          poolNameById.get(pendingLocationId ?? "") ?? "the other pool"
+        }, so the dates you picked will be cleared.`}
+        confirmLabel="Switch and clear"
+        cancelLabel="Keep my dates"
+        onConfirm={() => pendingLocationId && applyLocationChange(pendingLocationId)}
+        onCancel={() => setPendingLocationId(null)}
+      />
+
       {shortfall ? (
         <InsufficientBalanceModal
-          open={shortfall !== null}
           balanceCents={shortfall.balanceCents}
           priceCents={shortfall.priceCents}
-          shortfallCents={shortfall.shortfallCents}
           attempt={shortfall.attempt}
+          alwaysChargeOneKidRate={alwaysChargeOneKidRate}
+          creditReturn={creditReturn}
           onClose={() => setShortfall(null)}
         />
       ) : null}

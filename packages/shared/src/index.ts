@@ -18,7 +18,17 @@ export type {
   LedgerTone,
 } from "./lib/balanceHistoryView";
 
-export type { PackagePriceResult, HouseholdGroupInput } from "./lib/pricing";
+export type {
+  PackagePriceResult,
+  HouseholdGroupInput,
+  PricedLessonGroup,
+} from "./lib/pricing";
+export {
+  SHORT_LESSON_MAX_AGE,
+  SHORT_LESSON_MINUTES,
+  isLengthAllowedForAges,
+  needsShortLesson,
+} from "./lib/lessonRules";
 export {
   SWIMMER_COUNTS,
   PACKAGE_TIERS,
@@ -26,6 +36,10 @@ export {
   LENGTHS_ALLOWED_BY_GROUP,
   hourlyRateCents,
   priceForLesson,
+  priceForLessonGroups,
+  billableSwimmerCount,
+  bookingShortfallCents,
+  MIN_CARD_PAYMENT_CENTS,
   packagePrice,
   approximatePrivateHours,
   effectiveUsualGroupSize,
@@ -45,6 +59,7 @@ export type {
   BalanceHistoryResponse,
   BalanceHistoryFilter,
   BalanceHistoryQuery,
+  CheckoutLessonGroup,
   CheckoutSessionBody,
   CheckoutSessionResponse,
   CoachHouseholdBalanceSummary,
@@ -75,6 +90,8 @@ export {
   BALANCE_HISTORY_FILTER_ENTRY_TYPES,
   BalanceHistoryFilterSchema,
   BalanceHistoryQuerySchema,
+  CHECKOUT_LESSON_GROUPS_MAX,
+  CheckoutLessonGroupSchema,
   CheckoutSessionBodySchema,
   CheckoutSessionResponseSchema,
   CoachHouseholdBalanceSummarySchema,

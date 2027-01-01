@@ -14,6 +14,10 @@ interface Props {
   subtitle: string;
   buttonLabel: string;
   needsApproval: boolean;
+  // How many lessons this books, so the wording matches.
+  lessonCount: number;
+  // Why this group can't be booked online. Replaces the balance line.
+  blockedReason: string | null;
   // True once the parent has made at least one pick — drives the slide-up
   // on first pick and the balance line visibility.
   hasAnyPick: boolean;
@@ -29,6 +33,8 @@ export default function BookConfirmBar({
   subtitle,
   buttonLabel,
   needsApproval,
+  lessonCount,
+  blockedReason,
   hasAnyPick,
   balanceCents,
   totalPriceCents,
@@ -37,7 +43,7 @@ export default function BookConfirmBar({
   onConfirm,
 }: Props) {
   const slideIn = useFirstPickSlide(hasAnyPick);
-  const showBalanceLine = balanceCents !== null && hasAnyPick;
+  const showBalanceLine = balanceCents !== null && hasAnyPick && blockedReason === null;
   const isShort = showBalanceLine && totalPriceCents > (balanceCents ?? 0);
   const balanceAfter = showBalanceLine
     ? (balanceCents ?? 0) - totalPriceCents
@@ -74,6 +80,11 @@ export default function BookConfirmBar({
                 {subtitle}
               </p>
             )}
+            {blockedReason !== null && (
+              <p className="text-xs font-semibold text-danger mt-0.5" data-testid="confirm-bar-blocked">
+                {blockedReason}
+              </p>
+            )}
             {showBalanceLine && (
               <p
                 className="text-xs text-text-secondary mt-0.5"
@@ -82,7 +93,7 @@ export default function BookConfirmBar({
               >
                 {isShort ? (
                   <span className="font-semibold text-danger">
-                    Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book this lesson
+                    Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book {lessonCount === 1 ? "this lesson" : "these lessons"}
                   </span>
                 ) : (
                   <>
@@ -92,9 +103,9 @@ export default function BookConfirmBar({
                 )}
               </p>
             )}
-            {needsApproval && hasAnyPick && (
+            {needsApproval && hasAnyPick && blockedReason === null && (
               <p className="text-xs text-text-secondary mt-0.5">
-                Jason will confirm this one.
+                {lessonCount === 1 ? "Jason will confirm this one." : "Jason will confirm each one."}
               </p>
             )}
           </div>

@@ -83,6 +83,12 @@ function formatShortDate(dateStr: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
 }
 
+// "November 16", for the screen reader announcement.
+function formatLongDate(dateStr: string): string {
+  const date = new Date(`${dateStr}T12:00:00`);
+  return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric" }).format(date);
+}
+
 // "Nov 16 to 22" — mobile date range (no year, no month repeat when the
 // two ends share one). Falls back to "Oct 30 to Nov 5" across a
 // month boundary.
@@ -352,14 +358,14 @@ export default function WeekNav({
         <button
           type="button"
           onClick={onToday}
-          className="self-end min-h-[36px] px-2 text-xs font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
+          className="self-end min-h-[44px] px-2 text-xs font-semibold text-link hover:text-link-hover cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
         >
           Jump to this week
         </button>
       )}
 
       <span aria-live="polite" aria-atomic="true" className="sr-only">
-        {`Week of ${mondayStr} through ${sundayStr}`}
+        {`Week of ${formatLongDate(mondayStr)} to ${formatLongDate(sundayStr)}`}
       </span>
     </div>
   );

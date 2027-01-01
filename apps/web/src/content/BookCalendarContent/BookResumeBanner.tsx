@@ -2,27 +2,25 @@
 
 import { useEffect, useState, useTransition } from "react";
 
+import { formatDollars } from "@/lib/formatDollars";
+import { redirectToPolicyUpdated } from "@/lib/policyAcceptanceRedirect";
+
 import { createBookingAction } from "./actions";
-import type { BookingState } from "./helpers";
+import { lessonPriceCents } from "./bookingRules";
+import { formatSlotRangeWithDate, formatSwimmerListShort, type BookingState } from "./helpers";
 import {
   clearPendingBooking,
-  readPendingBooking,
+  readPendingBookingForFamily,
+  RESUME_BOOKING_PATH,
   type PendingBooking,
 } from "./InsufficientBalanceModal";
 
-function formatSlotLocal(startsAt: string): string {
-  const date = new Date(startsAt);
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Los_Angeles",
-  }).format(date);
-}
-
 interface BookResumeBannerProps {
+  swimmerNames: ReadonlyMap<string, string>;
+  poolNames: ReadonlyMap<string, string>;
+  alwaysChargeOneKidRate: boolean;
+  // True while a payment went through and its credit isn't on the balance yet.
+  isCreditPending: boolean;
   onBooked: (state: Extract<BookingState, { status: "success" }>) => void;
   onInsufficient: (
     state: Extract<BookingState, { status: "insufficient_balance" }>,
@@ -30,20 +28,23 @@ interface BookResumeBannerProps {
 }
 
 export default function BookResumeBanner({
+  swimmerNames,
+  poolNames,
+  alwaysChargeOneKidRate,
+  isCreditPending,
   onBooked,
   onInsufficient,
 }: BookResumeBannerProps) {
   const [pending, setPending] = useState<PendingBooking | null>(null);
   const [submitting, startTransition] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [topupSuccess, setTopupSuccess] = useState(false);
 
   useEffect(() => {
     // Only run on mount in the browser.
     const params = new URLSearchParams(window.location.search);
     const isResume = params.get("resume") === "1";
     if (!isResume) return;
-    const stored = readPendingBooking();
+    const stored = readPendingBookingForFamily(new Set(swimmerNames.keys()));
     // Batch stashes rehydrate via BookCalendarContent's resume effect —
     // the banner only speaks to the "one lesson at a time" flow.
     if (stored && stored.mode === "single") {
@@ -54,10 +55,24 @@ export default function BookResumeBanner({
         swimmerIds: stored.swimmerIds,
       });
     }
-    setTopupSuccess(params.get("topup") === "success");
+    // Reads the address and the saved booking once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!pending) return null;
+
+  const pendingNames = pending.swimmerIds
+    .map((id) => swimmerNames.get(id))
+    .filter((name) => name !== undefined);
+  const details = [
+    formatSwimmerListShort(pendingNames),
+    poolNames.get(pending.locationId) ?? "",
+    formatDollars(
+      lessonPriceCents(pending.durationMinutes, pending.swimmerIds.length, alwaysChargeOneKidRate),
+    ),
+  ]
+    .filter((part) => part !== "")
+    .join(" \u00b7 ");
 
   function handleFinish() {
     if (!pending) return;
@@ -76,6 +91,10 @@ export default function BookResumeBanner({
       }
       if (next.status === "insufficient_balance") {
         onInsufficient(next);
+        return;
+      }
+      if (next.status === "policy_acceptance_required") {
+        redirectToPolicyUpdated(RESUME_BOOKING_PATH);
         return;
       }
       if (next.status === "error") {
@@ -99,26 +118,21 @@ export default function BookResumeBanner({
       aria-label="Finish booking"
       className="rounded-card border border-divider-section bg-card text-text-on-section p-4 tablet:p-5 mb-4"
     >
-      {topupSuccess ? (
-        <p className="font-body text-sm text-accent-on-section mb-2">
-          Thanks. Your balance is refreshing. If the balance looks off, give it a moment and retry.
-        </p>
-      ) : null}
       <p className="font-body text-sm font-semibold uppercase tracking-wide text-text-secondary-on-section">
         Finish your booking
       </p>
-      <p className="font-body text-base mt-2">
-        {formatSlotLocal(pending.startsAt)} · {pending.durationMinutes} min ·{" "}
-        {pending.swimmerIds.length} swimmer{pending.swimmerIds.length === 1 ? "" : "s"}
+      <p className="font-body text-base font-bold mt-2 tabular-nums">
+        {formatSlotRangeWithDate(pending.startsAt, pending.durationMinutes)}
       </p>
+      <p className="font-body text-base mt-1 tabular-nums">{details}</p>
       <div className="mt-4 flex flex-col tablet:flex-row gap-2">
         <button
           type="button"
           onClick={handleFinish}
-          disabled={submitting}
+          disabled={submitting || isCreditPending}
           className="min-h-[52px] rounded-full bg-accent-on-section text-on-accent font-body font-bold text-base px-6 cursor-pointer transition-opacity duration-150 motion-reduce:transition-none hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          {submitting ? "Booking…" : "Book"}
+          {submitting ? "Booking…" : isCreditPending ? "Waiting for your credit" : "Book"}
         </button>
         <button
           type="button"

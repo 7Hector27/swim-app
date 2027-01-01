@@ -211,6 +211,7 @@ const swimmerRow = {
   householdId: HOUSEHOLD_ID,
   firstName: "Alice",
   lastName: "Smith",
+  birthDate: "2015-06-01",
   archivedAt: null,
 };
 
@@ -1274,7 +1275,7 @@ describe("POST /lessons", () => {
 
   it.each([
     ["the pool is deleted", [], "pool_unavailable"],
-    ["the swimmer is removed", [{ id: namedLocationRow.id }], "One or more swimmers not found or archived"],
+    ["the swimmer is removed", [{ id: namedLocationRow.id }], "swimmer_removed"],
   ])("returns 422 and books nothing when %s mid-booking", async (_label, poolRows, error) => {
     authAs(parentProfile);
     mockDbSelect
@@ -1310,6 +1311,34 @@ describe("POST /lessons", () => {
     expect(res.status).toBe(422);
     expect(res.body.error).toBe(error);
     expect(txInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 for a 3-year-old in a lesson longer than 30 minutes", async () => {
+    authAs(parentProfile);
+    const threeYearOld = {
+      ...swimmerRow,
+      birthDate: new Date(Date.now() - 3.2 * 365.25 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10),
+    };
+    mockDbSelect
+      .mockReturnValueOnce(requireUserSelect(parentProfile))
+      .mockReturnValueOnce(requireHouseholdMemberSelect())
+      .mockReturnValueOnce(policyAcceptancesCurrentSelect())
+      .mockReturnValueOnce(limitSelect([namedLocationRow]))
+      .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([threeYearOld]) }) });
+
+    const res = await request(app)
+      .post("/lessons")
+      .set("Authorization", "Bearer token")
+      .send({
+        ...validBody,
+        startsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 45,
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("swimmer_needs_short_lesson");
   });
 
   it("returns 403 when a viewer tries to book", async () => {
@@ -1729,7 +1758,11 @@ describe("PATCH /lessons/:id", () => {
       // handler fetches the current swimmer count. One swimmer → 60 min OK.
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([{ swimmerId: SWIMMER_ID }]),
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi
+              .fn()
+              .mockResolvedValue([{ swimmerId: SWIMMER_ID, birthDate: "2015-06-01" }]),
+          }),
         }),
       })
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })
@@ -1772,7 +1805,11 @@ describe("PATCH /lessons/:id", () => {
       // handler fetches the current swimmer count. One swimmer → 60 min OK.
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([{ swimmerId: SWIMMER_ID }]),
+          innerJoin: vi.fn().mockReturnValue({
+            where: vi
+              .fn()
+              .mockResolvedValue([{ swimmerId: SWIMMER_ID, birthDate: "2015-06-01" }]),
+          }),
         }),
       })
       .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([configRow]) }) })

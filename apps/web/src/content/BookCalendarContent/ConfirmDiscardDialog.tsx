@@ -6,6 +6,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 
 interface Props {
   open: boolean;
+  title: string;
   message: string;
   confirmLabel: string;
   cancelLabel: string;
@@ -15,6 +16,7 @@ interface Props {
 
 export default function ConfirmDiscardDialog({
   open,
+  title,
   message,
   confirmLabel,
   cancelLabel,
@@ -30,10 +32,18 @@ export default function ConfirmDiscardDialog({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  // Escape closes the dialog in the browser; this keeps the page in step.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.addEventListener("close", onCancel);
+    return () => dialog.removeEventListener("close", onCancel);
+  }, [onCancel]);
+
   return (
     <ConfirmDialog
       dialogRef={dialogRef}
-      title="Switch booking mode?"
+      title={title}
       description={message}
       confirmLabel={confirmLabel}
       cancelLabel={cancelLabel}

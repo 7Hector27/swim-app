@@ -848,8 +848,8 @@ describe("BookCalendarContent", () => {
 import BookSetupCard from "../content/BookCalendarContent/BookSetupCard";
 
 const SETUP_CARD_SWIMMERS = [
-  { id: "s-1", firstName: "Maya", lastName: "Smith" },
-  { id: "s-2", firstName: "Kai", lastName: "Smith" },
+  { id: "s-1", firstName: "Maya", lastName: "Smith", displayName: "Maya" },
+  { id: "s-2", firstName: "Kai", lastName: "Smith", displayName: "Kai" },
 ];
 
 function renderSetupCard(swimmerIds: string[]) {
@@ -860,7 +860,9 @@ function renderSetupCard(swimmerIds: string[]) {
       locationId="loc-1"
       durationMinutes={30}
       swimmerIds={swimmerIds}
-      isLoading={false}
+      bookingBlock={null}
+      shortLessonName={null}
+      alwaysChargeOneKidRate={false}
       swimmerErrorNonce={0}
       onLocationChange={() => {}}
       onDurationChange={() => {}}

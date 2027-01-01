@@ -65,7 +65,7 @@ export default function BookDayPicker({
   return (
     <div
       ref={stripRef}
-      role={mode === "multi" ? "group" : "radiogroup"}
+      role="group"
       aria-label={mode === "multi" ? "Days to book" : "Day"}
       onKeyDown={handleKeyDown}
       className={
@@ -166,13 +166,13 @@ function DayCard({ day, mode, selected, picked, isToday, onClick }: DayCardProps
         <span
           aria-hidden="true"
           className={
-            "absolute top-1.5 right-1.5 w-[18px] h-[18px] rounded-full inline-flex items-center justify-center" +
+            "absolute top-1/2 right-1 -translate-y-1/2 w-4 h-4 rounded-full inline-flex items-center justify-center" +
             (selected ? " bg-background text-heading" : " bg-heading text-background")
           }
         >
           <svg
-            width="11"
-            height="11"
+            width="10"
+            height="10"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

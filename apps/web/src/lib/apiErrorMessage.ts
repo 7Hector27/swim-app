@@ -4,6 +4,8 @@ const MESSAGES: Record<string, string> = {
   home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
   pool_unavailable: "This pool isn't available anymore. Pick another pool.",
   pool_closures_named_pools_only: "Closures only apply to named pools, not home pools.",
+  swimmer_needs_short_lesson:
+    "Swimmers 3 and under have 30 minute lessons. Contact Coach Jason if you need a longer one.",
   not_a_lesson_day: "Jason doesn't teach on that day.",
   too_far: "That time is more than 10 weeks away.",
   insufficient_balance: "Not enough on your balance for a longer lesson.",

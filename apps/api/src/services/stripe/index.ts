@@ -4,6 +4,7 @@ export {
   createCheckoutSession,
   FourKidLessonsNotAllowedError,
   InvalidPackageGroupError,
+  NoShortfallError,
 } from "./checkout";
 export type { CreateCheckoutSessionInput, CreateCheckoutSessionResult } from "./checkout";
 export { expireOpenCheckoutSessions } from "./openSessions";

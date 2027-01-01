@@ -6,6 +6,7 @@ import type {
   BalanceResponse,
   CheckoutSessionBody,
   PackageTier,
+  PricedLessonGroup,
   SwimmerCount,
   LessonDurationMinutes,
 } from "@swim-app/shared";
@@ -76,6 +77,12 @@ async function startCheckoutAction(
     if (result.status === 403) {
       return { kind: "error", message: "Only household owners and managers can add credit." };
     }
+    if (result.status === 422 && body.kind === "shortfall") {
+      return {
+        kind: "error",
+        message: "Your balance may have changed. Refresh the page and try again.",
+      };
+    }
     if (result.status === 503) {
       return { kind: "error", message: "Payments are temporarily unavailable. Try again in a moment." };
     }
@@ -116,6 +123,15 @@ export async function startBookingShortfallTopupAction(
     lessonTopup: { durationMinutes, swimmerCount, quantity: 1 },
     successReturnTo: returnTo,
   });
+}
+
+// Adds exactly what the family is missing for several lessons at once. The
+// server works out the amount from these lessons and the live balance.
+export async function startBatchShortfallCheckoutAction(
+  lessons: PricedLessonGroup[],
+  returnTo: string,
+): Promise<CheckoutStartResult> {
+  return startCheckoutAction({ kind: "shortfall", lessons, successReturnTo: returnTo });
 }
 
 /**

@@ -6,12 +6,15 @@ import Link from "next/link";
 import {
   LENGTHS_ALLOWED_BY_GROUP,
   LESSON_DURATION_MINUTES_ORDERED,
+  SHORT_LESSON_MAX_AGE,
+  SHORT_LESSON_MINUTES,
   clampSwimmerCount,
-  priceForLesson,
   type LessonDurationMinutes,
 } from "@swim-app/shared";
 
 import { formatDollars } from "@/lib/formatDollars";
+
+import { lessonPriceCents, type BookingBlock } from "./bookingRules";
 
 interface Location {
   id: string;
@@ -21,6 +24,7 @@ interface Location {
 
 interface Swimmer {
   id: string;
+  displayName: string;
   firstName: string;
   lastName: string;
 }
@@ -33,10 +37,13 @@ interface Props {
   closedLocationIds?: ReadonlySet<string>;
   durationMinutes: 30 | 45 | 60;
   swimmerIds: string[];
-  allowFourKidLessons?: boolean;
+  // Why this group can't be booked online, or null when it can.
+  bookingBlock: BookingBlock | null;
+  // Set when one young swimmer is picked, who can only take short lessons.
+  shortLessonName: string | null;
+  alwaysChargeOneKidRate: boolean;
   hasHomePool?: boolean;
   swimmerErrorNonce: number;
-  isLoading: boolean;
   onLocationChange: (id: string) => void;
   onDurationChange: (d: 30 | 45 | 60) => void;
   onSwimmersChange: (ids: string[]) => void;
@@ -53,10 +60,11 @@ export default function BookSetupCard({
   closedLocationIds,
   durationMinutes,
   swimmerIds,
-  allowFourKidLessons = true,
+  bookingBlock,
+  shortLessonName,
+  alwaysChargeOneKidRate,
   hasHomePool = true,
   swimmerErrorNonce,
-  isLoading,
   onLocationChange,
   onDurationChange,
   onSwimmersChange,
@@ -110,17 +118,17 @@ export default function BookSetupCard({
 
   const effectiveCount = swimmerIds.length === 0 ? 1 : clampSwimmerCount(swimmerIds.length);
   const allowedByCount = LENGTHS_ALLOWED_BY_GROUP[effectiveCount];
-  const fourKidBlocked = swimmerIds.length >= 4 && !allowFourKidLessons;
 
   const selectedLocation = locations.find((location) => location.id === locationId) ?? null;
-  const selectedLocationName =
-    selectedLocation?.name ?? (locations.length > 0 ? locations[0]?.name ?? "" : "");
+  const selectedLocationName = selectedLocation?.name ?? "";
   const showPoolRow = locations.length >= 1;
   const canChangePool = locations.length > 1;
 
-  const groupLabel = swimmerIds.length <= 1
-    ? "Price for 1 swimmer"
-    : `Price for ${swimmerIds.length} swimmers`;
+  const groupLabel = alwaysChargeOneKidRate
+    ? "Your price"
+    : swimmerIds.length <= 1
+      ? "Price for 1 swimmer"
+      : `Price for ${swimmerIds.length} swimmers`;
 
   return (
     <section
@@ -145,18 +153,21 @@ export default function BookSetupCard({
           <div className="mt-2.5 flex flex-wrap gap-2">
             {swimmers.map((swimmer, index) => {
               const active = swimmerIds.includes(swimmer.id);
-              const initial = swimmer.firstName.slice(0, 1).toUpperCase();
+              const initial = swimmer.displayName.slice(0, 1).toUpperCase();
               return (
                 <button
                   key={swimmer.id}
                   ref={index === 0 ? firstChipRef : undefined}
                   type="button"
                   onClick={() => toggleSwimmer(swimmer.id)}
-                  disabled={isLoading}
                   aria-pressed={active}
-                  aria-label={`${swimmer.firstName} ${swimmer.lastName}`}
+                  aria-label={
+                    swimmer.displayName === swimmer.firstName
+                      ? `${swimmer.firstName} ${swimmer.lastName}`
+                      : swimmer.displayName
+                  }
                   className={
-                    "inline-flex items-center gap-2 h-11 pl-1.5 pr-3.5 rounded-button text-[15px] font-bold cursor-pointer" +
+                    "inline-flex items-center gap-2 min-h-11 pl-1.5 pr-3.5 rounded-button text-[15px] font-bold cursor-pointer" +
                     " border-[1.5px] transition-[background-color,border-color,color,transform] duration-[160ms] [transition-timing-function:var(--ease-out)]" +
                     " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
                     " disabled:opacity-40 disabled:cursor-not-allowed" +
@@ -173,7 +184,7 @@ export default function BookSetupCard({
                   >
                     {initial}
                   </span>
-                  <span>{swimmer.firstName}</span>
+                  <span>{swimmer.displayName}</span>
                   {active && (
                     <svg
                       width="14"
@@ -206,7 +217,7 @@ export default function BookSetupCard({
       )}
 
       <div
-        role="radiogroup"
+        role="group"
         aria-label="Lesson length"
         className={`p-4 tablet:p-5 ${swimmers.length > 0 ? "border-t border-border" : ""}`}
       >
@@ -218,13 +229,15 @@ export default function BookSetupCard({
           {LESSON_DURATION_MINUTES_ORDERED.map((rawMinutes) => {
             const minutes = rawMinutes as LessonDurationMinutes;
             const allowedByGroup = allowedByCount.includes(minutes);
-            const blocked = !allowedByGroup || fourKidBlocked;
+            const needsShort = shortLessonName !== null && minutes !== SHORT_LESSON_MINUTES;
+            const blocked = !allowedByGroup || bookingBlock !== null || needsShort;
             const isActive = !blocked && durationMinutes === minutes;
-            const price = priceForLesson(minutes, effectiveCount);
+            const price = lessonPriceCents(minutes, effectiveCount, alwaysChargeOneKidRate);
             const reason = disabledReason({
               minutes,
               swimmerCount: swimmerIds.length,
-              fourKidBlocked,
+              bookingBlock,
+              needsShort,
             });
             return (
               <button
@@ -232,7 +245,7 @@ export default function BookSetupCard({
                 type="button"
                 aria-pressed={isActive}
                 aria-disabled={blocked}
-                disabled={isLoading || blocked}
+                disabled={blocked}
                 onClick={() => {
                   if (blocked) return;
                   onDurationChange(minutes);
@@ -268,6 +281,18 @@ export default function BookSetupCard({
             );
           }).reverse()}
         </div>
+        <div role="status">
+          {bookingBlock !== null ? (
+            <p className="mt-3 text-sm font-semibold text-danger" data-testid="booking-block">
+              {bookingBlock.message}
+            </p>
+          ) : shortLessonName !== null ? (
+            <p className="mt-3 text-sm text-text-secondary" data-testid="short-lesson-note">
+              {shortLessonName} is {SHORT_LESSON_MAX_AGE} or under, so lessons are{" "}
+              {SHORT_LESSON_MINUTES} minutes.
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {showPoolRow && (
@@ -276,7 +301,6 @@ export default function BookSetupCard({
             <button
               type="button"
               onClick={() => setPoolPickerOpen((prev) => !prev)}
-              disabled={isLoading}
               aria-haspopup="listbox"
               aria-expanded={poolPickerOpen}
               data-testid="pool-row-change"
@@ -435,9 +459,12 @@ function PoolRowBody({ name }: { name: string }) {
 function disabledReason(input: {
   minutes: LessonDurationMinutes;
   swimmerCount: number;
-  fourKidBlocked: boolean;
+  bookingBlock: BookingBlock | null;
+  needsShort: boolean;
 }): string {
-  if (input.fourKidBlocked) return "Contact Coach Jason";
+  if (input.bookingBlock?.kind === "group_size") return "Contact Coach Jason";
+  if (input.bookingBlock !== null) return "Not available";
+  if (input.needsShort) return `Ages ${SHORT_LESSON_MAX_AGE + 1} and up`;
   if (input.swimmerCount >= 3 && input.minutes !== 60) {
     return "1 or 2 swimmers only";
   }

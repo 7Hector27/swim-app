@@ -83,6 +83,43 @@ export function priceForLesson(
   return (hourlyRateCents(swimmerCount) * durationMinutes) / 60;
 }
 
+// The swimmer count a lesson is charged at (ADR 043 §3). Families on the
+// one-kid rate pay the 1-swimmer price however many kids swim.
+export function billableSwimmerCount(
+  swimmerCount: number,
+  alwaysChargeOneKidRate: boolean,
+): SwimmerCount {
+  return alwaysChargeOneKidRate ? 1 : clampSwimmerCount(swimmerCount);
+}
+
+// Lessons of one length and group size, used to price several at once.
+export interface PricedLessonGroup {
+  durationMinutes: LessonDurationMinutes;
+  swimmerCount: SwimmerCount;
+  quantity: number;
+}
+
+export function priceForLessonGroups(groups: readonly PricedLessonGroup[]): number {
+  return groups.reduce(
+    (sum, group) =>
+      sum + priceForLesson(group.durationMinutes, group.swimmerCount) * group.quantity,
+    0,
+  );
+}
+
+// Stripe refuses card payments under 50 cents.
+export const MIN_CARD_PAYMENT_CENTS = 50;
+
+// What a family has to add before these lessons are covered. Zero when the
+// balance already covers them.
+export function bookingShortfallCents(
+  groups: readonly PricedLessonGroup[],
+  balanceCents: number,
+): number {
+  const missingCents = priceForLessonGroups(groups) - balanceCents;
+  return missingCents <= 0 ? 0 : Math.max(missingCents, MIN_CARD_PAYMENT_CENTS);
+}
+
 export interface PackagePriceResult {
   creditCents: number;
   priceCents: number;

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   LENGTHS_ALLOWED_BY_GROUP,
+  MIN_CARD_PAYMENT_CENTS,
   approximatePrivateHours,
+  billableSwimmerCount,
+  bookingShortfallCents,
   effectiveUsualGroupSize,
   hourlyRateCents,
   isParentBookableLength,
@@ -247,5 +250,29 @@ describe("approximatePrivateHours", () => {
 
   it("covers 5.5 one-on-one hours for $684, whatever the family size", () => {
     expect(approximatePrivateHours(68_400)).toBe(5.5);
+  });
+});
+
+describe("bookingShortfallCents", () => {
+  const groups = [
+    { durationMinutes: 60 as const, swimmerCount: 1 as const, quantity: 4 },
+    { durationMinutes: 45 as const, swimmerCount: 2 as const, quantity: 1 },
+  ];
+
+  it("is exactly what several lessons are missing", () => {
+    expect(bookingShortfallCents(groups, 30_000)).toBe(30_000);
+    expect(bookingShortfallCents(groups, -1_000)).toBe(61_000);
+  });
+
+  it("is zero when the balance covers them, and never under Stripe's minimum", () => {
+    expect(bookingShortfallCents(groups, 60_000)).toBe(0);
+    expect(bookingShortfallCents(groups, 59_990)).toBe(MIN_CARD_PAYMENT_CENTS);
+  });
+});
+
+describe("billableSwimmerCount", () => {
+  it("collapses to one swimmer on the one-kid rate", () => {
+    expect(billableSwimmerCount(3, true)).toBe(1);
+    expect(billableSwimmerCount(3, false)).toBe(3);
   });
 });

@@ -134,6 +134,12 @@ The slot generator in `apps/api/src/lib/slots.ts` already steps the 15-minute ca
 
 ## Amendments
 
+- **2026-12-31: swimmers 3 and under take 30-minute lessons (parent booking only).** The site has always said so, but nothing checked it. `packages/shared/src/lib/lessonRules.ts` holds the rule and `apps/api/src/lib/parentLessonRules.ts` applies it to single, multiple and recurring bookings, previews, and length changes on a reschedule. The API answers 422 `swimmer_needs_short_lesson`.
+  - Age is counted on the lesson's date in Los Angeles, so a swimmer who turns 4 before the lesson can book any length for it.
+  - Two or more swimmers can't book 30 minutes (section 2), so a swimmer this young can't be in a shared lesson a parent books. The page tells the parent to book separately or contact Coach Jason.
+  - Coach can book any length. Moving an existing longer lesson to a new time still works.
+- **2026-12-31: `always_charge_one_kid_rate` and the 4-kid gate now apply to Multiple and Recurring.** Section 3 already said so, but only single lessons followed it. Batches booked before this charged the group price. `scripts/check-one-kid-overcharges.sql` (read only) lists any charges that still stand.
+- **2026-12-31: adding credit for several lessons adds exactly what is missing.** Checkout takes a new `shortfall` kind that lists the lessons. The server prices them and subtracts the live balance. A single lesson still adds one full lesson.
 - **2026-12-31: the balance hours line is based on one swimmer.** `approximatePrivateHours` now always uses the 1-swimmer rate, and the line reads "About N hours of one-on-one lessons" on every parent and coach surface. The group-rate figure read as if it were private hours, so a 3-swimmer family with $684 saw "3 hours of private lessons" instead of 5.5. Packages, top-ups and the "What this covers" grid still use the effective group size.
 
 - **ADR 036 (payments).** Adds a new ledger entry type `legacy_hours_import`. Adds `effectiveCount` and 4-kid gating at every charge site (parent booking, coach booking, package checkout, lesson topup). The webhook re-validation surface is unchanged.

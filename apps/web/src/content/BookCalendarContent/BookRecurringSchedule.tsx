@@ -1,26 +1,37 @@
 "use client";
 
-import { formatLaTime } from "./batchHelpers";
+import { formatLaTime, laDateFromIso, pickReasonCopy } from "./batchHelpers";
+import type { ScheduleRow } from "./bookingRules";
 import { formatDayLabel } from "./helpers";
 
-interface Row {
-  startsAt: string;
-  skipped: boolean;
-}
-
 interface Props {
-  rows: readonly Row[];
+  rows: readonly ScheduleRow[];
+  // Set when the check itself failed, so no row can claim to be open.
+  hasCheckFailed: boolean;
+  bookingMinAdvanceHours: number | null;
 }
 
-// Schedule preview card for recurring v2. Open rows get a green check
-// round + the time on the right; skipped rows get a danger-outlined `!`
-// round, muted date text, and a "Full, skipped" pill. Footer explains
-// the first skipped week in plain language, if any.
-export default function BookRecurringSchedule({ rows }: Props) {
+function headerCopy(rows: readonly ScheduleRow[], hasCheckFailed: boolean): string {
+  const lessonsCopy = `${rows.length} lesson${rows.length === 1 ? "" : "s"}`;
+  if (rows.some((row) => row.status === "checking")) {
+    return hasCheckFailed ? lessonsCopy : "Checking each week\u2026";
+  }
+  const openCount = rows.filter((row) => row.status === "open").length;
+  return `${openCount} of ${rows.length} open`;
+}
+
+// Schedule preview card for recurring v2. A row gets its green check only
+// after the server has checked that week. Weeks that can't be booked say why;
+// skipped ones get a "Full, skipped" pill and a footer in plain language.
+export default function BookRecurringSchedule({
+  rows,
+  hasCheckFailed,
+  bookingMinAdvanceHours,
+}: Props) {
   if (rows.length === 0) return null;
 
-  const openCount = rows.filter((row) => !row.skipped).length;
-  const skippedRows = rows.filter((row) => row.skipped);
+  const skippedRows = rows.filter((row) => row.status === "skipped");
+  const unavailableCount = rows.filter((row) => row.status === "unavailable").length;
 
   return (
     <section
@@ -32,8 +43,8 @@ export default function BookRecurringSchedule({ rows }: Props) {
         <span className="text-xs font-bold tracking-[0.08em] uppercase text-text-secondary">
           Your schedule
         </span>
-        <span className="text-sm text-text-secondary">
-          {openCount} of {rows.length} open
+        <span role="status" className="text-sm text-text-secondary">
+          {headerCopy(rows, hasCheckFailed)}
         </span>
       </div>
       <ul className="flex flex-col">
@@ -41,9 +52,14 @@ export default function BookRecurringSchedule({ rows }: Props) {
           <li
             key={row.startsAt}
             className="flex items-center gap-3 px-4 tablet:px-[18px] py-3 border-t border-border"
-            data-skipped={row.skipped || undefined}
+            data-status={row.status}
           >
-            {row.skipped ? (
+            {row.status === "checking" ? (
+              <span
+                aria-hidden="true"
+                className="flex-none w-7 h-7 rounded-full border-[1.5px] border-dashed border-border"
+              />
+            ) : row.status !== "open" ? (
               <span
                 aria-hidden="true"
                 className="flex-none inline-flex items-center justify-center w-7 h-7 rounded-full border-[1.5px] border-danger text-danger text-sm font-bold"
@@ -72,19 +88,23 @@ export default function BookRecurringSchedule({ rows }: Props) {
             <span
               className={
                 "flex-1 min-w-0 text-[15px] font-bold" +
-                (row.skipped ? " text-text-secondary" : " text-heading")
+                (row.status === "skipped" ? " text-text-secondary" : " text-heading")
               }
             >
-              {formatDayLabel(row.startsAt.slice(0, 10))}
+              {formatDayLabel(laDateFromIso(row.startsAt))}
+              {row.status === "unavailable" && row.state !== undefined && (
+                <span className="block text-sm font-semibold text-danger">
+                  {pickReasonCopy(row.state, bookingMinAdvanceHours)}
+                </span>
+              )}
             </span>
-            {row.skipped ? (
+            {row.status === "skipped" ? (
               <span className="inline-flex items-center h-[26px] px-2.5 rounded-button border border-danger text-danger text-xs font-bold">
                 Full, skipped
               </span>
             ) : (
               <span
-                className="text-sm font-semibold text-heading"
-                style={{ fontVariantNumeric: "tabular-nums" }}
+                className="text-sm font-semibold text-heading tabular-nums"
               >
                 {formatLaTime(row.startsAt)}
               </span>
@@ -92,6 +112,13 @@ export default function BookRecurringSchedule({ rows }: Props) {
           </li>
         ))}
       </ul>
+      {unavailableCount > 0 && (
+        <p className="px-4 tablet:px-[18px] py-3 border-t border-border text-[13px] text-text-secondary">
+          {unavailableCount === 1
+            ? "One week can\u2019t be booked at this time. You can change or skip it before you book."
+            : `${unavailableCount} weeks can\u2019t be booked at this time. You can change or skip them before you book.`}
+        </p>
+      )}
       {skippedRows.length > 0 && (
         <p className="px-4 tablet:px-[18px] py-3 border-t border-border text-[13px] text-text-secondary">
           {buildSkippedFooter(skippedRows)}
@@ -107,8 +134,8 @@ export default function BookRecurringSchedule({ rows }: Props) {
 // makeup for that week."
 // 2+ skipped: "Jan 12, Jan 19, and Jan 26 are already full, so they're
 // skipped. You can book makeups for those weeks." Oxford comma on 3+.
-function buildSkippedFooter(rows: readonly Row[]): string {
-  const labels = rows.map((row) => formatDayLabel(row.startsAt.slice(0, 10)));
+function buildSkippedFooter(rows: readonly ScheduleRow[]): string {
+  const labels = rows.map((row) => formatDayLabel(laDateFromIso(row.startsAt)));
   const joined = joinOxford(labels);
   if (rows.length === 1) {
     return `${joined} is already full, so it\u2019s skipped. You can book a makeup for that week.`;

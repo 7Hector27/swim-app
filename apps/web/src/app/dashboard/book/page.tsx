@@ -153,6 +153,7 @@ export default async function BookPage(props: {
           oneOffClosures={oneOffClosures}
           yearlyClosures={yearlyClosures}
           allowFourKidLessons={balanceResult?.allowFourKidLessons ?? false}
+          alwaysChargeOneKidRate={balanceResult?.alwaysChargeOneKidRate ?? false}
           hasHomePool={hasHomePool}
           {...(initialDate !== undefined && { initialDate })}
           {...(initialSwimmerId !== undefined && { initialSwimmerId })}

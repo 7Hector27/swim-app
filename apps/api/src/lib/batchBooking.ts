@@ -17,8 +17,6 @@ import type {
   CoachBatchPreviewPick,
   CoachBatchSubmitBody,
   CoachChargeType,
-  LessonDurationMinutes,
-  SwimmerCount,
 } from "@swim-app/shared";
 import {
   BATCH_LESSON_MAX,
@@ -26,6 +24,7 @@ import {
   StoredWeeklyPatternSchema,
   type StoredWeeklyPattern,
   isAfterBookingWindow,
+  billableSwimmerCount,
   priceForLesson,
 } from "@swim-app/shared";
 import { db } from "../db/client";
@@ -38,6 +37,7 @@ import {
   bookingBatches,
   householdAuditLog,
   householdMembers,
+  households,
   lessonEmailOutbox,
   lessonLocations,
   lessonSwimmers,
@@ -278,7 +278,8 @@ export function collectBatchSwimmerIds(body: BatchPreviewBody | BatchSubmitBody)
 }
 
 export type BatchGuardResult =
-  | { ok: true }
+  // Birth dates let the parent route check its age rule without a second read.
+  | { ok: true; birthDateById: Map<string, string> }
   | { ok: false; status: number; error: string };
 
 // Validates household + swimmer + location ownership shared across parent
@@ -291,11 +292,15 @@ export async function assertBatchHouseholdAndSwimmers(
 ): Promise<BatchGuardResult> {
   const batchSwimmerIds = collectBatchSwimmerIds(body);
   const swimmerRows = await db
-    .select({ id: swimmers.id, householdId: swimmers.householdId })
+    .select({
+      id: swimmers.id,
+      householdId: swimmers.householdId,
+      birthDate: swimmers.birthDate,
+    })
     .from(swimmers)
     .where(and(isActiveSwimmer, inArray(swimmers.id, batchSwimmerIds)));
   if (swimmerRows.length !== batchSwimmerIds.length) {
-    return { ok: false, status: 422, error: "One or more swimmers not found or archived" };
+    return { ok: false, status: 422, error: "swimmer_removed" };
   }
   if (swimmerRows.some((swimmer) => swimmer.householdId !== householdId)) {
     return { ok: false, status: 422, error: "All swimmers must belong to your household" };
@@ -311,7 +316,7 @@ export async function assertBatchHouseholdAndSwimmers(
     .limit(1);
   const location = locationRows[0];
   if (!location) {
-    return { ok: false, status: 422, error: "Location not found or inactive" };
+    return { ok: false, status: 422, error: "pool_unavailable" };
   }
   if (location.householdId !== null && location.householdId !== householdId) {
     return { ok: false, status: 403, error: "not_your_home_pool" };
@@ -319,7 +324,10 @@ export async function assertBatchHouseholdAndSwimmers(
   if (isUnapprovedHomePool(location)) {
     return { ok: false, status: 422, error: "home_pool_not_approved" };
   }
-  return { ok: true };
+  return {
+    ok: true,
+    birthDateById: new Map(swimmerRows.map((swimmer) => [swimmer.id, swimmer.birthDate])),
+  };
 }
 
 // ── Coach batch types ─────────────────────────────────────────────────────
@@ -365,6 +373,33 @@ function expandBatchCandidates(body: BatchPreviewBody | BatchSubmitBody): Candid
     startDate: body.startDate,
     weeks: body.weeks,
   });
+}
+
+// The lessons this body would really book: weekly skips and moved times applied.
+// A preview body has neither, so it comes back fully expanded.
+export function resolveFinalCandidates(body: BatchPreviewBody | BatchSubmitBody): Candidate[] {
+  const expanded = expandBatchCandidates(body);
+  if (body.mode === "manual" || !("skips" in body)) return expanded;
+  return applyWeeklyOverridesAndSkips(expanded, body.overrides, body.skips);
+}
+
+async function loadPaysOneKidRate(
+  householdId: string,
+  executor: Pick<typeof db, "select"> = db,
+): Promise<boolean> {
+  const householdRows = await executor
+    .select({ alwaysChargeOneKidRate: households.alwaysChargeOneKidRate })
+    .from(households)
+    .where(eq(households.id, householdId))
+    .limit(1);
+  return householdRows[0]?.alwaysChargeOneKidRate ?? false;
+}
+
+function candidatePriceCents(candidate: Candidate, paysOneKidRate: boolean): number {
+  return priceForLesson(
+    candidate.durationMinutes,
+    billableSwimmerCount(candidate.swimmerIds.length, paysOneKidRate),
+  );
 }
 
 async function loadBatchCtx(nowUtc: Date): Promise<BatchContext | null> {
@@ -503,7 +538,10 @@ export async function previewCoachBatch(
   args: PreviewCoachBatchArgs,
 ): Promise<PreviewCoachBatchResult> {
   const { body, householdId, nowUtc, resolvePickLocation } = args;
-  const ctx = await loadBatchCtx(nowUtc);
+  const [ctx, paysOneKidRate] = await Promise.all([
+    loadBatchCtx(nowUtc),
+    loadPaysOneKidRate(householdId),
+  ]);
   if (!ctx) return { kind: "no_config" };
 
   const candidates = expandBatchCandidates(body);
@@ -523,15 +561,11 @@ export async function previewCoachBatch(
     const base = buildPreviewPick(candidate, candidates, body.locationId, ctx, {
       skipMinAdvance: true,
     });
-    const priceCents = priceForLesson(
-      candidate.durationMinutes as LessonDurationMinutes,
-      candidate.swimmerIds.length as SwimmerCount,
-    );
     return {
       ...base,
       resolvedLocationId: candidate.resolvedLocationId ?? body.locationId,
       poolMoved: candidate.poolMoved === true,
-      priceCents,
+      priceCents: candidatePriceCents(candidate, paysOneKidRate),
     };
   });
 
@@ -588,22 +622,7 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
   const skipMinAdvance = args.skipMinAdvance === true;
 
   // Compute final picks after applying weekly skips + overrides.
-  let finalPicks: Candidate[];
-  if (body.mode === "manual") {
-    finalPicks = body.picks.map((pick, index) => ({
-      index,
-      startsAt: new Date(pick.startsAt),
-      durationMinutes: pick.durationMinutes,
-      swimmerIds: pick.swimmerIds,
-    }));
-  } else {
-    const expanded = expandWeeklyCandidates({
-      pattern: body.pattern,
-      startDate: body.startDate,
-      weeks: body.weeks,
-    });
-    finalPicks = applyWeeklyOverridesAndSkips(expanded, body.overrides, body.skips);
-  }
+  const finalPicks = resolveFinalCandidates(body);
 
   if (finalPicks.length < BATCH_LESSON_MIN) {
     return { kind: "picks_underflow" };
@@ -801,13 +820,11 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
       // chargeType="free" skip the balance check entirely — each lesson
       // gets a `free_lesson` marker (amount 0) instead of a lesson_charge
       // in the ledger loop below, so there's nothing to overdraw.
+      // Read once, so the total and every lesson's charge use the same rate even
+      // if a coach changes it while this runs (ADR 043).
+      const paysOneKidRate = await loadPaysOneKidRate(householdId, tx);
       const totalPriceCents = picksAsc.reduce(
-        (sum, pick) =>
-          sum +
-          priceForLesson(
-            pick.durationMinutes as LessonDurationMinutes,
-            pick.swimmerIds.length as SwimmerCount,
-          ),
+        (sum, pick) => sum + candidatePriceCents(pick, paysOneKidRate),
         0,
       );
       const chargesBalance = coach ? coach.chargeType === "balance" : true;
@@ -894,16 +911,12 @@ export async function submitBatch(args: SubmitBatchArgs): Promise<SubmitBatchRes
             lessonId: pick.id,
           });
         } else {
-          const pickPrice = priceForLesson(
-            pick.durationMinutes as LessonDurationMinutes,
-            pick.swimmerIds.length as SwimmerCount,
-          );
           await applyLedgerEntry(tx, {
             entryType: "lesson_charge",
             householdId,
             actorId: profileId,
             lessonId: pick.id,
-            amountCents: -pickPrice,
+            amountCents: -candidatePriceCents(pick, paysOneKidRate),
           });
         }
       }

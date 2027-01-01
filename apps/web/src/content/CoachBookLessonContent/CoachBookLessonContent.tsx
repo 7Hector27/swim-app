@@ -67,6 +67,8 @@ export default function CoachBookLessonContent({
   const householdId = household?.householdId ?? null;
   const balanceCents =
     householdId === null ? null : (familyDetails[householdId]?.balanceCents ?? null);
+  const alwaysChargeOneKidRate =
+    householdId !== null && (familyDetails[householdId]?.alwaysChargeOneKidRate ?? false);
 
   const loadFamilyDetails = useCallback(async (householdIds: string[]) => {
     if (householdIds.length === 0) return;
@@ -128,6 +130,7 @@ export default function CoachBookLessonContent({
       [householdId]: {
         ownerFullName: previous[householdId]?.ownerFullName ?? null,
         balanceCents: nextBalanceCents,
+        alwaysChargeOneKidRate: previous[householdId]?.alwaysChargeOneKidRate ?? false,
       },
     }));
   }
@@ -188,6 +191,7 @@ export default function CoachBookLessonContent({
               bookingMaxAdvanceWeeks={bookingMaxAdvanceWeeks}
               today={today}
               balanceCents={balanceCents}
+              alwaysChargeOneKidRate={alwaysChargeOneKidRate}
               onBalanceChange={handleBalanceChange}
               onChangeWho={() => setStep("who")}
               onBooked={handleBooked}

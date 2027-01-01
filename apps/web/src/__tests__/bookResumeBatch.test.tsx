@@ -60,7 +60,7 @@ vi.mock("../content/BookCalendarContent/actions", () => ({
 }));
 
 vi.mock("@/content/AccountBalanceContent/actions", () => ({
-  startBookingShortfallTopupAction: (
+  startBatchShortfallCheckoutAction: (
     ...args: Parameters<typeof mockTopup>
   ) => mockTopup(...args),
 }));
@@ -274,7 +274,10 @@ describe("Multiple mode — stash on 'Buy a package' and 'Add credit'", () => {
     });
     // Top-up uses the per-lesson config (largest in the batch — here both
     // picks are 30 min / 1 swimmer) and returns back to the booking resume.
-    expect(mockTopup).toHaveBeenCalledWith(30, 1, "/dashboard/book?resume=1");
+    expect(mockTopup).toHaveBeenCalledWith(
+      [{ durationMinutes: 30, swimmerCount: 1, quantity: 2 }],
+      "/dashboard/book?resume=1",
+    );
     expect(window.location.href).toBe("https://checkout.stripe.test/sess_m");
   });
 });
@@ -328,6 +331,25 @@ describe("Multiple mode — resume restores the full state and opens the review 
       expect(screen.getByTestId("review-book")).toBeInTheDocument();
     });
     expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it("drops picks another family left on a shared computer", async () => {
+    stashPendingBooking({
+      mode: "multiple",
+      stashedAt: new Date().toISOString(),
+      locationId: LOCATION_ID,
+      picks: [
+        {
+          startsAt: "2026-11-02T23:00:00.000Z",
+          durationMinutes: 30,
+          swimmerIds: ["99999999-9999-4999-8999-999999999999"],
+        },
+      ],
+    });
+    await renderCalendar({ balanceCents: 50000, resume: true });
+
+    expect(screen.getByTestId("mode-single").getAttribute("aria-checked")).toBe("true");
+    expect(window.sessionStorage.getItem("axiom:pending-booking")).toBeNull();
   });
 
   it("if a resumed pick is now unavailable, the normal flagged-pick UI shows (preview routes the flag, not a special case)", async () => {
@@ -459,7 +481,10 @@ describe("Recurring mode — stash on 'Buy a package' and 'Add credit'", () => {
       locationId: LOCATION_ID,
       weeks: 4,
     });
-    expect(mockTopup).toHaveBeenCalledWith(30, 1, "/dashboard/book?resume=1");
+    expect(mockTopup).toHaveBeenCalledWith(
+      [{ durationMinutes: 30, swimmerCount: 1, quantity: 4 }],
+      "/dashboard/book?resume=1",
+    );
     expect(window.location.href).toBe("https://checkout.stripe.test/sess_r");
   });
 });
@@ -482,6 +507,8 @@ describe("Recurring mode — resume restores the full state and opens the review
       ],
       startDate: "2026-11-02",
       weeks: 4,
+      skips: [1],
+      overrides: [],
     });
     mockPreview.mockResolvedValue({
       kind: "ok",
@@ -508,6 +535,8 @@ describe("Recurring mode — resume restores the full state and opens the review
     // stash restores weeks=4.
     const fourPill = document.querySelector<HTMLButtonElement>('[data-weeks="4"]');
     expect(fourPill?.getAttribute("aria-pressed")).toBe("true");
+    // The week left out before paying is still left out.
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
     // Not auto-booked.
     expect(mockSubmit).not.toHaveBeenCalled();
   });

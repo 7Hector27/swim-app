@@ -295,7 +295,7 @@ Sum the per-lesson prices, compare to balance under the household lock, commit t
 - **Receipt sender identity:** same sender setup as the existing transactional emails (ADR 028). No new sender identity for balance emails.
 - **"Buy a package" available to brand-new households** before they've booked a lesson: yes.
 - **Refund cutoff:** none. Full refund any time, including immediately before the lesson, including 30 minutes before — the earlier "30-minute parent-cancel cutoff" referenced in planning does not exist.
-- **Age gate:** none at the pricing layer. Kids 3 and under book 30 minutes the same way everyone else books 30 minutes — no special rule, no server-side age gate on duration. The FAQ ages answer gets edited (see §9) so it no longer promises "20-minute bursts."
+- **Age gate (replaced 2026-12-31, see ADR 043 amendments: swimmers 3 and under can only be booked for 30 minutes by parents):** none at the pricing layer. Kids 3 and under book 30 minutes the same way everyone else books 30 minutes — no special rule, no server-side age gate on duration. The FAQ ages answer gets edited (see §9) so it no longer promises "20-minute bursts."
 - **Unused balance (Q1-from-brief):** still waiting on Jason. Options A / B / C remain in §6 with A recommended.
 
 ---

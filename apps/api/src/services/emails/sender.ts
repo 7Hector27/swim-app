@@ -797,6 +797,16 @@ export function applySendTimeFilter(
       changedLessonIds.push(lesson.lessonId);
       continue;
     }
+    // A request still waiting for the coach. Nothing bumped its sequence and
+    // there is no invite yet, so the email lists it without a calendar event.
+    if (row.event === "batch_booked" && lesson.status === "pending") {
+      const isStillWaiting =
+        live.status === "pending" &&
+        live.calendarSequence === lesson.calendarSequence &&
+        live.startsAt.getTime() > nowMs;
+      if (!isStillWaiting) changedLessonIds.push(lesson.lessonId);
+      continue;
+    }
     // "calendar_sequence still matches the payload snapshot" means the
     // lesson has not been bumped past the one-step bump our own write did.
     // After our write, the lesson's sequence is snapshot + 1. If anything
@@ -1019,7 +1029,7 @@ export function buildBatchSubject(
       return `${coachName} scheduled ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName}`;
     }
     if (pendingCount === 0) {
-      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName} are booked`;
+      return `Your ${approvedCount} ${modeWord}${approvedCount === 1 ? "lesson" : "lessons"} at ${poolName} ${approvedCount === 1 ? "is" : "are"} booked`;
     }
     if (approvedCount === 0) {
       return `Request received: ${pendingCount} ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"} at ${poolName}`;

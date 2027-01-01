@@ -555,7 +555,7 @@ coachBatchesRouter.post(
       return;
     }
     if (result.kind === "swimmer_removed") {
-      res.status(422).json({ error: "One or more swimmers not found or archived" });
+      res.status(422).json({ error: "swimmer_removed" });
       return;
     }
     if (result.kind === "picks_conflict") {

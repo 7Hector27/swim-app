@@ -1484,6 +1484,12 @@ export const BATCH_LESSON_MAX = 20;
 export const BatchModeSchema = z.enum(["manual", "weekly"]);
 export type BatchMode = z.infer<typeof BatchModeSchema>;
 
+const REPEATED_SWIMMER_MESSAGE = "A swimmer can only be on a lesson once.";
+
+function hasDistinctSwimmers(swimmerIds: string[]): boolean {
+  return new Set(swimmerIds).size === swimmerIds.length;
+}
+
 export const BatchPickSchema = z
   .object({
     startsAt: z.string().datetime({ offset: true }),
@@ -1495,6 +1501,13 @@ export const BatchPickSchema = z
     swimmerIds: z.array(z.string().uuid()).min(1).max(4),
   })
   .superRefine((value, ctx) => {
+    if (!hasDistinctSwimmers(value.swimmerIds)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["swimmerIds"],
+        message: REPEATED_SWIMMER_MESSAGE,
+      });
+    }
     // ADR 043 length-for-group rule — per-pick parent-only check. Guard
     // against counts the base .min(1).max(4) rejects.
     const count = value.swimmerIds.length;
@@ -1615,16 +1628,37 @@ const batchWeeklyBase = z.object({
   // inherits its swimmer set from the entry it was expanded from.
   pattern: z.array(BatchPatternPairSchema).min(1).max(BATCH_LESSON_MAX),
   // LA calendar date of the first candidate week. Example: "2026-11-02".
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+  startDate: z.string().date("startDate must be a real date, YYYY-MM-DD"),
   weeks: z.number().int().min(1).max(BATCH_LESSON_MAX),
 });
 
-function applyBatchInvariants(
-  body:
-    | z.infer<typeof batchManualBase>
-    | (z.infer<typeof batchWeeklyBase> & { overrides?: unknown; skips?: unknown }),
+type BatchInvariantBody =
+  | z.infer<typeof batchManualBase>
+  | (z.infer<typeof batchWeeklyBase> & { overrides?: unknown; skips?: unknown });
+
+const CLOCK_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Parents only. BatchPickSchema already checks manual picks. The coach can
+// repeat any length for any group, so this stays out of applyBatchInvariants.
+function applyParentBatchInvariants(
+  body: BatchInvariantBody,
   ctx: z.RefinementCtx,
 ): void {
+  applyBatchInvariants(body, ctx);
+  if (body.mode !== "weekly") return;
+  body.pattern.forEach((pair, index) => {
+    const count = pair.swimmerIds.length as 1 | 2 | 3 | 4;
+    if (isParentBookableLength(pair.durationMinutes, count)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["pattern", index, "durationMinutes"],
+      params: { tag: "invalid_length_for_group_size" },
+      message: `A ${count}-swimmer lesson can't be ${pair.durationMinutes} minutes.`,
+    });
+  });
+}
+
+function applyBatchInvariants(body: BatchInvariantBody, ctx: z.RefinementCtx): void {
   if (body.mode === "manual") {
     if (!picksHaveDistinctStarts(body.picks)) {
       ctx.addIssue({
@@ -1636,6 +1670,22 @@ function applyBatchInvariants(
     return;
   }
   // weekly
+  body.pattern.forEach((pair, index) => {
+    if (!CLOCK_TIME_PATTERN.test(pair.timeOfDay)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pattern", index, "timeOfDay"],
+        message: "timeOfDay must be a real time, HH:MM",
+      });
+    }
+    if (!hasDistinctSwimmers(pair.swimmerIds)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pattern", index, "swimmerIds"],
+        message: REPEATED_SWIMMER_MESSAGE,
+      });
+    }
+  });
   const patternKeys = body.pattern.map((pair) => `${pair.weekday}@${pair.timeOfDay}`);
   if (new Set(patternKeys).size !== patternKeys.length) {
     ctx.addIssue({
@@ -1666,7 +1716,7 @@ function applyBatchInvariants(
 export const BatchPreviewBodySchema = z.discriminatedUnion("mode", [
   batchManualBase,
   batchWeeklyBase,
-]).superRefine(applyBatchInvariants);
+]).superRefine(applyParentBatchInvariants);
 export type BatchPreviewBody = z.infer<typeof BatchPreviewBodySchema>;
 
 export const BatchPreviewResponseSchema = z.object({
@@ -1692,7 +1742,7 @@ const batchWeeklySubmitBase = batchWeeklyBase.extend({
 export const BatchSubmitBodySchema = z.discriminatedUnion("mode", [
   batchManualBase,
   batchWeeklySubmitBase,
-]).superRefine(applyBatchInvariants);
+]).superRefine(applyParentBatchInvariants);
 export type BatchSubmitBody = z.infer<typeof BatchSubmitBodySchema>;
 
 export const BatchSubmitSuccessResponseSchema = z.object({

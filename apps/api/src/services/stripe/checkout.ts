@@ -10,6 +10,9 @@
 import type Stripe from "stripe";
 
 import {
+  billableSwimmerCount,
+  bookingShortfallCents,
+  type CheckoutLessonGroup,
   type CheckoutSessionBody,
   packagePrice,
   priceForLesson,
@@ -17,8 +20,9 @@ import {
 } from "@swim-app/shared";
 
 import { loadHouseholdPricing } from "../../lib/householdPricing";
+import { getHouseholdBalance } from "../balance";
 import { getStripe } from "./client";
-import type { CheckoutMetadata } from "./metadata";
+import { formatLessonGroups, type CheckoutMetadata } from "./metadata";
 
 export interface CreateCheckoutSessionInput {
   householdId: string;
@@ -58,6 +62,15 @@ export class FourKidLessonsNotAllowedError extends Error {
   }
 }
 
+// The balance already covers the lessons, so there is nothing to charge. Usually
+// an earlier payment landed while the page was open.
+export class NoShortfallError extends Error {
+  constructor() {
+    super("no_shortfall");
+    this.name = "NoShortfallError";
+  }
+}
+
 export async function createCheckoutSession(
   input: CreateCheckoutSessionInput,
 ): Promise<CreateCheckoutSessionResult> {
@@ -79,13 +92,19 @@ export async function createCheckoutSession(
       );
     }
   } else {
-    const requested = input.body.lessonTopup.swimmerCount;
-    if (requested === 4 && !pricing.allowFourKidLessons) {
+    const requested =
+      input.body.kind === "topup"
+        ? [input.body.lessonTopup.swimmerCount]
+        : input.body.lessons.map((group) => group.swimmerCount);
+    if (requested.includes(4) && !pricing.allowFourKidLessons) {
       throw new FourKidLessonsNotAllowedError();
     }
   }
 
-  const { metadata, amountCents, description } = buildLineItem(input, pricing);
+  const { metadata, amountCents, description } =
+    input.body.kind === "shortfall"
+      ? await buildShortfallLineItem(input, input.body.lessons, pricing)
+      : buildLineItem(input, input.body, pricing);
 
   // The browser can suggest a relative path to return to after Checkout
   // (via `body.successReturnTo`); the Zod schema already forbids a scheme
@@ -142,12 +161,41 @@ interface LineItem {
   description: string;
 }
 
+// Charges only what the balance is missing. The lessons and the balance both go
+// in the metadata, so the webhook can work out the same amount again.
+async function buildShortfallLineItem(
+  input: CreateCheckoutSessionInput,
+  lessonGroups: CheckoutLessonGroup[],
+  pricing: { alwaysChargeOneKidRate: boolean },
+): Promise<LineItem> {
+  const billedGroups = lessonGroups.map((group) => ({
+    ...group,
+    swimmerCount: billableSwimmerCount(group.swimmerCount, pricing.alwaysChargeOneKidRate),
+  }));
+  const balanceCents = await getHouseholdBalance(input.householdId);
+  const amountCents = bookingShortfallCents(billedGroups, balanceCents);
+  if (amountCents === 0) throw new NoShortfallError();
+  const lessonCount = billedGroups.reduce((sum, group) => sum + group.quantity, 0);
+  return {
+    amountCents,
+    description: `Lesson credit · ${lessonCount} ${lessonCount === 1 ? "lesson" : "lessons"}`,
+    metadata: {
+      kind: "shortfall",
+      householdId: input.householdId,
+      actorId: input.actorId,
+      lessons: billedGroups,
+      balanceCents,
+    },
+  };
+}
+
 function buildLineItem(
   input: CreateCheckoutSessionInput,
+  body: Exclude<CheckoutSessionBody, { kind: "shortfall" }>,
   pricing: { alwaysChargeOneKidRate: boolean },
 ): LineItem {
-  if (input.body.kind === "topup") {
-    const { durationMinutes, swimmerCount, quantity } = input.body.lessonTopup;
+  if (body.kind === "topup") {
+    const { durationMinutes, swimmerCount, quantity } = body.lessonTopup;
     // ADR 043: the 1-kid-rate override applies at every charge site,
     // so a family on that flag always pays the 1-kid price even if the
     // top-up body names a larger group. The metadata records the
@@ -179,17 +227,17 @@ function buildLineItem(
     };
   }
 
-  const { priceCents } = packagePrice(input.body.packageTier, input.body.swimmerCount);
-  const tierLabel = input.body.packageTier === "cannonball" ? "Cannonball" : "Deep End";
+  const { priceCents } = packagePrice(body.packageTier, body.swimmerCount);
+  const tierLabel = body.packageTier === "cannonball" ? "Cannonball" : "Deep End";
   return {
     amountCents: priceCents,
-    description: `${tierLabel} package · ${input.body.swimmerCount} swimmer${input.body.swimmerCount === 1 ? "" : "s"}`,
+    description: `${tierLabel} package · ${body.swimmerCount} swimmer${body.swimmerCount === 1 ? "" : "s"}`,
     metadata: {
       kind: "package",
       householdId: input.householdId,
       actorId: input.actorId,
-      packageTier: input.body.packageTier,
-      swimmerCount: input.body.swimmerCount,
+      packageTier: body.packageTier,
+      swimmerCount: body.swimmerCount,
     },
   };
 }
@@ -199,7 +247,7 @@ function buildLineItem(
 // future metadata addition doesn't silently violate the contract.
 function toStringMap(metadata: CheckoutMetadata): Stripe.MetadataParam {
   const entries: [string, string][] = Object.entries(metadata).map(
-    ([key, value]) => [key, String(value)],
+    ([key, value]) => [key, Array.isArray(value) ? formatLessonGroups(value) : String(value)],
   );
   return Object.fromEntries(entries);
 }

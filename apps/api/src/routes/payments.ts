@@ -44,6 +44,7 @@ import {
   createCheckoutSession,
   FourKidLessonsNotAllowedError,
   InvalidPackageGroupError,
+  NoShortfallError,
 } from "../services/stripe";
 
 export const paymentsRouter = Router();
@@ -88,6 +89,10 @@ paymentsRouter.post(
       }
       if (err instanceof FourKidLessonsNotAllowedError) {
         res.status(422).json({ error: "four_kid_lessons_not_allowed" });
+        return;
+      }
+      if (err instanceof NoShortfallError) {
+        res.status(422).json({ error: "no_shortfall" });
         return;
       }
       throw err;

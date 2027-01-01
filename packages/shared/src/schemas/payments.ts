@@ -132,8 +132,30 @@ const CheckoutSessionPackageBodySchema = z.object({
   successReturnTo: SuccessReturnToSchema,
 }).strict();
 
+// "Add credit" for several lessons at once. The browser says which lessons it
+// wants to book; the server prices them and charges only what the balance is
+// missing. One group per length and swimmer count, so 12 is the most there are.
+export const CheckoutLessonGroupSchema = z.object({
+  durationMinutes: LessonDurationMinutesSchema,
+  swimmerCount: SwimmerCountSchema,
+  quantity: z
+    .number()
+    .int()
+    .min(LESSON_TOPUP_MIN_QUANTITY)
+    .max(LESSON_TOPUP_MAX_QUANTITY),
+}).strict();
+export type CheckoutLessonGroup = z.infer<typeof CheckoutLessonGroupSchema>;
+export const CHECKOUT_LESSON_GROUPS_MAX = 12;
+
+const CheckoutSessionShortfallBodySchema = z.object({
+  kind: z.literal("shortfall"),
+  lessons: z.array(CheckoutLessonGroupSchema).min(1).max(CHECKOUT_LESSON_GROUPS_MAX),
+  successReturnTo: SuccessReturnToSchema,
+}).strict();
+
 export const CheckoutSessionBodySchema = z.discriminatedUnion("kind", [
   CheckoutSessionTopupBodySchema,
+  CheckoutSessionShortfallBodySchema,
   CheckoutSessionPackageBodySchema,
 ]);
 export type CheckoutSessionBody = z.infer<typeof CheckoutSessionBodySchema>;
@@ -342,6 +364,8 @@ export const CoachHouseholdBalanceSummaryResponseSchema =
   CoachHouseholdBalanceSummarySchema.extend({
     ownerEmail: z.string().email().nullable(),
     ownerPhone: z.string().nullable(),
+    // Coach's booking page prices lessons with this (ADR 043 §3).
+    alwaysChargeOneKidRate: z.boolean(),
   });
 export type CoachHouseholdBalanceSummaryResponse = z.infer<
   typeof CoachHouseholdBalanceSummaryResponseSchema

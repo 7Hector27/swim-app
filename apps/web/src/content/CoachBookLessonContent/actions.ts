@@ -104,8 +104,8 @@ const FAMILY_DETAILS_MAX = 20;
 
 // Owner name and balance for the family cards. GET /coach/households
 // carries neither, so this reads each family's existing summary. The summary
-// also holds the owner's email and phone; only the two fields the cards show
-// leave the server. A family whose summary fails is left out, and the card
+// also holds the owner's email and phone; only the fields the page shows
+// or prices with leave the server. A family whose summary fails is left out, and the card
 // renders without those two lines.
 export async function fetchFamilyDetailsAction(
   householdIds: string[],
@@ -116,8 +116,8 @@ export async function fetchFamilyDetailsAction(
     householdIds.slice(0, FAMILY_DETAILS_MAX).map(async (householdId) => {
       const result = await fetchCoachFamilySummary(token, householdId);
       if ("kind" in result || !result.ok) return null;
-      const { ownerFullName, balanceCents } = result.data;
-      return [householdId, { ownerFullName, balanceCents }] as const;
+      const { ownerFullName, balanceCents, alwaysChargeOneKidRate } = result.data;
+      return [householdId, { ownerFullName, balanceCents, alwaysChargeOneKidRate }] as const;
     }),
   );
   return Object.fromEntries(entries.filter((entry) => entry !== null));

@@ -244,7 +244,10 @@ function buildCopy(
   if (event === "batch_booked") {
     if (pendingCount === 0) {
       return {
-        heading: `Your ${modeWord}lessons at ${poolName} are booked.`,
+        heading:
+          approvedCount === 1
+            ? `Your ${modeWord}lesson at ${poolName} is booked.`
+            : `Your ${modeWord}lessons at ${poolName} are booked.`,
         intro: `${swimmers} ${swimmerBe} set for ${approvedCount} ${modeWord}${
           approvedCount === 1 ? "lesson" : "lessons"
         } at ${poolName}. The calendar invite is attached.`,
@@ -256,10 +259,10 @@ function buildCopy(
     }
     if (approvedCount === 0) {
       return {
-        heading: `${coach} will confirm your ${modeWord}lessons.`,
+        heading: `${coach} will confirm your ${modeWord}${pendingCount === 1 ? "lesson" : "lessons"}.`,
         intro: `Your request for ${pendingCount} ${modeWord}${
           pendingCount === 1 ? "lesson" : "lessons"
-        } at ${poolName} is in. ${coach} will approve each one.`,
+        } at ${poolName} is in. ${coach} will approve ${pendingCount === 1 ? "it" : "each one"}.`,
         previewText: `${pendingCount} ${modeWord}${
           pendingCount === 1 ? "lesson" : "lessons"
         } waiting for ${coach}.`,

@@ -461,7 +461,11 @@ coachHouseholdsRouter.get(
     } = await db.transaction(
       async (tx) => {
         const householdRows = await tx
-          .select({ id: households.id, name: households.name })
+          .select({
+            id: households.id,
+            name: households.name,
+            alwaysChargeOneKidRate: households.alwaysChargeOneKidRate,
+          })
           .from(households)
           .where(eq(households.id, id))
           .limit(1);
@@ -604,6 +608,7 @@ coachHouseholdsRouter.get(
       activeSwimmerCount,
       activeSwimmers,
       balanceCents,
+      alwaysChargeOneKidRate: householdRow.alwaysChargeOneKidRate,
       lastActivityAt,
       lastActivityType: lastEntryTypeRow?.entryType ?? null,
     };

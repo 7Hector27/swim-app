@@ -16,6 +16,10 @@ interface Props {
   blockDetail: string;
   buttonLabel: string;
   needsApproval: boolean;
+  // How many lessons this books, so the wording matches.
+  lessonCount: number;
+  // Why this group can't be booked online. Replaces the balance line.
+  blockedReason: string | null;
   hasAnyPick: boolean;
   balanceCents: number | null;
   totalPriceCents: number;
@@ -31,6 +35,8 @@ export default function BookSummaryCard({
   blockDetail,
   buttonLabel,
   needsApproval,
+  lessonCount,
+  blockedReason,
   hasAnyPick,
   balanceCents,
   totalPriceCents,
@@ -39,7 +45,7 @@ export default function BookSummaryCard({
   onConfirm,
 }: Props) {
   const confirmEnabled = canConfirm && !isConfirming;
-  const showBalanceLine = balanceCents !== null && hasAnyPick;
+  const showBalanceLine = balanceCents !== null && hasAnyPick && blockedReason === null;
   const balanceAfter = showBalanceLine ? (balanceCents ?? 0) - totalPriceCents : null;
   const isShort = showBalanceLine && totalPriceCents > (balanceCents ?? 0);
 
@@ -50,7 +56,7 @@ export default function BookSummaryCard({
       data-testid="book-summary-card"
     >
       <p className="text-xs font-bold tracking-[0.08em] uppercase text-text-secondary">
-        Your lesson
+        {lessonCount === 1 ? "Your lesson" : "Your lessons"}
       </p>
       <p className="mt-3 text-base font-bold text-heading">{heading}</p>
       {subheading.length > 0 && (
@@ -91,6 +97,11 @@ export default function BookSummaryCard({
             {formatDollars(totalPriceCents)}
           </b>
         </div>
+        {blockedReason !== null && (
+          <p className="text-sm font-semibold text-danger" data-testid="summary-blocked">
+            {blockedReason}
+          </p>
+        )}
         {showBalanceLine && !isShort && (
           <div className="flex items-baseline justify-between text-sm text-text-secondary">
             <span>Balance after</span>
@@ -106,11 +117,13 @@ export default function BookSummaryCard({
             data-testid="summary-shortfall"
             style={{ fontVariantNumeric: "tabular-nums" }}
           >
-            Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book this lesson
+            Add {formatDollars(totalPriceCents - (balanceCents ?? 0))} to book {lessonCount === 1 ? "this lesson" : "these lessons"}
           </p>
         )}
-        {needsApproval && hasAnyPick && (
-          <p className="text-xs text-text-secondary">Jason will confirm this one.</p>
+        {needsApproval && hasAnyPick && blockedReason === null && (
+          <p className="text-xs text-text-secondary">
+            {lessonCount === 1 ? "Jason will confirm this one." : "Jason will confirm each one."}
+          </p>
         )}
       </div>
 

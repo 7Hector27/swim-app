@@ -2194,7 +2194,7 @@ coachLessonsRouter.post(
       .limit(1);
     const location = locationRows[0];
     if (!location) {
-      res.status(422).json({ error: "Location not found or inactive" });
+      res.status(422).json({ error: "pool_unavailable" });
       return;
     }
     if (location.householdId !== null && location.householdId !== body.householdId) {

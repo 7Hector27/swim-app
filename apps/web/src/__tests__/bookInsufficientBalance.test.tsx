@@ -248,7 +248,7 @@ describe("Multiple mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(line).toMatch(/Add\s*\$70\.00\s*to book this lesson/i);
+    expect(line).toMatch(/Add\s*\$70\.00\s*to book these lessons/i);
   });
 
   it("review sheet shows the insufficient-funds options instead of the Book button when total > balance", async () => {
@@ -376,7 +376,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const line = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(line).toMatch(/Add\s*\$140\.00\s*to book this lesson/i);
+    expect(line).toMatch(/Add\s*\$140\.00\s*to book these lessons/i);
   });
 
   it("skipping a flagged recurring lesson drops it from the total and clears the shortfall", async () => {
@@ -393,7 +393,7 @@ describe("Recurring mode balance + insufficient-funds", () => {
       expect(screen.getByTestId("confirm-bar-balance")).toBeInTheDocument();
     });
     const barBefore = screen.getByTestId("confirm-bar-balance").textContent ?? "";
-    expect(barBefore).toMatch(/Add\s*\$180\.00\s*to book this lesson/i);
+    expect(barBefore).toMatch(/Add\s*\$180\.00\s*to book these lessons/i);
 
     // Preview returns 8 picks, 4 flagged.
     mockPreview.mockResolvedValue({

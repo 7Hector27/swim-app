@@ -101,9 +101,9 @@ export default function BookRecurringControls({
           Every
         </p>
         <div
-          role="radiogroup"
+          role="group"
           aria-label="Weekday"
-          className="mt-2.5 flex gap-1.5"
+          className="mt-2.5 grid grid-cols-4 tablet:grid-cols-7 gap-1.5"
         >
           {WEEKDAY_PILLS.map(({ weekday, abbr }) => {
             const isOpen = openWeekdays.has(weekday);
@@ -121,7 +121,7 @@ export default function BookRecurringControls({
                   onSelectWeekday(weekday);
                 }}
                 className={
-                  "flex-1 min-w-0 h-12 rounded-[14px] text-sm font-bold cursor-pointer" +
+                  "min-w-0 h-12 rounded-[14px] text-sm font-bold cursor-pointer" +
                   " transition-[background-color,color,border-color,transform] duration-[160ms]" +
                   " [transition-timing-function:var(--ease-out)]" +
                   " motion-reduce:transition-none active:scale-[0.97] motion-reduce:transform-none" +
@@ -182,7 +182,7 @@ export default function BookRecurringControls({
             </p>
           </div>
           <label
-            className="text-sm font-bold text-link cursor-pointer"
+            className="inline-flex items-center min-h-[44px] text-sm font-bold text-link cursor-pointer"
             data-testid="recurring-start-change"
           >
             Change
@@ -205,7 +205,7 @@ export default function BookRecurringControls({
             For
           </p>
           <div
-            role="radiogroup"
+            role="group"
             aria-label="Length of series"
             className="mt-2.5 flex gap-2"
           >

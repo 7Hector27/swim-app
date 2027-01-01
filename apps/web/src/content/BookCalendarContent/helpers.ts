@@ -44,8 +44,9 @@ export function getMondayOfWeek(dateStr: string): string {
 }
 
 export function addDaysToDateStr(dateStr: string, days: number): string {
-  const date = new Date(`${dateStr}T12:00:00`);
-  date.setDate(date.getDate() + days);
+  // UTC on both sides, so the result doesn't depend on the browser's time zone.
+  const date = new Date(`${dateStr}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
@@ -327,7 +328,17 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   pool_closed: "This pool is closed on that date. Pick another day or pool.",
   home_pool_not_approved: "This home pool hasn't been approved yet. Pick another pool.",
   pool_unavailable: "This pool isn't available anymore. Pick another pool.",
+  swimmer_removed: "One of these swimmers isn't on your account anymore. Refresh the page and pick who's swimming again.",
+  four_kid_lessons_not_allowed: "Contact Coach Jason to book 4 swimmers together.",
+  swimmer_needs_short_lesson:
+    "Swimmers 3 and under have 30 minute lessons on their own. Contact Coach Jason if you need something else.",
 };
+
+// The message for an API error code, or null when there isn't one.
+export function bookingErrorMessage(body: unknown): string | null {
+  if (!isApiBody(body) || typeof body.error !== "string") return null;
+  return ERROR_CODE_MESSAGES[body.error] ?? null;
+}
 
 interface InsufficientBalanceBody {
   error: "insufficient_balance";
